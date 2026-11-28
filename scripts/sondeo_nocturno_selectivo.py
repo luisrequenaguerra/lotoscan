@@ -31,6 +31,7 @@ def complete(item,code):
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--forzar",action="store_true",help="Prueba manual fuera de la franja")
+    p.add_argument("--fecha",type=dt.date.fromisoformat,help="Fecha concreta de recuperación")
     p.add_argument("--solo-lectura",action="store_true")
     p.add_argument("--historico",default="datos/lotoscan/historico_oficial")
     p.add_argument("--salida",default="salida_sondeo_nocturno")
@@ -39,16 +40,23 @@ def main():
     report={"fecha_local":now.isoformat(),"consultas":[],"sorteos":[],
             "modo":"sondeo_selectivo","premios_validados":False}
     out=Path(args.salida)
-    if not args.forzar and not (20<=now.hour<23 or (now.hour==23 and now.minute<=15)):
+    if not args.forzar and not (20<=now.hour or now.hour in (0,1,2,3)):
         report["estado"]="fuera_de_franja"
         write_json(out/"informe.json",report)
         print("Fuera de la franja 20:00-23:00 Europe/Madrid")
         return
-    today=now.date()
+    today=args.fecha or (now.date()-dt.timedelta(days=1) if now.hour<4 else now.date())
     history=Path(args.historico)
     selected=sorted(code for code in GAMES if code in VARIABLE or today.weekday() in FIXED[code])
     report["juegos_seleccionados"]=selected
     targets={(code,today) for code in selected}
+    # Recuperar sorteos fijos ausentes, incluso si nunca hubo respuesta.
+    if not args.fecha:
+        for age in (1,2):
+            day=today-dt.timedelta(days=age)
+            for code,weekdays in FIXED.items():
+                if day.weekday() in weekdays and not any(_is_complete_for_day(f,code,day) for f in (history/code).glob("*/actual.json")):
+                    targets.add((code,day))
     for code in sorted(GAMES):
         for path in (history/code).glob("*/actual.json"):
             try:
@@ -91,7 +99,10 @@ def main():
                     "incidencias":quality(item,code)})
         report["consultas"].append(row)
         print(code,row["estado"],row.get("http"),flush=True)
-        time.sleep(1.2)
+        time.sleep(8)
+        if row.get("http") in (403,406):
+            print("Bloqueo SELAE: detener consultas de esta ejecución",flush=True)
+            break
     report["resumen"]={"consultas_http":sum("http" in r for r in report["consultas"]),
         "omitidos_completos":sum(r["estado"]=="ya_completo" for r in report["consultas"]),
         "errores":sum(r["estado"]=="error_red" for r in report["consultas"]),
