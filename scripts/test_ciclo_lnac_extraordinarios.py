@@ -41,3 +41,19 @@ with tempfile.TemporaryDirectory() as tmp:
     assert len(changed['snapshot_order'])==2
     assert len(calls)==2
 print('Ciclo integrado: parcial, completo, deduplicación, cambio horario y bloqueo de publicación correctos')
+
+with tempfile.TemporaryDirectory() as tmp:
+    root=Path(tmp)
+    now=dt.datetime(2026,11,28,10,tzinfo=MADRID)
+    marker=root/'ultimo-descubrimiento'
+    for invalid in (None,b'not json',b'{}'):
+        cycle({},root,lambda _:invalid,now,True,False)
+        assert not marker.exists()
+    valid=dict(full,drawIdSorteoSiguiente=None)
+    cycle({},root,lambda _:json.dumps(valid).encode(),now,True,False)
+    assert marker.read_text().strip()==now.date().isoformat()
+    before=(root/'calendario.json').read_bytes()
+    cycle({},root,lambda _:None,now+dt.timedelta(days=1),True,False)
+    assert marker.read_text().strip()==now.date().isoformat()
+    assert (root/'calendario.json').read_bytes()==before
+print('Descubrimiento: errores de red, JSON inválido, metadatos inválidos, recuperación y conservación correctos')
