@@ -52,6 +52,9 @@ def discover(registry,request,today,limit=8):
             if old and any(old.get(k)!=m[k] for k in ('date','model','price','name')):
                 issues.append('cambio_metadatos:'+ident)
                 break
+            if old and old.get('source_time')!=m['source_time']:
+                rows[ident]={**old,'source_time':m['source_time']}
+                issues.append('horario_actualizado:'+ident)
             if not old:
                 rows[ident]={**m,'status':'programado' if m['date']>today.isoformat() else 'pendiente'}
         expected=m['next_id']
@@ -74,12 +77,18 @@ def self_test():
     assert not issues and reg['draws']['100002']['kind']=='extraordinario'
     assert discover(reg,fixtures.get,today)[0]==reg
     assert discover(reg,lambda _:None,today)[0]==reg
+    c['fechaSorteo']='2026-12-06T15:00:00Z'
+    changed,notes=discover(reg,fixtures.get,today)
+    assert changed['draws']['100002']['source_time']==c['fechaSorteo']
+    assert changed['draws']['100002']['status']==reg['draws']['100002']['status']
+    assert 'horario_actualizado:100002' in notes
+    c['fechaSorteo']='2026-12-06T21:00:00Z'
     c['drawIdSorteoSiguiente']='100001'
     assert 'cadena_circular' in discover(reg,fixtures.get,today)[1]
     c['modelDraw']=999
     assert discover({},fixtures.get,today)[0]['draws']['100002']['kind']=='desconocido'
     assert discover(reg,fixtures.get,today)[0]==reg
-    print('6 pruebas de descubrimiento correctas')
+    print('7 pruebas de descubrimiento correctas')
 
 def main():
     p=argparse.ArgumentParser()
