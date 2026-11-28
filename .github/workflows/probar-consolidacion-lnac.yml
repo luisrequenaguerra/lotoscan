@@ -1,0 +1,16 @@
+name: Probar consolidacion LNAC
+on:
+  push:
+    branches: ['investigacion/lnac-automatizacion-extraordinarios']
+    paths: ['scripts/consolidar_extraordinario_lnac.py','.github/workflows/probar-consolidacion-lnac.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/consolidar_extraordinario_lnac.py
+      - run: python3 scripts/sondeo_lnac_extraordinarios.py --self-test
+      - run: python3 scripts/validar_extraordinario_lnac.py
+      - run: node scripts/test_lnac_especiales_automaticos.js
