@@ -73,7 +73,11 @@ def main():
         print(endpoint,net,flush=True)
         time.sleep(8)
         return raw
-    proof=audit(Path('.'))
+    proof_path=root/'auditoria.json'
+    proof=json.loads(proof_path.read_text()) if proof_path.exists() else {}
+    if a.refresh:
+        proof=audit(Path('.'))
+        write_json(proof_path,proof)
     result=cycle(proof,root,request,dt.datetime.now(MADRID),a.refresh,a.sondeo_diagnostico)
     print(json.dumps(result,ensure_ascii=False,indent=2))
     print('Publicación desactivada; sondeo diagnóstico opcional')
