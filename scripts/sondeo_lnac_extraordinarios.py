@@ -13,14 +13,17 @@ MADRID=ZoneInfo('Europe/Madrid')
 MODELS={82,101,105,112,113}
 OFFSETS=(60,90,120,150,180,240,1440,2880)
 
-def reconcile(registry,manifest,root):
+def reconcile(registry,manifest,root,audit=None):
+    audit=audit or {}
     for entry in manifest.get('draws',[]):
         path=root/entry['file'].removeprefix('./')
         d=json.loads(path.read_text())
         ident=str(d.get('drawIdSorteo'))
         row=registry.get('draws',{}).get(ident)
         if row and row['date']==entry['date'] and row['model']==d.get('modelDraw'):
-            row['status']='publicado' if d.get('lotoscan',{}).get('complete') is True else 'pendiente'
+            proof=audit.get(ident,{})
+            historical=(proof.get('motor_validated') is True and proof.get('economic_consistency') is True and proof.get('date')==entry['date'] and proof.get('model')==row['model'] and proof.get('file')==entry['file'] and proof.get('sha256')==hashlib.sha256(path.read_bytes()).hexdigest())
+            row['status']='publicado' if historical or d.get('lotoscan',{}).get('complete') is True else 'pendiente'
     return registry
 
 def due(row,now,attempts,clock_verified=False):
@@ -74,6 +77,11 @@ def self_test():
         p=root/'result.json';write_json(p,dict(drawIdSorteo=row['id'],modelDraw=82))
         reg={'draws':{row['id']:row.copy()}}
         assert reconcile(reg,{'draws':[{'date':row['date'],'file':'./result.json'}]},root)['draws'][row['id']]['status']=='pendiente'
+        proof={row['id']:dict(motor_validated=True,economic_consistency=True,date=row['date'],model=82,file='./result.json',sha256=hashlib.sha256(p.read_bytes()).hexdigest())}
+        manifest={'draws':[{'date':row['date'],'file':'./result.json'}]}
+        assert reconcile(reg,manifest,root,proof)['draws'][row['id']]['status']=='publicado'
+        proof[row['id']]['sha256']='invalid'
+        assert reconcile(reg,manifest,root,proof)['draws'][row['id']]['status']=='pendiente'
         write_json(p,dict(drawIdSorteo=row['id'],modelDraw=82,lotoscan={'complete':True}))
         assert reconcile(reg,{'draws':[{'date':row['date'],'file':'./result.json'}]},root)['draws'][row['id']]['status']=='publicado'
     print('Pruebas de planificación, captura y reconciliación correctas')
