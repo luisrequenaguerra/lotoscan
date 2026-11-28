@@ -75,9 +75,15 @@ jobs:
           assert(manifest.draws.some(x=>x.date==='2026-01-06'));
           console.log('Histórico validado:',manifest.draws.length);
           JS
-      - run: node scripts/test_lnac_modelo82.js
-      - run: node scripts/test_lnac_integration82.js
-      - run: node scripts/test_lnac_modelo101.js
-      - run: node scripts/test_lnac_integration101.js
-      - run: node tests/lnac/modelo105/test.js
-      - run: node tests/lnac/modelo105/integration.js
+      - if: always()
+        run: node scripts/test_lnac_modelo82.js
+      - if: always()
+        run: node scripts/test_lnac_integration82.js
+      - if: always()
+        run: node scripts/test_lnac_modelo101.js
+      - if: always()
+        run: node scripts/test_lnac_integration101.js
+      - if: always()
+        run: node tests/lnac/modelo105/test.js
+      - if: always()
+        run: node tests/lnac/modelo105/integration.js
