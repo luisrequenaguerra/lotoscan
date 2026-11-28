@@ -2,7 +2,7 @@ name: Regresion integral extraordinarios
 on:
   push:
     branches: ['investigacion/lnac-automatizacion-extraordinarios']
-    paths: ['.github/workflows/regresion-integral-extraordinarios.yml']
+    paths: ['.github/workflows/regresion-integral-extraordinarios.yml','scripts/certificar_extraordinario_lnac.py','tests/lnac/fecha2_hispanidad_2026.json']
   workflow_dispatch:
 permissions:
   contents: read
