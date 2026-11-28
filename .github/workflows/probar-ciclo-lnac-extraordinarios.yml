@@ -1,0 +1,23 @@
+name: Probar ciclo LNAC extraordinarios
+on:
+  push:
+    branches: ['investigacion/lnac-automatizacion-extraordinarios']
+    paths: ['scripts/ciclo_lnac_extraordinarios.py','.github/workflows/probar-ciclo-lnac-extraordinarios.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/ciclo_lnac_extraordinarios.py --state /tmp/lnac-state --refresh
+      - run: cp /tmp/lnac-state/calendario.json /tmp/first.json
+      - run: python3 scripts/ciclo_lnac_extraordinarios.py --state /tmp/lnac-state
+      - run: cmp /tmp/first.json /tmp/lnac-state/calendario.json
+      - run: git diff --exit-code
+      - uses: actions/upload-artifact@v4
+        with:
+          name: calendario-diagnostico
+          path: /tmp/lnac-state
