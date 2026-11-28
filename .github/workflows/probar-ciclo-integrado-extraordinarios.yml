@@ -1,0 +1,16 @@
+name: Probar ciclo integrado extraordinarios
+on:
+  push:
+    branches: ['investigacion/lnac-automatizacion-extraordinarios']
+    paths: ['scripts/test_ciclo_lnac_extraordinarios.py','scripts/ciclo_lnac_extraordinarios.py','.github/workflows/probar-ciclo-integrado-extraordinarios.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/test_ciclo_lnac_extraordinarios.py
+      - run: git diff --exit-code
