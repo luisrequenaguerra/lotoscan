@@ -40,10 +40,7 @@ def self_test():
         write_json(history/'manifest.json',m)
         source=tmp/p.name
         p.rename(source)
-        from actualizar_resultados_130 import BASE,fetch
-        raw,net=fetch(BASE+'fecha2?game_id=LNAC&fecha_sorteo=20261012',retries=0)
-        if not raw:raise RuntimeError(str(net))
-        official=json.loads(raw)
+        official=json.loads(Path('tests/lnac/fecha2_hispanidad_2026.json').read_text())
         for label,badrow,bad in [('identity',dict(row,model=999),official),('partial',dict(row,diagnostic={'status':'parcial'}),official),('contrast',row,[])]:
             dest=tmp/label
             try:certify(badrow,source,bad,history,dest)
