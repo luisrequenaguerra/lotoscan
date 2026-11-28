@@ -11,7 +11,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: lotoscan-historico-oficial
+  group: ${{ github.ref == 'refs/heads/main' && 'lotoscan-historico-oficial' || 'lotoscan-lnac-pruebas-publicacion' }}
   cancel-in-progress: false
 jobs:
   publish:
