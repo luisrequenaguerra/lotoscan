@@ -1,0 +1,27 @@
+name: Investigar contraste extraordinarios
+on:
+  workflow_dispatch:
+  push:
+    branches: ['investigacion/lnac-automatizacion-extraordinarios']
+    paths: ['.github/workflows/investigar-contraste-extraordinarios.yml']
+permissions:
+  contents: read
+jobs:
+  contrast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          PYTHONPATH=scripts python3 - <<'PY'
+          import json,time
+          from pathlib import Path
+          from actualizar_resultados_130 import BASE,fetch
+          for day in ['2026-10-12','2026-11-07','2026-07-04','2026-01-17','2026-01-06']:
+              raw,net=fetch(BASE+'fecha2?game_id=LNAC&fecha_sorteo='+day.replace('-',''),retries=0)
+              print(day,net,flush=True)
+              if raw:
+                  data=json.loads(raw)
+                  print(json.dumps(data,ensure_ascii=False),flush=True)
+              time.sleep(8)
+          PY

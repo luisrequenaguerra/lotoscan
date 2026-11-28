@@ -1,0 +1,15 @@
+name: Probar integracion extraordinarios LNAC
+on:
+  push:
+    branches: ['investigacion/lnac-automatizacion-extraordinarios']
+    paths: ['scripts/integrar_extraordinario_lnac.py','.github/workflows/probar-integracion-extraordinarios.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/integrar_extraordinario_lnac.py
+      - run: git diff --exit-code

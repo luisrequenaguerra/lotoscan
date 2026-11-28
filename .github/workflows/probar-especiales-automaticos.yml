@@ -1,0 +1,14 @@
+name: Probar premios especiales LNAC
+on:
+  push:
+    branches: ['investigacion/lnac-automatizacion-extraordinarios']
+    paths: ['scripts/test_lnac_especiales_automaticos.js','.github/workflows/probar-especiales-automaticos.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node scripts/test_lnac_especiales_automaticos.js
+      - run: python3 scripts/validar_extraordinario_lnac.py

@@ -1,0 +1,16 @@
+name: Probar certificacion extraordinarios
+on:
+  workflow_dispatch:
+  push:
+    branches: ['investigacion/lnac-automatizacion-extraordinarios']
+    paths: ['scripts/certificar_extraordinario_lnac.py','.github/workflows/probar-certificacion-extraordinarios.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/certificar_extraordinario_lnac.py
+      - run: git diff --exit-code

@@ -1,0 +1,71 @@
+name: Publicar LNAC extraordinarios certificados
+on:
+  workflow_run:
+    workflows: ['Actualizar LNAC extraordinarios']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+  push:
+    branches: ['investigacion/lnac-automatizacion-extraordinarios']
+    paths: ['scripts/publicar_extraordinarios_certificados.py','.github/workflows/publicar-lnac-extraordinarios.yml']
+permissions:
+  contents: write
+concurrency:
+  group: ${{ github.ref == 'refs/heads/main' && 'lotoscan-historico-oficial' || 'lotoscan-lnac-pruebas-publicacion' }}
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && 'main' || github.ref_name }}
+      - name: Simular publicación de cinco modelos
+        if: github.ref != 'refs/heads/main'
+        run: |
+          PYTHONPATH=scripts python3 - <<'PY'
+          import json,tempfile,time,shutil
+          from pathlib import Path
+          from descubrir_calendario_lnac import metadata
+          from actualizar_resultados_130 import BASE,fetch,write_json
+          from publicar_extraordinarios_certificados import publish
+          root=Path('resultados/lnac')
+          with tempfile.TemporaryDirectory() as t:
+              t=Path(t); history=t/'history'; state=t/'state'
+              shutil.copytree(root,history); state.mkdir()
+              original=json.loads((history/'manifest.json').read_text())
+              registry={'version':1,'draws':{}}
+              manifest=json.loads((history/'manifest.json').read_text())
+              for model in (82,101,105,112,113):
+                  p=sorted(history.glob(f'extra{model}_2026-*.json'))[-1]
+                  row=metadata(json.loads(p.read_text()))
+                  row['diagnostic']={'status':'validacion_motor_correcta'}
+                  registry['draws'][row['id']]=row
+                  folder=state/row['id']; folder.mkdir()
+                  p.rename(folder/'consolidado.json')
+                  manifest['draws']=[x for x in manifest['draws'] if Path(x['file']).name!=p.name]
+              write_json(state/'calendario.json',registry)
+              write_json(history/'manifest.json',manifest)
+              def request(endpoint):
+                  raw,net=fetch(BASE+endpoint,retries=0)
+                  print(endpoint,net,flush=True);time.sleep(8)
+                  return raw
+              assert len(publish(state,history,request))==5
+              assert json.loads((history/'manifest.json').read_text())==original
+              assert publish(state,history,lambda _: (_ for _ in ()).throw(AssertionError('Consulta duplicada')))==[]
+              print('Cinco publicaciones certificadas, histórico preservado, sin duplicados')
+          PY
+          git diff --exit-code
+      - name: Publicar únicamente en producción
+        if: github.ref == 'refs/heads/main'
+        run: |
+          python3 scripts/publicar_extraordinarios_certificados.py --state datos/lotoscan/lnac --history resultados/lnac
+          git add -- resultados/lnac/
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Publicar extraordinarios LNAC certificados'
+          git pull --rebase origin main
+          git push origin HEAD:main

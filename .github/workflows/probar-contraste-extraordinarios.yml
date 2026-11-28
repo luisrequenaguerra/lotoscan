@@ -1,0 +1,15 @@
+name: Probar contraste extraordinarios
+on:
+  workflow_dispatch:
+  push:
+    branches: ['investigacion/lnac-automatizacion-extraordinarios']
+    paths: ['scripts/contrastar_extraordinario_lnac.py','.github/workflows/probar-contraste-extraordinarios.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/contrastar_extraordinario_lnac.py

@@ -10,7 +10,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: lnac-navidad-publicacion
+  group: lotoscan-historico-oficial
   cancel-in-progress: false
 jobs:
   actualizar:
@@ -31,4 +31,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Actualizar histórico Navidad validado"
+          git pull --rebase
           git push

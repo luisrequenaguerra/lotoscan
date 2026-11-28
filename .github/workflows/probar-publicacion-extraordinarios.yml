@@ -1,0 +1,14 @@
+name: Probar publicacion extraordinarios LNAC
+on:
+  push:
+    branches: ['investigacion/lnac-automatizacion-extraordinarios']
+    paths: ['scripts/preparar_publicacion_extraordinario_lnac.py','.github/workflows/probar-publicacion-extraordinarios.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/preparar_publicacion_extraordinario_lnac.py
+      - run: git diff --exit-code

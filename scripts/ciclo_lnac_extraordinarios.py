@@ -1,0 +1,84 @@
+"""Diagnostic cycle. No publication; live result polling requires verified clock."""
+import datetime as dt
+import json
+import argparse
+from pathlib import Path
+from descubrir_calendario_lnac import discover,MADRID
+from sondeo_lnac_extraordinarios import due,reconcile
+from integrar_extraordinario_lnac import process
+from actualizar_resultados_130 import BASE,fetch,write_json
+from auditar_historico_extraordinarios import audit
+
+def decode(raw):
+    try:return json.loads(raw) if raw else None
+    except (ValueError,TypeError):return None
+
+def cycle(state,root,request,now,refresh=False,clock_verified=False):
+    root.mkdir(parents=True,exist_ok=True)
+    path=root/'calendario.json'
+    registry=json.loads(path.read_text()) if path.exists() else {}
+    if refresh:
+        registry,issues=discover(registry,lambda endpoint: decode(request(endpoint)),now.date())
+        print('Discovery issues:',issues)
+        if not any(not issue.startswith('horario_actualizado:') for issue in issues):
+            (root/'ultimo-descubrimiento').write_text(now.date().isoformat()+'\n')
+    reconcile(registry,json.loads(Path('resultados/lnac/manifest.json').read_text()),Path('.'),state)
+    for ident,row in registry.get('draws',{}).items():
+        reference=row.get('source_time')
+        if row.get('attempt_reference',reference)!=reference:
+            row.setdefault('attempt_history',[]).append({'reference':row['attempt_reference'],'attempts':row.get('attempts',{})})
+            row['attempts']={}
+        if clock_verified:row['attempt_reference']=reference
+        attempts=row.setdefault('attempts',{})
+        slot=due(row,now,attempts,clock_verified)
+        if slot is None:continue
+        attempts[str(slot)]={'time':now.isoformat(),'status':'started'}
+        write_json(path,registry)
+        raw=request('resultados2?idsorteo='+ident)
+        if not raw:
+            attempts[str(slot)]['status']='unavailable';continue
+        folder=root/ident
+        folder.mkdir(exist_ok=True)
+        snapshots=folder/'snapshots'
+        snapshots.mkdir(exist_ok=True)
+        import hashlib
+        data=raw if isinstance(raw,bytes) else raw.encode()
+        digest=hashlib.sha256(data).hexdigest()
+        snapshot=snapshots/(digest+'.json')
+        if not snapshot.exists():snapshot.write_bytes(data)
+        order=row.setdefault('snapshot_order',[])
+        if digest not in order:order.append(digest)
+        write_json(path,registry)
+        try:
+            result=process(row,[p.read_bytes() for p in [snapshots/(h+'.json') for h in order]],folder)
+        except (ValueError,KeyError,TypeError) as e:
+            result={'status':'conflicto','reason':str(e)}
+        attempts[str(slot)]['status']=result['status']
+        row['diagnostic']=result
+        write_json(path,registry)
+    write_json(path,registry)
+    return registry
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument('--state',required=True)
+    p.add_argument('--refresh',action='store_true')
+    p.add_argument('--sondeo-diagnostico',action='store_true')
+    a=p.parse_args()
+    root=Path(a.state)
+    if root.resolve().is_relative_to(Path('.').resolve()):raise ValueError('Estado de diagnóstico fuera del repositorio')
+    def request(endpoint):
+        import time
+        raw,net=fetch(BASE+endpoint,retries=0)
+        print(endpoint,net,flush=True)
+        time.sleep(8)
+        return raw
+    proof_path=root/'auditoria.json'
+    proof=json.loads(proof_path.read_text()) if proof_path.exists() else {}
+    if a.refresh:
+        proof=audit(Path('.'))
+        write_json(proof_path,proof)
+    result=cycle(proof,root,request,dt.datetime.now(MADRID),a.refresh,a.sondeo_diagnostico)
+    print(json.dumps(result,ensure_ascii=False,indent=2))
+    print('Publicación desactivada; sondeo diagnóstico opcional')
+if __name__=='__main__':main()
