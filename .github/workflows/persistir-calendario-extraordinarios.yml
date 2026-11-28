@@ -1,0 +1,36 @@
+name: Persistir calendario LNAC extraordinarios
+on:
+  push:
+    branches: ['investigacion/lnac-automatizacion-extraordinarios']
+    paths: ['.github/workflows/persistir-calendario-extraordinarios.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: lotoscan-lnac-diagnostico
+  cancel-in-progress: false
+jobs:
+  persist:
+    if: github.ref == 'refs/heads/investigacion/lnac-automatizacion-extraordinarios'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restaurar estado anterior
+        run: |
+          mkdir -p /tmp/lnac-state
+          if test -d datos/lotoscan/lnac; then cp -a datos/lotoscan/lnac/. /tmp/lnac-state/; fi
+      - name: Actualizar calendario y auditoría
+        run: |
+          python3 scripts/ciclo_lnac_extraordinarios.py --state /tmp/lnac-state --refresh
+          python3 scripts/auditar_historico_extraordinarios.py --output /tmp/lnac-state/auditoria.json
+      - name: Guardar exclusivamente estado diagnóstico
+        run: |
+          mkdir -p datos/lotoscan/lnac
+          cp -a /tmp/lnac-state/. datos/lotoscan/lnac/
+          git add -- datos/lotoscan/lnac/
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Persistir estado diagnóstico LNAC extraordinarios'
+          git push origin HEAD:investigacion/lnac-automatizacion-extraordinarios
