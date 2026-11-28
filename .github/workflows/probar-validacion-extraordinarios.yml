@@ -1,0 +1,14 @@
+name: Probar validacion extraordinarios LNAC
+on:
+  push:
+    branches: ['investigacion/lnac-automatizacion-extraordinarios']
+    paths: ['scripts/validar_extraordinario_lnac.*','.github/workflows/probar-validacion-extraordinarios.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/validar_extraordinario_lnac.py
