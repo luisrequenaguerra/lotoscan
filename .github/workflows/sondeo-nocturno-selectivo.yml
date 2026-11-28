@@ -10,9 +10,13 @@ on:
         description: 'No escribir resultados'
         type: boolean
         default: false
+  push:
+    branches: ['fix/sondeo-nueve-juegos-20261129']
+    paths: ['.github/workflows/sondeo-nocturno-selectivo.yml']
   schedule:
     # Minutos 07 y 37 para evitar saturación del inicio de hora.\n    # UTC amplio para cubrir horario de verano e invierno.
-    - cron: '7,37 18-22 * * *'
+    - cron: '7,37 18-23 * * *'
+    - cron: '17 0,1,2 * * *'
 permissions:
   contents: write
 concurrency:
@@ -35,6 +39,7 @@ jobs:
           FLAGS=""
           if [ "$FORCE" = "true" ]; then FLAGS="$FLAGS --forzar"; fi
           if [ "$READ_ONLY" = "true" ]; then FLAGS="$FLAGS --solo-lectura"; fi
+          if [ "$GITHUB_REF_NAME" = "fix/sondeo-nueve-juegos-20261129" ]; then FLAGS="$FLAGS --forzar --fecha 2026-11-28"; fi
           python scripts/sondeo_nocturno_selectivo.py $FLAGS
       - uses: actions/upload-artifact@v4
         if: always()
@@ -44,7 +49,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
       - name: Actualizar resultados consumidos por LotoScan
-        if: ${{ success() && (github.event_name == 'schedule' || inputs.solo_lectura == false) }}
+        if: ${{ success() && (github.event_name == 'schedule' || github.event_name == 'push' || inputs.solo_lectura == false) }}
         run: |
           python scripts/exportar_resultados_interfaz.py
           python - <<'PY'
@@ -56,7 +61,7 @@ jobs:
           print('Resultados disponibles en interfaz:',{k:len(v) for k,v in data['games'].items()})
           PY
       - name: Guardar resultados nuevos o revisados
-        if: ${{ success() && (github.event_name == 'schedule' || inputs.solo_lectura == false) }}
+        if: ${{ success() && (github.event_name == 'schedule' || github.event_name == 'push' || inputs.solo_lectura == false) }}
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
