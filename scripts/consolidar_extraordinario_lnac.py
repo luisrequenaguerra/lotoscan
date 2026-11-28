@@ -44,4 +44,27 @@ def self_test():
     except ValueError:pass
     else:raise AssertionError('Identidad incompatible aceptada')
     print('7 pruebas de consolidación conservadora correctas')
+    from pathlib import Path
+    tested=0
+    models=set()
+    for path in Path('resultados/lnac').glob('extra*.json'):
+        full=json.loads(path.read_text())
+        if full['modelDraw'] not in (82,101,105,112,113):continue
+        models.add(full['modelDraw'])
+        for key in ARRAYS:
+            if not full.get(key):continue
+            partial=deepcopy(full)
+            partial[key]=full[key][:-1]
+            assert merge(partial,full)==(full,[]),(path,key)
+            assert merge(full,partial)==(full,[]),(path,key)
+            tested+=2
+        for key in SCALARS:
+            if empty(full.get(key)):continue
+            partial=deepcopy(full)
+            partial[key]=None
+            assert merge(partial,full)==(full,[]),(path,key)
+            assert merge(full,partial)==(full,[]),(path,key)
+            tested+=2
+    assert models=={82,101,105,112,113}
+    print(f'{tested} pruebas con resultados históricos reales; modelos {sorted(models)}')
 if __name__=='__main__':self_test()
