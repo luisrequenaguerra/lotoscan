@@ -14,7 +14,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: ${{ github.ref == 'refs/heads/main' && 'lotoscan-historico-oficial' || 'lotoscan-lnac-diagnostico' }}
+  group: lotoscan-lnac-diagnostico
   cancel-in-progress: false
 jobs:
   diagnostic:
@@ -33,12 +33,11 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           args=()
-          if test "$REFRESH" = true || { test "$EVENT" = schedule && test "$(TZ=Europe/Madrid date +%H)" = 10; }; then
+          if test "$REFRESH" = true || { test "$EVENT" = schedule && test "$(TZ=Europe/Madrid date +%H)" -ge 10; }; then
             today=$(TZ=Europe/Madrid date +%F)
             if test "$REFRESH" = true || test "$(cat /tmp/lnac-state/ultimo-descubrimiento 2>/dev/null || true)" != "$today"; then args+=(--refresh); fi
           fi
           python3 scripts/ciclo_lnac_extraordinarios.py --state /tmp/lnac-state --sondeo-diagnostico "${args[@]}"
-          if [[ " ${args[*]} " == *" --refresh "* ]]; then TZ=Europe/Madrid date +%F > /tmp/lnac-state/ultimo-descubrimiento; fi
           git diff --exit-code
       - name: Guardar estado de investigación
         run: |
@@ -48,4 +47,5 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'Actualizar estado diagnóstico extraordinarios'
+          git pull --rebase origin "$GITHUB_REF_NAME"
           git push origin HEAD:"$GITHUB_REF_NAME"
