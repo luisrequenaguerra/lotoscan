@@ -33,7 +33,7 @@ jobs:
             if(close>=0)return chunk.slice(0,close+2);
             return chunk.split('\n')[0];
           }
-          const names=['prepare113','calc113','registerLNAC066','calcLNAC066','lnacDrawName','prepare105','prepare101','calcLNAC82','calcLNAC112'];
+          const names=['prepare108','prepare113','calc113','registerLNAC066','calcLNAC066','lnacDrawName','prepare105','prepare101','calcLNAC82','calcLNAC112'];
           // Load declarations only, without browser startup.
           const context=vm.createContext({console,LNAC_FIXTURES_066:[]});
           vm.runInContext('const LNAC_DRAWS_066={};\n'+names.map(extract).join('\n'),context);
