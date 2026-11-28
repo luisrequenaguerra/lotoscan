@@ -33,10 +33,11 @@ jobs:
             if(close>=0)return chunk.slice(0,close+2);
             return chunk.split('\n')[0];
           }
-          const names=['prepare108','prepare113','calc113','registerLNAC066','calcLNAC066','lnacDrawName','prepare105','prepare101','calcLNAC82','calcLNAC112'];
+          const names=['prepare108Core','calc108Core','label108','prepare108','prepare113','calc113','registerLNAC066','calcLNAC066','lnacDrawName','prepare105','prepare101','calcLNAC82','calcLNAC112'];
           // Load declarations only, without browser startup.
           const context=vm.createContext({console,LNAC_FIXTURES_066:[]});
-          vm.runInContext('const LNAC_DRAWS_066={};\n'+names.map(extract).join('\n'),context);
+          const declarations=['rules108','cache108'].map(n=>{const line=source.split('\n').find(l=>l.startsWith('const '+n+'='));assert(line,n);return line;});
+          vm.runInContext('const LNAC_DRAWS_066={};\n'+declarations.join('\n')+'\n'+names.map(extract).join('\n'),context);
           const manifest=JSON.parse(fs.readFileSync('resultados/lnac/manifest.json'));
           assert.equal(new Set(manifest.draws.map(x=>x.date)).size,manifest.draws.length);
           assert(manifest.draws.every(x=>x.date>='2026-01-01'||(x.date==='2025-12-22'&&x.file.endsWith('extra108_2025-12-22.json'))));
