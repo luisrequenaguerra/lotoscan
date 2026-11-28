@@ -1,0 +1,64 @@
+"""Diagnostic cycle. No publication; live result polling requires verified clock."""
+import datetime as dt
+import json
+import argparse
+from pathlib import Path
+from descubrir_calendario_lnac import discover,MADRID
+from sondeo_lnac_extraordinarios import due,reconcile
+from integrar_extraordinario_lnac import process
+from actualizar_resultados_130 import BASE,fetch,write_json
+from auditar_historico_extraordinarios import audit
+
+def cycle(state,root,request,now,refresh=False,clock_verified=False):
+    root.mkdir(parents=True,exist_ok=True)
+    path=root/'calendario.json'
+    registry=json.loads(path.read_text()) if path.exists() else {}
+    if refresh:
+        registry,issues=discover(registry,lambda endpoint: json.loads(raw) if (raw:=request(endpoint)) else None,now.date())
+        print('Discovery issues:',issues)
+    reconcile(registry,json.loads(Path('resultados/lnac/manifest.json').read_text()),Path('.'),state)
+    for ident,row in registry.get('draws',{}).items():
+        attempts=row.setdefault('attempts',{})
+        slot=due(row,now,attempts,clock_verified)
+        if slot is None:continue
+        attempts[str(slot)]={'time':now.isoformat(),'status':'started'}
+        write_json(path,registry)
+        raw=request('resultados2?idsorteo='+ident)
+        if not raw:
+            attempts[str(slot)]['status']='unavailable';continue
+        folder=root/ident
+        folder.mkdir(exist_ok=True)
+        snapshots=folder/'snapshots'
+        snapshots.mkdir(exist_ok=True)
+        import hashlib
+        data=raw if isinstance(raw,bytes) else raw.encode()
+        digest=hashlib.sha256(data).hexdigest()
+        (snapshots/(digest+'.json')).write_bytes(data)
+        try:
+            result=process(row,[p.read_bytes() for p in sorted(snapshots.glob('*.json'))],folder)
+        except (ValueError,KeyError,TypeError) as e:
+            result={'status':'conflicto','reason':str(e)}
+        attempts[str(slot)]['status']=result['status']
+        row['diagnostic']=result
+        write_json(path,registry)
+    write_json(path,registry)
+    return registry
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument('--state',required=True)
+    p.add_argument('--refresh',action='store_true')
+    a=p.parse_args()
+    root=Path(a.state)
+    if root.resolve().is_relative_to(Path('.').resolve()):raise ValueError('Estado de diagnóstico fuera del repositorio')
+    def request(endpoint):
+        import time
+        raw,net=fetch(BASE+endpoint,retries=0)
+        print(endpoint,net,flush=True)
+        time.sleep(8)
+        return raw
+    proof=audit(Path('.'))
+    result=cycle(proof,root,request,dt.datetime.now(MADRID),a.refresh,False)
+    print(json.dumps(result,ensure_ascii=False,indent=2))
+    print('Publicación y sondeo real desactivados: reloj pendiente de contraste')
+if __name__=='__main__':main()
