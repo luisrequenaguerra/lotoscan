@@ -1,0 +1,175 @@
+[
+  {
+    "fecha_sorteo": "2026-10-12 21:00:00",
+    "dia_semana": "lunes",
+    "id_sorteo": "1325309082",
+    "game_id": "LNAC",
+    "anyo": "2026",
+    "nombre": " SORTEO EXTRAORDINARIO   DÍA DE LA HISPANIDAD",
+    "lugar": "Madrid Sede Central",
+    "num_sorteo": "82",
+    "premio_bote": "0",
+    "cdc": "13253",
+    "apuestas": "0",
+    "recaudacion": "0",
+    "combinacion": {
+      "primer_premio": "77265",
+      "Segundo_premio": "43526"
+    },
+    "fraccion": "10",
+    "serie": "4",
+    "reintegros": [
+      "5",
+      "3",
+      "9"
+    ],
+    "premios": "0",
+    "fondo_bote": "0",
+    "escrutinio": [
+      {
+        "tipo": "Premio Especial",
+        "premio": "15000000",
+        "ganadores": 1
+      },
+      {
+        "tipo": "Primer Premio",
+        "premio": "130000",
+        "ganadores": 1
+      },
+      {
+        "tipo": "Segundo Premio",
+        "premio": "25000",
+        "ganadores": 1
+      },
+      {
+        "tipo": "Reintegro",
+        "premio": "15",
+        "ganadores": 1
+      },
+      {
+        "tipo": "Extracción de 4 cifras",
+        "premio": "375",
+        "ganadores": 1
+      },
+      {
+        "tipo": "Extracción de 4 cifras",
+        "premio": "375",
+        "ganadores": 1
+      },
+      {
+        "tipo": "Extracción de 4 cifras",
+        "premio": "375",
+        "ganadores": 1
+      },
+      {
+        "tipo": "Extracción de 4 cifras",
+        "premio": "375",
+        "ganadores": 1
+      },
+      {
+        "tipo": "Extracción de 4 cifras",
+        "premio": "375",
+        "ganadores": 1
+      },
+      {
+        "tipo": "Extracción de 3 cifras",
+        "premio": "75",
+        "ganadores": 1
+      },
+      {
+        "tipo": "Extracción de 3 cifras",
+        "premio": "75",
+        "ganadores": 1
+      },
+      {
+        "tipo": "Extracción de 3 cifras",
+        "premio": "75",
+        "ganadores": 1
+      },
+      {
+        "tipo": "Extracción de 3 cifras",
+        "premio": "75",
+        "ganadores": 1
+      },
+      {
+        "tipo": "Extracción de 3 cifras",
+        "premio": "75",
+        "ganadores": 1
+      },
+      {
+        "tipo": "Extracción de 3 cifras",
+        "premio": "75",
+        "ganadores": 1
+      },
+      {
+        "tipo": "Extracción de 3 cifras",
+        "premio": "75",
+        "ganadores": 1
+      },
+      {
+        "tipo": "Extracción de 3 cifras",
+        "premio": "75",
+        "ganadores": 1
+      },
+      {
+        "tipo": "Extracción de 3 cifras",
+        "premio": "75",
+        "ganadores": 1
+      },
+      {
+        "tipo": "Extracción de 3 cifras",
+        "premio": "75",
+        "ganadores": 1
+      },
+      {
+        "tipo": "Extracción de 3 cifras",
+        "premio": "75",
+        "ganadores": 1
+      },
+      {
+        "tipo": "Extracción de 3 cifras",
+        "premio": "75",
+        "ganadores": 1
+      },
+      {
+        "tipo": "Extracción de 3 cifras",
+        "premio": "75",
+        "ganadores": 1
+      },
+      {
+        "tipo": "Extracción de 3 cifras",
+        "premio": "75",
+        "ganadores": 1
+      },
+      {
+        "tipo": "Extracción de 3 cifras",
+        "premio": "75",
+        "ganadores": 1
+      },
+      {
+        "tipo": "Extracción de 2 cifras",
+        "premio": "30",
+        "ganadores": 1
+      },
+      {
+        "tipo": "Extracción de 2 cifras",
+        "premio": "30",
+        "ganadores": 1
+      },
+      {
+        "tipo": "Aproximación al Segundo premio",
+        "premio": "2475",
+        "ganadores": 1
+      },
+      {
+        "tipo": "Aproximación al Segundo premio",
+        "premio": "2475",
+        "ganadores": 1
+      }
+    ],
+    "tenthPrice": 15,
+    "apertura": "2026-09-06 00:00:00",
+    "cierre": "2026-10-12 20:30:00",
+    "estado": "cerrado"
+  }
+]
