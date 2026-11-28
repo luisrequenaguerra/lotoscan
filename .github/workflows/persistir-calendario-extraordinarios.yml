@@ -20,6 +20,15 @@ jobs:
         run: |
           mkdir -p /tmp/lnac-state
           if test -d datos/lotoscan/lnac; then cp -a datos/lotoscan/lnac/. /tmp/lnac-state/; fi
+      - name: Verificar recuperación sin nuevas consultas
+        run: |
+          if test -f /tmp/lnac-state/calendario.json; then
+            test -f /tmp/lnac-state/auditoria.json
+            cp /tmp/lnac-state/calendario.json /tmp/calendario-previo.json
+            python3 scripts/ciclo_lnac_extraordinarios.py --state /tmp/lnac-state
+            cmp /tmp/calendario-previo.json /tmp/lnac-state/calendario.json
+            echo 'Persistencia entre ejecuciones verificada'
+          fi
       - name: Actualizar calendario y auditoría
         run: |
           python3 scripts/ciclo_lnac_extraordinarios.py --state /tmp/lnac-state --refresh
