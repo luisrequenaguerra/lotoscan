@@ -20,7 +20,7 @@ def reconcile(registry,manifest,root):
         ident=str(d.get('drawIdSorteo'))
         row=registry.get('draws',{}).get(ident)
         if row and row['date']==entry['date'] and row['model']==d.get('modelDraw'):
-            row['status']='publicado'
+            row['status']='publicado' if d.get('lotoscan',{}).get('complete') is True else 'pendiente'
     return registry
 
 def due(row,now,attempts,clock_verified=False):
@@ -29,8 +29,11 @@ def due(row,now,attempts,clock_verified=False):
     if not clock_verified:return None
     start=dt.datetime.fromisoformat(row['source_time'].replace('Z','+00:00')).astimezone(MADRID)
     elapsed=(now-start).total_seconds()/60
-    eligible=[x for x in OFFSETS if x<=elapsed and str(x) not in attempts]
-    return max(eligible) if eligible else None
+    eligible=[x for x in OFFSETS if x<=elapsed]
+    if not eligible:return None
+    slot=max(eligible)
+    if elapsed-slot>=30 or any(int(a)>=slot for a in attempts):return None
+    return slot
 
 def capture(row,raw,root):
     d=json.loads(raw)
@@ -49,6 +52,9 @@ def self_test():
     assert due(row,start,{},True) is None
     assert due(row,start+dt.timedelta(minutes=60),{},True)==60
     assert due(row,start+dt.timedelta(minutes=95),{'60':True},True)==90
+    assert due(row,start+dt.timedelta(minutes=95),{'90':True},True) is None
+    assert due(row,start+dt.timedelta(minutes=3000),{},True) is None
+    assert due(row,start+dt.timedelta(minutes=300),{},True) is None
     assert due(row,start+dt.timedelta(minutes=95),{},False) is None
     assert due(dict(row,status='publicado'),start+dt.timedelta(hours=2),{},True) is None
     assert due(dict(row,kind='navidad',model=108),start+dt.timedelta(hours=2),{},True) is None
@@ -67,6 +73,8 @@ def self_test():
         else:raise AssertionError('Identidad incorrecta aceptada')
         p=root/'result.json';write_json(p,dict(drawIdSorteo=row['id'],modelDraw=82))
         reg={'draws':{row['id']:row.copy()}}
+        assert reconcile(reg,{'draws':[{'date':row['date'],'file':'./result.json'}]},root)['draws'][row['id']]['status']=='pendiente'
+        write_json(p,dict(drawIdSorteo=row['id'],modelDraw=82,lotoscan={'complete':True}))
         assert reconcile(reg,{'draws':[{'date':row['date'],'file':'./result.json'}]},root)['draws'][row['id']]['status']=='publicado'
     print('Pruebas de planificación, captura y reconciliación correctas')
 
