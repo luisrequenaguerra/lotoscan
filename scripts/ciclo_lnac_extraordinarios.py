@@ -9,13 +9,19 @@ from integrar_extraordinario_lnac import process
 from actualizar_resultados_130 import BASE,fetch,write_json
 from auditar_historico_extraordinarios import audit
 
+def decode(raw):
+    try:return json.loads(raw) if raw else None
+    except (ValueError,TypeError):return None
+
 def cycle(state,root,request,now,refresh=False,clock_verified=False):
     root.mkdir(parents=True,exist_ok=True)
     path=root/'calendario.json'
     registry=json.loads(path.read_text()) if path.exists() else {}
     if refresh:
-        registry,issues=discover(registry,lambda endpoint: json.loads(raw) if (raw:=request(endpoint)) else None,now.date())
+        registry,issues=discover(registry,lambda endpoint: decode(request(endpoint)),now.date())
         print('Discovery issues:',issues)
+        if not any(not issue.startswith('horario_actualizado:') for issue in issues):
+            (root/'ultimo-descubrimiento').write_text(now.date().isoformat()+'\n')
     reconcile(registry,json.loads(Path('resultados/lnac/manifest.json').read_text()),Path('.'),state)
     for ident,row in registry.get('draws',{}).items():
         reference=row.get('source_time')
