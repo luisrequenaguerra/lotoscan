@@ -18,6 +18,11 @@ def cycle(state,root,request,now,refresh=False,clock_verified=False):
         print('Discovery issues:',issues)
     reconcile(registry,json.loads(Path('resultados/lnac/manifest.json').read_text()),Path('.'),state)
     for ident,row in registry.get('draws',{}).items():
+        reference=row.get('source_time')
+        if row.get('attempt_reference',reference)!=reference:
+            row.setdefault('attempt_history',[]).append({'reference':row['attempt_reference'],'attempts':row.get('attempts',{})})
+            row['attempts']={}
+        if clock_verified:row['attempt_reference']=reference
         attempts=row.setdefault('attempts',{})
         slot=due(row,now,attempts,clock_verified)
         if slot is None:continue
@@ -33,9 +38,13 @@ def cycle(state,root,request,now,refresh=False,clock_verified=False):
         import hashlib
         data=raw if isinstance(raw,bytes) else raw.encode()
         digest=hashlib.sha256(data).hexdigest()
-        (snapshots/(digest+'.json')).write_bytes(data)
+        snapshot=snapshots/(digest+'.json')
+        if not snapshot.exists():snapshot.write_bytes(data)
+        order=row.setdefault('snapshot_order',[])
+        if digest not in order:order.append(digest)
+        write_json(path,registry)
         try:
-            result=process(row,[p.read_bytes() for p in sorted(snapshots.glob('*.json'))],folder)
+            result=process(row,[p.read_bytes() for p in [snapshots/(h+'.json') for h in order]],folder)
         except (ValueError,KeyError,TypeError) as e:
             result={'status':'conflicto','reason':str(e)}
         attempts[str(slot)]['status']=result['status']
@@ -48,6 +57,7 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument('--state',required=True)
     p.add_argument('--refresh',action='store_true')
+    p.add_argument('--sondeo-diagnostico',action='store_true')
     a=p.parse_args()
     root=Path(a.state)
     if root.resolve().is_relative_to(Path('.').resolve()):raise ValueError('Estado de diagnóstico fuera del repositorio')
@@ -58,7 +68,7 @@ def main():
         time.sleep(8)
         return raw
     proof=audit(Path('.'))
-    result=cycle(proof,root,request,dt.datetime.now(MADRID),a.refresh,False)
+    result=cycle(proof,root,request,dt.datetime.now(MADRID),a.refresh,a.sondeo_diagnostico)
     print(json.dumps(result,ensure_ascii=False,indent=2))
-    print('Publicación y sondeo real desactivados: reloj pendiente de contraste')
+    print('Publicación desactivada; sondeo diagnóstico opcional')
 if __name__=='__main__':main()
