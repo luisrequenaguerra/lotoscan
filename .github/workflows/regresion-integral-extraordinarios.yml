@@ -24,4 +24,6 @@ jobs:
       - run: python scripts/consolidar_extraordinario_lnac.py
       - run: python scripts/test_ciclo_lnac_extraordinarios.py
       - run: python scripts/actualizar_lnac_ordinaria.py --self-test
+      - run: python scripts/sondeo_lnac_extraordinarios.py --self-test
+      - run: python scripts/certificar_extraordinario_lnac.py
       - run: git diff --exit-code
