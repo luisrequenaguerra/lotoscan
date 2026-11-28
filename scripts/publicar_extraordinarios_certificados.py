@@ -1,0 +1,44 @@
+"""Publish only certified new draws; caller serializes manifest writers."""
+import json,tempfile,os
+from pathlib import Path
+from certificar_extraordinario_lnac import certify
+from actualizar_resultados_130 import BASE,fetch,write_json
+
+def publish(state,history,request):
+    registry=json.loads((state/'calendario.json').read_text())
+    published=[]
+    for ident,row in registry.get('draws',{}).items():
+        if row.get('kind')!='extraordinario' or row.get('status')=='publicado' or row.get('diagnostic',{}).get('status')!='validacion_motor_correcta':continue
+        source=state/ident/'consolidado.json'
+        if not source.exists():continue
+        manifest=json.loads((history/'manifest.json').read_text())
+        if any(x['date']==row['date'] for x in manifest['draws']):continue
+        raw=request('fecha2?game_id=LNAC&fecha_sorteo='+row['date'].replace('-',''))
+        if not raw:continue
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                dest=Path(tmp)/'certified'
+                entry=certify(row,source,json.loads(raw),history,dest)
+                name=Path(entry['file']).name
+                target=history/name
+                if target.exists():raise ValueError('Archivo existente')
+                write_json(target,json.loads((dest/name).read_text()))
+                write_json(history/'manifest.json',json.loads((dest/'manifest.json').read_text()))
+                published.append(entry)
+        except (ValueError,KeyError,TypeError) as exc:
+            print('Publicación bloqueada',ident,str(exc),flush=True)
+    return published
+
+def main():
+    import argparse,time
+    p=argparse.ArgumentParser()
+    p.add_argument('--state',required=True)
+    p.add_argument('--history',required=True)
+    a=p.parse_args()
+    def request(endpoint):
+        raw,net=fetch(BASE+endpoint,retries=0)
+        print(endpoint,net,flush=True)
+        time.sleep(8)
+        return raw
+    print(publish(Path(a.state),Path(a.history),request))
+if __name__=='__main__':main()
