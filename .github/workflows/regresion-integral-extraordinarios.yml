@@ -1,0 +1,27 @@
+name: Regresion integral extraordinarios
+on:
+  push:
+    branches: ['investigacion/lnac-automatizacion-extraordinarios']
+    paths: ['.github/workflows/regresion-integral-extraordinarios.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_*.py' -v
+      - run: python scripts/auditar_integridad_historico.py
+      - run: python scripts/comprobar_boletos_134.py --informe salida_134
+      - run: python scripts/comprobar_especiales_1351.py --informe salida_1351
+      - run: python scripts/validar_extraordinario_lnac.py
+      - run: node scripts/test_lnac_especiales_automaticos.js
+      - run: python scripts/consolidar_extraordinario_lnac.py
+      - run: python scripts/test_ciclo_lnac_extraordinarios.py
+      - run: python scripts/actualizar_lnac_ordinaria.py --self-test
+      - run: git diff --exit-code
