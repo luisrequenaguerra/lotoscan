@@ -1,0 +1,44 @@
+name: Actualizar LNAC extraordinarios
+on:
+  workflow_dispatch:
+    inputs:
+      refresh:
+        description: Actualizar calendario
+        type: boolean
+        default: false
+  push:
+    branches: ['investigacion/lnac-automatizacion-extraordinarios']
+    paths: ['.github/workflows/actualizar-lnac-extraordinarios.yml']
+permissions:
+  contents: write
+concurrency:
+  group: lotoscan-lnac-diagnostico
+  cancel-in-progress: false
+jobs:
+  diagnostic:
+    if: github.ref == 'refs/heads/investigacion/lnac-automatizacion-extraordinarios'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Recuperar estado
+        run: |
+          mkdir -p /tmp/lnac-state
+          cp -a datos/lotoscan/lnac/. /tmp/lnac-state/
+      - name: Ejecutar ciclo selectivo sin publicación
+        env:
+          REFRESH: ${{ inputs.refresh }}
+        run: |
+          args=()
+          if test "$REFRESH" = true; then args+=(--refresh); fi
+          python3 scripts/ciclo_lnac_extraordinarios.py --state /tmp/lnac-state --sondeo-diagnostico "${args[@]}"
+          git diff --exit-code
+      - name: Guardar estado de investigación
+        run: |
+          cp -a /tmp/lnac-state/. datos/lotoscan/lnac/
+          git add -- datos/lotoscan/lnac/
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Actualizar estado diagnóstico extraordinarios'
+          git push origin HEAD:investigacion/lnac-automatizacion-extraordinarios
