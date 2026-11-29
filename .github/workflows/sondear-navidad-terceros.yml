@@ -1,12 +1,11 @@
 name: Sondear Navidad terceros
 on:
-  push:
-    branches: ['investigacion/lnac-navidad']
-    paths: ['.github/workflows/sondear-navidad-terceros.yml','scripts/sondear_navidad_terceros.py']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   audit:
+    if: ${{ false }} # Retired live experiment; use current protected workflows.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
