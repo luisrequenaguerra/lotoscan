@@ -13,6 +13,8 @@ on:
     paths: ['.github/workflows/actualizar-lnac-extraordinarios.yml']
 permissions:
   contents: write
+env:
+  LOTOSCAN_HTTP_STATE: datos/lotoscan/control_http/estado.json
 concurrency:
   group: lotoscan-historico-oficial
   cancel-in-progress: false
@@ -31,7 +33,6 @@ jobs:
         env:
           REFRESH: ${{ inputs.refresh }}
           EVENT: ${{ github.event_name }}
-          LOTOSCAN_HTTP_STATE: /tmp/lnac-state/estado-http.json
         run: |
           args=()
           if test "$REFRESH" = true; then
@@ -40,7 +41,7 @@ jobs:
             args+=(--refresh-auto)
           fi
           python3 scripts/ciclo_lnac_extraordinarios.py --state /tmp/lnac-state --sondeo-diagnostico "${args[@]}"
-          git diff --exit-code
+          git diff --exit-code -- . ':!datos/lotoscan/control_http/estado.json'
       - name: Guardar estado de investigación
         run: |
           cp -a /tmp/lnac-state/. datos/lotoscan/lnac/
@@ -49,5 +50,17 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'Actualizar estado diagnóstico extraordinarios'
-          git pull --rebase origin "$GITHUB_REF_NAME"
+          git pull --rebase --autostash origin "$GITHUB_REF_NAME"
           git push origin HEAD:"$GITHUB_REF_NAME"
+      - name: Conservar protección HTTP compartida
+        if: always() && github.ref == 'refs/heads/main'
+        run: |
+          if [ ! -f "$LOTOSCAN_HTTP_STATE" ]; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- "$LOTOSCAN_HTTP_STATE"
+          if ! git diff --cached --quiet -- "$LOTOSCAN_HTTP_STATE"; then
+            git commit -m 'LotoScan: conservar protección HTTP SELAE' -- "$LOTOSCAN_HTTP_STATE"
+            git pull --rebase --autostash origin main
+            git push origin HEAD:main
+          fi
