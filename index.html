@@ -681,6 +681,35 @@ async function loadOfficialUi(){
  }catch(error){officialUiState='Resultados oficiales no disponibles: '+error.message}
  renderTickets();renderOfficialResults();renderLatestDraws();
 }
+// Validate the normalized official result before any prize calculation.
+function officialUiIntegrity(draw,game,t){
+ const counts={BONO:6,LAPR:7,EMIL:13,ELGR:9,EDMS:6,LAQU:6,QGOL:5,LOTU:8,QUPL:5};
+ const integer=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
+ const unique=(v,count,max)=>Array.isArray(v)&&v.length===count&&new Set(v).size===count&&v.every(n=>integer(n,1,max));
+ const amount=r=>r&&/^[0-9]+(?:\.[0-9]+)?$/.test(String(r.amount_eur))&&Number.isFinite(Number(r.amount_eur));
+ const rowsValid=(product,count)=>{
+  if(!Array.isArray(draw.prizes)||draw.prizes.some(r=>!r||typeof r!=='object'))return false;
+  const rows=draw.prizes.filter(r=>r.product===product);
+  if(rows.length!==count)return false;
+  return rows.every((r,i)=>{
+   const code=r.category_code==null&&['EMIL','EDMS'].includes(product)?Number(String(r.category_label??'').trim().match(/^(\d+)ª/)?.[1]):Number(r.category_code);
+   return code===i+1&&amount(r);
+  });
+ };
+ if(!rowsValid(game,counts[game]))return 'Escrutinio oficial incompleto o categorías inválidas, duplicadas o desordenadas.';
+ const r=draw.result||{};
+ if(['BONO','LAPR','EMIL'].includes(game)){
+  if(!unique(r.numbers,game==='EMIL'?5:6,game==='EMIL'?50:49))return 'Combinación oficial inválida o incompleta.';
+  if(game==='EMIL'){
+   if(!unique(r.stars,2,12))return 'Estrellas oficiales inválidas o incompletas.';
+  }else if(!integer(r.complementary,1,49)||r.numbers.includes(r.complementary)||!integer(r.reintegro,0,9))return 'Complementario o reintegro oficial inválido.';
+ }
+ if(game!=='QUPL'&&!ticketEntries(t).length)return 'No hay apuestas válidas para comprobar.';
+ if(game==='LAPR'&&t.joker&&!rowsValid('JOKER',7))return 'Escrutinio Joker incompleto o inválido.';
+ if(game==='EMIL'&&t.elMillon&&!rowsValid('EL_MILLON',1))return 'Escrutinio El Millón incompleto o inválido.';
+ if(game==='LAQU'&&t.elige8!=null&&!rowsValid('ELIGE8',1))return 'Escrutinio Elige8 incompleto o inválido.';
+ return null;
+}
 function officialUiCheck(t){
  const zero=(row)=>row&&row.amount_eur!=null&&/^[0-9]+(?:\.[0-9]+)?$/.test(String(row.amount_eur))&&Number(row.amount_eur)===0&&String(row.winners)==='0';
  const noAward=components=>({state:'matched_unpaid',prize:0,components,receiptVerified:false,category:'Categoría sin acertantes registrados',message:'La combinación coincide con una categoría ganadora, pero SELAE registra cero acertantes y no asigna importe. La coincidencia no acredita derecho de cobro.',source:'SELAE · histórico normalizado'});
@@ -689,6 +718,8 @@ function officialUiCheck(t){
  if(!t.date)return {state:'pending',message:'Indica la fecha del sorteo.'};
  const draw=OFFICIAL_DRAWS_UI[game]?.[t.date];
  if(!draw)return {state:'pending',message:'No hay escrutinio oficial normalizado disponible para esta fecha. No se atribuye premio ni ausencia de premio.'};
+ const integrityIssue=officialUiIntegrity(draw,game,t);
+ if(integrityIssue)return {state:'pending',message:integrityIssue,source:'SELAE · histórico normalizado'};
  if(game==='ELGR'||game==='EDMS'){
   const count=game==='ELGR'?5:6,max=game==='ELGR'?54:40,extraMax=game==='ELGR'?9:5;
   const winning=draw.result?.numbers,extraWinner=game==='ELGR'?draw.result?.key_number:draw.result?.dream;
