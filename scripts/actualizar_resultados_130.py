@@ -28,36 +28,55 @@ HEADERS={'User-Agent':'Mozilla/5.0 (compatible; LotoScan/1.30; official-results-
          'Accept':'application/json, text/javascript, */*;q=0.8'}
 MAX_BYTES=2_000_000
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+def open_once(request, timeout):
+    return urllib.request.build_opener(NoRedirect()).open(request, timeout=timeout)
+
 def fetch(url, retries=2):
     global _control
     if _control is None:
         _control=Control(os.environ.get("LOTOSCAN_HTTP_STATE","salida_control_http/estado.json"))
     start=len(_control.attempts)
     def report(meta):
-        return {**meta,"intentos_http":_control.attempts[start:]}
-    for attempt in range(min(retries,2)+1):
+        return {**meta,"intentos_http":_control.attempts[start:],"redirecciones_http":redirects}
+    attempt=0
+    redirects=0
+    while attempt<=min(retries,2):
         if not _control.before():
             return None,report({"http":None,"error":"circuito_abierto","hasta":_control.state["until"]})
         try:
-            with urllib.request.urlopen(urllib.request.Request(url,headers=HEADERS),timeout=22) as response:
+            with open_once(urllib.request.Request(url,headers=HEADERS),timeout=22) as response:
                 _control.after(response.status)
                 data=response.read(MAX_BYTES+1)
                 if len(data)>MAX_BYTES: return None,report({"http":response.status,"error":"respuesta_excesiva"})
                 return data,report({"http":response.status,"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()})
         except urllib.error.HTTPError as e:
             _control.after(e.code,e.headers.get("Retry-After") if e.headers else None)
+            if e.code in (301,302,303,307,308):
+                location=e.headers.get("Location") if e.headers else None
+                target=urllib.parse.urljoin(url,location or "")
+                parsed=urllib.parse.urlsplit(target)
+                if not location or redirects>=3 or parsed.scheme!="https" or parsed.hostname not in ("www.loteriasyapuestas.es","loteriasyapuestas.es") or parsed.username or parsed.password:
+                    return None,report({"http":e.code,"error":"redireccion_no_admitida"})
+                redirects+=1
+                url=target
+                continue
             err={"http":e.code,"error":"HTTP_"+str(e.code)}
             if e.code not in (500,502,503,504): return None,report(err)
         except (OSError,TimeoutError) as e:
             err={"http":None,"error":type(e).__name__}
         if attempt<min(retries,2): _control.retry_delay(attempt)
+        attempt+=1
     return None,report(err)
 
 def http_summary(rows):
     counts=[len(r.get("intentos_http",[])) for r in rows]
     return {"consultas_solicitadas":sum("intentos_http" in r for r in rows),
             "intentos_http":sum(counts),
-            "reintentos_http":sum(max(0,n-1) for n in counts),
+            "reintentos_http":sum(max(0,n-1-r.get("redirecciones_http",0)) for n,r in zip(counts,rows)),
             "consultas_evitadas":sum(r.get("error")=="circuito_abierto" for r in rows)}
 
 def candidates(raw,code,day):
