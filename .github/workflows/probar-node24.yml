@@ -1,0 +1,26 @@
+name: Probar acciones Node 24
+on:
+  push:
+    branches: [mantenimiento/node24-20261129]
+    paths: ['.github/workflows/probar-node24.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    if: github.ref == 'refs/heads/mantenimiento/node24-20261129'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: |
+          python3 scripts/probar_control_peticiones.py
+          python3 scripts/probar_proteccion_historico.py
+          mkdir -p salida_node24
+          echo OK > salida_node24/resultado.txt
+      - uses: actions/upload-artifact@v6
+        with:
+          name: prueba-node24
+          path: salida_node24/

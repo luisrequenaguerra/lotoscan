@@ -23,8 +23,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
       - name: Consultar solo juegos previstos y pendientes
@@ -36,7 +36,7 @@ jobs:
           if [ "$FORCE" = "true" ]; then FLAGS="$FLAGS --forzar"; fi
           if [ "$READ_ONLY" = "true" ]; then FLAGS="$FLAGS --solo-lectura"; fi
           python scripts/sondeo_nocturno_selectivo.py $FLAGS
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: lotoscan-sondeo-nocturno
