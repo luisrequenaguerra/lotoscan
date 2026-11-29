@@ -10,7 +10,7 @@ import urllib.parse
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from actualizar_resultados_130 import BASE, GAMES, candidates, fetch, quality, update, write_json
+from actualizar_resultados_130 import http_summary, BASE, GAMES, candidates, fetch, quality, update, write_json
 
 CODES={k:v for k,v in GAMES.items() if v!="LNAC"}
 TZ=ZoneInfo("Europe/Madrid")
@@ -72,6 +72,7 @@ def run(args):
         "protegidos":sum(r["accion"]=="protegido" for r in report["sorteos"]),
         "sin_cambios":sum(r["accion"]=="sin_cambios" for r in report["sorteos"]),
         "juegos_con_sorteo":sorted({r["game_id"] for r in report["sorteos"]})}
+    report['resumen'].update(http_summary(report['consultas']))
     write_json(output/"informe.json",report)
     # 403/406/503 no deben borrar histórico ni convertir un fallo en «sin sorteo».
     # El próximo ciclo vuelve a consultar toda la ventana y recupera pendientes.
