@@ -1,13 +1,11 @@
 name: Investigar contraste extraordinarios
 on:
   workflow_dispatch:
-  push:
-    branches: ['investigacion/lnac-automatizacion-extraordinarios']
-    paths: ['.github/workflows/investigar-contraste-extraordinarios.yml']
 permissions:
   contents: read
 jobs:
   contrast:
+    if: ${{ false }} # Retired live experiment; use current protected workflows.
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
