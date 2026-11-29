@@ -3,7 +3,7 @@ import datetime as dt
 import json
 import argparse
 from pathlib import Path
-from descubrir_calendario_lnac import discover,MADRID
+from descubrir_calendario_lnac import discover,discover_incremental,MADRID
 from sondeo_lnac_extraordinarios import due,reconcile
 from integrar_extraordinario_lnac import process
 from actualizar_resultados_130 import BASE,fetch,write_json
@@ -35,7 +35,7 @@ def cycle(state,root,request,now,refresh=False,clock_verified=False):
     registry=json.loads(path.read_text()) if path.exists() else {}
     if refresh:
         (root/'ultimo-intento-descubrimiento').write_text(now.date().isoformat()+'\n')
-        registry,issues=discover(registry,lambda endpoint: decode(request(endpoint)),now.date())
+        registry,issues=discover_incremental(registry,lambda endpoint: decode(request(endpoint)),now.date())
         print('Discovery issues:',issues)
         if not any(not issue.startswith('horario_actualizado:') for issue in issues):
             (root/'ultimo-descubrimiento').write_text(now.date().isoformat()+'\n')
