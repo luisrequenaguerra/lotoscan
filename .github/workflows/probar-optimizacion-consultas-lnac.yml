@@ -2,7 +2,7 @@ name: Probar optimizacion consultas LNAC offline
 on:
   push:
     branches: ['investigacion/optimizacion-consultas-lnac']
-    paths: ['scripts/test_optimizacion_consultas_lnac.py','scripts/ciclo_lnac_extraordinarios.py','.github/workflows/probar-optimizacion-consultas-lnac.yml']
+    paths: ['scripts/test_optimizacion_consultas_lnac.py','scripts/ciclo_lnac_extraordinarios.py','scripts/descubrir_calendario_lnac.py','scripts/test_descubrimiento_incremental_lnac.py','scripts/test_control_global_workflows.py','.github/workflows/probar-optimizacion-consultas-lnac.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,6 +16,7 @@ jobs:
           python-version: '3.11'
       - run: |
           python -m pip install PyYAML
+          python scripts/test_descubrimiento_incremental_lnac.py -v
           python scripts/test_control_global_workflows.py -v
           python scripts/test_optimizacion_consultas_lnac.py -v
           python scripts/descubrir_calendario_lnac.py --self-test
