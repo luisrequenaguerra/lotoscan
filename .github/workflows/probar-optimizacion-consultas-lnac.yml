@@ -1,0 +1,21 @@
+name: Probar optimizacion consultas LNAC offline
+on:
+  push:
+    branches: ['investigacion/optimizacion-consultas-lnac']
+    paths: ['scripts/test_optimizacion_consultas_lnac.py','scripts/ciclo_lnac_extraordinarios.py','.github/workflows/probar-optimizacion-consultas-lnac.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: |
+          python scripts/test_optimizacion_consultas_lnac.py -v
+          python scripts/descubrir_calendario_lnac.py --self-test
+          python scripts/sondeo_lnac_extraordinarios.py --self-test
+          python scripts/actualizar_lnac_ordinaria.py --self-test
