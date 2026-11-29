@@ -1,8 +1,5 @@
 name: Persistir calendario LNAC extraordinarios
 on:
-  push:
-    branches: ['investigacion/lnac-automatizacion-extraordinarios']
-    paths: ['.github/workflows/persistir-calendario-extraordinarios.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -11,7 +8,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   persist:
-    if: github.ref == 'refs/heads/investigacion/lnac-automatizacion-extraordinarios'
+    if: ${{ false }} # Retired live experiment; use current protected workflows.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
