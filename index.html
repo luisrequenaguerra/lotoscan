@@ -2111,7 +2111,14 @@ function prepare108(d){
   for(const x of (Array.isArray(d[key])?d[key]:[d[key]])){if(!x||Object.hasOwn(majors,x.decimo))throw Error('Premio inválido');majors[x.decimo]=[{categoria:c}];}
  }
  const pedreas=d.extraccionesDeCincoCifras.map(x=>{if(x.prize!==10000)throw Error('Pedrea inválida');return x.decimo;});
- const p=prepare108Core(majors,pedreas);cache108.set(d,p);return p;
+ const p=prepare108Core(majors,pedreas);
+ // The official major amounts include applicable supplementary prizes.
+ for(const key of ['primerPremio','segundoPremio','tercerosPremios','cuartosPremios','quintosPremios']){
+  for(const x of (Array.isArray(d[key])?d[key]:[d[key]])){
+   if(!Number.isSafeInteger(x.prize)||x.prize!==calc108Core(p,x.decimo).cents)throw Error('Importe principal de Navidad incoherente');
+  }
+ }
+ cache108.set(d,p);return p;
 }
 function label108(c){
  if(c==='pedrea')return 'Pedrea';if(c==='reintegro')return 'Reintegro';
