@@ -1,12 +1,11 @@
 name: Incorporar Navidad 2025
 on:
-  push:
-    branches: ['investigacion/lnac-navidad']
-    paths: ['.github/workflows/incorporar-navidad-2025.yml']
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
   historico:
+    if: ${{ false }} # Retired live experiment; use current protected workflows.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
