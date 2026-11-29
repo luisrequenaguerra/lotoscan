@@ -337,8 +337,8 @@ nav button{font-size:.75rem;color:#62675c;min-width:0;flex:1;min-height:44px}
 <form class="panel" onsubmit="saveManualTicket(event)">
   <label class="formlabel" for="manualNumber">Número (5 cifras)</label><input id="manualNumber" inputmode="numeric" maxlength="5" pattern="[0-9]{5}" placeholder="Ej. 25389" required>
   <div class="formrow"><div><label class="formlabel" for="manualSeries">Serie</label><input id="manualSeries" type="number" min="1" placeholder="28"></div><div><label class="formlabel" for="manualFraction">Fracción</label><input id="manualFraction" type="number" min="1" placeholder="7"></div></div>
-  <label class="formlabel" for="manualDate">Fecha del sorteo</label><input id="manualDate" type="date" required>
-  <div class="formrow"><div><label class="formlabel" for="manualCode">Código sorteo</label><input id="manualCode" placeholder="102/26"></div><div><label class="formlabel" for="manualPrice">Precio (€)</label><input id="manualPrice" type="number" min="0" step="0.01" value="20" required></div></div>
+  <label class="formlabel" for="manualDate">Fecha del sorteo</label><input id="manualDate" type="date" onchange="syncManualLNACPrice(true)" required>
+  <div class="formrow"><div><label class="formlabel" for="manualCode">Código sorteo</label><input id="manualCode" placeholder="102/26"></div><div><label class="formlabel" for="manualPrice">Precio (€)</label><input id="manualPrice" type="number" min="0" step="0.01" placeholder="Según sorteo" required></div></div>
   <button class="primary" type="submit" style="width:100%;background:#65715c;color:white;margin-top:8px">Guardar décimo</button>
 </form>
 </section>
@@ -682,6 +682,36 @@ async function loadOfficialUi(){
  renderTickets();renderOfficialResults();renderLatestDraws();
 }
 function officialUiCheck(t){
+// Validate the normalized official result before any prize calculation.
+function officialUiIntegrity(draw,game,t){
+ const counts={BONO:6,LAPR:7,EMIL:13,ELGR:9,EDMS:6,LAQU:6,QGOL:5,LOTU:8,QUPL:5};
+ const integer=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
+ const unique=(v,count,max)=>Array.isArray(v)&&v.length===count&&new Set(v).size===count&&v.every(n=>integer(n,1,max));
+ const amount=r=>r&&/^[0-9]+(?:\.[0-9]+)?$/.test(String(r.amount_eur))&&Number.isFinite(Number(r.amount_eur));
+ const rowsValid=(product,count)=>{
+  if(!Array.isArray(draw.prizes)||draw.prizes.some(r=>!r||typeof r!=='object'))return false;
+  const rows=draw.prizes.filter(r=>r.product===product);
+  if(rows.length!==count)return false;
+  return rows.every((r,i)=>{
+   const code=r.category_code==null&&['EMIL','EDMS'].includes(product)?Number(String(r.category_label??'').trim().match(/^(\d+)ª/)?.[1]):Number(r.category_code);
+   return code===i+1&&amount(r);
+  });
+ };
+ if(!rowsValid(game,counts[game]))return 'Escrutinio oficial incompleto o categorías inválidas, duplicadas o desordenadas.';
+ const r=draw.result||{};
+ if(['BONO','LAPR','EMIL'].includes(game)){
+  if(!unique(r.numbers,game==='EMIL'?5:6,game==='EMIL'?50:49))return 'Combinación oficial inválida o incompleta.';
+  if(game==='EMIL'){
+   if(!unique(r.stars,2,12))return 'Estrellas oficiales inválidas o incompletas.';
+  }else if(!integer(r.complementary,1,49)||r.numbers.includes(r.complementary)||!integer(r.reintegro,0,9))return 'Complementario o reintegro oficial inválido.';
+ }
+ if(game!=='QUPL'&&!ticketEntries(t).length)return 'No hay apuestas válidas para comprobar.';
+ if(game==='LAPR'&&t.joker&&!rowsValid('JOKER',7))return 'Escrutinio Joker incompleto o inválido.';
+ if(game==='EMIL'&&t.elMillon&&!rowsValid('EL_MILLON',1))return 'Escrutinio El Millón incompleto o inválido.';
+ if(game==='LAQU'&&t.elige8!=null&&!rowsValid('ELIGE8',1))return 'Escrutinio Elige8 incompleto o inválido.';
+ return null;
+}
+
  const zero=(row)=>row&&row.amount_eur!=null&&/^[0-9]+(?:\.[0-9]+)?$/.test(String(row.amount_eur))&&Number(row.amount_eur)===0&&String(row.winners)==='0';
  const noAward=components=>({state:'matched_unpaid',prize:0,components,receiptVerified:false,category:'Categoría sin acertantes registrados',message:'La combinación coincide con una categoría ganadora, pero SELAE registra cero acertantes y no asigna importe. La coincidencia no acredita derecho de cobro.',source:'SELAE · histórico normalizado'});
  const game={bonoloto:'BONO',primitiva:'LAPR',euromillones:'EMIL',gordo:'ELGR',eurodreams:'EDMS',quiniela:'LAQU',quinigol:'QGOL',lototurf:'LOTU',quintuple_plus:'QUPL',quintuple:'QUPL'}[t.game];
@@ -689,6 +719,8 @@ function officialUiCheck(t){
  if(!t.date)return {state:'pending',message:'Indica la fecha del sorteo.'};
  const draw=OFFICIAL_DRAWS_UI[game]?.[t.date];
  if(!draw)return {state:'pending',message:'No hay escrutinio oficial normalizado disponible para esta fecha. No se atribuye premio ni ausencia de premio.'};
+ const integrityIssue=officialUiIntegrity(draw,game,t);
+ if(integrityIssue)return {state:'pending',message:integrityIssue,source:'SELAE · histórico normalizado'};
  if(game==='ELGR'||game==='EDMS'){
   const count=game==='ELGR'?5:6,max=game==='ELGR'?54:40,extraMax=game==='ELGR'?9:5;
   const winning=draw.result?.numbers,extraWinner=game==='ELGR'?draw.result?.key_number:draw.result?.dream;
@@ -1266,6 +1298,7 @@ function openSpecificEditor(t){let fields='';const g=t.game;const entries=ticket
  if(g==='quintuple_plus')editSelections.races=(Array.isArray(t.racePicks)&&t.racePicks.length===6?t.racePicks:editTokens(entries[0])).map(x=>x==null?null:Number(x));while(editSelections.races.length<6)editSelections.races.push(null);
  if(g==='quiniela'){editSelections.sports=String(entries[0]||'').replace(/\s/g,'').split('').slice(0,14);editSelections.pleno=String(t.extra||'').split('-')}
  if(g==='quinigol')editSelections.sports=String(entries[0]||'').split(/\s*,\s*/).map(x=>x.split('-')); 
+ if(entries.length>1)fields+='<p class="notice">Este boleto contiene '+entries.length+' apuestas. Aquí puedes editar la primera; las otras '+(entries.length-1)+' se conservan. Los datos comunes se aplican al boleto completo.</p>';
  fields+='<p class="ticketmeta">Toca los números o pronósticos para modificarlos. Los actuales aparecen seleccionados.</p><div id="editSelectionBoard"></div>';
  if(g==='euromillones')fields+=editorField('Código El Millón (opcional)','editGameMillion',t.elMillon);
  if(g==='primitiva')fields+=editorField('Joker (opcional)','editGameJoker',t.joker);
@@ -1281,12 +1314,24 @@ function saveEditedGameTicket(event){event.preventDefault();const t=tickets.find
  else if(g==='quinigol'){const matches=editSelections.sports.map(p=>p.join('-'));if(matches.length!==6||matches.some(x=>!/^[012M]-[012M]$/.test(x))){alert('Completa los seis resultados.');return}entries=[matches.join(', ')]}
  else if(g==='quintuple_plus'){const picks=editSelections.races;if(picks.length!==6||picks.some(n=>!Number.isInteger(n)||n<1||n>20)||picks[4]===picks[5]){alert('Completa los seis dorsales.');return}update.racePicks=picks.slice();entries=[picks.map(n=>String(n).padStart(2,'0')).join(' ')];extra=String(picks[5])}
  else return;
+ // The visual editor edits the first entry only. Preserve every other stored entry.
+ const originalEntries=ticketEntries(t);
+ entries=entries.concat(originalEntries.slice(1));
  const replacement={...t,number:entries[0],entries,extra,date,price,code:val('editGameCode'),...update};const idx=tickets.indexOf(t);const original=tickets[idx];tickets[idx]=replacement;if(!persistTickets()){tickets[idx]=original;return}renderTickets();openTicket(replacement.id)
 }
 function saveEditedTicket(e){e.preventDefault();const t=tickets.find(x=>x.id===currentTicketId);if(!t)return;const number=document.getElementById('editNumber').value.trim(),series=Number(document.getElementById('editSeries').value),fraction=Number(document.getElementById('editFraction').value),date=document.getElementById('editDate').value,price=Number(document.getElementById('editPrice').value);if(!/^\d{5}$/.test(number)||(series!==0&&(!Number.isInteger(series)||series<1))||(fraction!==0&&(!Number.isInteger(fraction)||fraction<1))||!date||!Number.isFinite(price)||price<0){alert('Revisa los datos del décimo.');return}if(!dateAllowed39('loteria_nacional',date)){alert('Selecciona una fecha válida de sorteo de Lotería Nacional.');return}if(tickets.some(x=>x.id!==t.id&&x.game===t.game&&x.number===number&&x.series===series&&x.fraction===fraction&&x.date===date)){alert('Ya existe un décimo con estos datos.');return}const replacement={...t,number,series:series||null,fraction:fraction||null,date,price,code:document.getElementById('editCode').value.trim()};const idx=tickets.indexOf(t);tickets[idx]=replacement;if(!persistTickets()){tickets[idx]=t;return}renderTickets();openTicket(replacement.id)}
+function syncManualLNACPrice(reset=false){
+ const date=document.getElementById('manualDate')?.value;
+ const input=document.getElementById('manualPrice');
+ if(!input)return;
+ if(reset)input.value='';
+ if(input.value!=='')return;
+ const price=LNAC_DRAWS_066[date]?.precioDecimo;
+ if(typeof price==='number'&&Number.isFinite(price)&&price>0)input.value=String(price);
+}
 function saveManualTicket(e){e.preventDefault();const number=document.getElementById('manualNumber').value.trim();if(!/^\d{5}$/.test(number)){alert('El número debe tener cinco cifras.');return}if(!dateAllowed39('loteria_nacional',document.getElementById('manualDate').value)){alert('Selecciona una fecha válida de sorteo de Lotería Nacional.');return}const t={id:Date.now(),game:'loteria_nacional',number,series:Number(document.getElementById('manualSeries').value)||null,fraction:Number(document.getElementById('manualFraction').value)||null,date:document.getElementById('manualDate').value,code:document.getElementById('manualCode').value.trim(),price:Number(document.getElementById('manualPrice').value),draw:'Lotería Nacional'};tickets.unshift(t);if(!persistTickets()){tickets.shift();return}renderTickets();e.target.reset();if(VISUAL_GAMES.includes(selectedGame)){visualMain=[];visualExtra=[]}openTicket(t.id)}
 let gameFormsOrigin='tickets';
-function go(id){if(id==='gameForms'){if(document.getElementById('home')?.classList.contains('active'))gameFormsOrigin='home';else if(document.getElementById('tickets')?.classList.contains('active'))gameFormsOrigin='tickets';const back=document.getElementById('gameFormsBack');if(back)back.textContent=gameFormsOrigin==='home'?'← Volver a Inicio':'← Volver a mis boletos';}if(id==='draws')renderLatestDraws();if(id==='manualTicket' && document.getElementById('manualDate')?.type==='date')configureDrawDate39('manualDate','loteria_nacional','');if(id==='tickets')renderTickets();if(id==='results'){try{renderOfficialResults()}catch(error){console.error('LotoScan: resultados',error)}}if(id!=='scan')stopCamera();document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));document.getElementById(id).classList.add('active');document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===id));window.scrollTo(0,0)}
+function go(id){if(id==='gameForms'){if(document.getElementById('home')?.classList.contains('active'))gameFormsOrigin='home';else if(document.getElementById('tickets')?.classList.contains('active'))gameFormsOrigin='tickets';const back=document.getElementById('gameFormsBack');if(back)back.textContent=gameFormsOrigin==='home'?'← Volver a Inicio':'← Volver a mis boletos';}if(id==='addTicket')syncManualLNACPrice();if(id==='draws')renderLatestDraws();if(id==='manualTicket' && document.getElementById('manualDate')?.type==='date')configureDrawDate39('manualDate','loteria_nacional','');if(id==='tickets')renderTickets();if(id==='results'){try{renderOfficialResults()}catch(error){console.error('LotoScan: resultados',error)}}if(id!=='scan')stopCamera();document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));document.getElementById(id).classList.add('active');document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===id));window.scrollTo(0,0)}
 let cameraStream=null, selectedImage=null;
 function scanMessage(msg,working=false){document.getElementById('scanStatus').innerHTML=working?'<span class="processing"><span class="spinner"></span>'+msg+'</span>':msg}
 async function startCamera(){
@@ -1832,6 +1877,7 @@ if(VISUAL_GAMES.includes(game)){
  else fields+=visualSelectorHtml('Reintegro impreso (0–9)','extraGrid',10,1);
  fields+='<input type="hidden" id="entryExtra">';
  if(game==='primitiva')fields+='<p class="ticketmeta">El reintegro se copia del resguardo; el complementario se determina en el sorteo y no se introduce aquí.</p><label class="formlabel" for="entryJoker">Joker (opcional, 7 cifras)</label><input id="entryJoker" inputmode="numeric" pattern="[0-9]{7}" maxlength="7" placeholder="Solo si figura en tu resguardo">';
+ if(game==='euromillones')fields+='<label class="formlabel" for="entryMillion">Código El Millón</label><input id="entryMillion" maxlength="8" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="Ej. ABC12345" oninput="this.value=this.value.toUpperCase()"><p class="ticketmeta">Introduce el código de tu resguardo para comprobar también El Millón.</p>';
  fields+='<p class="ticketmeta">Selector para una apuesta sencilla. Las apuestas múltiples se incorporarán en una fase posterior.</p>';
 } else if(d.kind==='balls'){fields+=fieldText(`Números (${d.count} distintos entre 1 y ${d.max}, separados por espacios)`, 'entryMain', 'Ej. 04 12 19 27 35 40');fields+=fieldText(`${d.extraLabel} (${d.extraCount} valor(es))`, 'entryExtra','Ej. 02 09',false)}
 if(d.kind==='quiniela')fields+=sportsFormHtml(game);
@@ -1849,10 +1895,11 @@ else if(d.kind==='horses'){const vals=line.split(/\s+/).map(Number);if(vals.leng
 entries.push(val)}
 const extra=(document.getElementById('entryExtra')?.value||'').trim();
 if(VISUAL_GAMES.includes(selectedGame)&&(visualMain.length!==d.count||visualExtra.length!==d.extraCount||lines.length!==1)){alert('Completa los números y '+(selectedGame==='euromillones'?'las dos estrellas.':selectedGame==='gordo'?'el número clave.':selectedGame==='eurodreams'?'el número sueño.':'el reintegro del resguardo.'));return}
+const million=(document.getElementById('entryMillion')?.value||'').trim().toUpperCase();if(selectedGame==='euromillones'&&million&&!/^[A-Z]{3}\d{5}$/.test(million)){alert('El código de El Millón debe tener tres letras y cinco cifras.');return}
 const joker=(document.getElementById('entryJoker')?.value||'').trim();if(selectedGame==='primitiva'&&joker&&!/^\d{7}$/.test(joker)){alert('El código Joker debe tener siete cifras.');return}
 if(selectedGame==='quiniela'&&sportsElige8.length!==0&&sportsElige8.length!==8){alert('Elige8 requiere seleccionar exactamente ocho partidos o ninguno si no has jugado esa modalidad.');return}if(selectedGame==='quiniela'&&!/^[012M]-[012M]$/.test(extra)){alert('Completa el Pleno al 15.');return}if(d.kind==='balls'&&extra){const parsed=parseNumbers(extra,d.extraCount,d.extraMax,d.extraCount===2?1:0);if(!parsed){alert('Comprueba los valores de '+d.extraLabel+'.');return}}
 const date=document.getElementById('gameEntryDate').value,priceText=document.getElementById('gameEntryPrice').value.trim(),price=priceText===''?null:Number(priceText);if(!date||!validateDrawDate39(selectedGame,date)||(price!==null&&(!Number.isFinite(price)||price<0))){alert('Comprueba fecha e importe.');return}
-const t={id:Date.now(),modality:['quiniela','quinigol','lototurf','quintuple_plus'].includes(selectedGame)?'simple':undefined,game:selectedGame,number:entries[0],entries,extra,joker,series:null,fraction:null,date,price,code:'',draw:d.label,source:'manual',status:'pending'};
+const t={id:Date.now(),modality:['quiniela','quinigol','lototurf','quintuple_plus'].includes(selectedGame)?'simple':undefined,game:selectedGame,number:entries[0],entries,extra,joker,elMillon:selectedGame==='euromillones'?million:undefined,series:null,fraction:null,date,price,code:'',draw:d.label,source:'manual',status:'pending'};
 if(selectedGame==='quiniela'&&sportsElige8.length===8)t.elige8=sportsElige8.slice().sort((a,b)=>a-b);if(selectedGame==='lototurf'){t.extra=String(turfHorse);t.reintegro=String(turfRefund);t.horse=String(turfHorse)}if(selectedGame==='quintuple_plus'){t.racePicks=quintuplePicks.slice();t.extra=String(quintuplePicks[5])}tickets.unshift(t);if(!persistTickets()){tickets.shift();return}renderTickets();e.target.reset();if(VISUAL_GAMES.includes(selectedGame)){visualMain=[];visualExtra=[]}openTicket(t.id)}
 
 // Mantener exactamente la iconografía de la versión 0.29, salvo Quinigol.
@@ -1887,7 +1934,7 @@ for(const formId of ['gameEntryForm','editGameForm']){
 // Solo sorteos ordinarios J/S; nunca atribuir premios especiales sin serie/fracción.
 const LNAC_FIXTURES_066=[{"tipoSorteoGeneral":"S","fechaSorteo":"2026-11-14T13:00:00.000Z","drawIdSorteo":"1328609092","precioDecimo":6.0,"premioEspecial":null,"primerPremio":{"decimo":"75409","tabla":null,"alambre":null,"literalPremio":{"es":"1er Premio","ca":"1r Premi","en":"1st Prize","eu":"1&#x00ba; Saria","gl":"1&#x00ba; Premio","va":"1r Premi"},"ordenFila":1,"fila":1,"orden":1,"prize":6000000,"prizeType":"G","showFolded":false},"segundoPremio":{"decimo":"38422","tabla":null,"alambre":null,"literalPremio":{"es":"2&#x00ba; Premio","ca":"2n Premi","en":"2&#x00ba; Prize","eu":"2&#x00ba; Saria","gl":"2&#x00ba; Premio","va":"2n Premi"},"ordenFila":1,"fila":1,"orden":2,"prize":1200000,"prizeType":"Z","showFolded":false},"extraccionesDeCuatroCifras":[{"decimo":"2004","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":15000,"prizeType":"P4","showFolded":false},{"decimo":"2888","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":15000,"prizeType":"P4","showFolded":false},{"decimo":"4896","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":15000,"prizeType":"P4","showFolded":false},{"decimo":"8274","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":15000,"prizeType":"P4","showFolded":false}],"extraccionesDeTresCifras":[{"decimo":"249","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":3000,"prizeType":"P3","showFolded":false},{"decimo":"491","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":3000,"prizeType":"P3","showFolded":false},{"decimo":"594","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":3000,"prizeType":"P3","showFolded":false},{"decimo":"624","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":3000,"prizeType":"P3","showFolded":false},{"decimo":"640","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":3000,"prizeType":"P3","showFolded":false},{"decimo":"655","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":3000,"prizeType":"P3","showFolded":false},{"decimo":"781","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":3000,"prizeType":"P3","showFolded":false},{"decimo":"824","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":3000,"prizeType":"P3","showFolded":false},{"decimo":"863","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":3000,"prizeType":"P3","showFolded":false},{"decimo":"924","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":3000,"prizeType":"P3","showFolded":false}],"extraccionesDeDosCifras":[{"decimo":"06","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":1200,"prizeType":"P2","showFolded":false},{"decimo":"07","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":1200,"prizeType":"P2","showFolded":false},{"decimo":"14","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":1200,"prizeType":"P2","showFolded":false},{"decimo":"21","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":1200,"prizeType":"P2","showFolded":false},{"decimo":"38","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":1200,"prizeType":"P2","showFolded":false},{"decimo":"48","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":1200,"prizeType":"P2","showFolded":false},{"decimo":"50","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":1200,"prizeType":"P2","showFolded":false},{"decimo":"76","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":1200,"prizeType":"P2","showFolded":false},{"decimo":"98","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":1200,"prizeType":"P2","showFolded":false}],"reintegros":[{"decimo":"0","tabla":null,"alambre":null,"literalPremio":{"es":"Reintegro","ca":"Reintegre","en":"Refund","eu":"Itzultzea","gl":"Reintegro","va":"Reintegrament"},"ordenFila":12,"fila":12,"orden":13,"prize":600,"prizeType":"1","showFolded":false},{"decimo":"4","tabla":null,"alambre":null,"literalPremio":{"es":"Reintegro","ca":"Reintegre","en":"Refund","eu":"Itzultzea","gl":"Reintegro","va":"Reintegrament"},"ordenFila":12,"fila":12,"orden":13,"prize":600,"prizeType":"1","showFolded":false},{"decimo":"9","tabla":null,"alambre":null,"literalPremio":{"es":"Reintegro","ca":"Reintegre","en":"Refund","eu":"Itzultzea","gl":"Reintegro","va":"Reintegrament"},"ordenFila":12,"fila":12,"orden":13,"prize":600,"prizeType":"1","showFolded":false}]},{"tipoSorteoGeneral":"J","fechaSorteo":"2026-11-19T21:00:00.000Z","drawIdSorteo":"1329109093","precioDecimo":3.0,"premioEspecial":null,"primerPremio":{"decimo":"51664","tabla":null,"alambre":null,"literalPremio":{"es":"1er Premio","ca":"1r Premi","en":"1st Prize","eu":"1&#x00ba; Saria","gl":"1&#x00ba; Premio","va":"1r Premi"},"ordenFila":1,"fila":1,"orden":1,"prize":3000000,"prizeType":"G","showFolded":false},"segundoPremio":{"decimo":"68523","tabla":null,"alambre":null,"literalPremio":{"es":"2&#x00ba; Premio","ca":"2n Premi","en":"2&#x00ba; Prize","eu":"2&#x00ba; Saria","gl":"2&#x00ba; Premio","va":"2n Premi"},"ordenFila":1,"fila":1,"orden":2,"prize":600000,"prizeType":"Z","showFolded":false},"extraccionesDeCuatroCifras":[{"decimo":"2316","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":7500,"prizeType":"P4","showFolded":false},{"decimo":"4388","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":7500,"prizeType":"P4","showFolded":false},{"decimo":"7198","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":7500,"prizeType":"P4","showFolded":false},{"decimo":"8580","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":7500,"prizeType":"P4","showFolded":false}],"extraccionesDeTresCifras":[{"decimo":"017","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":1500,"prizeType":"P3","showFolded":false},{"decimo":"379","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":1500,"prizeType":"P3","showFolded":false},{"decimo":"448","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":1500,"prizeType":"P3","showFolded":false},{"decimo":"545","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":1500,"prizeType":"P3","showFolded":false},{"decimo":"684","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":1500,"prizeType":"P3","showFolded":false},{"decimo":"725","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":1500,"prizeType":"P3","showFolded":false},{"decimo":"904","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":1500,"prizeType":"P3","showFolded":false}],"extraccionesDeDosCifras":[{"decimo":"25","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":600,"prizeType":"P2","showFolded":false},{"decimo":"27","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":600,"prizeType":"P2","showFolded":false},{"decimo":"28","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":600,"prizeType":"P2","showFolded":false},{"decimo":"55","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":600,"prizeType":"P2","showFolded":false},{"decimo":"70","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":600,"prizeType":"P2","showFolded":false},{"decimo":"72","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":600,"prizeType":"P2","showFolded":false},{"decimo":"78","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":600,"prizeType":"P2","showFolded":false},{"decimo":"82","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":600,"prizeType":"P2","showFolded":false},{"decimo":"87","tabla":null,"alambre":null,"literalPremio":null,"ordenFila":0,"fila":0,"orden":0,"prize":600,"prizeType":"P2","showFolded":false}],"reintegros":[{"decimo":"0","tabla":null,"alambre":null,"literalPremio":{"es":"Reintegro","ca":"Reintegre","en":"Refund","eu":"Itzultzea","gl":"Reintegro","va":"Reintegrament"},"ordenFila":13,"fila":13,"orden":14,"prize":300,"prizeType":"1","showFolded":false},{"decimo":"4","tabla":null,"alambre":null,"literalPremio":{"es":"Reintegro","ca":"Reintegre","en":"Refund","eu":"Itzultzea","gl":"Reintegro","va":"Reintegrament"},"ordenFila":13,"fila":13,"orden":14,"prize":300,"prizeType":"1","showFolded":false},{"decimo":"6","tabla":null,"alambre":null,"literalPremio":{"es":"Reintegro","ca":"Reintegre","en":"Refund","eu":"Itzultzea","gl":"Reintegro","va":"Reintegrament"},"ordenFila":13,"fila":13,"orden":14,"prize":300,"prizeType":"1","showFolded":false}]}];
 const LNAC_DRAWS_066={};
-function calcLNAC82(d,n,serie,fraccion){
+function calcLNAC82(d,n,serie=null,fraccion=null){
  const require=(ok)=>{if(!ok)throw Error('Datos incompletos o incompatibles del modelo 82')};
  const num=(x,k)=>typeof x==='string'&&new RegExp('^[0-9]{'+k+'}$').test(x);
  require(d?.modelDraw===82&&d.precioDecimo===15&&num(n,5));
@@ -1915,11 +1962,15 @@ function calcLNAC82(d,n,serie,fraccion){
  const total=h=>h.reduce((s,x)=>s+x.cents,0);
  require(total(base(a))===d.primerPremio.prize&&total(base(b))===d.segundoPremio.prize&&total(base(a))+1487000000===e.premio);
  const hits=base(n);
- if(n===a){if(!valid(serie)||!valid(fraccion))throw Error('Indica serie y fracción para comprobar el premio especial');if(serie===e.serie&&fraccion===e.fraccion)hits.push({label:'Premio especial',cents:1487000000})}
+ if((serie!==null&&!valid(serie))||(fraccion!==null&&!valid(fraccion)))throw Error('Número, serie o fracción incorrectos');
+ if(n===a){
+  if((serie===null||fraccion===null)&&(serie===null||serie===e.serie)&&(fraccion===null||fraccion===e.fraccion))throw Error('Indica serie y fracción para comprobar el premio especial');
+  if(serie===e.serie&&fraccion===e.fraccion)hits.push({label:'Premio especial',cents:1487000000});
+ }
  return {amount:total(hits)/100,components:hits.map(x=>({label:x.label,amount:x.cents/100}))};
 }
 
-function calcLNAC112(d,n){
+function calculateLNAC112Core(d,n){
  if(!/^[0-9]{5}$/.test(n)||d?.modelDraw!==112)throw Error('Datos no compatibles');
  const p=[d.primerPremio,d.segundoPremio,...d.tercerosPremios];
  if(p.length!==3||new Set(p.map(x=>x.decimo)).size!==3||p.some(x=>!/^\d{5}$/.test(x.decimo)))throw Error('Premios incompletos');
@@ -1945,6 +1996,28 @@ function calcLNAC112(d,n){
  if(n!==f&&n.slice(-3)===f.slice(-3))add('Terminación 3 cifras del primero',7500);
  if(n!==f&&n.slice(-2)===f.slice(-2))add('Terminación 2 cifras del primero',3000);
  return {amount:Math.round(h.reduce((s,x)=>s+x.amount,0)*100)/100,components:h};
+}
+function calcLNAC112(d,n){
+ const valid=(x,w)=>x&&typeof x.decimo==='string'&&new RegExp('^[0-9]{'+w+'}$').test(x.decimo)&&Number.isSafeInteger(x.prize)&&x.prize>0;
+ if(d?.modelDraw!==112||d.precioDecimo!==15||d.premioEspecial!==null)throw Error('Modelo 112 incompatible');
+ if(!Array.isArray(d.tercerosPremios)||d.tercerosPremios.length!==1)throw Error('Tercer premio incompleto');
+ const majors=[d.primerPremio,d.segundoPremio,d.tercerosPremios[0]];
+ if(!majors.every(x=>valid(x,5))||new Set(majors.map(x=>x.decimo)).size!==3)throw Error('Premios principales inválidos');
+ for(const k of ['cuartosPremios','quintosPremios'])if(!Array.isArray(d[k])||d[k].length)throw Error(k+' incompatible');
+ for(const [k,w,count,amount] of [['extraccionesDeCuatroCifras',4,4,37500],['extraccionesDeTresCifras',3,11,7500],['extraccionesDeDosCifras',2,5,3000],['reintegros',1,3,1500]]){
+  if(!Array.isArray(d[k])||d[k].length!==count||!d[k].every(x=>valid(x,w)&&x.prize===amount))throw Error(k+' inválido');
+ }
+ if(new Set(d.reintegros.map(x=>x.decimo)).size!==3||!d.reintegros.some(x=>x.decimo===majors[0].decimo.slice(-1)))throw Error('Reintegros incoherentes');
+ if(!Array.isArray(d.extraccionesDeCincoCifras)||d.extraccionesDeCincoCifras.length!==24||!d.extraccionesDeCincoCifras.every(x=>valid(x,5)))throw Error('Extracciones de cinco cifras incompletas');
+ const groups=new Map();
+ for(const x of d.extraccionesDeCincoCifras){if(!groups.has(x.decimo))groups.set(x.decimo,[]);groups.get(x.decimo).push(x.prize)}
+ if(groups.size!==12||majors.some(x=>groups.has(x.decimo)))throw Error('Extracciones de cinco cifras incoherentes');
+ for(const [number,amounts] of groups){
+  const expected=Math.round(calculateLNAC112Core(d,number).amount*100);
+  if(amounts.length!==2||!amounts.includes(750000)||!amounts.includes(expected))throw Error('Importe de extracción de cinco cifras incoherente');
+ }
+ for(const x of majors)if(Math.round(calculateLNAC112Core(d,x.decimo).amount*100)!==x.prize)throw Error('Importe de premio principal incoherente');
+ return calculateLNAC112Core(d,n);
 }
 function prepare101(d){
  const valid=(x,k)=>typeof x?.decimo==='string'&&new RegExp('^\\d{'+k+'}$').test(x.decimo);
@@ -2057,7 +2130,14 @@ function prepare108(d){
   for(const x of (Array.isArray(d[key])?d[key]:[d[key]])){if(!x||Object.hasOwn(majors,x.decimo))throw Error('Premio inválido');majors[x.decimo]=[{categoria:c}];}
  }
  const pedreas=d.extraccionesDeCincoCifras.map(x=>{if(x.prize!==10000)throw Error('Pedrea inválida');return x.decimo;});
- const p=prepare108Core(majors,pedreas);cache108.set(d,p);return p;
+ const p=prepare108Core(majors,pedreas);
+ // The official major amounts include applicable supplementary prizes.
+ for(const key of ['primerPremio','segundoPremio','tercerosPremios','cuartosPremios','quintosPremios']){
+  for(const x of (Array.isArray(d[key])?d[key]:[d[key]])){
+   if(!Number.isSafeInteger(x.prize)||x.prize!==calc108Core(p,x.decimo).cents)throw Error('Importe principal de Navidad incoherente');
+  }
+ }
+ cache108.set(d,p);return p;
 }
 function label108(c){
  if(c==='pedrea')return 'Pedrea';if(c==='reintegro')return 'Reintegro';
@@ -2066,6 +2146,30 @@ function label108(c){
  const n=names[c];return n.charAt(0).toUpperCase()+n.slice(1);
 }
 
+function validateOrdinaryLNAC066(d){
+ if(!d||!['J','S'].includes(d.tipoSorteoGeneral)||d.premioEspecial!=null)throw Error('Sorteo especial o formato no compatible');
+ const price=d.tipoSorteoGeneral==='J'?3:6;
+ if(d.modelDraw!=null&&d.modelDraw!==(price===3?88:102))throw Error('Modelo ordinario incompatible');
+ if(Number(d.precioDecimo)!==price)throw Error('Precio de décimo no compatible');
+ const valid=(x,width)=>x&&typeof x.decimo==='string'&&new RegExp('^[0-9]{'+width+'}$').test(x.decimo)&&Number.isSafeInteger(x.prize)&&x.prize>0;
+ const groups={extraccionesDeCuatroCifras:[4,4,price*2500],extraccionesDeTresCifras:[3,price===3?7:10,price*500],extraccionesDeDosCifras:[2,9,price*200],reintegros:[1,3,price*100]};
+ for(const [key,[width,count,amount]] of Object.entries(groups)){
+  if(!Array.isArray(d[key])||d[key].length!==count)throw Error(key+' ausente');
+  for(const x of d[key])if(!valid(x,width)||x.prize!==amount)throw Error(key+' inválido');
+ }
+ if(!valid(d.primerPremio,5)||!valid(d.segundoPremio,5)||d.primerPremio.decimo===d.segundoPremio.decimo)throw Error('Premios principales inválidos');
+ if(new Set(d.reintegros.map(x=>x.decimo)).size!==3||!d.reintegros.some(x=>x.decimo===d.primerPremio.decimo.slice(-1)))throw Error('Reintegros incoherentes');
+ // Major prizes already include published accumulations; reject impossible bounds.
+ for(const [key,base] of [['primerPremio',price*1000000],['segundoPremio',price*200000]]){
+  const x=d[key],delta=x.prize-base;
+  const maxExtra=Object.keys(groups).reduce((sum,k)=>sum+d[k].filter(y=>x.decimo.endsWith(y.decimo)).reduce((a,y)=>a+y.prize,0),0)
+   +(key==='segundoPremio'?(price===3?7500:0)+price*500+price*200+price*1000+(price===3?120000:100000):price*1000+(price===3?74700:55400));
+  if(delta<0||delta>maxExtra||delta%100!==0)throw Error(key+' importe incoherente');
+ }
+ const date=String(d.fechaSorteo||'').slice(0,10);
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error('Fecha no válida');
+ return date;
+}
 function registerLNAC066(d){
  if(d?.modelDraw===108){prepare108(d);const date=String(d.fechaSorteo||'').slice(0,10);if(!/^\d{4}-12-22$/.test(date))throw Error('Fecha inválida');LNAC_DRAWS_066[date]=d;return date;}
  if(d?.modelDraw===113){prepare113(d);const date=String(d.fechaSorteo||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error('Fecha no válida');LNAC_DRAWS_066[date]=d;return date;}
@@ -2073,30 +2177,24 @@ function registerLNAC066(d){
  if(d?.modelDraw===101){prepare101(d);const date=String(d.fechaSorteo||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error('Fecha no válida');LNAC_DRAWS_066[date]=d;return date;}
  if(d?.modelDraw===82){calcLNAC82(d,d.primerPremio.decimo,1,1);const date=String(d.fechaSorteo||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error('Fecha no válida');LNAC_DRAWS_066[date]=d;return date;}
  if(d?.modelDraw===112){calcLNAC112(d,'00000');const date=String(d.fechaSorteo||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error('Fecha no válida');LNAC_DRAWS_066[date]=d;return date;}
- if(!d||!['J','S'].includes(d.tipoSorteoGeneral)||d.premioEspecial!=null)throw Error('Sorteo especial o formato no compatible');
- const price=d.tipoSorteoGeneral==='J'?3:6;
- if(Number(d.precioDecimo)!==price)throw Error('Precio de décimo no compatible');
- const groups={extraccionesDeCuatroCifras:4,extraccionesDeTresCifras:3,extraccionesDeDosCifras:2,reintegros:1};
- for(const key of ['primerPremio','segundoPremio']){
-  const x=d[key];if(!x||!/^[0-9]{5}$/.test(String(x.decimo))||!Number.isSafeInteger(Number(x.prize))||Number(x.prize)<0)throw Error(key+' inválido');
- }
- for(const [key,width] of Object.entries(groups)){
-  if(!Array.isArray(d[key])||d[key].length!==({extraccionesDeCuatroCifras:4,extraccionesDeTresCifras:price===3?7:10,extraccionesDeDosCifras:9,reintegros:3})[key])throw Error(key+' ausente');
-  for(const x of d[key])if(!x||!(new RegExp('^[0-9]{'+width+'}$')).test(String(x.decimo))||!Number.isSafeInteger(Number(x.prize))||Number(x.prize)<0)throw Error(key+' inválido');
- }
- if(new Set(d.reintegros.map(x=>x.decimo)).size!==3)throw Error('Reintegros repetidos');
- for(const x of d.reintegros)if(Number(x.prize)!==price*100)throw Error('Reintegro incoherente');
- const date=String(d.fechaSorteo||'').slice(0,10);
- if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error('Fecha no válida');
+ const date=validateOrdinaryLNAC066(d);
  LNAC_DRAWS_066[date]=d;return date;
+}
+function normalizeLNACSpecialPart(x){
+ if(x==null||(typeof x==='string'&&x.trim()===''))return null;
+ if((typeof x!=='string'&&typeof x!=='number')||!/^\d{1,2}$/.test(String(x).trim()))throw Error('Número, serie o fracción incorrectos');
+ const n=Number(x);
+ if(!Number.isInteger(n)||n<1||n>10)throw Error('Número, serie o fracción incorrectos');
+ return n;
 }
 function calcLNAC066(d,number,series,fraction){
  if(d?.modelDraw===108){const r=calc108Core(prepare108(d),number);return {amount:r.cents/100,components:r.parts.map(([c,v])=>({label:label108(c),amount:v/100}))};}
  if(d?.modelDraw===113){const r=prepare113(d)(number);if(!r)throw Error('Número incorrecto');return {amount:r.cents/100,components:r.hits.map(x=>({label:x.label,amount:x.cents/100}))};}
- if(d?.modelDraw===105){const part=x=>x==null||x===0||Number.isNaN(x)?null:x;const r=prepare105(d)(number,part(series),part(fraction));if(!r)throw Error('Número, serie o fracción incorrectos');if(r.specialPending)throw Error('Indica serie y fracción para comprobar el premio especial');return {amount:r.cents/100,components:r.hits.map(x=>({label:x.label,amount:x.cents/100}))};}
+ if(d?.modelDraw===105){const r=prepare105(d)(number,normalizeLNACSpecialPart(series),normalizeLNACSpecialPart(fraction));if(!r)throw Error('Número, serie o fracción incorrectos');if(r.specialPending)throw Error('Indica serie y fracción para comprobar el premio especial');return {amount:r.cents/100,components:r.hits.map(x=>({label:x.label,amount:x.cents/100}))};}
  if(d?.modelDraw===101){const r=prepare101(d)(number);if(!r)throw Error('Número incorrecto');return {amount:r.cents/100,components:r.hits.map(x=>({label:x.label,amount:x.cents/100}))};}
- if(d?.modelDraw===82)return calcLNAC82(d,number,series,fraction);
+ if(d?.modelDraw===82)return calcLNAC82(d,number,normalizeLNACSpecialPart(series),normalizeLNACSpecialPart(fraction));
  if(d?.modelDraw===112)return calcLNAC112(d,number);
+ validateOrdinaryLNAC066(d);
  if(!/^[0-9]{5}$/.test(number))throw Error('Número de décimo incorrecto');
  const price=d.tipoSorteoGeneral==='J'?3:6;
  const first=d.primerPremio,second=d.segundoPremio;
@@ -2125,9 +2223,9 @@ function checkLNAC067(t){
  if(!/^[0-9]{1,5}$/.test(raw))return {state:'pending',message:'Número de décimo incorrecto'};
  const number=raw.padStart(5,'0');
  try{
-  const {amount,components}=calcLNAC066(LNAC_DRAWS_066[t.date],number,Number(t.series),Number(t.fraction));
+  const {amount,components}=calcLNAC066(LNAC_DRAWS_066[t.date],number,t.series,t.fraction);
   const special=[82,105,108].includes(LNAC_DRAWS_066[t.date].modelDraw)?'Contrasta siempre con SELAE antes del cobro.':'No incluye premio especial de serie y fracción. Contrasta siempre con SELAE antes del cobro.';
-  return {state:amount>0?'won':'lost',prize:amount,category:[82,101,105,108,113].includes(LNAC_DRAWS_066[t.date].modelDraw)?'Lotería Nacional · sorteo extraordinario':'Lotería Nacional · cálculo ordinario',components,message:'Cálculo informativo con datos SELAE. '+special,source:'Datos SELAE integrados; no es confirmación oficial de cobro.'};
+  return {state:amount>0?'won':'lost',prize:amount,category:[82,101,105,108,112,113].includes(LNAC_DRAWS_066[t.date].modelDraw)?'Lotería Nacional · sorteo extraordinario':'Lotería Nacional · cálculo ordinario',components,message:'Cálculo informativo con datos SELAE. '+special,source:'Datos SELAE integrados; no es confirmación oficial de cobro.'};
  }catch(e){return {state:'pending',message:'No se ha podido comprobar: '+e.message}}
 }
 async function importLNAC066(event){
@@ -2186,6 +2284,7 @@ async function refreshLNAC068(manual=false){
   if(manual)console.info('LotoScan 0.68: '+e.message);
  }finally{
   lnacRefresh068=false;
+  syncManualLNACPrice();
   renderTickets();renderOfficialResults();renderLatestDraws();
   if(currentTicketId&&tickets.some(t=>t.id===currentTicketId))openTicket(currentTicketId);
  }
