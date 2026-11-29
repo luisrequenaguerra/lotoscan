@@ -1,11 +1,12 @@
 
 name: LotoScan - Probar Bonoloto y Primitiva 0.51
-'on':
+on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   probar:
+    if: ${{ false }} # Retired live experiment; use current protected workflows.
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

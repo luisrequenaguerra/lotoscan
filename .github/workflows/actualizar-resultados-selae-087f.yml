@@ -1,17 +1,6 @@
 name: LotoScan - Sondeo diario oficial SELAE 0.87F
 on:
   workflow_dispatch:
-    inputs:
-      dias:
-        description: 'Dias naturales a consultar (1-14, por defecto 4)'
-        required: false
-        default: '4'
-        type: string
-      fecha_fin:
-        description: 'Fecha final AAAAMMDD; vacio = hoy en Madrid'
-        required: false
-        type: string
-  # Sondeo diario en modo diagnostico; no publica resultados.
 permissions:
   contents: read
 concurrency:
@@ -19,6 +8,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   diagnostico:
+    if: ${{ false }} # Retired live experiment; use current protected workflows.
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

@@ -1,13 +1,11 @@
 name: Investigar fuentes LNAC Navidad
 on:
-  push:
-    branches: ['investigacion/lnac-navidad']
-    paths: ['scripts/investigar_lnac_navidad_fuentes.py','.github/workflows/investigar-lnac-navidad-fuentes.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   audit:
+    if: ${{ false }} # Retired live experiment; use current protected workflows.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

@@ -1,0 +1,68 @@
+name: Probar persistencia HTTP por Git offline
+on:
+  push:
+    branches: ['investigacion/optimizacion-consultas-lnac']
+    paths: ['.github/workflows/probar-persistencia-http-git.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: lotoscan-prueba-http-git-ficticio
+  cancel-in-progress: false
+jobs:
+  registrar:
+    if: github.ref == 'refs/heads/investigacion/optimizacion-consultas-lnac'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      state_commit: ${{ steps.persist.outputs.state_commit }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: pruebas/traspaso-http-ficticio
+      - name: Simular y persistir bloqueos en rama exclusiva
+        id: persist
+        run: |
+          test "$(git branch --show-current)" = "pruebas/traspaso-http-ficticio"
+          PYTHONPATH=scripts python3 - <<'PY'
+          from control_peticiones_selae import Control
+          from pathlib import Path
+          for status in (403,406,429):
+              p=Path('pruebas-http-ficticias')/str(status)/'datos/lotoscan/control_http/estado.json'
+              p.unlink(missing_ok=True)
+              c=Control(p,clock=lambda:10000,sleep=lambda _:None)
+              assert c.before()
+              c.after(status,'7200')
+          Path('pruebas-http-ficticias/run.txt').write_text(__import__('os').environ['GITHUB_RUN_ID']+'-'+__import__('os').environ['GITHUB_RUN_ATTEMPT'])
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- pruebas-http-ficticias/
+          git commit -m "Prueba ficticia HTTP ${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" -- pruebas-http-ficticias/
+          git pull --rebase --autostash origin pruebas/traspaso-http-ficticio
+          git push origin HEAD:pruebas/traspaso-http-ficticio
+          echo "state_commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+  verificar:
+    needs: registrar
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: pruebas/traspaso-http-ficticio
+      - name: Leer commit reciente y respetar bloqueo sin red SELAE
+        env:
+          EXPECTED_COMMIT: ${{ needs.registrar.outputs.state_commit }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
+          test "$(cat pruebas-http-ficticias/run.txt)" = "${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          PYTHONPATH=scripts python3 - <<'PY'
+          from control_peticiones_selae import Control
+          for status in (403,406,429):
+              p='pruebas-http-ficticias/'+str(status)+'/datos/lotoscan/control_http/estado.json'
+              c=Control(p,clock=lambda:13601,sleep=lambda _:None)
+              assert not c.before() and not c.attempts
+              c=Control(p,clock=lambda:17201,sleep=lambda _:None)
+              assert c.before()
+              print(status,'commit reciente, bloqueo heredado y expiracion correctos')
+          PY

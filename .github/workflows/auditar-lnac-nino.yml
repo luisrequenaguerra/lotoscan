@@ -1,13 +1,11 @@
 name: Auditar fuentes El Niño 2025 y 2026
 on:
-  push:
-    branches: ['investigacion/lnac-nino']
-    paths: ['.github/workflows/auditar-lnac-nino.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   audit:
+    if: ${{ false }} # Retired live experiment; use current protected workflows.
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:

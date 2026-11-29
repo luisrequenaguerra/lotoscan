@@ -3,7 +3,7 @@ import datetime as dt
 import json
 import argparse
 from pathlib import Path
-from descubrir_calendario_lnac import discover,MADRID
+from descubrir_calendario_lnac import discover,discover_incremental,MADRID
 from sondeo_lnac_extraordinarios import due,reconcile
 from integrar_extraordinario_lnac import process
 from actualizar_resultados_130 import BASE,fetch,write_json
@@ -13,12 +13,29 @@ def decode(raw):
     try:return json.loads(raw) if raw else None
     except (ValueError,TypeError):return None
 
+def refresh_due(root, now, force=False):
+    """Refresh weekly, or near an extraordinary draw, with a daily failure cooldown."""
+    def read_date(name):
+        try:return dt.date.fromisoformat((root/name).read_text().strip())
+        except (OSError,ValueError):return None
+    today=now.date()
+    last=read_date('ultimo-descubrimiento')
+    attempted=read_date('ultimo-intento-descubrimiento')
+    if attempted==today:return False
+    if force or last is None or (today-last).days>=7:return True
+    try:registry=json.loads((root/'calendario.json').read_text())
+    except (OSError,ValueError):return True
+    return any(row.get('kind')=='extraordinario' and row.get('status')!='publicado'
+               and row.get('date') in ((today+dt.timedelta(days=1)).isoformat(),today.isoformat())
+               for row in registry.get('draws',{}).values()) and last!=today
+
 def cycle(state,root,request,now,refresh=False,clock_verified=False):
     root.mkdir(parents=True,exist_ok=True)
     path=root/'calendario.json'
     registry=json.loads(path.read_text()) if path.exists() else {}
     if refresh:
-        registry,issues=discover(registry,lambda endpoint: decode(request(endpoint)),now.date())
+        (root/'ultimo-intento-descubrimiento').write_text(now.date().isoformat()+'\n')
+        registry,issues=discover_incremental(registry,lambda endpoint: decode(request(endpoint)),now.date())
         print('Discovery issues:',issues)
         if not any(not issue.startswith('horario_actualizado:') for issue in issues):
             (root/'ultimo-descubrimiento').write_text(now.date().isoformat()+'\n')
@@ -63,6 +80,7 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument('--state',required=True)
     p.add_argument('--refresh',action='store_true')
+    p.add_argument('--refresh-auto',action='store_true')
     p.add_argument('--sondeo-diagnostico',action='store_true')
     a=p.parse_args()
     root=Path(a.state)
@@ -75,10 +93,12 @@ def main():
         return raw
     proof_path=root/'auditoria.json'
     proof=json.loads(proof_path.read_text()) if proof_path.exists() else {}
-    if a.refresh:
+    now=dt.datetime.now(MADRID)
+    refresh=(a.refresh or a.refresh_auto) and refresh_due(root,now,a.refresh)
+    if refresh:
         proof=audit(Path('.'))
         write_json(proof_path,proof)
-    result=cycle(proof,root,request,dt.datetime.now(MADRID),a.refresh,a.sondeo_diagnostico)
+    result=cycle(proof,root,request,now,refresh,a.sondeo_diagnostico)
     print(json.dumps(result,ensure_ascii=False,indent=2))
     print('Publicación desactivada; sondeo diagnóstico opcional')
 if __name__=='__main__':main()

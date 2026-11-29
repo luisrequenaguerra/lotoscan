@@ -1,11 +1,6 @@
 name: LotoScan - Resultados1 diez juegos 1.27
 on:
   workflow_dispatch:
-    inputs:
-      solo_lectura:
-        description: 'No guardar historico (diagnostico)'
-        type: boolean
-        default: true
 permissions:
   contents: write
 concurrency:
@@ -13,6 +8,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   actualizar:
+    if: ${{ false }} # Retired live experiment; use current protected workflows.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

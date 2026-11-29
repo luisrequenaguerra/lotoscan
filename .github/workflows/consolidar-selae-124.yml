@@ -1,19 +1,11 @@
 name: LotoScan - Diagnostico 10 juegos SELAE 1.24
 on:
   workflow_dispatch:
-    inputs:
-      quiniela_id:
-        description: 'ID oficial de sorteo de La Quiniela (opcional; no inventar)'
-        required: false
-        default: ''
-      max_por_juego:
-        description: 'IDs recientes que se comprueban por juego'
-        required: false
-        default: '2'
 permissions:
   contents: read
 jobs:
   diagnostico:
+    if: ${{ false }} # Retired live experiment; use current protected workflows.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

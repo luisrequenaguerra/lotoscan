@@ -1,0 +1,50 @@
+name: Regresion integral optimizacion SELAE offline
+on:
+  push:
+    branches: ['investigacion/optimizacion-consultas-lnac']
+    paths: ['.github/workflows/regresion-optimizacion-selae.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install PyYAML
+      - name: Python offline y proteccion HTTP
+        run: |
+          python -m unittest discover -s tests -p 'test_*.py' -v
+          python scripts/test_control_global_workflows.py -v
+          python scripts/test_optimizacion_consultas_lnac.py -v
+          python scripts/test_descubrimiento_incremental_lnac.py -v
+          python scripts/auditar_integridad_historico.py
+          python scripts/comprobar_boletos_134.py --informe salida_134
+          python scripts/comprobar_especiales_1351.py --informe salida_1351
+      - name: Interfaz y motores JavaScript
+        run: |
+          failed=0
+          for test in tests/test_*.js; do
+            echo "=== $test ==="
+            if node "$test"; then echo "REGRESION_OK $test"; else echo "REGRESION_FAIL $test"; failed=1; fi
+          done
+          exit "$failed"
+      - name: Loteria Nacional ordinaria y extraordinaria
+        run: |
+          python scripts/validar_extraordinario_lnac.py
+          node scripts/test_lnac_especiales_automaticos.js
+          python scripts/consolidar_extraordinario_lnac.py
+          python scripts/test_ciclo_lnac_extraordinarios.py
+          python scripts/actualizar_lnac_ordinaria.py --self-test
+          python scripts/sondeo_lnac_extraordinarios.py --self-test
+          python scripts/certificar_extraordinario_lnac.py
+      - name: Verificar que no se han modificado datos versionados
+        if: always()
+        run: git diff --exit-code

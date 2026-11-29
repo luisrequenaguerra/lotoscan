@@ -1,0 +1,47 @@
+name: Probar traspaso HTTP entre runners offline
+on:
+  push:
+    branches: ['investigacion/optimizacion-consultas-lnac']
+    paths: ['.github/workflows/probar-traspaso-http-lnac.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  registrar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Simular bloqueos sin red
+        run: |
+          PYTHONPATH=scripts python3 - <<'PY'
+          from control_peticiones_selae import Control
+          for status in (403,406,429):
+              c=Control('transferencia/'+str(status)+'.json',clock=lambda:10000,sleep=lambda _:None)
+              assert c.before()
+              c.after(status,'7200')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: estado-http-ficticio
+          path: transferencia/
+  verificar:
+    needs: registrar
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: estado-http-ficticio
+          path: transferencia
+      - name: Verificar bloqueo heredado sin consultar SELAE
+        run: |
+          PYTHONPATH=scripts python3 - <<'PY'
+          from control_peticiones_selae import Control
+          for status in (403,406,429):
+              path='transferencia/'+str(status)+'.json'
+              c=Control(path,clock=lambda:13601,sleep=lambda _:None)
+              assert not c.before() and not c.attempts
+              c=Control(path,clock=lambda:17201,sleep=lambda _:None)
+              assert c.before()
+              print(status,'bloqueo heredado y expiracion correctos')
+          PY
