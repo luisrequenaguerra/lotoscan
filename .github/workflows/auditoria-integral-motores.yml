@@ -1,0 +1,42 @@
+name: Auditoria integral motores de premios
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regresion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validar sintaxis JavaScript de la aplicacion
+        run: |
+          node - <<'JS'
+          const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+          const html=fs.readFileSync('index.html','utf8');
+          const scripts=[...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m=>m[1]);
+          assert(scripts.length);
+          scripts.forEach((s,i)=>new vm.Script(s,{filename:'inline-'+i+'.js'}));
+          JS
+      - name: Ejecutar todas las pruebas JavaScript
+        if: always()
+        run: |
+          failed=0
+          for test in tests/test_*.js; do
+            echo "::group::$test"
+            node "$test" || failed=1
+            echo "::endgroup::"
+          done
+          exit "$failed"
+      - name: Ejecutar todas las pruebas Python
+        if: always()
+        run: python -m unittest discover -s tests -p 'test_*.py' -v
+      - name: Verificar que no se modificaron archivos versionados
+        if: always()
+        run: git diff --exit-code
