@@ -65,6 +65,83 @@ def discover(registry,request,today,limit=8):
         d=request('resultados2?idsorteo='+expected)
     return {'version':1,'draws':rows},issues
 
+def discover_incremental(registry,request,today,limit=8):
+    """Reuse a contiguous known chain, recheck near draws, extend the tail.
+    Fall back to the full traversal when a known link changes.
+    All requests share a bounded budget; preserve old data on conflicts.
+    """
+    rows=registry.get('draws',{})
+    remaining=limit+1
+    cache={}
+    def query(endpoint):
+        nonlocal remaining
+        if endpoint in cache:return cache[endpoint]
+        if remaining<=0:return None
+        remaining-=1
+        cache[endpoint]=request(endpoint)
+        return cache[endpoint]
+    latest=query('resultados1')
+    try:first=metadata(latest)
+    except (ValueError,TypeError,KeyError,AttributeError):
+        return registry,['respuesta_no_disponible']
+    chain=[first]
+    seen={first['id']}
+    current=first
+    while current['next_id'] in rows:
+        nxt=rows[current['next_id']]
+        if nxt['id'] in seen or nxt['date']<=current['date']:
+            return discover(registry,query,today,limit)
+        chain.append(nxt)
+        seen.add(nxt['id'])
+        current=nxt
+    if len(chain)==1:
+        return discover(registry,query,today,limit)
+    # Verify the next scheduled draw and every imminent extraordinary.
+    checks={chain[1]['id']}
+    checks.update(x['id'] for x in chain[1:] if x.get('kind')=='extraordinario'
+                  and today.isoformat()<=x['date']<=(today+dt.timedelta(days=1)).isoformat()
+                  and x.get('status')!='publicado')
+    # Always check the tail before relying on its next pointer.
+    checks.add(chain[-1]['id'])
+    out={k:dict(v) for k,v in rows.items()}
+    issues=[]
+    def merge(m):
+        old=out.get(m['id'])
+        if old and any(old.get(k)!=m[k] for k in ('date','model','price','name')):
+            return False
+        if old and old.get('source_time')!=m['source_time']:
+            issues.append('horario_actualizado:'+m['id'])
+        if m['date']>=today.isoformat():
+            out[m['id']]={**(old or {'status':'programado' if m['date']>today.isoformat() else 'pendiente'}),**m}
+        return True
+    if not merge(first):return registry,['cambio_metadatos:'+first['id']]
+    for i,old in enumerate(chain[1:],1):
+        if old['id'] not in checks:continue
+        raw=query('resultados2?idsorteo='+old['id'])
+        try:m=metadata(raw)
+        except (ValueError,TypeError,KeyError,AttributeError):
+            return registry,['respuesta_no_disponible']
+        if m['id']!=old['id'] or identity(raw.get('drawIdSorteoAnterior'))!=chain[i-1]['id']:
+            return discover(registry,query,today,limit)
+        if i<len(chain)-1 and m['next_id']!=chain[i+1]['id']:
+            return discover(registry,query,today,limit)
+        if not merge(m):return registry,['cambio_metadatos:'+m['id']]
+        if i==len(chain)-1:current=m
+    horizon=(today+dt.timedelta(days=28)).isoformat()
+    while current['next_id'] and current['date']<horizon and remaining>0:
+        nxt=current['next_id']
+        if nxt in seen:return registry,['cadena_circular']
+        raw=query('resultados2?idsorteo='+nxt)
+        try:m=metadata(raw)
+        except (ValueError,TypeError,KeyError,AttributeError):
+            return {'version':1,'draws':out},issues+['respuesta_no_disponible']
+        if m['id']!=nxt or identity(raw.get('drawIdSorteoAnterior'))!=current['id'] or m['date']<=current['date']:
+            return registry,['enlace_o_fecha_inconsistente']
+        if not merge(m):return registry,['cambio_metadatos:'+nxt]
+        seen.add(nxt)
+        current=m
+    return {'version':1,'draws':out},issues
+
 def self_test():
     today=dt.date(2026,11,28)
     def item(i,date,model,nxt,prev=None):
