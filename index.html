@@ -681,6 +681,7 @@ async function loadOfficialUi(){
  }catch(error){officialUiState='Resultados oficiales no disponibles: '+error.message}
  renderTickets();renderOfficialResults();renderLatestDraws();
 }
+function officialUiCheck(t){
 // Validate the normalized official result before any prize calculation.
 function officialUiIntegrity(draw,game,t){
  const counts={BONO:6,LAPR:7,EMIL:13,ELGR:9,EDMS:6,LAQU:6,QGOL:5,LOTU:8,QUPL:5};
@@ -710,7 +711,7 @@ function officialUiIntegrity(draw,game,t){
  if(game==='LAQU'&&t.elige8!=null&&!rowsValid('ELIGE8',1))return 'Escrutinio Elige8 incompleto o inválido.';
  return null;
 }
-function officialUiCheck(t){
+
  const zero=(row)=>row&&row.amount_eur!=null&&/^[0-9]+(?:\.[0-9]+)?$/.test(String(row.amount_eur))&&Number(row.amount_eur)===0&&String(row.winners)==='0';
  const noAward=components=>({state:'matched_unpaid',prize:0,components,receiptVerified:false,category:'Categoría sin acertantes registrados',message:'La combinación coincide con una categoría ganadora, pero SELAE registra cero acertantes y no asigna importe. La coincidencia no acredita derecho de cobro.',source:'SELAE · histórico normalizado'});
  const game={bonoloto:'BONO',primitiva:'LAPR',euromillones:'EMIL',gordo:'ELGR',eurodreams:'EDMS',quiniela:'LAQU',quinigol:'QGOL',lototurf:'LOTU',quintuple_plus:'QUPL',quintuple:'QUPL'}[t.game];
