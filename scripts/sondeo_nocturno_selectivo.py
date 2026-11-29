@@ -83,11 +83,12 @@ def main():
                     action="candidato"
                 else:
                     action,_=update(history,code,item)
+                effective=before if action=="protegido" else item
                 report["sorteos"].append({"game_id":code,"id_sorteo":str(item["id_sorteo"]),
                     "fecha":str(day),"accion":action,
                     "completo_antes":complete(before,code) if isinstance(before,dict) else None,
-                    "completo_despues":complete(item,code),
-                    "transicion_a_completo":bool(isinstance(before,dict) and not complete(before,code) and complete(item,code)),
+                    "completo_despues":complete(effective,code),
+                    "transicion_a_completo":bool(isinstance(before,dict) and not complete(before,code) and complete(effective,code)),
                     "incidencias":quality(item,code)})
         report["consultas"].append(row)
         print(code,row["estado"],row.get("http"),flush=True)
@@ -98,6 +99,7 @@ def main():
         "sorteos":len(report["sorteos"]),
         "nuevos":sum(x["accion"]=="nuevo" for x in report["sorteos"]),
         "revisados":sum(x["accion"]=="revisado" for x in report["sorteos"]),
+        "protegidos":sum(x["accion"]=="protegido" for x in report["sorteos"]),
         "transiciones_a_completo":sum(x["transicion_a_completo"] for x in report["sorteos"])}
     write_json(out/"informe.json",report)
     print("RESUMEN",json.dumps(report["resumen"],ensure_ascii=False))
