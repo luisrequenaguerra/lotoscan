@@ -2098,6 +2098,30 @@ function label108(c){
  const n=names[c];return n.charAt(0).toUpperCase()+n.slice(1);
 }
 
+function validateOrdinaryLNAC066(d){
+ if(!d||!['J','S'].includes(d.tipoSorteoGeneral)||d.premioEspecial!=null)throw Error('Sorteo especial o formato no compatible');
+ const price=d.tipoSorteoGeneral==='J'?3:6;
+ if(d.modelDraw!=null&&d.modelDraw!==(price===3?88:102))throw Error('Modelo ordinario incompatible');
+ if(Number(d.precioDecimo)!==price)throw Error('Precio de décimo no compatible');
+ const valid=(x,width)=>x&&typeof x.decimo==='string'&&new RegExp('^[0-9]{'+width+'}$').test(x.decimo)&&Number.isSafeInteger(x.prize)&&x.prize>0;
+ const groups={extraccionesDeCuatroCifras:[4,4,price*2500],extraccionesDeTresCifras:[3,price===3?7:10,price*500],extraccionesDeDosCifras:[2,9,price*200],reintegros:[1,3,price*100]};
+ for(const [key,[width,count,amount]] of Object.entries(groups)){
+  if(!Array.isArray(d[key])||d[key].length!==count)throw Error(key+' ausente');
+  for(const x of d[key])if(!valid(x,width)||x.prize!==amount)throw Error(key+' inválido');
+ }
+ if(!valid(d.primerPremio,5)||!valid(d.segundoPremio,5)||d.primerPremio.decimo===d.segundoPremio.decimo)throw Error('Premios principales inválidos');
+ if(new Set(d.reintegros.map(x=>x.decimo)).size!==3||!d.reintegros.some(x=>x.decimo===d.primerPremio.decimo.slice(-1)))throw Error('Reintegros incoherentes');
+ // Major prizes already include published accumulations; reject impossible bounds.
+ for(const [key,base] of [['primerPremio',price*1000000],['segundoPremio',price*200000]]){
+  const x=d[key],delta=x.prize-base;
+  const maxExtra=Object.keys(groups).reduce((sum,k)=>sum+d[k].filter(y=>x.decimo.endsWith(y.decimo)).reduce((a,y)=>a+y.prize,0),0)
+   +(key==='segundoPremio'?(price===3?7500:0)+price*500+price*200+price*1000+(price===3?120000:100000):price*1000+(price===3?74700:55400));
+  if(delta<0||delta>maxExtra||delta%100!==0)throw Error(key+' importe incoherente');
+ }
+ const date=String(d.fechaSorteo||'').slice(0,10);
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error('Fecha no válida');
+ return date;
+}
 function registerLNAC066(d){
  if(d?.modelDraw===108){prepare108(d);const date=String(d.fechaSorteo||'').slice(0,10);if(!/^\d{4}-12-22$/.test(date))throw Error('Fecha inválida');LNAC_DRAWS_066[date]=d;return date;}
  if(d?.modelDraw===113){prepare113(d);const date=String(d.fechaSorteo||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error('Fecha no válida');LNAC_DRAWS_066[date]=d;return date;}
@@ -2105,21 +2129,7 @@ function registerLNAC066(d){
  if(d?.modelDraw===101){prepare101(d);const date=String(d.fechaSorteo||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error('Fecha no válida');LNAC_DRAWS_066[date]=d;return date;}
  if(d?.modelDraw===82){calcLNAC82(d,d.primerPremio.decimo,1,1);const date=String(d.fechaSorteo||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error('Fecha no válida');LNAC_DRAWS_066[date]=d;return date;}
  if(d?.modelDraw===112){calcLNAC112(d,'00000');const date=String(d.fechaSorteo||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error('Fecha no válida');LNAC_DRAWS_066[date]=d;return date;}
- if(!d||!['J','S'].includes(d.tipoSorteoGeneral)||d.premioEspecial!=null)throw Error('Sorteo especial o formato no compatible');
- const price=d.tipoSorteoGeneral==='J'?3:6;
- if(Number(d.precioDecimo)!==price)throw Error('Precio de décimo no compatible');
- const groups={extraccionesDeCuatroCifras:4,extraccionesDeTresCifras:3,extraccionesDeDosCifras:2,reintegros:1};
- for(const key of ['primerPremio','segundoPremio']){
-  const x=d[key];if(!x||!/^[0-9]{5}$/.test(String(x.decimo))||!Number.isSafeInteger(Number(x.prize))||Number(x.prize)<0)throw Error(key+' inválido');
- }
- for(const [key,width] of Object.entries(groups)){
-  if(!Array.isArray(d[key])||d[key].length!==({extraccionesDeCuatroCifras:4,extraccionesDeTresCifras:price===3?7:10,extraccionesDeDosCifras:9,reintegros:3})[key])throw Error(key+' ausente');
-  for(const x of d[key])if(!x||!(new RegExp('^[0-9]{'+width+'}$')).test(String(x.decimo))||!Number.isSafeInteger(Number(x.prize))||Number(x.prize)<0)throw Error(key+' inválido');
- }
- if(new Set(d.reintegros.map(x=>x.decimo)).size!==3)throw Error('Reintegros repetidos');
- for(const x of d.reintegros)if(Number(x.prize)!==price*100)throw Error('Reintegro incoherente');
- const date=String(d.fechaSorteo||'').slice(0,10);
- if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error('Fecha no válida');
+ const date=validateOrdinaryLNAC066(d);
  LNAC_DRAWS_066[date]=d;return date;
 }
 function calcLNAC066(d,number,series,fraction){
@@ -2129,6 +2139,7 @@ function calcLNAC066(d,number,series,fraction){
  if(d?.modelDraw===101){const r=prepare101(d)(number);if(!r)throw Error('Número incorrecto');return {amount:r.cents/100,components:r.hits.map(x=>({label:x.label,amount:x.cents/100}))};}
  if(d?.modelDraw===82)return calcLNAC82(d,number,series,fraction);
  if(d?.modelDraw===112)return calcLNAC112(d,number);
+ validateOrdinaryLNAC066(d);
  if(!/^[0-9]{5}$/.test(number))throw Error('Número de décimo incorrecto');
  const price=d.tipoSorteoGeneral==='J'?3:6;
  const first=d.primerPremio,second=d.segundoPremio;
