@@ -29,6 +29,27 @@ jobs:
           assert(scripts.length);
           scripts.forEach((s,i)=>new vm.Script(s,{filename:'inline-'+i+'.js'}));
           JS
+      - name: Regresion de formulario El Millon y precio manual LNAC
+        run: |
+          node - <<'JS'
+          const fs=require('node:fs'),assert=require('node:assert/strict');
+          const html=fs.readFileSync('index.html','utf8');
+          const section=(a,b)=>{const i=html.indexOf(a),j=html.indexOf(b,i);assert(i>=0&&j>i);return html.slice(i,j)};
+          const field={value:''},date={value:''};
+          const draws=Object.fromEntries([3,6,12,15,20].map((p,i)=>['date'+i,{precioDecimo:p}]));
+          const sync=new Function('document','LNAC_DRAWS_066',section('function syncManualLNACPrice(','function saveManualTicket(')+'return syncManualLNACPrice')({getElementById:id=>id==='manualDate'?date:field},draws);
+          for(const [key,d] of Object.entries(draws)){date.value=key;sync(true);assert.equal(field.value,String(d.precioDecimo))}
+          date.value='unknown';sync(true);assert.equal(field.value,'');
+          date.value='date1';field.value='8';sync();assert.equal(field.value,'8');field.value='';sync();assert.equal(field.value,'6');
+          const elements={entryMain:{value:'12 17 26 34 01'},entryExtra:{value:'5 9'},entryMillion:{value:'hrf32442'},gameEntryDate:{value:'2026-11-27'},gameEntryPrice:{value:'2.5'}};
+          const tickets=[],alerts=[];
+          const save=new Function('document','GAME_DEFS','selectedGame','VISUAL_GAMES','visualMain','visualExtra','tickets','alert','validateDrawDate39','persistTickets','renderTickets','openTicket',section('function parseNumbers(','// Mantener exactamente la iconografía')+'return saveGameEntry')({getElementById:id=>elements[id]}, {euromillones:{kind:'balls',count:5,max:50,extraCount:2,extraMax:12,label:'Euromillones'}},'euromillones',['euromillones'],[12,17,26,34,1],[5,9],tickets,x=>alerts.push(x),()=>true,()=>true,()=>{},()=>{});
+          const e={preventDefault(){},target:{reset(){}}};
+          save(e);assert.equal(tickets[0].elMillon,'HRF32442');
+          elements.entryMillion.value='INVALID';save(e);assert.equal(tickets.length,1);assert.equal(alerts.length,1);
+          assert.match(html,/id="entryMillion"/);
+          console.log('Manual LNAC price and El Millon regression: OK');
+          JS
       - name: Ejecutar todas las pruebas JavaScript
         if: always()
         run: |
