@@ -1,13 +1,11 @@
 name: Auditar LNAC extraordinarios
 on:
-  push:
-    branches: ['investigacion/lnac-extraordinarios']
-    paths: ['.github/workflows/auditar-lnac-extraordinarios.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   audit:
+    if: ${{ false }} # Retired live experiment; use current protected workflows.
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
