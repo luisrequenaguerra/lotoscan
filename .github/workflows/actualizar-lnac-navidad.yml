@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: |
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
             python3 scripts/publicar_lnac_navidad.py --manual
