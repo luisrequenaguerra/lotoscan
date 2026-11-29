@@ -1,13 +1,11 @@
 name: Investigar calendario futuro LNAC
 on:
-  push:
-    branches: ['investigacion/lnac-automatizacion-extraordinarios']
-    paths: ['.github/workflows/investigar-calendario-lnac.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   probe:
+    if: ${{ false }} # Retired live experiment; use offline regression instead.
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
