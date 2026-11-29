@@ -1,19 +1,11 @@
 name: LotoScan - Recuperacion 10 juegos SELAE 1.25
 on:
   workflow_dispatch:
-    inputs:
-      quiniela_pdf_url:
-        description: 'URL de nota PDF oficial de Quiniela (opcional)'
-        required: false
-        default: ''
-      solo_lectura:
-        description: 'No guardar historico (true/false)'
-        required: false
-        default: 'false'
 permissions:
   contents: write
 jobs:
   recuperar:
+    if: ${{ false }} # Retired live experiment; use current protected workflows.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
