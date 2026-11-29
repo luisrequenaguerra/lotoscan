@@ -1,0 +1,29 @@
+name: Diagnostico fuentes nueve juegos
+on:
+  push:
+    branches: ['fix/sondeo-nueve-juegos-20261129']
+    paths: ['.github/workflows/diagnostico-fuentes-nueve.yml']
+permissions:
+  contents: read
+jobs:
+  diagnostico:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          PYTHONPATH=scripts python - <<'PY'
+          import time
+          from actualizar_resultados_130 import BASE,fetch,candidates
+          import datetime as dt
+          for endpoint,code in [('fechav3','BONO'),('fecha2','BONO'),('fechav2','BONO'),('fecha2','LAPR')]:
+              raw,net=fetch(BASE+endpoint+'?game_id='+code+'&fecha_sorteo=20261128',retries=0)
+              print(endpoint,code,net,flush=True)
+              if raw is not None:
+                  found,state=candidates(raw,code,dt.date(2026,11,28))
+                  print('CANDIDATES',state,len(found),[(x.get('id_sorteo'),bool(x.get('combinacion')),len(x.get('escrutinio') or [])) for x in found],flush=True)
+              time.sleep(8)
+          PY
