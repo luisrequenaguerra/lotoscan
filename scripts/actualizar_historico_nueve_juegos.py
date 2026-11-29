@@ -69,6 +69,7 @@ def run(args):
         "sorteos_unicos":len(report["sorteos"]),
         "nuevos":sum(r["accion"]=="nuevo" for r in report["sorteos"]),
         "revisados":sum(r["accion"]=="revisado" for r in report["sorteos"]),
+        "protegidos":sum(r["accion"]=="protegido" for r in report["sorteos"]),
         "sin_cambios":sum(r["accion"]=="sin_cambios" for r in report["sorteos"]),
         "juegos_con_sorteo":sorted({r["game_id"] for r in report["sorteos"]})}
     write_json(output/"informe.json",report)

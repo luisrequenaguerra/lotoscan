@@ -1,0 +1,18 @@
+name: Probar protección del histórico
+on:
+  workflow_dispatch:
+  push:
+    branches: [investigacion/proteccion-historico]
+    paths:
+      - 'scripts/proteger_historico.py'
+      - 'scripts/probar_proteccion_historico.py'
+      - '.github/workflows/probar-proteccion-historico.yml'
+permissions:
+  contents: read
+jobs:
+  pruebas:
+    if: github.ref == 'refs/heads/investigacion/proteccion-historico'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/probar_proteccion_historico.py
