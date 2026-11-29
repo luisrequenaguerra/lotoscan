@@ -5,6 +5,7 @@ permissions:
   contents: read
 jobs:
   auditar:
+    if: ${{ false }} # Retired live experiment; use current protected workflows.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
