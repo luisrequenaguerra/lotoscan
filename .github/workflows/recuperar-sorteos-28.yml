@@ -1,0 +1,40 @@
+name: Recuperar sorteos 28
+on:
+  push:
+    branches: ['fix/sondeo-nueve-juegos-20261129']
+    paths: ['.github/workflows/recuperar-sorteos-28.yml']
+permissions:
+  contents: write
+jobs:
+  recuperar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          PYTHONPATH=scripts python3 - <<'PY'
+          from actualizar_resultados_130 import BASE,fetch,candidates,update,quality
+          from sondeo_nocturno_selectivo import complete
+          from pathlib import Path
+          import datetime,time
+          day=datetime.date(2026,11,28)
+          history=Path('datos/lotoscan/historico_oficial')
+          for code in ('BONO','LAPR'):
+              raw,net=fetch(BASE+'fechav3?game_id='+code+'&fecha_sorteo=20261128',retries=0)
+              print(code,net,flush=True)
+              if raw is None: break
+              found,state=candidates(raw,code,day)
+              if len(found)!=1 or not complete(found[0],code) or quality(found[0],code):
+                  print(code,'incompleto o ambiguo',state,flush=True)
+                  break
+              item=found[0]
+              print(code,update(history,code,item),item.get('combinacion'),flush=True)
+              if code=='BONO': time.sleep(20)
+          PY
+          python3 scripts/exportar_resultados_interfaz.py
+      - run: |
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add datos/lotoscan/historico_oficial resultados/selae-interfaz.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Recuperar resultados oficiales pendientes del 28 de noviembre"
+          git push
