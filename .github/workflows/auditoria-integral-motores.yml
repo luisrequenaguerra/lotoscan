@@ -1,6 +1,11 @@
 name: Auditoria integral motores de premios
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - 'investigacion/auditoria-motores-premios'
+    paths:
+      - '.github/workflows/auditoria-integral-motores.yml'
 permissions:
   contents: read
 jobs:
