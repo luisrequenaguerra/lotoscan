@@ -15,6 +15,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from zoneinfo import ZoneInfo
+from proteger_historico import losses
 
 BASE = 'https://www.loteriasyapuestas.es/servicios/'
 GAMES = {'euromillones':'EMIL','primitiva':'LAPR','bonoloto':'BONO',
@@ -84,6 +85,12 @@ def update(history,code,item):
         old=json.loads(current.read_text(encoding='utf-8'))
         oldhash=hashlib.sha256(json.dumps(old,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode()).hexdigest()
         if oldhash==digest: return 'sin_cambios',digest
+        if code != 'LNAC':
+            problems=losses(old,item)
+            if problems:
+                print(f"PROTEGIDO {code} {draw_id}: {', '.join(problems)}",flush=True)
+                if not revision.exists(): write_json(revision,item)
+                return 'protegido',digest
         # Guardar revisión previa incluso si el histórico precede a esta versión.
         oldrev=base/'revisiones'/f'{oldhash}.json'
         if not oldrev.exists(): write_json(oldrev,old)
@@ -112,7 +119,7 @@ def main():
             'generado_utc':dt.datetime.now(dt.timezone.utc).isoformat(),
             'solo_lectura':args.solo_lectura,'publicable':False,
             'validacion_premios_completa':False,'consultas':[],'sorteos':[]}
-    seen={}; stats={'nuevo':0,'revisado':0,'sin_cambios':0,'candidato':0,'error':0,'sin_sorteo':0}
+    seen={}; stats={'nuevo':0,'revisado':0,'sin_cambios':0,'protegido':0,'candidato':0,'error':0,'sin_sorteo':0}
     for offset in range(args.dias):
         day=end-dt.timedelta(days=offset)
         for name,code in GAMES.items():
