@@ -16,6 +16,9 @@ import urllib.parse
 import urllib.request
 from zoneinfo import ZoneInfo
 from proteger_historico import losses
+from control_peticiones_selae import Control
+
+_control = None
 
 BASE = 'https://www.loteriasyapuestas.es/servicios/'
 GAMES = {'euromillones':'EMIL','primitiva':'LAPR','bonoloto':'BONO',
@@ -26,19 +29,29 @@ HEADERS={'User-Agent':'Mozilla/5.0 (compatible; LotoScan/1.30; official-results-
 MAX_BYTES=2_000_000
 
 def fetch(url, retries=2):
-    for attempt in range(retries+1):
+    global _control
+    if _control is None:
+        _control=Control(os.environ.get("LOTOSCAN_HTTP_STATE","salida_control_http/estado.json"))
+    start=len(_control.attempts)
+    def report(meta):
+        return {**meta,"intentos_http":_control.attempts[start:]}
+    for attempt in range(min(retries,2)+1):
+        if not _control.before():
+            return None,report({"http":None,"error":"circuito_abierto","hasta":_control.state["until"]})
         try:
             with urllib.request.urlopen(urllib.request.Request(url,headers=HEADERS),timeout=22) as response:
+                _control.after(response.status)
                 data=response.read(MAX_BYTES+1)
-                if len(data)>MAX_BYTES: return None,{'http':response.status,'error':'respuesta_excesiva'}
-                return data,{'http':response.status,'bytes':len(data),'sha256':hashlib.sha256(data).hexdigest()}
+                if len(data)>MAX_BYTES: return None,report({"http":response.status,"error":"respuesta_excesiva"})
+                return data,report({"http":response.status,"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()})
         except urllib.error.HTTPError as e:
-            err={'http':e.code,'error':'HTTP_'+str(e.code)}
-            if e.code not in (429,500,502,503,504): return None,err
+            _control.after(e.code,e.headers.get("Retry-After") if e.headers else None)
+            err={"http":e.code,"error":"HTTP_"+str(e.code)}
+            if e.code not in (500,502,503,504): return None,report(err)
         except (OSError,TimeoutError) as e:
-            err={'http':None,'error':type(e).__name__}
-        if attempt<retries: time.sleep(attempt+1)
-    return None,err
+            err={"http":None,"error":type(e).__name__}
+        if attempt<min(retries,2): _control.retry_delay(attempt)
+    return None,report(err)
 
 def candidates(raw,code,day):
     try: payload=json.loads(raw.decode('utf-8-sig'))
