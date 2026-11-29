@@ -1,5 +1,7 @@
 from pathlib import Path
 from copy import deepcopy
+from tempfile import TemporaryDirectory
+from actualizar_resultados_130 import update
 import json
 from proteger_historico import losses, TABLES, FIELDS, self_test
 
@@ -55,6 +57,24 @@ def main():
             del new["partidos"][0]["marcador"]
             assert losses(old,new), (game,"marcador eliminado")
             count += 1
+        with TemporaryDirectory() as tmp:
+            history = Path(tmp)
+            current = history / game / draw / "actual.json"
+            partial = deepcopy(old)
+            del partial["escrutinio"]
+            assert update(history,game,partial)[0] == "nuevo"
+            assert update(history,game,old)[0] == "revisado"
+            original = current.read_bytes()
+            action,digest = update(history,game,partial)
+            assert action == "protegido"
+            assert current.read_bytes() == original
+            assert json.loads((current.parent/"revisiones"/(digest+".json")).read_text()) == partial
+            assert update(history,game,old)[0] == "sin_cambios"
+            corrected = deepcopy(old)
+            corrected["escrutinio"][0]["ganadores"] = "2"
+            assert update(history,game,corrected)[0] == "revisado"
+            assert json.loads(current.read_text()) == corrected
+            count += 8
         print(game, "PASS")
     print("TOTAL", count)
 
