@@ -29,7 +29,7 @@ def run():
             clock=Clock()
             control=Control(Path(tmp)/str(code),clock.now,clock.sleep)
             transport._control=control
-            with patch.object(transport.urllib.request,"urlopen",side_effect=error(code,"7200")) as net:
+            with patch.object(transport,"open_once",side_effect=error(code,"7200")) as net:
                 raw,meta=transport.fetch("https://example.invalid")
                 assert raw is None and len(meta["intentos_http"])==1
                 assert meta["http"]==code
@@ -41,7 +41,7 @@ def run():
         clock=Clock()
         control=Control(Path(tmp)/"retry",clock.now,clock.sleep)
         transport._control=control
-        with patch.object(transport.urllib.request,"urlopen",side_effect=[error(503),error(502),response(),response()]) as net:
+        with patch.object(transport,"open_once",side_effect=[error(503),error(502),response(),response()]) as net:
             raw,meta=transport.fetch("https://example.invalid")
             assert raw==b"[]" and [x["http"] for x in meta["intentos_http"]]==[503,502,200]
             times=[x["started"] for x in meta["intentos_http"]]
@@ -59,6 +59,22 @@ def run():
         clock.sleep(5400)
         assert control.before()
         print("PASS Retry-After fecha y reapertura")
+        clock=Clock()
+        control=Control(Path(tmp)/"redirect",clock.now,clock.sleep)
+        transport._control=control
+        redirect=error(302)
+        redirect.headers["Location"]="/servicios/resultados1"
+        with patch.object(transport,"open_once",side_effect=[redirect,response()]) as net:
+            raw,meta=transport.fetch("https://www.loteriasyapuestas.es/servicios/fecha2")
+            assert raw==b"[]" and net.call_count==2
+            assert meta["redirecciones_http"]==1
+            assert control.attempts[1]["started"]-control.attempts[0]["started"]>=8
+            assert transport.http_summary([meta])=={"consultas_solicitadas":1,"intentos_http":2,"reintentos_http":0,"consultas_evitadas":0}
+        redirect.headers.replace_header("Location","https://example.invalid/")
+        with patch.object(transport,"open_once",side_effect=redirect) as net:
+            raw,meta=transport.fetch("https://www.loteriasyapuestas.es/servicios/fecha2")
+            assert raw is None and meta["error"]=="redireccion_no_admitida" and net.call_count==1
+        print("PASS redirecciones y contadores")
         transport._control=None
 
 if __name__=="__main__": run()
