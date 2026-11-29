@@ -8,6 +8,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   actualizar:
+    if: ${{ false }} # Retired live experiment; use current protected workflows.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
