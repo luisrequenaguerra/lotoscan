@@ -31,6 +31,7 @@ jobs:
         env:
           REFRESH: ${{ inputs.refresh }}
           EVENT: ${{ github.event_name }}
+          LOTOSCAN_HTTP_STATE: /tmp/lnac-state/estado-http.json
         run: |
           args=()
           if test "$REFRESH" = true; then
