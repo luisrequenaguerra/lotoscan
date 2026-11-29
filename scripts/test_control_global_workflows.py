@@ -20,6 +20,8 @@ class GlobalControlTests(unittest.TestCase):
                 self.assertIn('lotoscan-historico-oficial',doc['concurrency']['group'])
                 self.assertFalse(doc['concurrency']['cancel-in-progress'])
                 for job in doc['jobs'].values():
+                    checkout=next(x for x in job['steps'] if x.get('uses','').startswith('actions/checkout@'))
+                    self.assertIn('github.ref_name',checkout['with']['ref'])
                     step=job['steps'][-1]
                     self.assertIn('always()',step['if'])
                     self.assertIn("refs/heads/main",step['if'])
