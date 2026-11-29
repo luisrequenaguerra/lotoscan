@@ -1,13 +1,11 @@
 name: Probar ciclo LNAC extraordinarios
 on:
-  push:
-    branches: ['investigacion/lnac-automatizacion-extraordinarios']
-    paths: ['scripts/ciclo_lnac_extraordinarios.py','.github/workflows/probar-ciclo-lnac-extraordinarios.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   diagnostic:
+    if: ${{ false }} # Retired live experiment; use current protected workflows.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
