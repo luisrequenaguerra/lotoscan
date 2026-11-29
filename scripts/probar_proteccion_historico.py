@@ -34,6 +34,27 @@ def main():
                 del new[field][0][key]
                 assert losses(old,new), (game,field,key)
                 count += 1
+        new = deepcopy(old)
+        new["combinacion"] = new["combinacion"].split(" - ")[0]
+        assert losses(old,new), (game,"combinacion truncada")
+        count += 1
+        for field in ("joker","millon","elige8"):
+            if isinstance(old.get(field),dict):
+                for key in ("combinacion","relsorteoid_asociado"):
+                    if old[field].get(key):
+                        new = deepcopy(old)
+                        del new[field][key]
+                        assert losses(old,new), (game,field,key)
+                        count += 1
+        if old.get("partidos"):
+            new = deepcopy(old)
+            new["partidos"].pop()
+            assert losses(old,new), (game,"partido eliminado")
+            count += 1
+            new = deepcopy(old)
+            del new["partidos"][0]["marcador"]
+            assert losses(old,new), (game,"marcador eliminado")
+            count += 1
         print(game, "PASS")
     print("TOTAL", count)
 
