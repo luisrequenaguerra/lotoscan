@@ -1,0 +1,22 @@
+name: Comprobar Bonoloto 28
+on:
+  push:
+    branches: ['fix/sondeo-nueve-juegos-20261129']
+    paths: ['.github/workflows/comprobar-bono-28.yml']
+permissions:
+  contents: read
+jobs:
+  comprobar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          PYTHONPATH=scripts python3 - <<'PY'
+          from actualizar_resultados_130 import BASE,fetch,candidates
+          import datetime
+          raw,net=fetch(BASE+'fechav3?game_id=BONO&fecha_sorteo=20261128',retries=0)
+          print(net)
+          if raw is not None:
+              found,state=candidates(raw,'BONO',datetime.date(2026,11,28))
+              print(state,len(found),[(x.get('combinacion'),len(x.get('escrutinio') or [])) for x in found])
+          PY
