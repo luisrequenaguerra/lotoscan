@@ -21,6 +21,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref_name }}
       - run: |
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
             python3 scripts/publicar_lnac_navidad.py --manual
