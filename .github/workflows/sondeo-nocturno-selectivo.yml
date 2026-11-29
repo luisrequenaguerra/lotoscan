@@ -71,3 +71,5 @@ jobs:
             git pull --rebase
             git push
           fi
+
+# Repetir prueba de recuperación tras intervalo de espera.
