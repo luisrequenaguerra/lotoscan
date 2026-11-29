@@ -9,7 +9,7 @@ import time
 import urllib.parse
 from pathlib import Path
 from zoneinfo import ZoneInfo
-from actualizar_resultados_130 import BASE, fetch, candidates, quality, update, write_json
+from actualizar_resultados_130 import http_summary, BASE, fetch, candidates, quality, update, write_json
 
 TZ=ZoneInfo("Europe/Madrid")
 # weekday: Monday=0. Bonoloto todos los días.
@@ -101,6 +101,7 @@ def main():
         "revisados":sum(x["accion"]=="revisado" for x in report["sorteos"]),
         "protegidos":sum(x["accion"]=="protegido" for x in report["sorteos"]),
         "transiciones_a_completo":sum(x["transicion_a_completo"] for x in report["sorteos"])}
+    report['resumen'].update(http_summary(report['consultas']))
     write_json(out/"informe.json",report)
     print("RESUMEN",json.dumps(report["resumen"],ensure_ascii=False))
 
