@@ -16,6 +16,8 @@ jobs:
           python-version: '3.11'
       - run: |
           python -m pip install PyYAML
+          python scripts/auditar_workflows_red_selae.py
+          python scripts/certificar_extraordinario_lnac.py
           python scripts/test_descubrimiento_incremental_lnac.py -v
           python scripts/test_control_global_workflows.py -v
           python scripts/test_optimizacion_consultas_lnac.py -v
