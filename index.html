@@ -1951,7 +1951,7 @@ function calcLNAC82(d,n,serie,fraccion){
  return {amount:total(hits)/100,components:hits.map(x=>({label:x.label,amount:x.cents/100}))};
 }
 
-function calcLNAC112(d,n){
+function calculateLNAC112Core(d,n){
  if(!/^[0-9]{5}$/.test(n)||d?.modelDraw!==112)throw Error('Datos no compatibles');
  const p=[d.primerPremio,d.segundoPremio,...d.tercerosPremios];
  if(p.length!==3||new Set(p.map(x=>x.decimo)).size!==3||p.some(x=>!/^\d{5}$/.test(x.decimo)))throw Error('Premios incompletos');
@@ -1977,6 +1977,28 @@ function calcLNAC112(d,n){
  if(n!==f&&n.slice(-3)===f.slice(-3))add('Terminación 3 cifras del primero',7500);
  if(n!==f&&n.slice(-2)===f.slice(-2))add('Terminación 2 cifras del primero',3000);
  return {amount:Math.round(h.reduce((s,x)=>s+x.amount,0)*100)/100,components:h};
+}
+function calcLNAC112(d,n){
+ const valid=(x,w)=>x&&typeof x.decimo==='string'&&new RegExp('^[0-9]{'+w+'}$').test(x.decimo)&&Number.isSafeInteger(x.prize)&&x.prize>0;
+ if(d?.modelDraw!==112||d.precioDecimo!==15||d.premioEspecial!==null)throw Error('Modelo 112 incompatible');
+ if(!Array.isArray(d.tercerosPremios)||d.tercerosPremios.length!==1)throw Error('Tercer premio incompleto');
+ const majors=[d.primerPremio,d.segundoPremio,d.tercerosPremios[0]];
+ if(!majors.every(x=>valid(x,5))||new Set(majors.map(x=>x.decimo)).size!==3)throw Error('Premios principales inválidos');
+ for(const k of ['cuartosPremios','quintosPremios'])if(!Array.isArray(d[k])||d[k].length)throw Error(k+' incompatible');
+ for(const [k,w,count,amount] of [['extraccionesDeCuatroCifras',4,4,37500],['extraccionesDeTresCifras',3,11,7500],['extraccionesDeDosCifras',2,5,3000],['reintegros',1,3,1500]]){
+  if(!Array.isArray(d[k])||d[k].length!==count||!d[k].every(x=>valid(x,w)&&x.prize===amount))throw Error(k+' inválido');
+ }
+ if(new Set(d.reintegros.map(x=>x.decimo)).size!==3||!d.reintegros.some(x=>x.decimo===majors[0].decimo.slice(-1)))throw Error('Reintegros incoherentes');
+ if(!Array.isArray(d.extraccionesDeCincoCifras)||d.extraccionesDeCincoCifras.length!==24||!d.extraccionesDeCincoCifras.every(x=>valid(x,5)))throw Error('Extracciones de cinco cifras incompletas');
+ const groups=new Map();
+ for(const x of d.extraccionesDeCincoCifras){if(!groups.has(x.decimo))groups.set(x.decimo,[]);groups.get(x.decimo).push(x.prize)}
+ if(groups.size!==12||majors.some(x=>groups.has(x.decimo)))throw Error('Extracciones de cinco cifras incoherentes');
+ for(const [number,amounts] of groups){
+  const expected=Math.round(calculateLNAC112Core(d,number).amount*100);
+  if(amounts.length!==2||!amounts.includes(750000)||!amounts.includes(expected))throw Error('Importe de extracción de cinco cifras incoherente');
+ }
+ for(const x of majors)if(Math.round(calculateLNAC112Core(d,x.decimo).amount*100)!==x.prize)throw Error('Importe de premio principal incoherente');
+ return calculateLNAC112Core(d,n);
 }
 function prepare101(d){
  const valid=(x,k)=>typeof x?.decimo==='string'&&new RegExp('^\\d{'+k+'}$').test(x.decimo);
@@ -2170,7 +2192,7 @@ function checkLNAC067(t){
  try{
   const {amount,components}=calcLNAC066(LNAC_DRAWS_066[t.date],number,Number(t.series),Number(t.fraction));
   const special=[82,105,108].includes(LNAC_DRAWS_066[t.date].modelDraw)?'Contrasta siempre con SELAE antes del cobro.':'No incluye premio especial de serie y fracción. Contrasta siempre con SELAE antes del cobro.';
-  return {state:amount>0?'won':'lost',prize:amount,category:[82,101,105,108,113].includes(LNAC_DRAWS_066[t.date].modelDraw)?'Lotería Nacional · sorteo extraordinario':'Lotería Nacional · cálculo ordinario',components,message:'Cálculo informativo con datos SELAE. '+special,source:'Datos SELAE integrados; no es confirmación oficial de cobro.'};
+  return {state:amount>0?'won':'lost',prize:amount,category:[82,101,105,108,112,113].includes(LNAC_DRAWS_066[t.date].modelDraw)?'Lotería Nacional · sorteo extraordinario':'Lotería Nacional · cálculo ordinario',components,message:'Cálculo informativo con datos SELAE. '+special,source:'Datos SELAE integrados; no es confirmación oficial de cobro.'};
  }catch(e){return {state:'pending',message:'No se ha podido comprobar: '+e.message}}
 }
 async function importLNAC066(event){
