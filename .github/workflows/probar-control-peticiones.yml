@@ -1,0 +1,16 @@
+name: Probar control de peticiones
+on:
+  push:
+    branches: ['investigacion/control-peticiones-selae']
+    paths: ['scripts/control_peticiones_selae.py','scripts/probar_control_peticiones.py','scripts/actualizar_resultados_130.py','.github/workflows/probar-control-peticiones.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    if: github.ref == 'refs/heads/investigacion/control-peticiones-selae'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/probar_control_peticiones.py
+      - run: python3 scripts/probar_proteccion_historico.py
