@@ -1298,6 +1298,7 @@ function openSpecificEditor(t){let fields='';const g=t.game;const entries=ticket
  if(g==='quintuple_plus')editSelections.races=(Array.isArray(t.racePicks)&&t.racePicks.length===6?t.racePicks:editTokens(entries[0])).map(x=>x==null?null:Number(x));while(editSelections.races.length<6)editSelections.races.push(null);
  if(g==='quiniela'){editSelections.sports=String(entries[0]||'').replace(/\s/g,'').split('').slice(0,14);editSelections.pleno=String(t.extra||'').split('-')}
  if(g==='quinigol')editSelections.sports=String(entries[0]||'').split(/\s*,\s*/).map(x=>x.split('-')); 
+ if(entries.length>1)fields+='<p class="notice">Este boleto contiene '+entries.length+' apuestas. Aquí puedes editar la primera; las otras '+(entries.length-1)+' se conservan. Los datos comunes se aplican al boleto completo.</p>';
  fields+='<p class="ticketmeta">Toca los números o pronósticos para modificarlos. Los actuales aparecen seleccionados.</p><div id="editSelectionBoard"></div>';
  if(g==='euromillones')fields+=editorField('Código El Millón (opcional)','editGameMillion',t.elMillon);
  if(g==='primitiva')fields+=editorField('Joker (opcional)','editGameJoker',t.joker);
@@ -1313,6 +1314,9 @@ function saveEditedGameTicket(event){event.preventDefault();const t=tickets.find
  else if(g==='quinigol'){const matches=editSelections.sports.map(p=>p.join('-'));if(matches.length!==6||matches.some(x=>!/^[012M]-[012M]$/.test(x))){alert('Completa los seis resultados.');return}entries=[matches.join(', ')]}
  else if(g==='quintuple_plus'){const picks=editSelections.races;if(picks.length!==6||picks.some(n=>!Number.isInteger(n)||n<1||n>20)||picks[4]===picks[5]){alert('Completa los seis dorsales.');return}update.racePicks=picks.slice();entries=[picks.map(n=>String(n).padStart(2,'0')).join(' ')];extra=String(picks[5])}
  else return;
+ // The visual editor edits the first entry only. Preserve every other stored entry.
+ const originalEntries=ticketEntries(t);
+ entries=entries.concat(originalEntries.slice(1));
  const replacement={...t,number:entries[0],entries,extra,date,price,code:val('editGameCode'),...update};const idx=tickets.indexOf(t);const original=tickets[idx];tickets[idx]=replacement;if(!persistTickets()){tickets[idx]=original;return}renderTickets();openTicket(replacement.id)
 }
 function saveEditedTicket(e){e.preventDefault();const t=tickets.find(x=>x.id===currentTicketId);if(!t)return;const number=document.getElementById('editNumber').value.trim(),series=Number(document.getElementById('editSeries').value),fraction=Number(document.getElementById('editFraction').value),date=document.getElementById('editDate').value,price=Number(document.getElementById('editPrice').value);if(!/^\d{5}$/.test(number)||(series!==0&&(!Number.isInteger(series)||series<1))||(fraction!==0&&(!Number.isInteger(fraction)||fraction<1))||!date||!Number.isFinite(price)||price<0){alert('Revisa los datos del décimo.');return}if(!dateAllowed39('loteria_nacional',date)){alert('Selecciona una fecha válida de sorteo de Lotería Nacional.');return}if(tickets.some(x=>x.id!==t.id&&x.game===t.game&&x.number===number&&x.series===series&&x.fraction===fraction&&x.date===date)){alert('Ya existe un décimo con estos datos.');return}const replacement={...t,number,series:series||null,fraction:fraction||null,date,price,code:document.getElementById('editCode').value.trim()};const idx=tickets.indexOf(t);tickets[idx]=replacement;if(!persistTickets()){tickets[idx]=t;return}renderTickets();openTicket(replacement.id)}
