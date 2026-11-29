@@ -60,6 +60,17 @@ jobs:
             echo "::endgroup::"
           done
           exit "$failed"
+      - name: Regresion de motores e integraciones LNAC anteriores
+        if: always()
+        run: |
+          set -e
+          node scripts/test_lnac_modelo82.js
+          node scripts/test_lnac_integration82.js
+          node scripts/test_lnac_modelo101.js
+          node scripts/test_lnac_integration101.js
+          node scripts/test_lnac_especiales_automaticos.js
+          node tests/lnac/modelo105/test.js
+          node tests/lnac/modelo105/integration.js
       - name: Ejecutar todas las pruebas Python
         if: always()
         run: python -m unittest discover -s tests -p 'test_*.py' -v
