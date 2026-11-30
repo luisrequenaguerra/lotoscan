@@ -106,8 +106,8 @@ def main(now=None):
         row={"game_id":code,"fecha":str(day),**net}
         if raw is None: row["estado"]="error_red"
         else:
-            found,state=candidates(raw,code,day)
-            row["estado"]=state
+            found,candidate_state=candidates(raw,code,day)
+            row["estado"]=candidate_state
             row["encontrados"]=len(found)
             if found and (len(found)!=1 or not all(complete(item,code) for item in found)):
                 row["estado"]="resultado_incompleto_o_multiple"
