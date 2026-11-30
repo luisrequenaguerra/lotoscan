@@ -1,0 +1,26 @@
+name: Probar validacion resultados variables offline
+on:
+  push:
+    branches: ['investigacion/calendarios-deportivos-hipicos']
+    paths: ['scripts/validar_resultado_variable.py','scripts/test_validar_resultado_variable.py','.github/workflows/probar-validacion-variable.yml']
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          path: snapshot-main
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Validar historico actual de produccion sin modificarlo
+        env:
+          LOTOSCAN_TEST_ROOT: snapshot-main
+        run: python scripts/test_validar_resultado_variable.py -v
+      - run: python scripts/test_ejecutar_variables_programados.py -v
+      - run: git diff --exit-code
