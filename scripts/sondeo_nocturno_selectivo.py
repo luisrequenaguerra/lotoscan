@@ -66,14 +66,14 @@ def set_pending(pending,code,day,keep):
     else:dates.discard(str(day))
     pending[code]=sorted(dates)
 
-def main():
+def main(now=None):
     p=argparse.ArgumentParser()
     p.add_argument("--forzar",action="store_true",help="Prueba manual fuera de la franja")
     p.add_argument("--solo-lectura",action="store_true")
     p.add_argument("--historico",default="datos/lotoscan/historico_oficial")
     p.add_argument("--salida",default="salida_sondeo_nocturno")
     args=p.parse_args()
-    now=dt.datetime.now(TZ)
+    now=now or dt.datetime.now(TZ)
     report={"fecha_local":now.isoformat(),"consultas":[],"sorteos":[],
             "modo":"sondeo_selectivo","premios_validados":False}
     out=Path(args.salida)
@@ -99,6 +99,7 @@ def main():
     report["juegos_seleccionados"]=sorted({code for code,day in targets})
     report["objetivos"]=[{"game_id":code,"fecha":str(day)} for code,day in targets]
     if not args.solo_lectura:write_json(state,pending)
+    report["diferidos"]=[{"game_id":code,"fecha":str(day)} for code,day in targets[MAX_REQUESTS:]]
     for code,day in targets[:MAX_REQUESTS]:
         url=BASE+"fechav3?"+urllib.parse.urlencode({"game_id":code,"fecha_sorteo":day.strftime("%Y%m%d")})
         raw,net=fetch(url,retries=0)
@@ -108,10 +109,9 @@ def main():
             found,state=candidates(raw,code,day)
             row["estado"]=state
             row["encontrados"]=len(found)
-            for item in found:
-                if not complete(item,code):
-                    row["estado"]="resultado_incompleto"
-                    continue
+            if found and (len(found)!=1 or not all(complete(item,code) for item in found)):
+                row["estado"]="resultado_incompleto_o_multiple"
+            for item in found if row["estado"]=="coincidencias" else []:
                 before_path=history/code/str(item["id_sorteo"])/"actual.json"
                 before=None
                 if before_path.exists():
@@ -132,11 +132,8 @@ def main():
         # que una fecha sin coincidencias de hoy nunca tendrá sorteo.
         if raw is not None and row["estado"]=="coincidencias" and found and not args.solo_lectura:
             set_pending(pending,code,day,not all(complete(x,code) for x in found))
-        elif raw is not None and row["estado"]=="sin_sorteo_para_fecha" and code in VARIABLE and day<today:
-            # Mantener pendientes de fútbol (jornadas de varios días); las fechas
-            # hípicas sin coincidencia del día anterior no se vuelven a sondear.
-            if code in {"LOTU","QUPL"} and not args.solo_lectura:
-                set_pending(pending,code,day,False)
+        elif raw is not None and row["estado"]=="sin_sorteo_para_fecha" and code in VARIABLE and day<today and not args.solo_lectura:
+            set_pending(pending,code,day,False)
         if raw is not None and row["estado"]=="sin_sorteo_para_fecha" and day==today and code in VARIABLE and not args.solo_lectura:
             # No guardar como pendiente una fecha sin sorteo identificado;
             # el sondeo de hoy volverá a comprobarla en la siguiente franja.
