@@ -1,0 +1,40 @@
+{
+  "run_id": 46455017953,
+  "observed_at": "2026-11-30T16:51:11+01:00",
+  "responses": {
+    "LOTU": [
+      {
+        "fecha_sorteo": "2026-12-06 00:00:00",
+        "dia_semana": "domingo",
+        "id_sorteo": "1330803075",
+        "game_id": "LOTU",
+        "anyo": "2026",
+        "premio_bote": "1975000",
+        "cdc": "13308",
+        "apuestas": "0",
+        "recaudacion": null,
+        "combinacion": null,
+        "premios": "0",
+        "fondo_bote": "1965225",
+        "escrutinio": []
+      }
+    ],
+    "QUPL": [
+      {
+        "fecha_sorteo": "2026-12-06 00:00:00",
+        "dia_semana": "domingo",
+        "id_sorteo": "1330808075",
+        "game_id": "QUPL",
+        "anyo": "2026",
+        "premio_bote": "19000",
+        "cdc": "13308",
+        "apuestas": "0",
+        "recaudacion": null,
+        "combinacion": null,
+        "premios": "0",
+        "fondo_bote": "10877",
+        "escrutinio": []
+      }
+    ]
+  }
+}
