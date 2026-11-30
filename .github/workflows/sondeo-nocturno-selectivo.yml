@@ -17,6 +17,7 @@ permissions:
   contents: write
 env:
   LOTOSCAN_HTTP_STATE: datos/lotoscan/control_http/estado.json
+  LOTOSCAN_PENDING_STATE: datos/lotoscan/sondeo_pendientes.json
 concurrency:
   group: lotoscan-historico-oficial
   cancel-in-progress: false
@@ -73,12 +74,14 @@ jobs:
       - name: Conservar protección HTTP compartida
         if: always() && github.ref == 'refs/heads/main'
         run: |
-          if [ ! -f "$LOTOSCAN_HTTP_STATE" ]; then exit 0; fi
+          if [ ! -f "$LOTOSCAN_HTTP_STATE" ] && [ ! -f "$LOTOSCAN_PENDING_STATE" ]; then exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -- "$LOTOSCAN_HTTP_STATE"
-          if ! git diff --cached --quiet -- "$LOTOSCAN_HTTP_STATE"; then
-            git commit -m 'LotoScan: conservar protección HTTP SELAE' -- "$LOTOSCAN_HTTP_STATE"
+          for file in "$LOTOSCAN_HTTP_STATE" "$LOTOSCAN_PENDING_STATE"; do
+            if [ -f "$file" ]; then git add -- "$file"; fi
+          done
+          if ! git diff --cached --quiet; then
+            git commit -m 'LotoScan: conservar protección HTTP y pendientes SELAE'
             git pull --rebase --autostash origin main
             git push origin HEAD:main
           fi
