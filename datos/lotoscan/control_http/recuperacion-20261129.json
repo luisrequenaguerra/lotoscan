@@ -1,0 +1,43 @@
+{
+  "consultas": [
+    {
+      "accion": "nuevo",
+      "bytes": 1010,
+      "estado": "publicable",
+      "game": "ELGR",
+      "http": 200,
+      "id": "1330105048"
+    },
+    {
+      "accion": "nuevo",
+      "bytes": 1039,
+      "estado": "publicable",
+      "game": "LOTU",
+      "http": 200,
+      "id": "1330103074"
+    },
+    {
+      "accion": "nuevo",
+      "bytes": 779,
+      "estado": "publicable",
+      "game": "QUPL",
+      "http": 200,
+      "id": "1330108074"
+    },
+    {
+      "bytes": 1680,
+      "estado": "validacion_rechazada",
+      "game": "LAQU",
+      "http": 200
+    },
+    {
+      "accion": "nuevo",
+      "bytes": 1232,
+      "estado": "publicable",
+      "game": "QGOL",
+      "http": 200,
+      "id": "1330107080"
+    }
+  ],
+  "estado": "terminada"
+}
