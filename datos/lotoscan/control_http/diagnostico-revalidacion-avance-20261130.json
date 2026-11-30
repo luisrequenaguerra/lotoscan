@@ -1,0 +1,18 @@
+{
+  "bytes": 1996665,
+  "estado": "pdf_recibido",
+  "fecha_descarga": "2026-11-30T17:51:04.287182+01:00",
+  "headers": {
+    "Age": null,
+    "Cache-Control": "no-transform, max-age=86400",
+    "Content-Length": "1996665",
+    "Content-Type": "application/pdf",
+    "Date": "Mon, 30 Nov 2026 16:51:04 GMT",
+    "ETag": "\"1e7779-661061b5a4bb7\"",
+    "Last-Modified": "Tue, 24 Nov 2026 13:58:36 GMT"
+  },
+  "http": 200,
+  "intentos": 1,
+  "sha256": "04cd303be3fe32fe626b5338e85786905a8f96198d5ffb99e146970c5819e80a",
+  "url": "https://www.loteriasyapuestas.es/f/loterias/documentos/Quiniela/Calendarios/Proximas_jornadas_deportivas.pdf"
+}
