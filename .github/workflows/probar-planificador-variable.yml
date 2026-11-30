@@ -1,0 +1,40 @@
+name: Probar planificador variable offline
+on:
+  push:
+    branches: ['investigacion/calendarios-deportivos-hipicos']
+    paths: ['scripts/planificador_variable_simulado.py','scripts/test_planificador_variable_simulado.py','.github/workflows/probar-planificador-variable.yml']
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/test_planificador_variable_simulado.py -v
+      - name: Simular semana con publicacion tardia
+        run: |
+          PYTHONPATH=scripts python - <<'PY'
+          import datetime as dt
+          import json
+          from test_calendario_variable import allrows
+          from planificador_variable_simulado import proposal,record,TZ
+          rows=allrows()
+          start=dt.datetime(2026,12,1,tzinfo=TZ)
+          end=start+dt.timedelta(days=7)
+          attempts={}; completed=set(); counts={}; blocked=None; events=[]
+          now=start
+          while now<end:
+              for key,slot in proposal(rows,now,completed,attempts,blocked):
+                  if blocked and now<blocked:break
+                  n=counts.get(key,0)+1;counts[key]=n
+                  outcome='published_complete' if n>=3 else 'partial'
+                  if key[0]=='LAQU' and n==1:outcome=429
+                  blocked=record(key,now,outcome,attempts,completed,blocked)
+                  events.append({'game':key[0],'fecha':key[1],'hora':now.isoformat(),'resultado':outcome})
+              now+=dt.timedelta(minutes=30)
+          assert len(completed)==4
+          print(json.dumps({'escenario':'sintetico; no mide trafico real','eventos':events,'consultas':sum(counts.values()),'publicados':len(completed)},ensure_ascii=False,indent=2))
+          PY
