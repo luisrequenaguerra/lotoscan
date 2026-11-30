@@ -1,0 +1,55 @@
+name: LotoScan - Observacion de calendarios sin consultas SELAE
+on:
+  workflow_dispatch:
+  push:
+    branches: ['integracion/activacion-sombra-calendarios']
+    paths: ['.github/workflows/observacion-calendarios-variable.yml']
+  schedule:
+    # Observe late results and nightly planning, in both Madrid offsets.
+    - cron: '12 18-23,0-2 * * *'
+permissions:
+  contents: read
+jobs:
+  observar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Comparar planes sin red ni cambios en el historico
+        run: |
+          PYTHONPATH=scripts python - <<'PY'
+          import datetime as dt,json,tempfile
+          from pathlib import Path
+          from unittest.mock import patch
+          from preparar_calendario_inicial import seed
+          from integracion_calendario_sombra import shadow
+          from calendario_variable import TZ
+          base=Path('datos/lotoscan')
+          now=dt.datetime.now(TZ)
+          with tempfile.TemporaryDirectory() as tmp:
+              calendar=base/'calendario_variable.json'
+              if not calendar.exists():
+                  calendar=Path(tmp)/'calendario.json'
+                  calendar.write_text(json.dumps(seed()))
+              # Enforce offline operation even if a future module changes.
+              with patch('socket.socket',side_effect=AssertionError('network forbidden')), patch('socket.create_connection',side_effect=AssertionError('network forbidden')):
+                  report=shadow(base/'historico_oficial',calendar,base/'sondeo_pendientes.json',base/'control_http/estado.json',base/'intentos_variables.json',now)
+              assert report['ejecucion_real'] is False
+              report['consultas_http_reales']=0
+              report['calendario_origen']='persistido' if calendar==base/'calendario_variable.json' else 'confirmaciones_archivadas'
+              out=Path('salida_observacion_variable')
+              out.mkdir(exist_ok=True)
+              (out/'informe.json').write_text(json.dumps(report,ensure_ascii=False,indent=2))
+              print(json.dumps(report,ensure_ascii=False,indent=2))
+              assert not report['incidencias'], report['incidencias']
+          PY
+      - run: git diff --exit-code
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: observacion-variable
+          path: salida_observacion_variable/
+          retention-days: 14
