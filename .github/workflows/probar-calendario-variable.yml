@@ -1,0 +1,30 @@
+name: Probar calendario variable offline
+on:
+  push:
+    branches: ['investigacion/calendarios-deportivos-hipicos']
+    paths: ['scripts/calendario_variable.py','scripts/test_calendario_variable.py','scripts/calendario_deportivo.py','tests/fixtures/calendario_hipico_fechav3_20261130.json','.github/workflows/probar-calendario-variable.yml']
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/test_calendario_deportivo.py -v
+      - run: python scripts/test_calendario_variable.py -v
+      - name: Generar registro experimental
+        run: |
+          mkdir -p salida_calendario
+          PYTHONPATH=scripts python - <<'PY'
+          from test_calendario_variable import allrows
+          from calendario_variable import save
+          save('salida_calendario/registro.json',allrows())
+          PY
+          cat salida_calendario/registro.json
+      - uses: actions/upload-artifact@v6
+        with:
+          name: calendario-variable-experimental
+          path: salida_calendario/
