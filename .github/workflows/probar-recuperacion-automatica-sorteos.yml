@@ -1,0 +1,20 @@
+name: Probar recuperacion automatica sorteos offline
+on:
+  push:
+    branches: ['fix/recuperacion-automatica-sorteos']
+    paths: ['scripts/sondeo_nocturno_selectivo.py','scripts/test_recuperacion_automatica_sorteos.py','.github/workflows/sondeo-nocturno-selectivo.yml','.github/workflows/probar-recuperacion-automatica-sorteos.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: python -m pip install PyYAML
+      - run: python scripts/test_recuperacion_automatica_sorteos.py -v
+      - run: python scripts/test_control_global_workflows.py -v
+      - run: git diff --exit-code
