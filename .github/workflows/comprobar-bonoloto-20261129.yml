@@ -51,7 +51,9 @@ jobs:
                   return {'estado':'error_red','error':type(e).__name__,'intentos':1}
               result={'http':status,'intentos':1,'bytes':len(raw)}
               if status!=200 or len(raw)>MAX_BYTES:return dict(result,estado='respuesta_no_admitida')
-              write_json(Path('salida_comprobacion_bono/respuesta.json'),json.loads(raw.decode('utf-8-sig')))
+              response_path=Path('salida_comprobacion_bono/respuesta.json')
+              response_path.parent.mkdir(parents=True,exist_ok=True)
+              response_path.write_bytes(raw)
               found,state=candidates(raw,'BONO',day)
               if len(found)!=1:return dict(result,estado=state,candidatos=len(found))
               item=found[0]
