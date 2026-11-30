@@ -1,0 +1,153 @@
+{
+  "run_id": 46455633108,
+  "observed_at": "2026-11-30T16:54:27+01:00",
+  "responses": {
+    "LAQU": [
+      {
+        "fecha_sorteo": "2026-12-02 00:00:00",
+        "dia_semana": "miércoles",
+        "id_sorteo": "1330406071",
+        "game_id": "LAQU",
+        "anyo": "2026",
+        "premio_bote": "0",
+        "cdc": "13304",
+        "apuestas": "0",
+        "recaudacion": null,
+        "combinacion": null,
+        "premios": "0",
+        "fondo_bote": "0",
+        "escrutinio": [],
+        "partidos": [
+          {
+            "local": "Real Sociedad (m)",
+            "visitante": "Real Madrid (m)",
+            "fecha": "2026\\/12\\/02 19:00:00"
+          },
+          {
+            "local": "Albacete (m)",
+            "visitante": "Las Palmas (m)",
+            "fecha": "2026\\/12\\/01 20:00:00"
+          },
+          {
+            "local": "Fc Cartagena (m)",
+            "visitante": "Elche (m)",
+            "fecha": "2026\\/12\\/01 21:00:00"
+          },
+          {
+            "local": "Cd Extremadura (m)",
+            "visitante": "Betis (m)",
+            "fecha": "2026\\/12\\/01 21:00:00"
+          },
+          {
+            "local": "Cd Numancia (m)",
+            "visitante": "Athletic Club (m)",
+            "fecha": "2026\\/12\\/01 21:00:00"
+          },
+          {
+            "local": "Mirandés (m)",
+            "visitante": "Leganés (m)",
+            "fecha": "2026\\/12\\/02 20:00:00"
+          },
+          {
+            "local": "Almería (m)",
+            "visitante": "Granada (m)",
+            "fecha": "2026\\/12\\/02 20:00:00"
+          },
+          {
+            "local": "Cf Rayo Majadahonda (m)",
+            "visitante": "Mallorca (m)",
+            "fecha": "2026\\/12\\/02 21:00:00"
+          },
+          {
+            "local": "Sestao Rc (m)",
+            "visitante": "Villarreal (m)",
+            "fecha": "2026\\/12\\/02 21:00:00"
+          },
+          {
+            "local": "Cd Atlético Paso (m)",
+            "visitante": "Sevilla (m)",
+            "fecha": "2026\\/12\\/03 19:00:00"
+          },
+          {
+            "local": "Sd Amorebieta (m)",
+            "visitante": "Osasuna (m)",
+            "fecha": "2026\\/12\\/03 21:00:00"
+          },
+          {
+            "local": "R. Zaragoza (m)",
+            "visitante": "Burgos (m)",
+            "fecha": "2026\\/12\\/03 21:00:00"
+          },
+          {
+            "local": "Cd Coria (m)",
+            "visitante": "Málaga (m)",
+            "fecha": "2026\\/12\\/03 21:00:00"
+          },
+          {
+            "local": "R Jaén Cf (m)",
+            "visitante": "Valencia (m)",
+            "fecha": "2026\\/12\\/03 21:00:00"
+          },
+          {
+            "local": "Barcelona (m)",
+            "visitante": "At. Madrid (m)",
+            "fecha": "2026\\/12\\/02 21:30:00"
+          }
+        ],
+        "temporada": "2026-2027",
+        "jornada": "26"
+      }
+    ],
+    "QGOL": [
+      {
+        "fecha_sorteo": "2026-12-02 00:00:00",
+        "dia_semana": "miércoles",
+        "id_sorteo": "1330407081",
+        "game_id": "QGOL",
+        "anyo": "2026",
+        "premio_bote": "65000",
+        "cdc": "13304",
+        "apuestas": "0",
+        "recaudacion": null,
+        "combinacion": null,
+        "premios": "0",
+        "fondo_bote": "55163",
+        "escrutinio": [],
+        "partidos": [
+          {
+            "local": "Real Sociedad",
+            "visitante": "Real Madrid",
+            "fecha": "2026\\/12\\/02 19:00:00"
+          },
+          {
+            "local": "Albacete",
+            "visitante": "Las Palmas",
+            "fecha": "2026\\/12\\/01 20:00:00"
+          },
+          {
+            "local": "Cd Extremadura",
+            "visitante": "Betis",
+            "fecha": "2026\\/12\\/01 21:00:00"
+          },
+          {
+            "local": "Cd Numancia",
+            "visitante": "Athletic Club",
+            "fecha": "2026\\/12\\/01 21:00:00"
+          },
+          {
+            "local": "Sestao Rc",
+            "visitante": "Villarreal",
+            "fecha": "2026\\/12\\/02 21:00:00"
+          },
+          {
+            "local": "Barcelona",
+            "visitante": "At. Madrid",
+            "fecha": "2026\\/12\\/02 21:30:00"
+          }
+        ],
+        "temporada": "2026-2027",
+        "jornada": "28"
+      }
+    ]
+  }
+}
