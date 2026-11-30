@@ -1,0 +1,46 @@
+name: Regresion integral calendarios variables sin SELAE
+on:
+  push:
+    branches: ['investigacion/calendarios-deportivos-hipicos']
+    paths: ['.github/workflows/regresion-calendarios-variable.yml','scripts/test_horarios_ciclo_variable.py','.github/workflows/ciclo-variable-programado.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y tesseract-ocr tesseract-ocr-eng
+          python -m pip install pymupdf numpy pillow
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 46463201076
+          name: diagnostico-pdf-avance-jornadas
+          path: /tmp/avance-anterior
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 46473799674
+          name: diagnostico-url-exacta-pdf-avance
+          path: /tmp/avance-actual
+      - run: |
+          cp /tmp/avance-anterior/avance.pdf /tmp/avance-15398794787.pdf
+          cp /tmp/avance-actual/avance.pdf /tmp/avance-15403243884.pdf
+          echo '04cd303be3fe32fe626b5338e85786905a8f96198d5ffb99e146970c5819e80a  /tmp/avance-15398794787.pdf' | sha256sum -c
+          echo '115350cbbe7e9daa533674f37674d0cfabd51ca2020889fb13d554339e6fd58e  /tmp/avance-15403243884.pdf' | sha256sum -c
+      - name: Ejecutar todas las pruebas de calendarios
+        run: |
+          set -e
+          for test in test_extraer_avance test_calendario_deportivo test_calendario_variable test_planificador_variable_simulado test_integracion_calendario_sombra test_mantener_calendario_variable test_ciclo_calendario_variable test_registro_intentos_variable test_ejecutar_variables_programados test_validar_resultado_variable test_horarios_ciclo_variable; do
+            python "scripts/$test.py" -v
+          done
+      - run: python scripts/preparar_calendario_inicial.py /tmp/calendario.json
+      - run: git diff --exit-code
