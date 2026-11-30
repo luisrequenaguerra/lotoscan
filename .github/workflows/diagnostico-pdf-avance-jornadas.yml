@@ -1,0 +1,100 @@
+name: Diagnostico unico PDF avance jornadas SELAE
+on:
+  push:
+    branches: ['investigacion/calendarios-deportivos-hipicos']
+    paths: ['.github/workflows/diagnostico-pdf-avance-jornadas.yml']
+permissions:
+  contents: write
+concurrency:
+  group: lotoscan-historico-oficial
+  cancel-in-progress: false
+jobs:
+  diagnostico:
+    if: github.ref == 'refs/heads/investigacion/calendarios-deportivos-hipicos'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - name: Preparar herramientas y estado vigente
+        run: |
+          command -v pdftotext && command -v pdfinfo
+          git fetch origin main:refs/remotes/origin/main
+          mkdir -p salida_avance
+          git show origin/main:datos/lotoscan/control_http/estado.json > salida_avance/estado.json
+          if git cat-file -e origin/main:datos/lotoscan/control_http/diagnostico-avance-20261130.json 2>/dev/null; then
+            echo "Diagnostico ya iniciado; no repetir"
+            exit 1
+          fi
+      - name: Descargar una sola vez el documento oficial
+        run: |
+          PYTHONPATH=scripts python3 - <<'PY'
+          import datetime as dt, hashlib, json, urllib.request, urllib.error
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+          from actualizar_resultados_130 import HEADERS,open_once,write_json
+          from control_peticiones_selae import Control
+          out=Path('salida_avance')
+          url='https://www.loteriasyapuestas.es/f/loterias/documentos/Quiniela/Calendarios/Proximas_jornadas_deportivas.pdf'
+          c=Control(out/'estado.json')
+          now=dt.datetime.now(ZoneInfo('Europe/Madrid'))
+          report={'url':url,'fecha_descarga':now.isoformat(),'intentos':0}
+          if now.date()!=dt.date(2026,11,30):
+              report['estado']='ventana_caducada'
+          elif not c.before():
+              report['estado']='circuito_abierto'
+              report['hasta']=c.state['until']
+          else:
+              report['intentos']=1
+              write_json(out/'marca.json',{'estado':'iniciado','fecha':now.isoformat()})
+              try:
+                  headers={**HEADERS,'Accept':'application/pdf'}
+                  with open_once(urllib.request.Request(url,headers=headers),timeout=30) as response:
+                      c.after(response.status)
+                      report.update(http=response.status,headers={k:response.headers.get(k) for k in ('Last-Modified','ETag','Date','Age','Content-Type','Content-Length','Cache-Control')})
+                      raw=response.read(12_000_001)
+                  report.update(bytes=len(raw),sha256=hashlib.sha256(raw).hexdigest())
+                  if report['http']==200 and len(raw)<=12_000_000 and raw.startswith(b'%PDF-'):
+                      (out/'avance.pdf').write_bytes(raw)
+                      report['estado']='pdf_recibido'
+                  else:report['estado']='respuesta_no_admitida'
+              except urllib.error.HTTPError as e:
+                  c.after(e.code,e.headers.get('Retry-After') if e.headers else None)
+                  report.update(http=e.code,estado='error_http')
+              except OSError as e:
+                  report.update(estado='error_red',error=type(e).__name__)
+              write_json(out/'marca.json',report)
+          write_json(out/'informe.json',report)
+          print('INFORME',json.dumps(report,ensure_ascii=False),flush=True)
+          PY
+      - name: Inspeccionar PDF sin OCR
+        run: |
+          if [ ! -f salida_avance/avance.pdf ]; then echo "Sin PDF valido"; exit 0; fi
+          pdfinfo salida_avance/avance.pdf | tee salida_avance/pdfinfo.txt
+          pdftotext -layout salida_avance/avance.pdf salida_avance/avance.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          s=Path('salida_avance/avance.txt').read_text()
+          for i,p in enumerate(s.split('\f'),1):
+              if not p.strip():continue
+              print(f'=== PAGINA {i} ({len(p)} caracteres) ===')
+              print(p)
+          PY
+      - name: Conservar proteccion compartida
+        if: always()
+        run: |
+          if [ ! -f salida_avance/marca.json ]; then exit 0; fi
+          git worktree add --detach /tmp/lotoscan-control origin/main
+          cp salida_avance/estado.json /tmp/lotoscan-control/datos/lotoscan/control_http/estado.json
+          cp salida_avance/marca.json /tmp/lotoscan-control/datos/lotoscan/control_http/diagnostico-avance-20261130.json
+          cd /tmp/lotoscan-control
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add datos/lotoscan/control_http/estado.json datos/lotoscan/control_http/diagnostico-avance-20261130.json
+          git commit -m 'LotoScan: conservar proteccion HTTP del diagnostico PDF avance'
+          git pull --rebase origin main
+          git push origin HEAD:main
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: diagnostico-pdf-avance-jornadas
+          path: salida_avance/
