@@ -1,0 +1,18 @@
+name: Probar ciclo calendario variable offline
+on:
+  push:
+    branches: ['investigacion/calendarios-deportivos-hipicos']
+    paths: ['scripts/ciclo_calendario_variable.py','scripts/test_ciclo_calendario_variable.py','.github/workflows/probar-ciclo-calendario-variable.yml']
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python scripts/test_ciclo_calendario_variable.py -v
+      - run: python scripts/test_mantener_calendario_variable.py -v
+      - run: git diff --exit-code
