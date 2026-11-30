@@ -1,0 +1,24 @@
+name: Comparar sondeo variable offline
+on:
+  push:
+    branches: ['investigacion/calendarios-deportivos-hipicos']
+    paths: ['scripts/comparar_sondeo_variable.py','tests/fixtures/sondeo_produccion_20261130.py','.github/workflows/comparar-sondeo-variable.yml']
+permissions:
+  contents: read
+jobs:
+  comparar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          mkdir -p salida_comparativa
+          set -o pipefail
+          python scripts/comparar_sondeo_variable.py | tee salida_comparativa/informe.json
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: comparativa-sondeo-variable
+          path: salida_comparativa/
