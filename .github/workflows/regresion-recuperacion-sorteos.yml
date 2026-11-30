@@ -1,0 +1,62 @@
+name: Regresion recuperacion automatica offline
+on:
+  push:
+    branches: ['fix/recuperacion-automatica-sorteos']
+    paths: ['.github/workflows/regresion-recuperacion-sorteos.yml','scripts/sondeo_nocturno_selectivo.py','scripts/test_recuperacion_automatica_sorteos.py','datos/lotoscan/sondeo_pendientes.json']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install PyYAML
+      - name: Plan real sin red
+        run: |
+          PYTHONPATH=scripts python - <<'PY'
+          import datetime as dt,json
+          from pathlib import Path
+          from sondeo_nocturno_selectivo import plan,MAX_REQUESTS
+          today=dt.date(2026,11,30)
+          pending=json.loads(Path('datos/lotoscan/sondeo_pendientes.json').read_text())
+          targets=plan(Path('datos/lotoscan/historico_oficial'),today,pending)
+          print('PLAN_REAL',[(g,str(d)) for g,d in targets])
+          expected={('LAQU',dt.date(2026,11,29))}|{(g,today) for g in ('BONO','EDMS','LAPR','LAQU','LOTU','QGOL','QUPL')}
+          assert set(targets)==expected
+          assert targets[0]==('LAQU',dt.date(2026,11,29))
+          assert len(targets)<=MAX_REQUESTS
+          PY
+      - name: Pruebas Python
+        run: |
+          python scripts/test_recuperacion_automatica_sorteos.py -v
+          python scripts/test_control_global_workflows.py -v
+          python scripts/test_validar_bonoloto_recuperacion.py -v
+          python scripts/test_optimizacion_consultas_lnac.py -v
+          python scripts/test_descubrimiento_incremental_lnac.py -v
+          python -m unittest discover -s tests -p 'test_*.py' -v
+          python scripts/auditar_integridad_historico.py
+      - name: Interfaz y motores
+        run: |
+          failed=0
+          for test in tests/test_*.js; do
+            echo "=== $test ==="
+            if node "$test"; then echo "REGRESION_OK $test"; else failed=1; fi
+          done
+          exit "$failed"
+      - name: Loteria Nacional
+        run: |
+          python scripts/validar_extraordinario_lnac.py
+          node scripts/test_lnac_especiales_automaticos.js
+          python scripts/consolidar_extraordinario_lnac.py
+          python scripts/test_ciclo_lnac_extraordinarios.py
+          python scripts/actualizar_lnac_ordinaria.py --self-test
+          python scripts/sondeo_lnac_extraordinarios.py --self-test
+          python scripts/certificar_extraordinario_lnac.py
+      - run: git diff --exit-code
