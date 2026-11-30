@@ -48,13 +48,17 @@ def maintain(rows,state,now,fetch,extract_pdf,budget=6):
         if r['estado']!='por_confirmar':continue
         start,end=map(dt.date.fromisoformat,(r['inicio'],r['fin']))
         if end<today or start>today+dt.timedelta(days=3):continue
-        for offset in range((end-start).days+1):
+        group=f"futbol:{r['game_id']}:{r['jornada']}:{start}"
+        if not due(group+':intento',1):continue
+        # Rotate dates rather than retrying the first printed day forever.
+        offset=int(state.get(group+':cursor',0))%((end-start).days+1)
+        for offset in [offset]:
             d=start+dt.timedelta(days=offset)
-            key=f"futbol:{r['game_id']}:{r['jornada']}:{d}"
-            if not due(key,1):continue
+            key=group+':intento'
             data=payload(url('fechav3',game_id=r['game_id'],fecha_sorteo=d.strftime('%Y%m%d')))
             if data is not None:
                 mark(key)
+                state[group+':cursor']=(offset+1)%((end-start).days+1)
                 try:rows[i]=confirm(r,data,str(d),now)
                 except (ValueError,TypeError,KeyError,AttributeError):pass
             break
