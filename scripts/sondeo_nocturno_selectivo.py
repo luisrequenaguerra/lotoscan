@@ -5,6 +5,7 @@ Juegos de calendario variable: sondeo ligero diario hasta disponer de calendario
 import argparse
 import datetime as dt
 import json
+import os
 import time
 import urllib.parse
 from pathlib import Path
@@ -28,6 +29,43 @@ def complete(item,code):
             return False
     return True
 
+# Recuperar ausencias recientes de calendario fijo; para fechas variables,
+# recordar solamente sorteos identificados o consultas interrumpidas.
+LOOKBACK=7
+MAX_REQUESTS=9
+def plan(history,today,pending):
+    known={}
+    for code in sorted(GAMES):
+        for path in (history/code).glob("*/actual.json"):
+            try:
+                item=json.loads(path.read_text(encoding="utf-8"))
+                day=dt.date.fromisoformat(str(item.get("fecha_sorteo",""))[:10])
+                known.setdefault((code,day),[]).append(item)
+            except (OSError,ValueError,TypeError):
+                continue
+    targets={(code,today) for code in GAMES if code in VARIABLE or today.weekday() in FIXED[code]}
+    for offset in range(1,LOOKBACK+1):
+        day=today-dt.timedelta(days=offset)
+        for code,weekdays in FIXED.items():
+            if day.weekday() in weekdays:targets.add((code,day))
+    for (code,day),items in known.items():
+        if 0<=(today-day).days<=LOOKBACK and not all(complete(x,code) for x in items):
+            targets.add((code,day))
+    for code,dates in pending.items():
+        if code not in GAMES:continue
+        for date in dates:
+            day=dt.date.fromisoformat(date)
+            if 0<=(today-day).days<=LOOKBACK:targets.add((code,day))
+    # Una jornada antigua tiene prioridad sobre el nuevo sondeo del mismo juego.
+    return sorted((code,day) for code,day in targets if not (
+        known.get((code,day)) and all(complete(x,code) for x in known[(code,day)])))
+
+def set_pending(pending,code,day,keep):
+    dates=set(pending.get(code,[]))
+    if keep:dates.add(str(day))
+    else:dates.discard(str(day))
+    pending[code]=sorted(dates)
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--forzar",action="store_true",help="Prueba manual fuera de la franja")
@@ -46,27 +84,21 @@ def main():
         return
     today=now.date()
     history=Path(args.historico)
-    selected=sorted(code for code in GAMES if code in VARIABLE or today.weekday() in FIXED[code])
-    report["juegos_seleccionados"]=selected
-    targets={(code,today) for code in selected}
-    for code in sorted(GAMES):
-        for path in (history/code).glob("*/actual.json"):
-            try:
-                stored=json.loads(path.read_text(encoding="utf-8"))
-                day=dt.date.fromisoformat(str(stored.get("fecha_sorteo",""))[:10])
-                if 0<(today-day).days<=2 and not complete(stored,code):
-                    targets.add((code,day))
-            except (OSError,ValueError,TypeError):
-                continue
-    for code,day in sorted(targets):
+    state=Path(os.environ.get("LOTOSCAN_PENDING_STATE","datos/lotoscan/sondeo_pendientes.json"))
+    pending=json.loads(state.read_text()) if state.exists() else {}
+    for code in list(pending):
+        pending[code]=[d for d in pending[code] if 0<=(today-dt.date.fromisoformat(d)).days<=LOOKBACK]
+    targets=plan(history,today,pending)
+    # Las fechas variables interrumpidas se conservan; no se exploran fechas
+    # históricas al azar ni se vuelve a consultar un sorteo completo.
+    for code,day in targets:
+        set_pending(pending,code,day,True)
+    report["juegos_seleccionados"]=sorted({code for code,day in targets})
+    report["objetivos"]=[{"game_id":code,"fecha":str(day)} for code,day in targets]
+    if not args.solo_lectura:write_json(state,pending)
+    for code,day in targets[:MAX_REQUESTS]:
         url=BASE+"fechav3?"+urllib.parse.urlencode({"game_id":code,"fecha_sorteo":day.strftime("%Y%m%d")})
-        current_files=list((history/code).glob("*/actual.json")) if (history/code).exists() else []
-        # Si ya hay un resultado completo para hoy, omitirlo. La revisión diaria
-        # seguirá comprobando correcciones posteriores.
-        if any(_is_complete_for_day(f,code,day) for f in current_files):
-            report["consultas"].append({"game_id":code,"estado":"ya_completo","fecha":str(day)})
-            continue
-        raw,net=fetch(url,retries=1)
+        raw,net=fetch(url,retries=0)
         row={"game_id":code,"fecha":str(day),**net}
         if raw is None: row["estado"]="error_red"
         else:
@@ -74,6 +106,9 @@ def main():
             row["estado"]=state
             row["encontrados"]=len(found)
             for item in found:
+                if not complete(item,code):
+                    row["estado"]="resultado_incompleto"
+                    continue
                 before_path=history/code/str(item["id_sorteo"])/"actual.json"
                 before=None
                 if before_path.exists():
@@ -90,10 +125,20 @@ def main():
                     "completo_despues":complete(effective,code),
                     "transicion_a_completo":bool(isinstance(before,dict) and not complete(before,code) and complete(effective,code)),
                     "incidencias":quality(item,code)})
+        # No borrar una jornada identificada como incompleta; tampoco asumir
+        # que una fecha sin coincidencias de hoy nunca tendrá sorteo.
+        if raw is not None and row["estado"]=="coincidencias" and found and not args.solo_lectura:
+            set_pending(pending,code,day,not all(complete(x,code) for x in found))
+        elif raw is not None and row["estado"]=="sin_sorteo_para_fecha" and code in VARIABLE and day<today:
+            # La ausencia explícita no prueba que una jornada conocida haya acabado.
+            # Mantener LAQU/QGOL hasta expirar la ventana; hípica igual por prudencia.
+            pass
+        if not args.solo_lectura:write_json(state,pending)
         report["consultas"].append(row)
         print(code,row["estado"],row.get("http"),flush=True)
+        if raw is None:break
         time.sleep(1.2)
-    report["resumen"]={"consultas_http":sum("http" in r for r in report["consultas"]),
+    report["resumen"]={"consultas_http":sum(len(r.get("intentos_http",[])) for r in report["consultas"]),
         "omitidos_completos":sum(r["estado"]=="ya_completo" for r in report["consultas"]),
         "errores":sum(r["estado"]=="error_red" for r in report["consultas"]),
         "sorteos":len(report["sorteos"]),
