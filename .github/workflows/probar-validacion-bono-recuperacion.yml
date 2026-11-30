@@ -1,0 +1,15 @@
+name: Probar validacion Bonoloto recuperacion offline
+on:
+  push:
+    branches: ['fix/validacion-bono-20261130']
+    paths: ['scripts/validar_bonoloto_recuperacion.py','scripts/test_validar_bonoloto_recuperacion.py','.github/workflows/probar-validacion-bono-recuperacion.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 scripts/test_validar_bonoloto_recuperacion.py -v
+      - run: git diff --exit-code
