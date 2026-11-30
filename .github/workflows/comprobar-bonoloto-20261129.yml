@@ -1,0 +1,108 @@
+name: Comprobacion unica Bonoloto 29 noviembre
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+env:
+  LOTOSCAN_HTTP_STATE: datos/lotoscan/control_http/estado.json
+concurrency:
+  group: lotoscan-historico-oficial
+  cancel-in-progress: false
+jobs:
+  comprobar:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - name: Una consulta sin reintentos ni redirecciones
+        run: |
+          PYTHONPATH=scripts python3 - <<'PY'
+          import datetime as dt, json, os, urllib.request, urllib.error, shutil, tempfile
+          from pathlib import Path
+          from control_peticiones_selae import Control
+          from actualizar_resultados_130 import BASE,HEADERS,MAX_BYTES,open_once,candidates,quality,update,write_json
+          from exportar_resultados_interfaz import build
+          from auditar_integridad_historico import audit
+          from normalizar_resultados_selae import parse
+          day=dt.date(2026,11,29)
+          history=Path('datos/lotoscan/historico_oficial')
+          target=Path('resultados/selae-interfaz.json')
+          old=json.loads(target.read_text())
+          marker=Path('datos/lotoscan/control_http/comprobacion-bono-20261129.json')
+          def probe():
+              if marker.exists():return {'estado':'ya_ejecutada'}
+              if day.isoformat() in old['games']['BONO']:return {'estado':'ya_publicado'}
+              c=Control(os.environ['LOTOSCAN_HTTP_STATE'])
+              if not c.before():return {'estado':'circuito_abierto','hasta':c.state['until']}
+              write_json(marker,{'estado':'iniciada','run':os.environ['GITHUB_RUN_ID']})
+              try:
+                  with open_once(urllib.request.Request(BASE+'fechav3?game_id=BONO&fecha_sorteo=20261129',headers=HEADERS),timeout=22) as response:
+                      c.after(response.status)
+                      raw=response.read(MAX_BYTES+1)
+                      status=response.status
+              except urllib.error.HTTPError as e:
+                  c.after(e.code,e.headers.get('Retry-After') if e.headers else None)
+                  return {'estado':'error_http','http':e.code,'intentos':1}
+              except OSError as e:
+                  return {'estado':'error_red','error':type(e).__name__,'intentos':1}
+              result={'http':status,'intentos':1,'bytes':len(raw)}
+              if status!=200 or len(raw)>MAX_BYTES:return dict(result,estado='respuesta_no_admitida')
+              found,state=candidates(raw,'BONO',day)
+              if len(found)!=1:return dict(result,estado=state,candidatos=len(found))
+              item=found[0]
+              issues=quality(item,'BONO')
+              if issues:return dict(result,estado='incompleto',incidencias=issues)
+              n=parse(item)
+              values=n['result']
+              nums=values['numbers']
+              if len(nums)!=6 or len(set(nums))!=6 or any(type(x)!=int or not 1<=x<=49 for x in nums) or values['complementary'] not in range(1,50) or values['complementary'] in nums or values['reintegro'] not in range(10) or n['issues'] or len(n['prizes'])!=5:
+                  return dict(result,estado='validacion_rechazada',incidencias=n['issues'])
+              with tempfile.TemporaryDirectory() as t:
+                  root=Path(t)
+                  h=root/history
+                  shutil.copytree(history,h)
+                  action,_=update(h,'BONO',item)
+                  new=build(root)
+                  assert new['games']['BONO'].get(day.isoformat())
+                  assert all(new['games'][g].get(d)==v for g,draws in old['games'].items() for d,v in draws.items())
+                  assert not audit(h)['errores']
+                  shutil.copytree(h/'BONO',history/'BONO',dirs_exist_ok=True)
+                  target.write_text(json.dumps(new,ensure_ascii=False,separators=(',',':'))+'\n')
+              return dict(result,estado='publicable',accion=action,id=str(item['id_sorteo']))
+          report=probe()
+          print(json.dumps(report,ensure_ascii=False),flush=True)
+          write_json(Path('salida_comprobacion_bono/informe.json'),report)
+          if marker.exists() and report['estado']!='ya_ejecutada':write_json(marker,report)
+          PY
+      - name: Guardar resultado validado
+        if: success()
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add datos/lotoscan/historico_oficial/BONO/ resultados/selae-interfaz.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'LotoScan: recuperar Bonoloto 29 noviembre validada'
+            git pull --rebase --autostash origin main
+            git push origin HEAD:main
+          fi
+      - name: Conservar proteccion HTTP y marca de prueba
+        if: always()
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if [ -d datos/lotoscan/control_http ]; then
+            git add -- datos/lotoscan/control_http/
+            if ! git diff --cached --quiet -- datos/lotoscan/control_http/; then
+              git commit -m 'LotoScan: conservar proteccion HTTP de comprobacion' -- datos/lotoscan/control_http/
+              git pull --rebase --autostash origin main
+              git push origin HEAD:main
+            fi
+          fi
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: comprobacion-unica-bonoloto
+          path: salida_comprobacion_bono/
