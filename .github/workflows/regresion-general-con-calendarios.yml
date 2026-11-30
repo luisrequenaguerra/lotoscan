@@ -51,9 +51,10 @@ jobs:
           from test_control_global_workflows import NAMES
           root=Path('.github/workflows')
           new=yaml.safe_load((root/'ciclo-variable-programado.yml').read_text())
-          group=new['concurrency']['group']
+          assert 'concurrency' not in new, 'inactive workflow must not occupy production lock'
+          group=new['jobs']['ciclo']['concurrency']['group']
           assert group=='lotoscan-historico-oficial'
-          assert not new['concurrency']['cancel-in-progress']
+          assert not new['jobs']['ciclo']['concurrency']['cancel-in-progress']
           for name in NAMES:
               doc=yaml.safe_load((root/(name+'.yml')).read_text())
               actual=doc['concurrency']['group']
