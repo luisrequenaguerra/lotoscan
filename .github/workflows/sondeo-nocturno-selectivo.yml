@@ -23,6 +23,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   sondeo:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -77,9 +78,8 @@ jobs:
           if [ ! -f "$LOTOSCAN_HTTP_STATE" ] && [ ! -f "$LOTOSCAN_PENDING_STATE" ]; then exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          for file in "$LOTOSCAN_HTTP_STATE" "$LOTOSCAN_PENDING_STATE"; do
-            if [ -f "$file" ]; then git add -- "$file"; fi
-          done
+          if [ -f "$LOTOSCAN_HTTP_STATE" ]; then git add -- "$LOTOSCAN_HTTP_STATE"; fi
+          if [ -f "$LOTOSCAN_PENDING_STATE" ]; then git add -- "$LOTOSCAN_PENDING_STATE"; fi
           if ! git diff --cached --quiet; then
             git commit -m 'LotoScan: conservar protección HTTP y pendientes SELAE'
             git pull --rebase --autostash origin main
