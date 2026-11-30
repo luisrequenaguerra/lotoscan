@@ -56,7 +56,13 @@ jobs:
           assert not new['concurrency']['cancel-in-progress']
           for name in NAMES:
               doc=yaml.safe_load((root/(name+'.yml')).read_text())
-              assert doc['concurrency']['group']==group,name
+              actual=doc['concurrency']['group']
+              if name=='publicar-lnac-extraordinarios':
+                  # Main shares the production lock; research publication uses a separate lock.
+                  assert actual=="${{ github.ref == 'refs/heads/main' && 'lotoscan-historico-oficial' || 'lotoscan-lnac-pruebas-publicacion' }}",name
+              else:
+                  assert actual==group,name
+              assert not doc['concurrency']['cancel-in-progress'],name
           job=new['jobs']['ciclo']
           assert "refs/heads/main" in job['if'] and "vars.LOTOSCAN_VARIABLES_ACTIVOS == 'true'" in job['if']
           assert 'always()' in job['steps'][-1]['if']
