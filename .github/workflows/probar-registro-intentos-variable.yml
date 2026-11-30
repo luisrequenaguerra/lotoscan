@@ -1,0 +1,18 @@
+name: Probar registro intentos variable offline
+on:
+  push:
+    branches: ['investigacion/calendarios-deportivos-hipicos']
+    paths: ['scripts/registro_intentos_variable.py','scripts/test_registro_intentos_variable.py','.github/workflows/probar-registro-intentos-variable.yml']
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python scripts/test_registro_intentos_variable.py -v
+      - run: python scripts/test_integracion_calendario_sombra.py -v
+      - run: git diff --exit-code
