@@ -1,0 +1,27 @@
+name: Probar calendario deportivo offline
+on:
+  push:
+    branches: ['investigacion/calendarios-deportivos-hipicos']
+    paths: ['scripts/calendario_deportivo.py','scripts/test_calendario_deportivo.py','tests/fixtures/calendario_deportivo_fechav3_20261130.json','.github/workflows/probar-calendario-deportivo.yml']
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/test_calendario_deportivo.py -v
+      - name: Mostrar plan confirmado
+        run: |
+          PYTHONPATH=scripts python - <<'PY'
+          import json,datetime as dt
+          from pathlib import Path
+          from calendario_deportivo import candidate,confirm
+          f=json.loads(Path('tests/fixtures/calendario_deportivo_fechav3_20261130.json').read_text())
+          rows=[confirm(candidate({'game_id':g,'jornada':j,'inicio':'2026-12-02','fin':'2026-12-03'}),f['responses'][g],'2026-12-02',dt.datetime.fromisoformat(f['observed_at'])) for g,j in [('LAQU',26),('QGOL',28)]]
+          print(json.dumps(rows,ensure_ascii=False,indent=2))
+          PY
+      - run: git diff --exit-code
