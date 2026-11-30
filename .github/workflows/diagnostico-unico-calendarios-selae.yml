@@ -1,0 +1,97 @@
+name: Diagnostico unico calendarios SELAE
+on:
+  push:
+    branches: ['investigacion/calendarios-deportivos-hipicos']
+    paths: ['.github/workflows/diagnostico-unico-calendarios-selae.yml']
+permissions:
+  contents: write
+concurrency:
+  group: lotoscan-historico-oficial
+  cancel-in-progress: false
+jobs:
+  diagnostico:
+    if: github.ref == 'refs/heads/investigacion/calendarios-deportivos-hipicos'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - name: Obtener estado HTTP vigente
+        run: |
+          git fetch origin main:refs/remotes/origin/main
+          mkdir -p salida_calendarios
+          git show origin/main:datos/lotoscan/control_http/estado.json > salida_calendarios/estado.json
+          if git cat-file -e origin/main:datos/lotoscan/control_http/diagnostico-calendarios-20261130.json 2>/dev/null; then
+            echo "Diagnostico ya iniciado; no repetir"
+            exit 1
+          fi
+      - name: Cuatro consultas como maximo
+        run: |
+          PYTHONPATH=scripts python3 - <<'PY'
+          import datetime as dt, json, urllib.request, urllib.error, urllib.parse
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+          from actualizar_resultados_130 import BASE,HEADERS,MAX_BYTES,open_once,write_json
+          from control_peticiones_selae import Control
+          out=Path('salida_calendarios')
+          c=Control(out/'estado.json')
+          rows=[]
+          today=dt.datetime.now(ZoneInfo('Europe/Madrid')).date()
+          if today != dt.date(2026,11,30):
+              print('Ventana de diagnostico caducada; cero consultas')
+              raise SystemExit(0)
+          for g in ('LAQU','QGOL','LOTU','QUPL'):
+              if not c.before():
+                  rows.append({'game':g,'estado':'circuito_abierto','hasta':c.state['until']})
+                  break
+              write_json(out/'marca.json',{'estado':'iniciado','consultas':rows})
+              url=BASE+'buscadorSorteos?'+urllib.parse.urlencode({'game_id':g,'celebrados':'false','num':20,'fechaInicioInclusiva':'20261130','fechaFinInclusiva':'20261231'})
+              try:
+                  with open_once(urllib.request.Request(url,headers=HEADERS),timeout=22) as response:
+                      c.after(response.status)
+                      raw=response.read(MAX_BYTES+1)
+                      status=response.status
+              except urllib.error.HTTPError as e:
+                  c.after(e.code,e.headers.get('Retry-After') if e.headers else None)
+                  rows.append({'game':g,'http':e.code,'estado':'error_http'})
+                  break
+              except OSError as e:
+                  rows.append({'game':g,'estado':'error_red','error':type(e).__name__})
+                  break
+              row={'game':g,'http':status,'bytes':len(raw)}
+              rows.append(row)
+              if status!=200 or len(raw)>MAX_BYTES:
+                  row['estado']='respuesta_no_admitida'
+                  break
+              (out/(g+'.json')).write_bytes(raw)
+              try:
+                  payload=json.loads(raw)
+              except (ValueError,UnicodeError):
+                  row['estado']='no_json'
+                  break
+              row['tipo']=type(payload).__name__
+              row['contenido']=payload
+              print(g,json.dumps(payload,ensure_ascii=False),flush=True)
+          write_json(out/'informe.json',rows)
+          if (out/'marca.json').exists():
+              write_json(out/'marca.json',{'estado':'terminado','intentos':len(c.attempts),'consultas':[{'game':r['game'],'http':r.get('http')} for r in rows]})
+          print('INFORME',json.dumps(rows,ensure_ascii=False),flush=True)
+          PY
+      - name: Conservar proteccion compartida
+        if: always()
+        run: |
+          if [ ! -f salida_calendarios/marca.json ]; then exit 0; fi
+          git worktree add --detach /tmp/lotoscan-control origin/main
+          cp salida_calendarios/estado.json /tmp/lotoscan-control/datos/lotoscan/control_http/estado.json
+          cp salida_calendarios/marca.json /tmp/lotoscan-control/datos/lotoscan/control_http/diagnostico-calendarios-20261130.json
+          cd /tmp/lotoscan-control
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add datos/lotoscan/control_http/estado.json datos/lotoscan/control_http/diagnostico-calendarios-20261130.json
+          git commit -m 'LotoScan: conservar proteccion HTTP del diagnostico de calendarios'
+          git pull --rebase origin main
+          git push origin HEAD:main
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: diagnostico-calendarios-deportivos
+          path: salida_calendarios/
