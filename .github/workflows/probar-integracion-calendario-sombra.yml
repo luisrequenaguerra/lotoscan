@@ -1,0 +1,40 @@
+name: Probar integracion calendario sombra
+on:
+  push:
+    branches: ['investigacion/calendarios-deportivos-hipicos']
+    paths: ['scripts/integracion_calendario_sombra.py','scripts/test_integracion_calendario_sombra.py','.github/workflows/probar-integracion-calendario-sombra.yml']
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python scripts/test_integracion_calendario_sombra.py -v
+      - name: Simular con historico y pendientes del repositorio
+        run: |
+          mkdir -p salida_sombra
+          PYTHONPATH=scripts python - <<'PY'
+          import json,datetime as dt
+          from pathlib import Path
+          from calendario_variable import save,TZ
+          from test_calendario_variable import allrows
+          from integracion_calendario_sombra import shadow
+          out=Path('salida_sombra')
+          save(out/'calendario.json',allrows())
+          reports=[]
+          for day,hour,minute in [(1,20,7),(2,20,7),(3,0,7),(3,23,37),(6,20,7)]:
+              reports.append(shadow(Path('datos/lotoscan/historico_oficial'),out/'calendario.json',Path('datos/lotoscan/sondeo_pendientes.json'),Path('datos/lotoscan/control_http/estado.json'),out/'intentos.json',dt.datetime(2026,12,day,hour,minute,tzinfo=TZ)))
+          assert all(not r['ejecucion_real'] and not r['incidencias'] for r in reports)
+          (out/'informe.json').write_text(json.dumps(reports,ensure_ascii=False,indent=2))
+          print(json.dumps(reports,ensure_ascii=False,indent=2))
+          PY
+      - run: git diff --exit-code
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: integracion-calendario-sombra
+          path: salida_sombra/
