@@ -70,9 +70,13 @@ class Tests(unittest.TestCase):
         self.assertLessEqual(len(r['simulado']),9);self.assertTrue(r['diferidos'])
         self.assertFalse(set(r['simulado'])&set(r['diferidos']))
     def test_attempts(self):
-        self.attempts.write_text(json.dumps({'QGOL':{'2026-12-02':self.now(3,0).isoformat()}}))
+        self.attempts.write_text(json.dumps({'QGOL':{'2026-12-02':self.now(3,0,0).isoformat()}}))
         self.assertNotIn(('QGOL','2026-12-02'),self.run_shadow(self.now(3,0,20))['simulado'])
         self.assertIn(('QGOL','2026-12-02'),self.run_shadow(self.now(3,0,30))['simulado'])
+    def test_attempts_delayed_seven_minutes(self):
+        self.attempts.write_text(json.dumps({'QGOL':{'2026-12-02':self.now(3,0,7).isoformat()}}))
+        self.assertNotIn(('QGOL','2026-12-02'),self.run_shadow(self.now(3,0,30))['simulado'])
+        self.assertIn(('QGOL','2026-12-02'),self.run_shadow(self.now(3,0,37))['simulado'])
     def test_read_only(self):
         before={p:p.read_bytes() for p in self.root.rglob('*') if p.is_file()}
         r=self.run_shadow(self.now(3,20))
