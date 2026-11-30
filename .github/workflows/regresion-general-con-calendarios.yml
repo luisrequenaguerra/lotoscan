@@ -1,0 +1,72 @@
+name: Regresion general LotoScan con calendarios sin SELAE
+on:
+  push:
+    branches: ['integracion/calendarios-variable-20261130']
+    paths: ['.github/workflows/regresion-general-con-calendarios.yml']
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install PyYAML
+      - name: Regresion Python y auditoria historica
+        run: |
+          python scripts/test_recuperacion_automatica_sorteos.py -v
+          python scripts/test_control_global_workflows.py -v
+          python scripts/test_validar_bonoloto_recuperacion.py -v
+          python scripts/test_optimizacion_consultas_lnac.py -v
+          python scripts/test_descubrimiento_incremental_lnac.py -v
+          python -m unittest discover -s tests -p 'test_*.py' -v
+          python scripts/auditar_integridad_historico.py
+      - name: Regresion de motores JavaScript
+        run: |
+          failed=0
+          for test in tests/test_*.js; do
+            if node "$test"; then echo "REGRESION_OK $test"; else failed=1; fi
+          done
+          exit "$failed"
+      - name: Loteria Nacional ordinaria y extraordinaria
+        run: |
+          python scripts/validar_extraordinario_lnac.py
+          node scripts/test_lnac_especiales_automaticos.js
+          python scripts/consolidar_extraordinario_lnac.py
+          python scripts/test_ciclo_lnac_extraordinarios.py
+          python scripts/actualizar_lnac_ordinaria.py --self-test
+          python scripts/sondeo_lnac_extraordinarios.py --self-test
+          python scripts/certificar_extraordinario_lnac.py
+      - name: Contrato de concurrencia y activacion del nuevo workflow
+        run: |
+          PYTHONPATH=scripts python - <<'PY'
+          import yaml
+          from pathlib import Path
+          from test_control_global_workflows import NAMES
+          root=Path('.github/workflows')
+          new=yaml.safe_load((root/'ciclo-variable-programado.yml').read_text())
+          group=new['concurrency']['group']
+          assert group=='lotoscan-historico-oficial'
+          assert not new['concurrency']['cancel-in-progress']
+          for name in NAMES:
+              doc=yaml.safe_load((root/(name+'.yml')).read_text())
+              actual=doc['concurrency']['group']
+              if name=='publicar-lnac-extraordinarios':
+                  # Main shares the production lock; research publication uses a separate lock.
+                  assert actual=="$" + "{{ github.ref == 'refs/heads/main' && 'lotoscan-historico-oficial' || 'lotoscan-lnac-pruebas-publicacion' }}",name
+              else:
+                  assert actual==group,name
+              assert not doc['concurrency']['cancel-in-progress'],name
+          job=new['jobs']['ciclo']
+          assert "refs/heads/main" in job['if'] and "vars.LOTOSCAN_VARIABLES_ACTIVOS == 'true'" in job['if']
+          assert 'always()' in job['steps'][-1]['if']
+          print('CONTRATO COMPARTIDO: 7 workflows existentes y nuevo ciclo variable')
+          PY
+          python scripts/test_horarios_ciclo_variable.py -v
+      - run: git diff --exit-code
