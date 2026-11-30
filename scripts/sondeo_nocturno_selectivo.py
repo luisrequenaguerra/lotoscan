@@ -57,8 +57,8 @@ def plan(history,today,pending):
             day=dt.date.fromisoformat(date)
             if 0<=(today-day).days<=LOOKBACK:targets.add((code,day))
     # Una jornada antigua tiene prioridad sobre el nuevo sondeo del mismo juego.
-    return sorted((code,day) for code,day in targets if not (
-        known.get((code,day)) and all(complete(x,code) for x in known[(code,day)])))
+    return sorted(((code,day) for code,day in targets if not (
+        known.get((code,day)) and all(complete(x,code) for x in known[(code,day)]))), key=lambda x:(x[1]==today,x[1],x[0]))
 
 def set_pending(pending,code,day,keep):
     dates=set(pending.get(code,[]))
@@ -89,6 +89,9 @@ def main():
     for code in list(pending):
         pending[code]=[d for d in pending[code] if 0<=(today-dt.date.fromisoformat(d)).days<=LOOKBACK]
     targets=plan(history,today,pending)
+    active=set(targets)
+    for code,dates in pending.items():
+        pending[code]=[d for d in dates if (code,dt.date.fromisoformat(d)) in active]
     # Las fechas variables interrumpidas se conservan; no se exploran fechas
     # históricas al azar ni se vuelve a consultar un sorteo completo.
     for code,day in targets:
@@ -130,9 +133,14 @@ def main():
         if raw is not None and row["estado"]=="coincidencias" and found and not args.solo_lectura:
             set_pending(pending,code,day,not all(complete(x,code) for x in found))
         elif raw is not None and row["estado"]=="sin_sorteo_para_fecha" and code in VARIABLE and day<today:
-            # La ausencia explícita no prueba que una jornada conocida haya acabado.
-            # Mantener LAQU/QGOL hasta expirar la ventana; hípica igual por prudencia.
-            pass
+            # Mantener pendientes de fútbol (jornadas de varios días); las fechas
+            # hípicas sin coincidencia del día anterior no se vuelven a sondear.
+            if code in {"LOTU","QUPL"} and not args.solo_lectura:
+                set_pending(pending,code,day,False)
+        if raw is not None and row["estado"]=="sin_sorteo_para_fecha" and day==today and code in VARIABLE and not args.solo_lectura:
+            # No guardar como pendiente una fecha sin sorteo identificado;
+            # el sondeo de hoy volverá a comprobarla en la siguiente franja.
+            set_pending(pending,code,day,False)
         if not args.solo_lectura:write_json(state,pending)
         report["consultas"].append(row)
         print(code,row["estado"],row.get("http"),flush=True)
