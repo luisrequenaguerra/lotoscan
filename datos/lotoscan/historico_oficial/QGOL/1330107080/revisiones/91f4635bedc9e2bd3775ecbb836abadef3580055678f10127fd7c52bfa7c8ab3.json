@@ -1,0 +1,86 @@
+{
+  "anyo": "2026",
+  "apuestas": "123123",
+  "cdc": "13301",
+  "combinacion": " 01 - MM - 2M - 12 - 1M - 12",
+  "dia_semana": "domingo",
+  "escrutinio": [
+    {
+      "categoria": 1,
+      "ganadores": "0",
+      "premio": "0",
+      "tipo": "1ª  (6 Aciertos) "
+    },
+    {
+      "categoria": 2,
+      "ganadores": "0",
+      "premio": "0",
+      "tipo": "2ª  (5 Aciertos) "
+    },
+    {
+      "categoria": 3,
+      "ganadores": "8",
+      "premio": "2616,36",
+      "tipo": "3ª  (4 Aciertos) "
+    },
+    {
+      "categoria": 4,
+      "ganadores": "293",
+      "premio": "33,62",
+      "tipo": "4ª  (3 Aciertos) "
+    },
+    {
+      "categoria": 5,
+      "ganadores": "13777",
+      "premio": "1,79",
+      "tipo": "5ª  (2 Aciertos) "
+    }
+  ],
+  "fecha_sorteo": "2026-11-29 20:26:00",
+  "fondo_bote": "42851",
+  "game_id": "QGOL",
+  "id_sorteo": "1330107080",
+  "jornada": "27",
+  "partidos": [
+    {
+      "local": "Betis",
+      "marcador": "0 - 1",
+      "signo": "0-1",
+      "visitante": "Rayo Vallecano"
+    },
+    {
+      "local": "Málaga",
+      "marcador": "3 - 4",
+      "signo": "M-M",
+      "visitante": "Athletic Club"
+    },
+    {
+      "local": "Elche",
+      "marcador": "2 - 3",
+      "signo": "2-M",
+      "visitante": "At. Madrid"
+    },
+    {
+      "local": "Real Madrid",
+      "marcador": "1 - 2",
+      "signo": "1-2",
+      "visitante": "Alavés"
+    },
+    {
+      "local": "Deportivo",
+      "marcador": "1 - 5",
+      "signo": "1-M",
+      "visitante": "Barcelona"
+    },
+    {
+      "local": "Celta",
+      "marcador": "1 - 2",
+      "signo": "1-2",
+      "visitante": "Villarreal"
+    }
+  ],
+  "premio_bote": "50000",
+  "premios": "67717",
+  "recaudacion": "123123",
+  "temporada": "2026-2027"
+}
