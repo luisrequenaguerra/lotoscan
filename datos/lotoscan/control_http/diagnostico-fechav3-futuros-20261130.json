@@ -1,0 +1,14 @@
+{
+  "consultas": [
+    {
+      "game": "LOTU",
+      "http": 200
+    },
+    {
+      "game": "QUPL",
+      "http": 200
+    }
+  ],
+  "estado": "terminado",
+  "intentos": 2
+}
