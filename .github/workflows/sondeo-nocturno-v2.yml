@@ -1,0 +1,27 @@
+name: LotoScan - Sondeo V2 offline
+on:
+  push:
+    branches: ['investigacion/sondeo-nocturno-v2']
+    paths:
+      - 'scripts/*sondeo_v2*.py'
+      - 'scripts/test_sondeo_v2*.py'
+      - '.github/workflows/sondeo-nocturno-v2.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    if: github.ref == 'refs/heads/investigacion/sondeo-nocturno-v2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Tests offline with network namespace isolated
+        run: |
+          sudo unshare --net -- "$(command -v python)" -m unittest discover -s scripts -p 'test_sondeo_v2*.py' -v
+      - name: Verify repository unchanged
+        if: always()
+        run: git diff --exit-code
