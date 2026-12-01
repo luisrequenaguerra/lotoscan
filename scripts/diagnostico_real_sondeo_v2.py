@@ -1,6 +1,7 @@
 """Protected one-request diagnostic. Not scheduled or enabled by V2.
 Caller MUST serialize with production and durably share HTTP state.
-No retry, no redirect, no publication. Provider permission required.
+No retry, no redirect, no publication. Explicit operator authorization required;
+operator authorization does not establish provider permission.
 """
 import json
 import time
@@ -14,8 +15,8 @@ from transporte_sondeo_v2 import retry_seconds
 from fuente_sondeo_v2 import url,decode
 from validar_sondeo_v2 import response_candidates
 
-def probe(game,day,state_path,*,provider_permission=False,shared_state_ready=False,clock=time.time,sleep=time.sleep,opener=open_once):
-    if not provider_permission or not shared_state_ready:
+def probe(game,day,state_path,*,provider_permission=False,operator_authorized=False,shared_state_ready=False,clock=time.time,sleep=time.sleep,opener=open_once):
+    if not (provider_permission or operator_authorized) or not shared_state_ready:
         return {"state":"not_authorized_or_shared_state_not_ready","attempts":0}
     path=Path(state_path)
     if not path.is_file():raise ValueError("shared state missing")
