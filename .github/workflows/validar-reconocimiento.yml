@@ -1,0 +1,23 @@
+name: Validar reconocimiento de boletos
+on:
+  push:
+    branches:
+      - investigacion/reconocimiento-boletos
+    paths:
+      - 'src/recognition/**'
+      - 'tests/test_recognition_*.js'
+      - '.github/workflows/validar-reconocimiento.yml'
+permissions:
+  contents: read
+jobs:
+  recognition:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          for test in tests/test_recognition_*.js; do
+            node "$test" || exit 1
+          done
