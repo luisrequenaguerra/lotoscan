@@ -65,5 +65,35 @@ class LongOutage(unittest.TestCase):
     def test_thirty_days(self):
         self.simulate(30)
 
+    def test_scheduler_stopped(self):
+        # No plan calls during outage; dates must be reconstructed at restart.
+        for days in (7, 15, 30):
+            with self.subTest(days=days):
+                historical = {}
+                for game, weekdays in FIXED.items():
+                    day = START.date()-dt.timedelta(days=1)
+                    while day.weekday() not in weekdays:
+                        day -= dt.timedelta(days=1)
+                    historical[(game, day.isoformat())] = "1234567890"
+                completed = set(historical)
+                initial = migrate({"LAQU": [UNKNOWN[1]]})
+                before = plan(START, initial, [], completed, historical, budget=0)
+                with tempfile.TemporaryDirectory() as tmp:
+                    path = Path(tmp)/"pending.json"
+                    save(path, before["records"])
+                    now = START+dt.timedelta(days=days)
+                    after = plan(now, load(path), [], completed, historical, budget=9)
+                expected = set()
+                for offset in range(1, days+1):
+                    day = START.date()+dt.timedelta(days=offset)
+                    for game, weekdays in FIXED.items():
+                        if day.weekday() in weekdays:
+                            expected.add((game, day.isoformat()))
+                self.assertTrue(expected <= set(after["targets"]+after["deferred"]))
+                self.assertTrue(completed.isdisjoint(after["targets"]+after["deferred"]))
+                self.assertEqual(after["held"][UNKNOWN], "existence_unverified")
+                self.assertEqual(after["real_http"], 0)
+                print(f"SCHEDULER_OUTAGE_{days}D_OK reconstructed={len(expected)}")
+
 if __name__ == "__main__":
     unittest.main()

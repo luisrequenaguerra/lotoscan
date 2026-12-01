@@ -52,11 +52,23 @@ def plan(now, records, calendar, completed, historical, blocked_until=None,
             row["evidence"].append(evidence)
         if row["status"] == "unverified":
             row["status"] = "pending"
-    for offset in range(lookback+1):
-        day = now.date()-timedelta(days=offset)
-        for g, weekdays in FIXED.items():
+    # If the scheduler itself was down, the rolling window alone misses
+    # dates never added to the ledger. Rebuild fixed-calendar gaps since
+    # the last archived draw (or the oldest tracked date without archives).
+    # Existing ledger entries remain intact, including older pending dates.
+    today = now.date()
+    floor = today-timedelta(days=lookback)
+    for g, weekdays in FIXED.items():
+        archived = [date.fromisoformat(d) for game,d in historical
+                    if game == g and d <= today.isoformat()]
+        tracked = [date.fromisoformat(d) for game,d in state
+                   if game == g and d <= today.isoformat()]
+        anchor = max(archived) if archived else min(tracked, default=floor)
+        day = min(floor, anchor)
+        while day <= today:
             if day.weekday() in weekdays:
                 add((g,day.isoformat()), "fixed_calendar")
+            day += timedelta(days=1)
     for k in historical:
         add(k, "historical_identity")
     for r in calendar:
