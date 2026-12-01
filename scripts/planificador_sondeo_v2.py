@@ -16,7 +16,7 @@ def key(game, day):
     return game, date.fromisoformat(day).isoformat()
 
 def local(now):
-    if now.tzinfo is None:
+    if now.utcoffset() is None:
         raise ValueError("reloj sin zona")
     return now.astimezone(TZ)
 
@@ -87,7 +87,7 @@ def plan(now, records, calendar, completed, historical, blocked_until=None,
             held[k] = "circuit_open"
         elif not (night or force):
             held[k] = "outside_window"
-        elif k in attempts and now-attempts[k] < timedelta(minutes=30):
+        elif k in attempts and now.timestamp()-attempts[k].timestamp() < 1800:
             held[k] = "cooldown"
         elif g in VARIABLE and "confirmed_calendar" in row["evidence"] and k not in scheduled:
             held[k] = "calendar_slot_not_due"
@@ -97,11 +97,11 @@ def plan(now, records, calendar, completed, historical, blocked_until=None,
     # class prefer least recently attempted. Round-robin by game per round.
     def fair(items):
         groups = {}
-        for k in sorted(items,key=lambda k:(attempts.get(k,datetime.min.replace(tzinfo=TZ)),k[1],k[0])):
+        for k in sorted(items,key=lambda k:(attempts[k].timestamp() if k in attempts else float("-inf"),k[1],k[0])):
             groups.setdefault(k[0],[]).append(k)
         out = []
         while groups:
-            order = sorted(groups,key=lambda g:(attempts.get(groups[g][0],datetime.min.replace(tzinfo=TZ)),groups[g][0][1],g))
+            order = sorted(groups,key=lambda g:(attempts[groups[g][0]].timestamp() if groups[g][0] in attempts else float("-inf"),groups[g][0][1],g))
             for g in order:
                 out.append(groups[g].pop(0))
                 if not groups[g]:
