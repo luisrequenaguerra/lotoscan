@@ -9,8 +9,20 @@ on:
   pull_request:
     branches: ['restauracion/pre-sondeo-nocturno-v2-20261201']
   workflow_dispatch:
+    inputs:
+      fecha_ensayo:
+        description: 'Fecha ISO 8601 con zona horaria (solo simulacion)'
+        type: string
+        default: '2026-12-01T20:07:00+01:00'
+      presupuesto:
+        description: 'Maximo de peticiones simuladas por ciclo (0-9)'
+        type: number
+        default: 5
 permissions:
   contents: read
+concurrency:
+  group: lotoscan-v2-ensayo-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   offline:
     if: github.ref == 'refs/heads/investigacion/sondeo-nocturno-v2' || (github.event_name == 'pull_request' && github.head_ref == 'investigacion/sondeo-nocturno-v2')
@@ -46,6 +58,33 @@ jobs:
             done
             node scripts/test_lnac_especiales_automaticos.js
           '
+      - name: Operational rehearsal with persistent checkpoint
+        env:
+          REHEARSAL_AT: ${{ inputs.fecha_ensayo || '2026-12-01T20:07:00+01:00' }}
+          REHEARSAL_BUDGET: ${{ inputs.presupuesto || 5 }}
+        run: |
+          OUT=$(mktemp -d)
+          trap 'rm -rf "$OUT"' EXIT
+          PY=$(command -v python)
+          sudo unshare --net -- "$PY" -B scripts/ejecutar_sondeo_v2.py --output "$OUT" --at "$REHEARSAL_AT" --budget "$REHEARSAL_BUDGET"
+          sudo unshare --net -- "$PY" -B - "$OUT" "$PY" <<'PYCODE'
+          import datetime as dt,json,subprocess,sys
+          from pathlib import Path
+          out=Path(sys.argv[1])
+          first=json.loads((out/"checkpoint.json").read_text())
+          assert first["mode"]=="offline" and first["real_http"]==0 and not first["published"]
+          next_at=dt.datetime.fromtimestamp(first["clock"]+1800,dt.timezone.utc).isoformat()
+          subprocess.run([sys.argv[2],"-B","scripts/ejecutar_sondeo_v2.py","--output",str(out),"--at",next_at,"--budget","9"],check=True)
+          second=json.loads((out/"checkpoint.json").read_text())
+          assert second["real_http"]==0 and not second["published"]
+          assert len(second["http_snapshot"].get("reservations_v2",[]))<=9
+          def ledger(r):return {(x["game"],x["date"]):x["http_attempts"] for x in r["pending"]["records"]}
+          a,b=ledger(first),ledger(second)
+          assert all(k in b and b[k]>=v for k,v in a.items())
+          print("OPERATIONAL_REHEARSAL_OK")
+          PYCODE
       - name: Verify repository unchanged
         if: always()
-        run: git diff --exit-code
+        run: |
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
