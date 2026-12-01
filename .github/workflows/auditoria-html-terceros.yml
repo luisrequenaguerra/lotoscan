@@ -1,0 +1,63 @@
+name: Auditoría estática de HTML para terceros
+on:
+  push:
+    branches: ['investigacion/auditoria-fuentes-terceros']
+    paths: ['.github/workflows/auditoria-html-terceros.yml']
+permissions:
+  contents: read
+jobs:
+  inspeccionar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - name: Inspeccionar exclusivamente archivos HTML documentados
+        run: |
+          python3 - <<'PY'
+          import urllib.request, urllib.error, json, hashlib, re, time
+          from pathlib import Path
+          from html.parser import HTMLParser
+          from urllib.parse import urljoin
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          class Scripts(HTMLParser):
+              def __init__(self): super().__init__(); self.src=[]
+              def handle_starttag(self,tag,attrs):
+                  if tag=='script' and dict(attrs).get('src'): self.src.append(dict(attrs)['src'])
+          out=Path('auditoria-html');out.mkdir(exist_ok=True)
+          opener=urllib.request.build_opener(NoRedirect())
+          base='https://www.loteriasyapuestas.es/f/loterias/resultados/'
+          report=[]
+          # Primera muestra limitada: no ejecutar JS ni consultar endpoints de resultados.
+          for name in ('bonoloto.html','lnac.html'):
+              url=base+name
+              row={'url':url}
+              report.append(row)
+              try:
+                  req=urllib.request.Request(url,headers={'User-Agent':'LotoScan/1.30 static-documentation-audit','Accept':'text/html'})
+                  with opener.open(req,timeout=20) as res:
+                      raw=res.read(1000001);row['http']=res.status
+                  if len(raw)>1000000: raise ValueError('HTML excede límite')
+                  (out/name).write_bytes(raw)
+                  row['sha256']=hashlib.sha256(raw).hexdigest()
+                  row['bytes']=len(raw)
+                  s=raw.decode('utf-8',errors='replace')
+                  p=Scripts();p.feed(s)
+                  row['scripts']=[urljoin(url,x) for x in p.src]
+                  row['referencias']=[s[max(0,m.start()-120):m.end()+180] for m in re.finditer(r'fechav3|fecha2|resultados1|resultados2|buscadorSorteos|/servicios/',s,re.I)][:30]
+                  print(json.dumps(row,ensure_ascii=False),flush=True)
+              except urllib.error.HTTPError as e:
+                  row['http']=e.code;row['retry_after']=e.headers.get('Retry-After')
+                  print(json.dumps(row,ensure_ascii=False),flush=True)
+                  break
+              except Exception as e:
+                  row['error']=str(e);print(json.dumps(row,ensure_ascii=False),flush=True);break
+              time.sleep(8)
+          (out/'informe.json').write_text(json.dumps(report,ensure_ascii=False,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: auditoria-html-terceros
+          path: auditoria-html/
+          retention-days: 7
