@@ -1,0 +1,12 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {expand}=require('../src/recognition/euromillones-entries.js');
+const base=()=>({game:'euromillones',drawDate:'2026-12-01',drawCode:null,modality:'simple',selections:[{main:[5,4,3,2,1],extra:[2,1]}],amountCents:null,complements:{elMillon:'ABC12345'},evidence:Object.fromEntries(['game','drawDate','modality','selections','complements.elMillon'].map(k=>[k,{source:'manual',state:'confirmed'}]))});
+let r=base(),before=JSON.stringify(r),x=expand(r);assert.equal(x.ready,true);assert.deepEqual(x.entries,[{selectionIndex:0,main:[1,2,3,4,5],extra:[1,2]}]);assert.equal(JSON.stringify(r),before);
+r.modality='several';r.selections.push({main:[1,2,3,4,5],extra:[3,4]});x=expand(r);assert.equal(x.entries.length,2);assert.deepEqual(x.entries[1].extra,[3,4]);assert.equal(x.elMillon,'ABC12345');assert.ok(x.entries.every(e=>!('elMillon' in e)));
+r.selections[1].extra=[2,1];assert.equal(expand(r).entries.length,2,'identical paid rows are not deduplicated');
+r=base();r.modality='multiple';r.selections[0].main.push(6);r.selections[0].extra.push(3);x=expand(r);assert.equal(x.entries.length,18);assert.equal(new Set(x.entries.map(e=>e.main.join(',')+'|'+e.extra.join(','))).size,18);assert.ok(x.entries.every(e=>e.main.length===5&&e.extra.length===2));
+r.selections[0]={main:[1,2,3,4,5,6,7,8,9,10],extra:[1,2,3,4,5]};x=expand(r);assert.equal(x.entries.length,2520);assert.equal(new Set(x.entries.map(e=>JSON.stringify(e))).size,2520);
+r.evidence.selections.state='ambiguous';x=expand(r);assert.equal(x.ready,false);assert.equal(x.entries.length,0);assert.equal(x.elMillon,null);
+r=base();r.complements.elMillon=null;assert.equal(expand(r).ready,false);r=base();r.selections[0].main=[1,1,2,3,4];assert.equal(expand(r).ready,false);assert.equal(expand(null).ready,false);
+console.log('OK: ordinary entry expansion, independent stars, repeated rows, complement isolation and blocking');
