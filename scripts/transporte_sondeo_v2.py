@@ -4,7 +4,7 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 import math
 import json
-from control_peticiones_selae import Control
+from presupuesto_sondeo_v2 import SharedBudget
 from actualizar_resultados_130 import write_json
 
 BLOCKS={403,406,429}
@@ -54,7 +54,8 @@ class OfflineTransport:
         if type(budget) is not int or not 0<=budget<=9:
             raise ValueError("invalid budget")
         self.path=Path(path)
-        self.control=Control(self.path,clock=clock,sleep=sleep)
+        self.shared=SharedBudget(self.path,clock,sleep)
+        self.control=self.shared.control
         for k in ("last","until"):
             v=self.control.state[k]
             if type(v) not in (int,float) or not math.isfinite(v) or v<0:
@@ -75,16 +76,18 @@ class OfflineTransport:
             return finish("circuit_open")
         if len(self.control.attempts)>=self.budget:
             return finish("budget_exhausted")
-        if not self.control.before():
+        reservation=self.shared.reserve()
+        if reservation!="reserved":
             self.stopped=True
-            return finish("circuit_open")
+            return finish(reservation)
         try:
             response=self.simulation.request(target)
         except OSError:
+            self.shared.settle(None)
             self.stopped=True
             return finish("temporary_error",attempts=1)
         status=response.status
-        self.control.after(status,response.retry_after)
+        self.shared.settle(status,response.retry_after)
         delay=retry_seconds(response.retry_after,self.control.clock())
         if delay and status!=200:
             self.control.state["until"]=max(self.control.state["until"],self.control.clock()+delay)
