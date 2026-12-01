@@ -74,15 +74,17 @@ def run(root,now,responses,clock,sleep,budget=9,force=False,records=None,destina
             record_attempt(p["records"],target,dt.datetime.fromtimestamp(clock(),TZ),net["attempts"],outcome)
             results.append({"game":g,"date":d,"transport":net,"candidate":result})
             if transport.stopped:break
+        stop_reason=results[-1]["transport"]["state"] if transport.stopped and results else None
+        budget_stop=stop_reason in ("global_budget_exhausted","budget_exhausted")
         transaction=None
         # Any transport stop leaves the accepted entries pending, not published.
-        if destination is not None and entries and not transport.stopped:
+        if destination is not None and entries and (not transport.stopped or budget_stop):
             try:
                 transaction=prepare(root,entries,destination)
             except (ValueError,OSError) as exc:
                 transaction={"state":"transaction_rejected","error":str(exc),"published":False}
         return {"mode":"offline","published":False,"real_http":0,
-                "transaction":transaction,"http_snapshot":read(state),
+                "transaction":transaction,"http_snapshot":read(state),"stop_reason":stop_reason,
                 "unprocessed":[k for k in p["targets"] if k not in {(r["game"],r["date"]) for r in results}],
                 "legacy_targets":[(g,str(d)) for g,d in legacy_plan(root/HISTORY,now.astimezone(TZ).date(),legacy)],
                 "targets":p["targets"],"deferred":p["deferred"],
@@ -90,6 +92,8 @@ def run(root,now,responses,clock,sleep,budget=9,force=False,records=None,destina
                 "pending":encode(p["records"]),"results":results,"transport":transport.report(),
                 "state":"access_denied" if any(r["transport"]["state"]=="access_denied" for r in results) else
                 "circuit_open" if now.timestamp()<until.timestamp() else
+                "budget_exhausted" if budget_stop else
+                "accounting_hold" if stop_reason in ("legacy_accounting_unknown","unaccounted_legacy_attempt","not_ready","clock_regression") else
                 "transport_error" if transport.stopped else
                 "transaction_rejected" if transaction and transaction.get("state")=="transaction_rejected" else
                 "transaction_prepared" if transaction else
