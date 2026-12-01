@@ -1,5 +1,8 @@
 name: LotoScan - Diagnostico Bonoloto V2
 on:
+  push:
+    branches: ['investigacion/sondeo-nocturno-v2']
+    paths: ['.github/workflows/diagnostico-bonoloto-v2.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -42,8 +45,8 @@ jobs:
       - name: Verify production copy unchanged
         run: test -z "$(git -C production status --porcelain)"
   diagnostic:
-    # Deliberately disabled pending provider permission and verified shared-state deployment.
-    if: ${{ false }}
+    # One operator-authorized diagnostic; durable reservation prevents repetition.
+    if: github.ref == 'refs/heads/investigacion/sondeo-nocturno-v2'
     needs: preflight
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -65,4 +68,4 @@ jobs:
           git -C production config user.name 'github-actions[bot]'
           git -C production config user.email '41898282+github-actions[bot]@users.noreply.github.com'
       - name: Single protected diagnostic
-        run: python -B scripts/diagnostico_git_sondeo_v2.py --production production
+        run: python -B scripts/diagnostico_git_sondeo_v2.py --production production --operator-authorized
