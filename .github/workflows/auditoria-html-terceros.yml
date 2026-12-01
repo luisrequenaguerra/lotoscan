@@ -8,7 +8,7 @@ permissions:
 jobs:
   inspeccionar:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
       - name: Inspeccionar exclusivamente archivos HTML documentados
@@ -28,8 +28,8 @@ jobs:
           opener=urllib.request.build_opener(NoRedirect())
           base='https://www.loteriasyapuestas.es/f/loterias/resultados/'
           report=[]
-          # Segunda muestra limitada: no ejecutar JS ni consultar endpoints de resultados.
-          for name in ('quiniela.html','quinigol.html'):
+          # Última muestra de los seis HTML documentados: no ejecutar JS ni consultar endpoints de resultados.
+          for name in ('primitiva.html','euromillones.html','eurodreams.html','gordo.html','lototurf.html','quintuple.html'):
               url=base+name
               row={'url':url}
               report.append(row)
