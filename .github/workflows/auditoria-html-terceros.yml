@@ -28,8 +28,8 @@ jobs:
           opener=urllib.request.build_opener(NoRedirect())
           base='https://www.loteriasyapuestas.es/f/loterias/resultados/'
           report=[]
-          # Primera muestra limitada: no ejecutar JS ni consultar endpoints de resultados.
-          for name in ('bonoloto.html','lnac.html'):
+          # Segunda muestra limitada: no ejecutar JS ni consultar endpoints de resultados.
+          for name in ('quiniela.html','quinigol.html'):
               url=base+name
               row={'url':url}
               report.append(row)
