@@ -6,12 +6,14 @@ on:
       - 'scripts/*sondeo_v2*.py'
       - 'scripts/test_sondeo_v2*.py'
       - '.github/workflows/sondeo-nocturno-v2.yml'
+  pull_request:
+    branches: ['restauracion/pre-sondeo-nocturno-v2-20261201']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   offline:
-    if: github.ref == 'refs/heads/investigacion/sondeo-nocturno-v2'
+    if: github.ref == 'refs/heads/investigacion/sondeo-nocturno-v2' || (github.event_name == 'pull_request' && github.head_ref == 'investigacion/sondeo-nocturno-v2')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
