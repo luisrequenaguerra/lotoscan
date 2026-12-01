@@ -58,6 +58,9 @@ jobs:
             done
             node scripts/test_lnac_especiales_automaticos.js
           '
+      - name: Inventory all workflow definitions offline
+        run: |
+          sudo unshare --net -- "$(command -v python)" -B scripts/inventario_sondeo_v2.py
       - name: Operational rehearsal with persistent checkpoint
         env:
           REHEARSAL_AT: ${{ inputs.fecha_ensayo || '2026-12-01T20:07:00+01:00' }}
