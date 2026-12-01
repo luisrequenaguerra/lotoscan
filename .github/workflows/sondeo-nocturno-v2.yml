@@ -30,9 +30,11 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.14.4'
+      - name: Verify native Python for offline compatibility tests
+        run: |
+          /usr/bin/python3 -c 'import sys; print(sys.version); assert sys.version_info[:3] == (3, 14, 4)'
+          python3 -m venv "$RUNNER_TEMP/lotoscan-offline-venv"
+          echo "$RUNNER_TEMP/lotoscan-offline-venv/bin" >> "$GITHUB_PATH"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -42,7 +44,7 @@ jobs:
           sudo unshare --net -- "$(command -v python)" -B -m unittest discover -s scripts -p 'test_sondeo_v2*.py' -v
       - name: Regression of existing Python and calendar engines
         run: |
-          sudo unshare --net -- env PYTHONDONTWRITEBYTECODE=1 bash -e -c '
+          sudo unshare --net -- env PATH="$PATH" PYTHONDONTWRITEBYTECODE=1 bash -e -c '
             for test in test_recuperacion_automatica_sorteos test_control_global_workflows test_validar_bonoloto_recuperacion test_optimizacion_consultas_lnac test_descubrimiento_incremental_lnac test_calendario_deportivo test_calendario_variable test_planificador_variable_simulado test_integracion_calendario_sombra test_mantener_calendario_variable test_ciclo_calendario_variable test_registro_intentos_variable test_ejecutar_variables_programados test_validar_resultado_variable test_horarios_ciclo_variable; do
               python "scripts/$test.py" -v
             done
@@ -51,7 +53,7 @@ jobs:
           '
       - name: Regression of existing JavaScript engines
         run: |
-          sudo unshare --net -- env PYTHONDONTWRITEBYTECODE=1 bash -e -c '
+          sudo unshare --net -- env PATH="$PATH" PYTHONDONTWRITEBYTECODE=1 bash -e -c '
             for test in tests/test_*.js; do
               node "$test"
               echo "REGRESION_OK $test"
