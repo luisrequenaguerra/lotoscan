@@ -25,29 +25,36 @@ def persist(root, message):
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--production",required=True)
-    parser.add_argument("--provider-permission",action="store_true")
+    parser.add_argument("--operator-authorized",action="store_true")
     args=parser.parse_args()
     root=Path(args.production).resolve()
-    if not args.provider_permission:
-        print(json.dumps({"state":"provider_permission_unconfirmed","attempts":0}));return
+    if not args.operator_authorized:
+        print(json.dumps({"state":"operator_authorization_missing","attempts":0}));return
     if git(root,"status","--porcelain"):raise RuntimeError("production checkout dirty")
     if git(root,"rev-parse","HEAD")!=git(root,"ls-remote","origin","refs/heads/main").split()[0]:
         raise RuntimeError("production state stale")
     path=root/STATE
     if not path.is_file():raise RuntimeError("missing shared state")
+    marker="diagnostic_bono_20261130_v2_reserved"
+    if json.loads(path.read_text()).get(marker):
+        print(json.dumps({"state":"already_attempted_or_reserved","attempts":0}));return
     # Persist the reservation before any outbound request, not just at job end.
     original=SharedBudget.reserve
     def reserve(self):
         outcome=original(self)
-        if outcome=="reserved":persist(root,"LotoScan: reserve single diagnostic HTTP attempt")
+        if outcome=="reserved":
+            self.control.state[marker]=True
+            self.control.save()
+            persist(root,"LotoScan: reserve single diagnostic HTTP attempt")
         return outcome
     SharedBudget.reserve=reserve
     try:
-        report=probe("BONO","2026-11-30",path,provider_permission=True,shared_state_ready=True)
+        report=probe("BONO","2026-11-30",path,operator_authorized=True,shared_state_ready=True)
     finally:
         SharedBudget.reserve=original
         if git(root,"status","--porcelain"):
             persist(root,"LotoScan: settle diagnostic HTTP protection")
+    report["provider_permission"]="unconfirmed"
     print(json.dumps(report,ensure_ascii=False))
 
 if __name__=="__main__":main()
