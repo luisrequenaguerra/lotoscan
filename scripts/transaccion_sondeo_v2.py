@@ -55,7 +55,8 @@ def prepare(root,entries,destination):
             if read(work/p/"actual.json")!=item or validate(item,game,day,ident):
                 raise ValueError("candidate not preserved")
             expected["games"][game][day]=normalized(item)
-            write_json(work/INTERFACE,expected)
+            if read(work/INTERFACE)!=expected:
+                write_json(work/INTERFACE,expected)
             allowed.add(str(p))
             reports.append({"game":game,"date":day,"id":ident,"action":action,"source":report["source"]})
         if audit(work/HISTORY)["errores"]:raise ValueError("final audit failed")
