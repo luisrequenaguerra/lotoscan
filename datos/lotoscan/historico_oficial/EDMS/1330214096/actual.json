@@ -1,0 +1,52 @@
+{
+  "anyo": "2026",
+  "apuestas": null,
+  "cdc": "13302",
+  "combinacion": "02 - 23 - 27 - 30 - 36 - 37 C(5)",
+  "dia_semana": "lunes",
+  "escrutinio": [
+    {
+      "ganadores": "0",
+      "ganadores_eu": "0",
+      "premio": "0",
+      "tipo": "1ª       6      +      1"
+    },
+    {
+      "ganadores": "0",
+      "ganadores_eu": "0",
+      "premio": "0",
+      "tipo": "2ª       6      +      0"
+    },
+    {
+      "ganadores": "21",
+      "ganadores_eu": "89",
+      "premio": "811,24",
+      "tipo": "3ª       5      +     0/1"
+    },
+    {
+      "ganadores": "1016",
+      "ganadores_eu": "4539",
+      "premio": "44,59",
+      "tipo": "4ª       4      +     0/1"
+    },
+    {
+      "ganadores": "16388",
+      "ganadores_eu": "70208",
+      "premio": "6,05",
+      "tipo": "5ª       3      +     0/1"
+    },
+    {
+      "ganadores": "100596",
+      "ganadores_eu": "433746",
+      "premio": "2,5",
+      "tipo": "6ª       2      +     0/1"
+    }
+  ],
+  "fecha_sorteo": "2026-11-30 20:59:00",
+  "fondo_bote": null,
+  "game_id": "EDMS",
+  "id_sorteo": "1330214096",
+  "premio_bote": "50000",
+  "premios": null,
+  "recaudacion": null
+}
