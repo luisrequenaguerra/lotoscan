@@ -1,0 +1,9 @@
+# QR universal: primera capa de investigación
+
+Fuente inspeccionada: Anexo B.IX de SELAE, pp. 217–227, copia pública alojada en Azarplus: https://www.azarplus.com/wp-content/uploads/2026/01/DOC20251223094338Anexo_B-Requisitos-tecnicos-2025-12-18.pdf#page=217 . No se usa la pasarela bancaria ni ninguna API SELAE.
+
+El módulo identifica los once códigos de producto correspondientes a diez juegos. Extrae estructura numérica, primer sorteo y cantidad, abono, complementos, intervalos relacionados y campos de Lotería Nacional. Los sorteos relacionados se conservan separados del principal: el ejemplo histórico de pp. 225–226 presenta fechas distintas. Admite meses españoles y alias ingleses como compatibilidad experimental. La secuencia de bloques debe ser continua. Se omiten identificadores de apuesta, terminal y cliente en la salida. No hay red, persistencia ni generación de QR.
+
+Estados: unsupported = entrada rechazada; identified = producto reconocido, sin interpretación completa; structured = estructura extraída, NO validación de reglas del juego, autenticidad ni premio. Ninguno habilita pago ni comprobación definitiva. Se difiere la interpretación deportiva (Quiniela, Quinigol, Quíntuple Plus), validación por juego y adaptadores de interfaz; también la resolución de varios sorteos, calendario, prefijos de El Millón y sus identificadores relacionados actuales. El ejemplo RI de p. 223 presenta una discrepancia de separadores respecto a la explicación; se acepta únicamente la forma con coma descrita y se rechaza la variante ambigua. El ejemplo histórico de El Millón no implica que su código alfanumérico sea vigente. No se infieren series/fracciones faltantes. Todos los datos de pruebas son sintéticos, sin identificadores reales. Los ejemplos se adaptan estructuralmente, no son pruebas con QR físicos.
+
+Ejecutar: node tests/test_recognition_selae_qr_envelope.js . Rama de investigación únicamente, sin cambios a preview, producción o workflows.
