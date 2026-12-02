@@ -1,0 +1,38 @@
+name: LotoScan - Recuperacion autorizada V2
+on:
+  push:
+    branches: ['investigacion/sondeo-nocturno-v2']
+    paths: ['.github/workflows/recuperacion-autorizada-v2.yml']
+permissions:
+  contents: write
+concurrency:
+  group: lotoscan-historico-oficial
+  cancel-in-progress: false
+jobs:
+  recovery:
+    if: github.ref == 'refs/heads/investigacion/sondeo-nocturno-v2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          path: production
+      - name: Require Python 3.14.4
+        run: |
+          /usr/bin/python3 -c 'import sys; assert sys.version_info[:3] == (3, 14, 4), sys.version; print(sys.version)'
+      - name: Configure Git for shared state and validated results
+        run: |
+          git -C production config user.name 'github-actions[bot]'
+          git -C production config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+      - name: Recover pending draws with V2
+        run: /usr/bin/python3 -B scripts/recuperar_pendientes_v2.py --production production --output "$RUNNER_TEMP/recovery-v2" --operator-authorized
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recuperacion-v2-informe
+          path: ${{ runner.temp }}/recovery-v2/
+          if-no-files-found: warn
