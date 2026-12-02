@@ -1,0 +1,252 @@
+"""Production V2 nightly cycle. One serialized, bounded cycle, no retries.
+Only the official fechav3 source and validated, audited publication are used.
+The same shared HTTP reservation is durably pushed before every request.
+"""
+import argparse
+import datetime as dt
+import json
+import re
+import tempfile
+import time
+from pathlib import Path
+from urllib.request import Request
+from urllib.error import HTTPError
+from hashlib import sha256
+from actualizar_resultados_130 import open_once,HEADERS,MAX_BYTES,write_json
+from auditar_integridad_historico import audit
+from exportar_resultados_interfaz import build
+from coordinador_sondeo_v2 import inventory
+from calendario_variable import load as load_calendar
+from preparar_calendario_inicial import seed
+from pendientes_sondeo_v2 import load,save,merge_legacy
+from planificador_sondeo_v2 import plan,record_attempt,migrate,TZ,VARIABLE
+from presupuesto_sondeo_v2 import SharedBudget
+from transporte_sondeo_v2 import retry_seconds
+from fuente_sondeo_v2 import url,decode
+from validar_sondeo_v2 import response_candidates
+from publicacion_sondeo_v2 import candidate,HISTORY,INTERFACE,read
+from transaccion_sondeo_v2 import prepare,git
+
+STATE=Path("datos/lotoscan/control_http/estado.json")
+LEDGER=Path("datos/lotoscan/sondeo_pendientes_v2.json")
+LEGACY=Path("datos/lotoscan/sondeo_pendientes.json")
+CALENDAR=Path("datos/lotoscan/calendario_variable.json")
+
+def fresh(root):
+    if git(root,"status","--porcelain"):raise RuntimeError("production checkout dirty")
+    if git(root,"rev-parse","HEAD")!=git(root,"ls-remote","origin","refs/heads/main").split()[0]:
+        raise RuntimeError("production state stale")
+
+def persist_control(root,message,paths=(STATE,LEDGER)):
+    git(root,"add","--",*[str(p) for p in paths])
+    changed=set(git(root,"diff","--cached","--name-only").splitlines())
+    if not changed:return
+    if not changed<=set(map(str,paths)):raise RuntimeError("unexpected control paths")
+    git(root,"commit","-m",message)
+    git(root,"push","origin","HEAD:main")
+
+def within_window(now):
+    return dt.time(20)<=now.astimezone(TZ).time()<=dt.time(23,15)
+
+def make_plan(root,now,force=False,limit=9):
+    root=Path(root)
+    now=now.astimezone(TZ)
+    legacy=read(root/LEGACY)
+    records=merge_legacy(load(root/LEDGER) if (root/LEDGER).exists() else {},legacy)
+    historical,completed=inventory(root)
+    rows=load_calendar(root/CALENDAR) if (root/CALENDAR).exists() else seed()["jornadas"]
+    expected=dict(historical)
+    def remember(k,ident):
+        if k in expected and expected[k]!=ident:raise ValueError("conflicting official draw identity")
+        expected[k]=ident
+    for row in rows:
+        if row["estado"]!="por_confirmar":
+            remember((row["game_id"],row["fecha_sorteo"]),str(row["id_sorteo"]))
+    for k,row in records.items():
+        if row.get("observed_id"):remember(k,row["observed_id"])
+    control=read(root/STATE)
+    until=dt.datetime.fromtimestamp(control["until"],TZ)
+    p=plan(now,records,rows,completed,historical,until,limit,force=force)
+    # Calendar confirmations are not yet a complete rolling calendar.
+    # Preserve same-day coverage of all four variable games with at most
+    # two unconfirmed checks (20:00 and 22:30), never speculative past dates.
+    # Confirmed or previously observed draws use the normal V2 planner.
+    today=now.date().isoformat()
+    fallback=[]
+    if within_window(now) and now>=until:
+        for g in sorted(VARIABLE):
+            k=(g,today)
+            if k in completed or k in expected:continue
+            row=p["records"].get(k)
+            if row:
+                if set(row["evidence"])-{"legacy","daily_fallback"}:continue
+                last=dt.datetime.fromisoformat(row["last_attempt"]).astimezone(TZ) if row["last_attempt"] else None
+                if last and (now-last<dt.timedelta(minutes=30) or last.time()>=dt.time(22,30) or now.time()<dt.time(22,30)):
+                    continue
+            else:
+                row=migrate({g:[today]})[k]
+                row["evidence"]=[]
+                p["records"][k]=row
+            if "daily_fallback" not in row["evidence"]:row["evidence"].append("daily_fallback")
+            fallback.append(k)
+    space=max(0,limit-len(p["targets"]))
+    p["targets"]+=fallback[:space]
+    p["deferred"]+=fallback[space:]
+    for k in fallback:p["held"].pop(k,None)
+    p["fallback"]=fallback
+    return p,expected,completed
+
+def summary_plan(p):
+    return {"targets":p["targets"],"deferred":p["deferred"],"fallback":p["fallback"],
+            "held":[{"game":g,"date":day,"reason":v} for (g,day),v in sorted(p["held"].items())]}
+
+def run_cycle(root,out,*,force=False,read_only=False,plan_only=False,at=None,
+              clock=time.time,sleep=time.sleep,opener=open_once,limit=9):
+    root=Path(root).resolve();out=Path(out).resolve()
+    if out==root or root in out.parents:raise ValueError("output must be outside checkout")
+    out.mkdir(parents=True,exist_ok=True)
+    now=at or dt.datetime.fromtimestamp(clock(),TZ)
+    if now.utcoffset() is None:raise ValueError("timezone required")
+    report={"mode":"plan_only" if plan_only else "live","python":__import__("sys").version.split()[0],
+            "date":now.isoformat(),"published":False,"rows":[],"real_http":0}
+    def report_now():write_json(out/"informe.json",report)
+    report_now()
+    if not plan_only:fresh(root)
+    p,expected,completed=make_plan(root,now,force,limit)
+    records=p["records"]
+    report.update(summary_plan(p))
+    if plan_only:
+        report["state"]="plan_only";report_now();return report
+    if not (force or within_window(now)):
+        report["state"]="outside_window";report_now();return report
+    if audit(root/HISTORY)["errores"] or build(root)!=read(root/INTERFACE):
+        raise RuntimeError("baseline audit/export mismatch")
+    entries=[]
+    stop=None
+    for game,day in p["targets"]:
+        k=(game,day)
+        if not force and not within_window(dt.datetime.fromtimestamp(clock(),TZ)):
+            stop="outside_window";break
+        fresh(root)
+        budget=SharedBudget(root/STATE,clock,sleep)
+        reserved=budget.reserve()
+        row={"game":game,"date":day,"state":reserved,"attempts":0}
+        report["rows"].append(row)
+        if reserved!="reserved":
+            stop=reserved;report_now();break
+        # Commit before the provider call. If Git fails, no request is dispatched.
+        record_attempt(records,k,dt.datetime.fromtimestamp(clock(),TZ),1,"temporary_error")
+        save(root/LEDGER,records)
+        persist_control(root,"LotoScan V2: reserve HTTP request and pending draw")
+        row.update(attempts=1,url=url(game,day))
+        report["real_http"]+=1
+        status=None;retry=None;raw=None
+        outcome="temporary_error"
+        try:
+            try:
+                with opener(Request(row["url"],headers=HEADERS),timeout=22) as response:
+                    status=response.status
+                    retry=response.headers.get("Retry-After")
+                    if status==200:raw=response.read(MAX_BYTES+1)
+            except HTTPError as exc:
+                status=exc.code
+                retry=exc.headers.get("Retry-After") if exc.headers else None
+                exc.close()
+            except OSError as exc:row["error"]=type(exc).__name__
+            row.update(http=status,retry_after=retry)
+            if status!=200 or raw is None or len(raw)>MAX_BYTES:
+                outcome="access_denied" if status in (403,406,429) else "temporary_error"
+                stop="access_denied" if outcome=="access_denied" else "transport_error"
+                row["state"]=stop
+            else:
+                (out/(game+"-"+day+".json")).write_bytes(raw)
+                row["sha256"]=sha256(raw).hexdigest()
+                try:
+                    payload,_=decode(raw,game,day)
+                    # Preserve evidence of a uniquely identified incomplete draw.
+                    observed=[x for x in payload if isinstance(x,dict) and x.get("game_id")==game and str(x.get("fecha_sorteo",""))[:10]==day]
+                    if len(observed)==1:
+                        ident=str(observed[0].get("id_sorteo",""))
+                        if re.fullmatch(r"[0-9]{6,20}",ident) and expected.get(k,ident)==ident:
+                            if "observed_response" not in records[k]["evidence"]:
+                                records[k]["evidence"].append("observed_response")
+                            records[k]["observed_id"]=ident
+                            expected[k]=ident
+                    result=candidate(root,raw,game,day,expected.get(k))
+                    row.update(state=result["state"],errors=result.get("errors",[]))
+                    if result["state"]=="staged_only":
+                        item,errors=response_candidates(payload,game,day,expected.get(k))
+                        if errors:raise ValueError("candidate validation mismatch")
+                        row["draw_id"]=str(item["id_sorteo"])
+                        entries.append((game,day,raw,expected.get(k)))
+                        outcome="publication_pending"
+                    else:
+                        outcome="incomplete"
+                        if "draw_not_confirmed" in row["errors"]:outcome="no_draw_unconfirmed"
+                        if result["state"]=="identity_conflict" or any(e in ("identity_mismatch","draw_id_mismatch","ambiguous_draw") for e in row["errors"]):
+                            outcome="identity_error"
+                except (ValueError,TypeError,KeyError,OSError) as exc:
+                    row.update(state="rejected",errors=[str(exc)])
+                    outcome="incomplete"
+        finally:
+            budget.settle(status,retry)
+            delay=retry_seconds(retry,clock())
+            if delay and status!=200:
+                budget.control.state["until"]=max(budget.control.state["until"],clock()+delay)
+                budget.control.save()
+            records[k]["status"]=outcome
+            save(root/LEDGER,records)
+            persist_control(root,"LotoScan V2: settle HTTP request and pending draw")
+            print("V2_RESULT",json.dumps(row,ensure_ascii=False),flush=True)
+            report_now()
+        if stop:break
+    if entries and not read_only:
+        fresh(root)
+        with tempfile.TemporaryDirectory() as tmp:
+            dest=Path(tmp)/"candidate"
+            txn=prepare(root,entries,dest)
+            if txn["changed"]:
+                git(root,"fetch",str(dest),"HEAD")
+                git(root,"merge","--ff-only","FETCH_HEAD")
+            if audit(root/HISTORY)["errores"] or build(root)!=read(root/INTERFACE):
+                raise RuntimeError("final audit/export failed")
+            after=read(root/INTERFACE)
+            for game,day,_,_ in entries:
+                if day not in after["games"][game]:raise RuntimeError("publication missing")
+                records[(game,day)]["status"]="published_complete"
+                if "historical_identity" not in records[(game,day)]["evidence"]:
+                    records[(game,day)]["evidence"].append("historical_identity")
+            save(root/LEDGER,records)
+            legacy=read(root/LEGACY)
+            done=completed|{(g,d) for g,d,_,_ in entries}
+            cleaned={g:[d for d in dates if (g,d) not in done] for g,dates in legacy.items()}
+            if cleaned!=legacy:write_json(root/LEGACY,cleaned)
+            if txn["changed"]:
+                git(root,"add","--",str(LEDGER),str(LEGACY))
+                git(root,"commit","--amend","--reset-author","-m","LotoScan V2: publish validated official results")
+                git(root,"push","origin","HEAD:main")
+            else:persist_control(root,"LotoScan V2: close published pending draws",(LEDGER,LEGACY))
+            draws=txn["draws"]
+            for draw in draws:draw["source"].update(mode="live",live_verified=True)
+            report.update(published=True,count=txn["count"],draws=draws,commit=git(root,"rev-parse","HEAD"))
+    report["state"]=stop or ("published" if report["published"] else "read_only" if read_only else "no_validated_candidates" if report["rows"] else "no_due_targets")
+    report["blocked_until"]=read(root/STATE)["until"]
+    report_now()
+    return report
+
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--root",default=str(Path(__file__).resolve().parents[1]))
+    parser.add_argument("--output",required=True)
+    parser.add_argument("--forzar",action="store_true")
+    parser.add_argument("--solo-lectura",action="store_true")
+    parser.add_argument("--solo-plan",action="store_true")
+    parser.add_argument("--at",help="ISO timestamp, only with --solo-plan")
+    a=parser.parse_args()
+    if a.at and not a.solo_plan:parser.error("--at is plan-only")
+    report=run_cycle(a.root,a.output,force=a.forzar,read_only=a.solo_lectura,
+                     plan_only=a.solo_plan,at=dt.datetime.fromisoformat(a.at) if a.at else None)
+    print("V2_SUMMARY",json.dumps(report,ensure_ascii=False),flush=True)
+    if report["state"] in ("access_denied","transport_error"):raise SystemExit(2)
+
+if __name__=="__main__":main()

@@ -1,17 +1,27 @@
-name: LotoScan - Sondeo nocturno selectivo
+name: LotoScan - Sondeo nocturno V2
 on:
+  push:
+    branches: ['integracion/sondeo-v2-produccion-20261202']
+    paths:
+      - 'scripts/*sondeo_v2*.py'
+      - 'scripts/test_control_global_workflows.py'
+      - '.github/workflows/sondeo-nocturno-selectivo.yml'
   workflow_dispatch:
     inputs:
       forzar:
-        description: 'Permitir prueba fuera de 20-23 hora española'
+        description: 'Permitir consulta manual fuera de 20-23 hora española (mantiene límites HTTP)'
         type: boolean
         default: false
       solo_lectura:
-        description: 'No escribir resultados'
+        description: 'No publicar resultados; conserva contabilidad HTTP'
+        type: boolean
+        default: false
+      solo_plan:
+        description: 'Mostrar objetivos sin ninguna petición ni escritura'
         type: boolean
         default: false
   schedule:
-    # Minutos 07 y 37 para evitar saturación del inicio de hora.\n    # UTC amplio para cubrir horario de verano e invierno.
+    # UTC amplio para cubrir horario de verano e invierno.
     - cron: '7,37 18-22 * * *'
 permissions:
   contents: write
@@ -22,66 +32,56 @@ concurrency:
   group: lotoscan-historico-oficial
   cancel-in-progress: false
 jobs:
+  validar_integracion:
+    if: github.ref == 'refs/heads/integracion/sondeo-v2-produccion-20261202' && github.event_name == 'push'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref_name }}
+          persist-credentials: false
+      - name: Require native Python 3.14.4
+        run: /usr/bin/python3 -c 'import sys; print(sys.version); assert sys.version_info[:3] == (3, 14, 4)'
+      - name: V2 tests in isolated network namespace
+        run: |
+          sudo unshare --net -- /usr/bin/python3 -B -m unittest discover -s scripts -p 'test_sondeo_v2*.py' -v
+      - name: Plan against current production archive (no network)
+        run: |
+          sudo unshare --net -- /usr/bin/python3 -B scripts/produccion_sondeo_v2.py --output "$RUNNER_TEMP/plan-v2" --solo-plan --at '2026-12-02T20:07:00+01:00'
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
   sondeo:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.ref_name }}
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.11'
-      - name: Consultar solo juegos previstos y pendientes
+      - name: Require native Python 3.14.4
+        run: /usr/bin/python3 -c 'import sys; print(sys.version); assert sys.version_info[:3] == (3, 14, 4)'
+      - name: Configure Git for serialized durable state and publication
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+      - name: Execute V2 planner, protected transport and audited publication
         env:
           FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.forzar || false }}
           READ_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.solo_lectura || false }}
+          PLAN_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.solo_plan || false }}
         run: |
-          FLAGS=""
-          if [ "$FORCE" = "true" ]; then FLAGS="$FLAGS --forzar"; fi
-          if [ "$READ_ONLY" = "true" ]; then FLAGS="$FLAGS --solo-lectura"; fi
-          python scripts/sondeo_nocturno_selectivo.py $FLAGS
+          FLAGS=()
+          if [ "$FORCE" = "true" ]; then FLAGS+=(--forzar); fi
+          if [ "$READ_ONLY" = "true" ]; then FLAGS+=(--solo-lectura); fi
+          if [ "$PLAN_ONLY" = "true" ]; then FLAGS+=(--solo-plan); fi
+          /usr/bin/python3 -B scripts/produccion_sondeo_v2.py --output "$RUNNER_TEMP/sondeo-v2" "${FLAGS[@]}"
       - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: lotoscan-sondeo-nocturno
-          path: salida_sondeo_nocturno/
+          path: ${{ runner.temp }}/sondeo-v2/
           if-no-files-found: warn
           retention-days: 14
-      - name: Actualizar resultados consumidos por LotoScan
-        if: ${{ success() && (github.event_name == 'schedule' || inputs.solo_lectura == false) }}
-        run: |
-          python scripts/exportar_resultados_interfaz.py
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          data=json.loads(Path('resultados/selae-interfaz.json').read_text(encoding='utf-8'))
-          assert data['provider']=='SELAE'
-          assert all(data['games'].get(game) for game in ('BONO','LAPR','EMIL'))
-          print('Resultados disponibles en interfaz:',{k:len(v) for k,v in data['games'].items()})
-          PY
-      - name: Guardar resultados nuevos o revisados
-        if: ${{ success() && (github.event_name == 'schedule' || inputs.solo_lectura == false) }}
-        run: |
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add datos/lotoscan/historico_oficial/ resultados/selae-interfaz.json
-          if ! git diff --cached --quiet; then
-            git commit -m 'LotoScan: resultados nocturnos selectivos'
-            git pull --rebase --autostash
-            git push
-          fi
-      - name: Conservar protección HTTP compartida
-        if: always() && github.ref == 'refs/heads/main'
-        run: |
-          if [ ! -f "$LOTOSCAN_HTTP_STATE" ] && [ ! -f "$LOTOSCAN_PENDING_STATE" ]; then exit 0; fi
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          if [ -f "$LOTOSCAN_HTTP_STATE" ]; then git add -- "$LOTOSCAN_HTTP_STATE"; fi
-          if [ -f "$LOTOSCAN_PENDING_STATE" ]; then git add -- "$LOTOSCAN_PENDING_STATE"; fi
-          if ! git diff --cached --quiet; then
-            git commit -m 'LotoScan: conservar protección HTTP y pendientes SELAE'
-            git pull --rebase --autostash origin main
-            git push origin HEAD:main
-          fi

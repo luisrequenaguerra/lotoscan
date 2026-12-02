@@ -19,6 +19,14 @@ class GlobalControlTests(unittest.TestCase):
                 self.assertEqual(doc['env']['LOTOSCAN_HTTP_STATE'],STATE)
                 self.assertIn('lotoscan-historico-oficial',doc['concurrency']['group'])
                 self.assertFalse(doc['concurrency']['cancel-in-progress'])
+                if name=='sondeo-nocturno-selectivo':
+                    job=doc['jobs']['sondeo']
+                    self.assertIn('refs/heads/main',job['if'])
+                    self.assertTrue(any('produccion_sondeo_v2.py' in s.get('run','') for s in job['steps']))
+                    source=(ROOT/'scripts/produccion_sondeo_v2.py').read_text()
+                    self.assertIn('persist_control(root,"LotoScan V2: reserve HTTP request',source)
+                    self.assertIn('git(root,"push","origin","HEAD:main")',source)
+                    continue
                 for job in doc['jobs'].values():
                     checkout=next(x for x in job['steps'] if x.get('uses','').startswith('actions/checkout@'))
                     self.assertIn('github.ref_name',checkout['with']['ref'])
