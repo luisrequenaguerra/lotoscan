@@ -923,6 +923,10 @@ function officialUiIntegrity(draw,game,t){
  if(!Array.isArray(winning)||winning.length!==count||!Array.isArray(draw.prizes)||!draw.prizes.length)
   return {state:'pending',message:'Resultado oficial incompleto. Falta combinación o escrutinio.'};
  const components=[],issues=[];
+ // Las estrellas por combinación son opcionales para resguardos antiguos, pero si se proporcionan deben ser completas.
+ const perEntryStars=game==='EMIL'&&Object.prototype.hasOwnProperty.call(t,'entryStars');
+ if(perEntryStars&&(!Array.isArray(t.entryStars)||t.entryStars.length!==entries.length||
+   !t.entryStars.every(stars=>reviewNumbers062(stars,2,12))))return {state:'pending',message:'Estrellas individuales incompletas o inválidas.'};
  const rows=draw.prizes.filter(r=>r.product===game);
  const categoryFor=(hits,starHits,comp,rein)=>{
   if(game==='BONO')return hits===6?1:hits===5?(comp?2:3):hits===4?4:hits===3?5:null;
@@ -936,7 +940,7 @@ function officialUiIntegrity(draw,game,t){
   const hits=nums.filter(n=>winning.includes(n)).length;
   let starHits=0;
   if(game==='EMIL'){
-   const stars=reviewNumbers062(t.extra,2,12);
+   const stars=reviewNumbers062(perEntryStars?t.entryStars[i]:t.extra,2,12);
    if(!stars||!Array.isArray(draw.result.stars)||draw.result.stars.length!==2){issues.push('Estrellas no verificadas');continue}
    starHits=stars.filter(n=>draw.result.stars.includes(n)).length;
   }
