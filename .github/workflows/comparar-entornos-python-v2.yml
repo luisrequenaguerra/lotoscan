@@ -1,0 +1,28 @@
+name: LotoScan - Comparación offline de entornos Python
+on:
+  pull_request:
+    branches: [restauracion/pre-sondeo-nocturno-v2-20261201]
+    paths: ['.github/workflows/comparar-entornos-python-v2.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.head_ref == 'investigacion/sondeo-nocturno-v2' || github.ref == 'refs/heads/investigacion/sondeo-nocturno-v2'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspección del Python preinstalado sin red
+        run: |
+          cat > /tmp/lotoscan-env.py <<'PY'
+          import json, sys, ssl, platform, urllib.request, hashlib
+          print(json.dumps(dict(python=sys.version, executable=sys.executable,
+              openssl=ssl.OPENSSL_VERSION, platform=platform.platform(),
+              urllib=urllib.request.__file__, ssl_module=ssl.__file__,
+              ca_paths=str(ssl.get_default_verify_paths())), indent=2))
+          PY
+          sudo unshare --net -- "$(command -v python3)" /tmp/lotoscan-env.py
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Inspección de Python 3.11 sin red
+        run: sudo unshare --net -- "$(command -v python3)" /tmp/lotoscan-env.py

@@ -1,0 +1,52 @@
+name: LotoScan - Contrato HTTP local
+on:
+  push:
+    branches: [investigacion/sondeo-nocturno-v2]
+    paths: ['.github/workflows/contrato-http-local.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  local:
+    if: github.ref == 'refs/heads/investigacion/sondeo-nocturno-v2'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['3.11', '3.12', preinstalled]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        if: matrix.version != 'preinstalled'
+        with:
+          python-version: ${{ matrix.version }}
+      - name: Test local aislado
+        run: |
+          cat > /tmp/lotoscan-local.py <<'PY'
+          import sys, ssl, threading, urllib.request, urllib.error, json
+          from http.server import BaseHTTPRequestHandler, HTTPServer
+          from actualizar_resultados_130 import open_once
+          class Handler(BaseHTTPRequestHandler):
+              def do_GET(self):
+                  status = {'/ok':200,'/denied':403,'/redirect':302}[self.path]
+                  self.send_response(status)
+                  if status == 302:
+                      self.send_header('Location','/ok')
+                  self.end_headers()
+                  if status == 200:
+                      self.wfile.write(b'ok')
+          server = HTTPServer(('127.0.0.1',0),Handler)
+          threading.Thread(target=server.serve_forever,daemon=True).start()
+          print(json.dumps({'python':sys.version,'openssl':ssl.OPENSSL_VERSION}))
+          for path, expected in [('/ok',200),('/denied',403),('/redirect',302)]:
+              try:
+                  with open_once(urllib.request.Request('http://127.0.0.1:'+str(server.server_port)+path),timeout=3) as response:
+                      status=response.status
+              except urllib.error.HTTPError as error:
+                  status=error.code
+                  error.close()
+              print(path,status)
+              assert status == expected
+          server.shutdown()
+          PY
+          sudo unshare --net -- sh -c 'ip link set lo up && PYTHONPATH="$1/scripts" "$2" /tmp/lotoscan-local.py' sh "$GITHUB_WORKSPACE" "$(command -v python3)"

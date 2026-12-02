@@ -1,0 +1,78 @@
+name: LotoScan - Diagnostico Bonoloto V2
+on:
+  push:
+    branches: ['investigacion/sondeo-nocturno-v2']
+    paths: ['.github/workflows/diagnostico-bonoloto-v2.yml']
+  workflow_dispatch:
+    inputs:
+      provider_permission_reference:
+        description: 'Referencia de autorización de acceso de SELAE (no credenciales)'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: lotoscan-historico-oficial
+  cancel-in-progress: false
+jobs:
+  preflight:
+    if: github.ref == 'refs/heads/investigacion/sondeo-nocturno-v2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          path: production
+          persist-credentials: false
+      - name: Require preinstalled Python 3.14.4
+        run: |
+          /usr/bin/python3 -c 'import sys; assert sys.version_info[:3] == (3, 14, 4), sys.version; print(sys.version)'
+      - name: Verify shared state and diagnostic gate without contacting SELAE
+        run: |
+          sudo unshare --net -- /usr/bin/python3 -B - <<'PY'
+          import json,sys,time
+          from pathlib import Path
+          sys.path.insert(0,"scripts")
+          from diagnostico_real_sondeo_v2 import probe
+          from presupuesto_sondeo_v2 import SharedBudget
+          state=Path("production/datos/lotoscan/control_http/estado.json")
+          assert state.is_file()
+          budget=SharedBudget(state,time.time,time.sleep)
+          report=probe("BONO","2026-11-30",state)
+          assert report["attempts"]==0
+          print(json.dumps({"preflight":"ok","provider_permission":"unconfirmed","real_http":0,
+                            "blocked_until":budget.control.state["until"]}))
+          PY
+      - name: Verify production copy unchanged
+        run: test -z "$(git -C production status --porcelain)"
+  diagnostic:
+    # Operator confirmed both owner and SELAE permission on 2026-12-02.
+    # No automatic schedule, no retries. A distinct persistent one-use reservation
+    # protects this authorized diagnostic; the original marker is retained.
+    if: github.ref == 'refs/heads/investigacion/sondeo-nocturno-v2' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.provider_permission_reference != ''))
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          path: production
+      - name: Require preinstalled Python 3.14.4
+        run: |
+          /usr/bin/python3 -c 'import sys; assert sys.version_info[:3] == (3, 14, 4), sys.version; print(sys.version)'
+      - name: Configure Git for shared HTTP state
+        run: |
+          git -C production config user.name 'github-actions[bot]'
+          git -C production config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+      - name: Single protected diagnostic
+        run: /usr/bin/python3 -B scripts/diagnostico_git_sondeo_v2.py --production production --operator-authorized --provider-authorized-20261202
