@@ -1070,7 +1070,7 @@ function refreshPriceHint(){
 
 function currentDraft(){
  if(currentGame==='bonoloto'){
- const raw=el('refund').value.trim();const r={game:'bonoloto',drawDate:el('date').value,drawCode:null,modality:'several',selections:state.selections.map(s=>({main:s.main.slice(),extra:[]})),amountCents:F.amount(el('price').value),complements:{reintegro:raw===''?null:/^\\d$/.test(raw)?Number(raw):NaN},evidence:{}};
+ const raw=el('refund').value.trim();const r={game:'bonoloto',drawDate:el('date').value,drawCode:null,modality:'several',selections:state.selections.map(s=>({main:s.main.slice(),extra:[]})),amountCents:F.amount(el('price').value),complements:{reintegro:raw===''?null:/^[0-9]$/.test(raw)?Number(raw):NaN},evidence:{}};
  for(const field of ['game','drawDate','modality','selections','amountCents','complements.reintegro'])r.evidence[field]={source:'manual',state:'confirmed'};
  applyQRProvenance(r);return {r,v:LotoScanBonolotoReceipt.validateBonoloto(r)};
  }
