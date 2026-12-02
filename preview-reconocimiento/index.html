@@ -734,6 +734,149 @@ function check(r,officialCheck){
 return Object.freeze({check});
 });
 
+
+/* Embedded research modules: see investigacion/qr-universal-selae. */
+const LotoScanSelaeEnvelope=(()=>{const module={exports:{}};
+/* Research only. SELAE Anexo B.IX, pp. 217–227 (18 Dec 2025).
+ * Decode structure, not authenticity, purchase, or entitlement.
+ * No IO; never return A/T/C identifiers, original QR or error excerpts. */
+'use strict';
+const PRODUCTS=Object.freeze({1:'primitiva',2:'bonoloto',3:'quiniela',4:'gordo',5:'loteria_nacional',6:'quinigol',7:'euromillones',8:'lototurf',9:'quintuple_plus',10:'loteria_nacional',14:'eurodreams'});
+const MONTHS=Object.freeze({ENE:1,FEB:2,MAR:3,ABR:4,MAY:5,JUN:6,JUL:7,AGO:8,SEP:9,OCT:10,NOV:11,DIC:12,JAN:1,APR:4,AUG:8,DEC:12});
+const fail=reason=>({status:'unsupported',reason});
+function draw(s){
+ const m=/^([0-9]{3})([0-9]{2})([A-Z]{3})([0-9]{2}):([1-9][0-9]{0,2})$/.exec(s);
+ if(!m||!MONTHS[m[3]]||Number(m[1])===0)return null;
+ const date='20'+m[4]+'-'+String(MONTHS[m[3]]).padStart(2,'0')+'-'+m[2],d=new Date(date+'T00:00:00Z');
+ return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===date?{code:m[1],date,count:Number(m[5])}:null;
+}
+function numericBlock(value){
+ const parts=value.split(':');if(parts.length>2||parts.some(p=>!/^(?:[0-9]{2})+$/.test(p)))return null;
+ const lists=parts.map(p=>p.match(/../g).map(Number));
+ return {main:lists[0],extra:lists[1]||[]};
+}
+function related(value){
+ // Documented comma form only; retain independent draw identifiers.
+ const m=/^([1-9][0-9]*)(\[[^\[\]]+\](?::\[[^\[\]]+\])*)$/.exec(value);
+ if(!m)return null;
+ const groups=[];
+ for(const match of m[2].matchAll(/\[([^\[\]]+)\]/g)){
+  const g=/^S=([^,]+),(.+)$/.exec(match[1]),d=g&&draw(g[1]);if(!d)return null;
+  const ranges=[];
+  for(const item of g[2].split(':')){
+   // Historical example differs from today's format. Structural decoding only.
+   const r=/^([A-Za-z0-9]{1,16})(?:-([A-Za-z0-9]{1,16}))?$/.exec(item);if(!r)return null;
+   ranges.push({first:r[1],last:r[2]||r[1]});
+  }
+  groups.push({draw:d,ranges});
+ }
+ return {productId:m[1],groups};
+}
+function parse(raw){
+ if(typeof raw!=='string'||raw.length<1||raw.length>5000||/[\x00-\x1f\x7f]/.test(raw))return fail('invalid_input');
+ const fields=raw.split(';');if(fields.at(-1)==='')fields.pop();
+ const tags=new Map(),blocks=new Map(),relations=[];
+ for(const field of fields){
+  if(field.startsWith('.')){
+   for(const part of field.slice(1).split('.')){
+    const m=/^([1-9][0-9]{0,2})=(.+)$/.exec(part);if(!m||blocks.has(Number(m[1])))return fail('invalid_block');
+    blocks.set(Number(m[1]),m[2]);
+   }
+  }else{
+   const m=/^([A-Z]+)=(.+)$/.exec(field);if(!m)return fail('invalid_field');
+   const [,k,v]=m;
+   if(k==='RI'){const r=related(v);if(!r)return fail('invalid_related');relations.push(r);continue;}
+   if(!['P','S','W','A','T','C','R','J','N','F','SE','DF','EF','V','X','D','RW'].includes(k)||tags.has(k))return fail('unknown_or_duplicate_field');
+   tags.set(k,v);
+  }
+ }
+ const id=tags.get('P');if(!Object.hasOwn(PRODUCTS,id))return fail('unknown_product');
+ const game=PRODUCTS[id],d=tags.has('S')?draw(tags.get('S')):null,w=tags.get('W');
+ if(tags.has('S')&&!d||!['0','1','2'].includes(w))return fail('invalid_schedule');
+ if(tags.has('A')&&tags.get('A').length>40||tags.has('T')&&tags.get('T').length>28)return fail('invalid_identifier');
+ if(tags.has('RW')&&tags.get('RW')!=='SI')return fail('invalid_reprint');
+ const base={game,productId:Number(id),draw:d,subscription:Number(w),reprinted:tags.has('RW'),related:relations,amountCents:null,receiptVerified:false};
+ if(!d||!tags.has('A')||!tags.has('T')||tags.has('C'))return {...base,status:'identified',reason:'unverified_receipt_origin'};
+ if(['3','6','9'].includes(id))return {...base,status:'identified',reason:'sports_adapter_pending'};
+ if(['5','10'].includes(id)){
+  if(blocks.size||relations.length||['R','J','EF','V','X','D'].some(k=>tags.has(k)))return fail('unexpected_fields');
+  const n=tags.get('N'),f=tags.get('F'),se=tags.get('SE'),df=tags.get('DF');
+  if(!/^[0-9]{1,5}$/.test(n??'')||!/^([1-9]|10)$/.test(f??''))return fail('invalid_national');
+  if((se!==undefined&&!/^[1-9][0-9]{0,3}$/.test(se))||(df!==undefined&&!/^(?:[1-9]|10)(?:,(?:[1-9]|10))*$/.test(df)))return fail('invalid_national');
+  const fractions=df?.split(',').map(Number)||null;
+  if(fractions&&(new Set(fractions).size!==fractions.length||fractions.length!==Number(f)))return fail('invalid_fractions');
+  return {...base,status:'structured',number:n.padStart(5,'0'),fractionCount:Number(f),series:se?Number(se):null,fractions};
+ }
+ if(['N','F','SE','DF','EF','V','X','D'].some(k=>tags.has(k)))return fail('unexpected_fields');
+ if(!blocks.size||[...blocks.keys()].sort((a,b)=>a-b).some((n,i)=>n!==i+1))return fail('nonsequential_blocks');
+ const selections=[];
+ for(let i=1;i<=blocks.size;i++){
+  const block=numericBlock(blocks.get(i));if(!block)return fail('invalid_numeric_block');
+  selections.push(block);
+ }
+ const refund=tags.get('R'),joker=tags.get('J');
+ if(refund!==undefined&&!/^[0-9]$/.test(refund))return fail('invalid_refund');
+ if(joker!==undefined&&joker!=='NO'&&!/^[0-9]+$/.test(joker))return fail('invalid_joker');
+ return {...base,status:'structured',selections,complements:{reintegro:refund===undefined?null:Number(refund),joker:joker===undefined?null:joker}};
+}
+module.exports=Object.freeze({parse,PRODUCTS});
+
+return module.exports;})();
+const LotoScanSelaeAdapters=(()=>{const module={exports:{}},require=path=>{if(path!=='./selae-qr-envelope.js')throw Error('Unknown dependency');return LotoScanSelaeEnvelope;};
+/* Experimental adapters for the published preview's existing validators.
+ * Only one daily draw; no inference of related draw identity or cross-prefix ranges.
+ * Return review candidates, never confirmed receipts, results or raw identifiers. */
+'use strict';
+const envelope=require('./selae-qr-envelope.js');
+function createAdapters({validateBonoloto,validateReceipt,expandMillionRanges}){
+ if([validateBonoloto,validateReceipt,expandMillionRanges].some(f=>typeof f!=='function'))throw Error('Missing receipt validators');
+ const reject=reason=>({status:'unsupported',reason,receipt:null});
+ function parse(raw){
+  const q=envelope.parse(raw);
+  if(q.status!=='structured')return reject(q.reason||'unstructured');
+  if(!['bonoloto','euromillones'].includes(q.game))return reject('game_pending');
+  if(q.draw?.count!==1||q.subscription!==0)return reject('multi_draw_pending');
+  const s=q.selections,bono=q.game==='bonoloto';
+  const simple=s.every(row=>row.main.length===(bono?6:5)&&row.extra.length===(bono?0:2));
+  if(!simple&&s.length!==1)return reject('mixed_blocks');
+  const modality=simple?(s.length===1?'simple':'several'):'multiple';
+  const r={game:q.game,drawDate:q.draw.date,drawCode:q.draw.code,drawCount:1,modality,selections:s.map(x=>({main:x.main.slice(),extra:x.extra.slice()})),amountCents:null,complements:{},evidence:{}};
+  const fields=['game','drawDate','drawCode','modality','selections'];
+  let relatedDraw=null;
+  if(q.complements.joker!==null)return reject('unexpected_joker');
+  if(bono){
+   if(q.related.length||q.complements.reintegro===null)return reject('incomplete_bonoloto');
+   if(modality==='simple')return reject('minimum_two_bets');
+   if(modality==='multiple')r.multipleSize=s[0].main.length;
+   r.complements.reintegro=q.complements.reintegro;fields.push('complements.reintegro');
+  }else{
+   if(q.complements.reintegro!==null||q.related.length!==1)return reject('unexpected_related');
+   const related=q.related[0];
+   // Product 11 appears in the historical example, p. 226. Current physical samples pending.
+   if(related.productId!=='11'||related.groups.length!==1)return reject('related_product_or_groups_pending');
+   const g=related.groups[0];
+   relatedDraw={...g.draw};
+   if(g.draw.count!==1||g.draw.date!==q.draw.date)return reject('related_draw_pending');
+   // The existing checking engine is indexed by main draw date, not the related draw number.
+   const expanded=expandMillionRanges(g.ranges.map(x=>x.first+'-'+x.last).join('\n'));
+   if(expanded.error)return reject('million_range_pending');
+   r.complements.elMillon=modality==='simple'?(expanded.codes.length===1?expanded.codes[0]:null):expanded.codes;
+   fields.push('complements.elMillon');
+  }
+  for(const key of fields)r.evidence[key]={source:'QR',state:'recognized'};
+  const validate=bono?validateBonoloto:validateReceipt;
+  // Validate a temporary confirmed copy solely to detect missing codes and other incomplete fields.
+  // Never expose or store this copy.
+  const test={...r,evidence:Object.fromEntries(fields.map(k=>[k,{source:'QR',state:'confirmed'}]))};
+  const v=validate(test);
+  if(!v.ready)return reject('incomplete_or_invalid_receipt');
+  return {status:'review',receipt:r,relatedDraw,validation:validate(r),experimental:true};
+ }
+ return Object.freeze({parse});
+}
+module.exports=Object.freeze({createAdapters});
+
+return module.exports;})();
 </script><script>
 const F=LotoScanEuromillonesForm;let state=F.create(),active=0,currentGame='euromillones';const el=id=>document.getElementById(id);function button(label,fn,on=false,disabled=false){const b=document.createElement('button');b.type='button';b.textContent=label;b.className=on?'on':'';b.disabled=disabled;b.setAttribute('aria-pressed',String(on));b.onclick=fn;return b;}
 // Shared interaction for independent ordinary bets. Each game supplies its own limit and add operation.
@@ -747,9 +890,36 @@ function renderBetTabs(maxBets,addBet){
 }
 function update(next){state=next;active=Math.min(active,state.selections.length-1);clearReview();render();}
 function gameName(game){return game==='bonoloto'?'Bonoloto':'Euromillones';}
+const universalAdapter=LotoScanSelaeAdapters.createAdapters({validateBonoloto:LotoScanBonolotoReceipt.validateBonoloto,validateReceipt:LotoScanReceipt.validateReceipt,expandMillionRanges});
 function parseUniversalQR(raw){
- const candidates=[LotoScanEuromillonesQR.parse(raw),LotoScanBonolotoQR.parse(raw)].filter(x=>x.status==='review');
- return candidates.length===1?candidates[0]:{status:'unsupported',receipt:null};
+ const unsupported={status:'unsupported',receipt:null};
+ if(typeof raw!=='string'||raw.length===0||raw.length>5000||/[\x00-\x1f\x7f]/.test(raw))return unsupported;
+ const result=universalAdapter.parse(raw);
+ if(result.status==='review')return result;
+ // Legacy Bonoloto is an exact two-row format, not a generic fallback.
+ const legacyBono=LotoScanBonolotoQR.parse(raw);
+ if(legacyBono.status==='review')return legacyBono;
+ // Preserve the established simple Euromillones path for older RI variants only.
+ // Never let a rejected documented form, unknown product, subscription or extra block become simple.
+ const fields=raw.split(';');if(fields.at(-1)==='')fields.pop();
+ const tags=new Map();
+ for(const field of fields){
+  const m=/^([A-Z]+|\.1)=(.+)$/.exec(field);
+  if(!m||!['A','P','S','W','.1','T','RI'].includes(m[1])||tags.has(m[1]))return unsupported;
+  tags.set(m[1],m[2]);
+ }
+ if(tags.has('P')&&tags.get('P')!=='7'||tags.has('W')&&tags.get('W')!=='0'||tags.has('T')&&!/^[0-9]+-[0-9]+$/.test(tags.get('T')))return unsupported;
+ const ri=/^([0-9]+)\[S=([^,\[\];]+),([A-Z]{3}[0-9]{5})\]$/.exec(tags.get('RI')||'');
+ if(!ri||ri[1]==='11')return unsupported;
+ const legacy=LotoScanEuromillonesQR.parse(raw);
+ if(legacy.status!=='review')return unsupported;
+ // A parseable related date may not contradict the main draw, even in a legacy format.
+ const rd=/^[0-9]{3}([0-9]{2})([A-Z]{3})([0-9]{2})(?::([0-9]+))?$/.exec(ri[2]);
+ if(rd){
+  const months={ENE:1,FEB:2,MAR:3,ABR:4,MAY:5,JUN:6,JUL:7,AGO:8,SEP:9,OCT:10,NOV:11,DIC:12,JAN:1,APR:4,AUG:8,DEC:12};
+  if(!months[rd[2]]||rd[4]&&rd[4]!=='1'||'20'+rd[3]+'-'+String(months[rd[2]]).padStart(2,'0')+'-'+rd[1]!==legacy.receipt.drawDate)return unsupported;
+ }
+ return legacy;
 }
 function drawDayAllowed(game,iso){
  if(typeof iso!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(iso))return false;
@@ -892,9 +1062,9 @@ function applyRecognizedQR(parsed,startRevision){
   if(parsed.status!=='review'){scanStatus('QR leído, pero formato no compatible. No se ha modificado el formulario.');return false;}
   if(startRevision!==revision){scanStatus('El formulario ha cambiado durante la lectura. Repite el escaneo para evitar sobrescribir los datos.');return false;}
   if((state.selections.some(s=>s.main.length||s.extra.length)||el('date').value||el('million').value||el('refund').value||el('price').value)&&!window.confirm('¿Sustituir los datos actuales por los datos leídos del QR?')){scanStatus('Lectura cancelada. Se conservan tus datos.');return false;}
-  qrReceipt=parsed.receipt;active=0;currentGame=qrReceipt.game;
-  state={modality:qrReceipt.modality,selections:qrReceipt.selections.map(s=>({main:s.main.slice().sort((a,b)=>a-b),extra:s.extra.slice().sort((a,b)=>a-b)}))};
-  el('date').value=qrReceipt.drawDate;el('million').value=qrReceipt.complements.elMillon??'';el('refund').value=qrReceipt.complements.reintegro??'';el('price').value='';
+  qrReceipt={...parsed.receipt,...(parsed.relatedDraw?{relatedDraw:{...parsed.relatedDraw}}:{})};active=0;currentGame=qrReceipt.game;
+  state={modality:qrReceipt.modality,...(currentGame==='bonoloto'&&qrReceipt.modality==='multiple'?{targetCount:qrReceipt.multipleSize}:{}),selections:qrReceipt.selections.map(s=>({main:s.main.slice().sort((a,b)=>a-b),extra:s.extra.slice().sort((a,b)=>a-b)}))};
+  el('date').value=qrReceipt.drawDate;el('million').value=Array.isArray(qrReceipt.complements.elMillon)?millionCodeRanges(qrReceipt.complements.elMillon).map(x=>x.first+'-'+x.last).join('\n'):qrReceipt.complements.elMillon??'';el('refund').value=qrReceipt.complements.reintegro??'';el('price').value='';
   clearReview();render();
   el('scanDraw').hidden=false;el('scanDraw').textContent='Número de sorteo leído: '+qrReceipt.drawCode;
   scanStatus('QR reconocido.');showSummary();
@@ -1168,7 +1338,9 @@ function applyQRProvenance(r){
  const sorted=a=>a.map(s=>({main:[...s.main].sort((a,b)=>a-b),extra:[...s.extra].sort((a,b)=>a-b)}));
  for(const field of ['game','modality','drawDate'])if(r[field]===qrReceipt[field])r.evidence[field]={source:'QR',state:'confirmed'};
  if(same(sorted(r.selections),sorted(qrReceipt.selections)))r.evidence.selections={source:'QR',state:'confirmed'};
- for(const key of ['elMillon','reintegro'])if(r.game===qrReceipt.game&&Object.prototype.hasOwnProperty.call(r.complements,key)&&r.complements[key]===qrReceipt.complements[key])r.evidence['complements.'+key]={source:'QR',state:'confirmed'};
+ const equalComplement=(a,b)=>Array.isArray(a)&&Array.isArray(b)?same(a.slice().sort(),b.slice().sort()):a===b;
+ for(const key of ['elMillon','reintegro'])if(r.game===qrReceipt.game&&Object.prototype.hasOwnProperty.call(r.complements,key)&&equalComplement(r.complements[key],qrReceipt.complements[key]))r.evidence['complements.'+key]={source:'QR',state:'confirmed'};
+ if(r.game==='euromillones'&&r.drawDate===qrReceipt.drawDate&&qrReceipt.relatedDraw&&equalComplement(r.complements.elMillon,qrReceipt.complements.elMillon))r.relatedDraw={...qrReceipt.relatedDraw};
  if(r.drawDate===qrReceipt.drawDate){r.drawCode=qrReceipt.drawCode;r.evidence.drawCode={source:'QR',state:'confirmed'};}
 }
 
@@ -1298,17 +1470,20 @@ function renderResultTicket(r,settled){
   ticket.append(block);
  }
  const meta=resultNode('div','summaryMeta');
- for(const [label,value] of [complementRow(r),receiptPriceRow(r)]){
+ for(const [label,value] of [complementRow(r),...(r.relatedDraw?[['Sorteo El Millón',r.relatedDraw.code+' · '+r.relatedDraw.date.split('-').reverse().join('/')]]:[]),receiptPriceRow(r)]){
   const row=resultNode('div','row');row.append(resultNode('small','',label),resultNode('strong','',value));meta.append(row);
  }
  ticket.append(meta);
 }
+function millionCodeRanges(codes){
+ const sorted=codes.slice().sort(),ranges=[];
+ for(const code of sorted){const last=ranges.at(-1);if(last&&last.last.slice(0,3)===code.slice(0,3)&&Number(code.slice(3))===Number(last.last.slice(3))+1)last.last=code;else ranges.push({first:code,last:code});}
+ return ranges;
+}
 function complementRow(r){
  if(r.game==='bonoloto')return ['Reintegro',r.complements.reintegro];
  const codes=r.complements.elMillon;if(!Array.isArray(codes))return ['El Millón',codes];
- const sorted=codes.slice().sort(),ranges=[];
- for(const code of sorted){const last=ranges.at(-1);if(last&&last.last.slice(0,3)===code.slice(0,3)&&Number(code.slice(3))===Number(last.last.slice(3))+1)last.last=code;else ranges.push({first:code,last:code});}
- return ['El Millón',ranges.map(r=>r.first===r.last?r.first:r.first+' a '+r.last).join(' · ')+' ('+codes.length+' códigos)'];
+ return ['El Millón',millionCodeRanges(codes).map(r=>r.first===r.last?r.first:r.first+' a '+r.last).join(' · ')+' ('+codes.length+' códigos)'];
 }
 function winningCombination(draw,game='euromillones'){
  const r=draw?.result;
@@ -1368,7 +1543,7 @@ function showSummary(){
   }bets.append(block);
  }
  const meta=el('summaryMeta');meta.replaceChildren();
- for(const [label,value] of [complementRow(r),receiptPriceRow(r),['Combinaciones',String(v.combinationCount)]]){
+ for(const [label,value] of [complementRow(r),...(r.relatedDraw?[['Sorteo El Millón',r.relatedDraw.code+' · '+r.relatedDraw.date.split('-').reverse().join('/')]]:[]),receiptPriceRow(r),['Combinaciones',String(v.combinationCount)]]){
   const row=node('div','row');row.append(node('small','',label),node('strong','',value));meta.append(row);
  }
  el('openManual').hidden=true;setPreviewScreen('receiptSummary');return true;
