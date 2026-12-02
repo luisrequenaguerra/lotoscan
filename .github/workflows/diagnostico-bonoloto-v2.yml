@@ -1,9 +1,11 @@
 name: LotoScan - Diagnostico Bonoloto V2
 on:
-  push:
-    branches: ['investigacion/sondeo-nocturno-v2']
-    paths: ['.github/workflows/diagnostico-bonoloto-v2.yml']
   workflow_dispatch:
+    inputs:
+      provider_permission_reference:
+        description: 'Referencia de autorización de acceso de SELAE (no credenciales)'
+        required: true
+        type: string
 permissions:
   contents: read
 concurrency:
@@ -23,12 +25,12 @@ jobs:
           ref: main
           path: production
           persist-credentials: false
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
+      - name: Require preinstalled Python 3.14.4
+        run: |
+          /usr/bin/python3 -c 'import sys; assert sys.version_info[:3] == (3, 14, 4), sys.version; print(sys.version)'
       - name: Verify shared state and diagnostic gate without contacting SELAE
         run: |
-          sudo unshare --net -- "$(command -v python)" -B - <<'PY'
+          sudo unshare --net -- /usr/bin/python3 -B - <<'PY'
           import json,sys,time
           from pathlib import Path
           sys.path.insert(0,"scripts")
@@ -45,8 +47,9 @@ jobs:
       - name: Verify production copy unchanged
         run: test -z "$(git -C production status --porcelain)"
   diagnostic:
-    # One operator-authorized diagnostic; durable reservation prevents repetition.
-    if: github.ref == 'refs/heads/investigacion/sondeo-nocturno-v2'
+    # A permission reference is an operator attestation, not automatic verification.
+    # The existing persistent single-attempt marker is still enforced.
+    if: github.ref == 'refs/heads/investigacion/sondeo-nocturno-v2' && github.event_name == 'workflow_dispatch' && inputs.provider_permission_reference != ''
     needs: preflight
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -60,12 +63,12 @@ jobs:
         with:
           ref: main
           path: production
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
+      - name: Require preinstalled Python 3.14.4
+        run: |
+          /usr/bin/python3 -c 'import sys; assert sys.version_info[:3] == (3, 14, 4), sys.version; print(sys.version)'
       - name: Configure Git for shared HTTP state
         run: |
           git -C production config user.name 'github-actions[bot]'
           git -C production config user.email '41898282+github-actions[bot]@users.noreply.github.com'
       - name: Single protected diagnostic
-        run: python -B scripts/diagnostico_git_sondeo_v2.py --production production --operator-authorized
+        run: /usr/bin/python3 -B scripts/diagnostico_git_sondeo_v2.py --production production --operator-authorized
