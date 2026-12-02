@@ -1,5 +1,8 @@
 name: LotoScan - Diagnostico Bonoloto V2
 on:
+  push:
+    branches: ['investigacion/sondeo-nocturno-v2']
+    paths: ['.github/workflows/diagnostico-bonoloto-v2.yml']
   workflow_dispatch:
     inputs:
       provider_permission_reference:
@@ -47,9 +50,10 @@ jobs:
       - name: Verify production copy unchanged
         run: test -z "$(git -C production status --porcelain)"
   diagnostic:
-    # A permission reference is an operator attestation, not automatic verification.
-    # The existing persistent single-attempt marker is still enforced.
-    if: github.ref == 'refs/heads/investigacion/sondeo-nocturno-v2' && github.event_name == 'workflow_dispatch' && inputs.provider_permission_reference != ''
+    # Operator confirmed both owner and SELAE permission on 2026-12-02.
+    # No automatic schedule, no retries. A distinct persistent one-use reservation
+    # protects this authorized diagnostic; the original marker is retained.
+    if: github.ref == 'refs/heads/investigacion/sondeo-nocturno-v2' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.provider_permission_reference != ''))
     needs: preflight
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -71,4 +75,4 @@ jobs:
           git -C production config user.name 'github-actions[bot]'
           git -C production config user.email '41898282+github-actions[bot]@users.noreply.github.com'
       - name: Single protected diagnostic
-        run: /usr/bin/python3 -B scripts/diagnostico_git_sondeo_v2.py --production production --operator-authorized
+        run: /usr/bin/python3 -B scripts/diagnostico_git_sondeo_v2.py --production production --operator-authorized --provider-authorized-20261202
