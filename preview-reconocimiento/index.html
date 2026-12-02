@@ -9,6 +9,8 @@
 .tabs{gap:5px;margin:8px 0 12px}
 .tabs button{flex:0 0 auto;min-height:34px;padding:5px 11px;font-size:12px;border-radius:12px;color:#666c60}
 .tabs button.on{background:#e8ece3;color:#43513c;border-color:#cdd5c5}
+#bets .addBetTile{flex:0 0 auto;min-width:36px;width:36px;min-height:36px;padding:0;display:grid;place-items:center;font-size:23px;font-weight:500;line-height:1;border-radius:12px;color:#65715c;border:1px solid #d9dcd2;background:transparent}
+#bets .addBetTile:active{background:#e8ece3}#bets .addBetTile:focus-visible{outline:2px solid #65715c;outline-offset:2px}#bets .addBetTile:disabled{opacity:.35}
 #actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 #actions button{width:auto;min-height:36px;font-size:12px;padding:6px 10px;margin:0;color:#65715c;background:transparent;border-color:#d9dcd2;border-radius:12px}
 #hint:empty{display:none}
@@ -698,6 +700,15 @@ return Object.freeze({check});
 
 </script><script>
 const F=LotoScanEuromillonesForm;let state=F.create(),active=0,currentGame='euromillones';const el=id=>document.getElementById(id);function button(label,fn,on=false,disabled=false){const b=document.createElement('button');b.type='button';b.textContent=label;b.className=on?'on':'';b.disabled=disabled;b.setAttribute('aria-pressed',String(on));b.onclick=fn;return b;}
+// Shared interaction for independent ordinary bets. Each game supplies its own limit and add operation.
+function renderBetTabs(maxBets,addBet){
+ const tabs=el('bets');
+ tabs.replaceChildren(...state.selections.map((_,i)=>button('Apuesta '+(i+1),()=>{active=i;render();},i===active)));
+ const add=button('+',()=>{if(state.modality==='multiple'||state.selections.length>=maxBets)return;addBet();},false,state.selections.length>=maxBets);
+ add.className='addBetTile';add.removeAttribute('aria-pressed');add.setAttribute('aria-label','Añadir otra apuesta');
+ add.title=state.selections.length>=maxBets?'Máximo de apuestas alcanzado':'Añadir otra apuesta';
+ tabs.append(add);
+}
 function update(next){state=next;active=Math.min(active,state.selections.length-1);clearReview();render();}
 function gameName(game){return game==='bonoloto'?'Bonoloto':'Euromillones';}
 function parseUniversalQR(raw){
@@ -761,20 +772,20 @@ function changeBonoSize(n){
 function renderBonoloto(){
  const multiple=state.modality==='multiple',s=state.selections[active],limit=multiple?state.targetCount:6;
  el('modes').replaceChildren(button('Sencillas',()=>changeBonoMode('several'),!multiple),button('Múltiple',()=>changeBonoMode('multiple'),multiple));
- el('bets').replaceChildren(...(multiple?[5,7,8,9,10,11].map(n=>button(n+' números',()=>changeBonoSize(n),n===limit)):state.selections.map((_,i)=>button('Apuesta '+(i+1),()=>{active=i;render()},i===active))));
+ if(multiple)el('bets').replaceChildren(...[5,7,8,9,10,11].map(n=>button(n+' números',()=>changeBonoSize(n),n===limit)));else renderBetTabs(8,()=>{active=state.selections.length;update({...state,selections:[...state.selections,{main:[],extra:[]}]});});
  el('mainCount').textContent=s.main.length+'/'+limit;
  el('mainGrid').replaceChildren(...Array.from({length:49},(_,i)=>button(String(i+1),()=>{
  const n=i+1,old=s.main;if(!old.includes(n)&&old.length>=limit)return;
  update({...state,selections:state.selections.map((row,j)=>j===active?{main:(old.includes(n)?old.filter(x=>x!==n):[...old,n]).sort((a,b)=>a-b),extra:[]}:row)});
  },s.main.includes(i+1))));
  el('extraGrid').replaceChildren();el('actions').replaceChildren();renderRefund();
- if(!multiple){const add=button('+ Añadir otra apuesta',()=>{active=state.selections.length;update({...state,selections:[...state.selections,{main:[],extra:[]}]});},false,state.selections.length>=8);el('actions').append(add);
+ if(!multiple){
  if(state.selections.length>2){el('actions').append(button('Eliminar esta apuesta',()=>{if(s.main.length&&!window.confirm('¿Eliminar esta apuesta del resguardo?'))return;update({...state,selections:state.selections.filter((_,i)=>i!==active)});}));}
  }
  el('hint').textContent=multiple?(limit===5?'5 números impresos: se completan con los otros 44 números.':'Selecciona los '+limit+' números impresos en tu resguardo.'):'Apuestas sencillas · mínimo 2, máximo 8 · reintegro común al resguardo.';
  el('count').textContent=multiple?(s.main.length===limit?LotoScanBonolotoReceipt.MULTIPLE_COUNTS[limit]:0):state.selections.filter(x=>x.main.length===6).length;refreshPriceHint();
 }
-function render(){refreshDateLabel();const bono=currentGame==='bonoloto';el('editorGameTitle').textContent=gameName(currentGame)+' · Editar datos';el('extraSection').hidden=bono;el('millionField').hidden=bono;el('refundField').hidden=!bono;if(bono){renderBonoloto();return;}const multiple=state.modality==='multiple',s=state.selections[active];el('modes').replaceChildren(button('Sencilla',()=>update(F.mode(state,'simple')), !multiple, multiple&&(s.main.length>5||s.extra.length>2)),button('Múltiple',()=>update(F.mode(state,'multiple')),multiple,state.selections.length>1));el('bets').replaceChildren(...(multiple?[]:state.selections.map((_,i)=>button('Apuesta '+(i+1),()=>{active=i;render()},i===active))));for(const [field,id,max,limit] of [['main','mainGrid',50,multiple?10:5],['extra','extraGrid',12,multiple?5:2]]){el(field+'Count').textContent=s[field].length+'/'+limit;el(id).replaceChildren(...Array.from({length:max},(_,i)=>button(String(i+1),()=>update(F.toggle(state,active,field,i+1)),s[field].includes(i+1))));}el('actions').replaceChildren();if(!multiple){const add=button('+ Añadir otra apuesta',()=>{active=state.selections.length;update(F.add(state))},false,state.selections.length>=20);add.className='wide';el('actions').append(add);if(state.selections.length>1)el('actions').append(button('Eliminar esta apuesta',()=>update(F.remove(state,active))));}el('hint').textContent=multiple?'Selecciona todos los números y estrellas impresos.':state.selections.length>1?'Cada apuesta conserva sus propias estrellas. Elimina las adicionales para cambiar a múltiple.':'';const choose=(n,k)=>{if(n<k)return 0;let x=1;for(let i=1;i<=k;i++)x=x*(n-i+1)/i;return Math.round(x)};el('count').textContent=multiple?choose(s.main.length,5)*choose(s.extra.length,2):state.selections.filter(x=>x.main.length===5&&x.extra.length===2).length;refreshPriceHint();}
+function render(){refreshDateLabel();const bono=currentGame==='bonoloto';el('editorGameTitle').textContent=gameName(currentGame)+' · Editar datos';el('extraSection').hidden=bono;el('millionField').hidden=bono;el('refundField').hidden=!bono;if(bono){renderBonoloto();return;}const multiple=state.modality==='multiple',s=state.selections[active];el('modes').replaceChildren(button('Sencilla',()=>update(F.mode(state,'simple')), !multiple, multiple&&(s.main.length>5||s.extra.length>2)),button('Múltiple',()=>update(F.mode(state,'multiple')),multiple,state.selections.length>1));if(multiple)el('bets').replaceChildren();else renderBetTabs(20,()=>{active=state.selections.length;update(F.add(state));});for(const [field,id,max,limit] of [['main','mainGrid',50,multiple?10:5],['extra','extraGrid',12,multiple?5:2]]){el(field+'Count').textContent=s[field].length+'/'+limit;el(id).replaceChildren(...Array.from({length:max},(_,i)=>button(String(i+1),()=>update(F.toggle(state,active,field,i+1)),s[field].includes(i+1))));}el('actions').replaceChildren();if(!multiple){if(state.selections.length>1)el('actions').append(button('Eliminar esta apuesta',()=>update(F.remove(state,active))));}el('hint').textContent=multiple?'Selecciona todos los números y estrellas impresos.':state.selections.length>1?'Cada apuesta conserva sus propias estrellas. Elimina las adicionales para cambiar a múltiple.':'';const choose=(n,k)=>{if(n<k)return 0;let x=1;for(let i=1;i<=k;i++)x=x*(n-i+1)/i;return Math.round(x)};el('count').textContent=multiple?choose(s.main.length,5)*choose(s.extra.length,2):state.selections.filter(x=>x.main.length===5&&x.extra.length===2).length;refreshPriceHint();}
 let revision=0,OFFICIAL_DRAWS_UI={},historyPromise=null;
 function clearReview(){revision++;el('review').textContent='';el('review').className='';el('resultPanel').hidden=true;el('editorError').textContent='';if(qrReceipt&&el('date').value!==qrReceipt.drawDate)el('scanDraw').hidden=true;}
 async function loadHistory(){
