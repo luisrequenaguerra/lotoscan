@@ -16,7 +16,10 @@
 @media(max-width:360px){.panel{padding:12px}.grid,.grid.stars{gap:4px}}
 
 .scanButtons{display:flex;gap:8px;flex-wrap:wrap}.scanButtons button{flex:1;min-width:120px}#scanPanel p{margin:8px 0 12px}#scanStatus:empty{display:none}#cancelScan{margin-top:8px}#scanDraw{display:block}#scanDraw[hidden],#cancelScan[hidden],input[hidden]{display:none!important}
-</style></head><body><main><header>LOTOSCAN <small> · PRUEBAS</small></header><h1>Euromillones.</h1><p>Vista experimental de entrada manual. Comprueba apuestas sencillas con el histórico de LotoScan, sin guardar boletos.</p><div class="panel" id="scanPanel"><strong>Escanear resguardo</strong><p>Fotografía el QR del resguardo de Euromillones o selecciona una imagen de tu galería.</p><div class="scanButtons"><button id="takePhoto" class="primary" type="button">Fotografiar QR</button><button id="pickPhoto" type="button">Elegir imagen</button></div><input hidden type="file" id="cameraFile" accept="image/*" capture="environment"><input hidden type="file" id="galleryFile" accept="image/*"><button id="cancelScan" type="button" hidden>Cancelar lectura</button><p id="scanStatus" role="status" aria-live="polite"></p><small id="scanDraw" hidden></small></div><div class="panel"><div class="tabs" id="modes"></div><div class="tabs" id="bets"></div><div class="row"><strong>Números</strong><small id="mainCount"></small></div><div class="grid" id="mainGrid"></div><div class="row"><strong>Estrellas</strong><small id="extraCount"></small></div><div class="grid stars" id="extraGrid"></div><div id="actions"></div><p id="hint" role="status"></p><div class="row"><strong>Combinaciones completas</strong><strong id="count">0</strong></div></div><div class="panel"><label for="date">Fecha del sorteo</label><input id="date" type="date"><label for="million">El Millón</label><input id="million" maxlength="8" autocapitalize="characters" placeholder="ABC12345"><label for="price">Importe pagado (€) · opcional</label><input id="price" inputmode="decimal" placeholder="2,50"><button class="wide primary" id="confirm">Revisar y comprobar</button><div id="review" role="status"></div></div><p class="notice">Sin almacenamiento local. Los datos se pierden al recargar. No se envían los números ni el código a SELAE. Las modalidades avanzadas siguen en investigación.</p></main><script>/* Modelo provisional aislado: no conectado a producción ni a motores de premios. */
+ 
+[hidden]{display:none!important}.editLink{min-height:36px;padding:5px 10px;border-radius:12px;color:#65715c;font-size:12px}
+#receiptSummary h2{font:400 27px Georgia;margin:7px 0 3px}#summaryDate{margin:0 0 18px}.summaryBalls{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}.summaryBall{width:39px;height:39px;display:grid;place-items:center;background:#7a846b;color:white;border-radius:50%;font-weight:650;font-size:17px}.summaryBall.star{background:#b99a60;color:#252923}.summaryBet{border-top:1px solid #e7e2d8;padding:12px 0 4px}.summaryMeta{border-top:1px solid #e7e2d8;padding-top:8px}.summaryMeta .row{padding:7px 0;align-items:baseline;font-size:13px}.summaryMeta strong{font-size:14px;overflow-wrap:anywhere}input[type=date]{display:block;min-width:0;max-width:100%;-webkit-appearance:none;appearance:none}#editorError:empty{display:none}#resultPanel{overflow-wrap:anywhere}
+</style></head><body><main><header>LOTOSCAN <small> · PRUEBAS</small></header><h1>Escanear boleto.</h1><p>Reconoce el resguardo y revisa sus datos antes de comprobarlo. Versión de pruebas: reconocimiento QR de Euromillones.</p><div class="panel" id="scanPanel"><strong>Escanear resguardo</strong><p>Fotografía el resguardo o selecciona una imagen de tu galería. El juego se identifica si el formato es compatible.</p><div class="scanButtons"><button id="takePhoto" class="primary" type="button">Fotografiar QR</button><button id="pickPhoto" type="button">Elegir imagen</button></div><input hidden type="file" id="cameraFile" accept="image/*" capture="environment"><input hidden type="file" id="galleryFile" accept="image/*"><button id="cancelScan" type="button" hidden>Cancelar lectura</button><p id="scanStatus" role="status" aria-live="polite"></p><small id="scanDraw" hidden></small><button id="openManual" type="button" class="wide">Introducir manualmente · Euromillones</button></div><section id="receiptSummary" class="panel" hidden aria-labelledby="summaryTitle"><div class="row"><small>RESGUARDO RECONOCIDO</small><button id="editReceipt" type="button" class="editLink">Editar</button></div><h2 id="summaryTitle">Euromillones.</h2><p id="summaryDate"></p><div id="summaryBets"></div><div class="summaryMeta" id="summaryMeta"></div><p>Revisa que los datos coinciden con tu resguardo.</p><button id="confirmSummary" type="button" class="wide primary">Revisar y comprobar</button></section><section id="manualEditor" hidden><div class="panel"><div class="row"><strong>Euromillones · Editar datos</strong><button id="closeEditor" type="button" class="editLink" hidden>Volver al resumen</button></div><div class="tabs" id="modes"></div><div class="tabs" id="bets"></div><div class="row"><strong>Números</strong><small id="mainCount"></small></div><div class="grid" id="mainGrid"></div><div class="row"><strong>Estrellas</strong><small id="extraCount"></small></div><div class="grid stars" id="extraGrid"></div><div id="actions"></div><p id="hint" role="status"></p><div class="row"><strong>Combinaciones completas</strong><strong id="count">0</strong></div></div><div class="panel"><label for="date">Fecha del sorteo</label><input id="date" type="date"><label for="million">El Millón</label><input id="million" maxlength="8" autocapitalize="characters" placeholder="ABC12345"><label for="price">Importe pagado (€) · opcional</label><input id="price" inputmode="decimal" placeholder="2,50"><p id="editorError" class="error" role="status"></p><button class="wide primary" id="confirm">Revisar y comprobar</button></div></section><div class="panel" id="resultPanel" hidden><div id="review" role="status" aria-live="polite"></div></div><p class="notice">Sin almacenamiento local. Los datos se pierden al recargar. No se envían los números ni el código a SELAE. Las modalidades avanzadas siguen en investigación.</p></main><script>/* Modelo provisional aislado: no conectado a producción ni a motores de premios. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.LotoScanReceipt=api;})(typeof globalThis!=='undefined'?globalThis:this,function(){
 'use strict';
 const validDate=v=>{if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;const d=new Date(v+'T00:00:00Z');return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===v;};
@@ -517,7 +520,7 @@ const F=LotoScanEuromillonesForm;let state=F.create(),active=0;const el=id=>docu
 function update(next){state=next;active=Math.min(active,state.selections.length-1);clearReview();render();}
 function render(){const multiple=state.modality==='multiple',s=state.selections[active];el('modes').replaceChildren(button('Sencilla',()=>update(F.mode(state,'simple')), !multiple, multiple&&(s.main.length>5||s.extra.length>2)),button('Múltiple',()=>update(F.mode(state,'multiple')),multiple,state.selections.length>1));el('bets').replaceChildren(...(multiple?[]:state.selections.map((_,i)=>button('Apuesta '+(i+1),()=>{active=i;render()},i===active))));for(const [field,id,max,limit] of [['main','mainGrid',50,multiple?10:5],['extra','extraGrid',12,multiple?5:2]]){el(field+'Count').textContent=s[field].length+'/'+limit;el(id).replaceChildren(...Array.from({length:max},(_,i)=>button(String(i+1),()=>update(F.toggle(state,active,field,i+1)),s[field].includes(i+1))));}el('actions').replaceChildren();if(!multiple){const add=button('+ Añadir otra apuesta',()=>{active=state.selections.length;update(F.add(state))},false,state.selections.length>=20);add.className='wide';el('actions').append(add);if(state.selections.length>1)el('actions').append(button('Eliminar esta apuesta',()=>update(F.remove(state,active))));}el('hint').textContent=multiple?'Selecciona todos los números y estrellas impresos.':state.selections.length>1?'Cada apuesta conserva sus propias estrellas. Elimina las adicionales para cambiar a múltiple.':'';const choose=(n,k)=>{if(n<k)return 0;let x=1;for(let i=1;i<=k;i++)x=x*(n-i+1)/i;return Math.round(x)};el('count').textContent=multiple?choose(s.main.length,5)*choose(s.extra.length,2):state.selections.filter(x=>x.main.length===5&&x.extra.length===2).length;}
 let revision=0,OFFICIAL_DRAWS_UI={},historyPromise=null;
-function clearReview(){revision++;el('review').textContent='';el('review').className='';if(qrReceipt&&el('date').value!==qrReceipt.drawDate)el('scanDraw').hidden=true;}
+function clearReview(){revision++;el('review').textContent='';el('review').className='';el('resultPanel').hidden=true;el('editorError').textContent='';if(qrReceipt&&el('date').value!==qrReceipt.drawDate)el('scanDraw').hidden=true;}
 async function loadHistory(){
  if(!historyPromise)historyPromise=fetch('../resultados/selae-interfaz.json',{cache:'no-store',credentials:'omit'}).then(async response=>{
  if(!response.ok)throw Error('history unavailable');const data=await response.json();
@@ -602,7 +605,7 @@ async function scanFile(file){
   el('date').value=qrReceipt.drawDate;el('million').value=qrReceipt.complements.elMillon;el('price').value='';
   clearReview();render();
   el('scanDraw').hidden=false;el('scanDraw').textContent='Número de sorteo leído: '+qrReceipt.drawCode;
-  scanStatus('QR reconocido. Revisa los números, estrellas, fecha y El Millón antes de comprobar. Introduce el importe solo si lo deseas.');
+  scanStatus('QR reconocido.');showSummary();
  }catch(e){if(isCurrent())scanStatus('No se ha podido leer la imagen o cargar el lector QR. Prueba otra foto o utiliza la entrada manual.');}
  finally{if(isCurrent())scanBusy(false);}
 }
@@ -621,14 +624,43 @@ function applyQRProvenance(r){
 }
 
 const euro=new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'});
+
+function currentDraft(){const {receipt:r}=F.draft(state,{date:el('date').value,price:el('price').value,million:el('million').value,confirmed:true});applyQRProvenance(r);return {r,v:LotoScanReceipt.validateReceipt(r)};}
+function showSummary(){
+ const {r,v}=currentDraft();if(!v.ready){el('editorError').textContent='Revisa los datos: '+[...v.errors,...v.missing].join(', ');return;}
+ el('summaryDate').textContent=r.drawDate.split('-').reverse().join('/')+(r.drawCode?' · Sorteo '+r.drawCode:'')+' · '+({simple:'Sencilla',several:'Varias apuestas',multiple:'Múltiple'}[r.modality]);
+ const bets=el('summaryBets');bets.replaceChildren();
+ function node(tag,cls,value){const n=document.createElement(tag);if(cls)n.className=cls;if(value!=null)n.textContent=value;return n;}
+ for(const [index,s] of r.selections.entries()){
+  const block=node('div','summaryBet');block.append(node('small','',r.modality==='multiple'?'Selección múltiple':'Apuesta '+(index+1)));
+  for(const [label,values,cls] of [['Números',s.main,''],['Estrellas',s.extra,' star']]){
+   const group=node('div','summaryBalls');group.setAttribute('aria-label',label);
+   for(const n of values)group.append(node('span','summaryBall'+cls,String(n)));
+   block.append(group);
+  }bets.append(block);
+ }
+ const meta=el('summaryMeta');meta.replaceChildren();
+ for(const [label,value] of [['El Millón',r.complements.elMillon],['Importe pagado',r.amountCents===null?'No indicado':euro.format(r.amountCents/100)],['Combinaciones',String(v.combinationCount)]]){
+  const row=node('div','row');row.append(node('small','',label),node('strong','',value));meta.append(row);
+ }
+ el('manualEditor').hidden=true;el('receiptSummary').hidden=false;el('openManual').hidden=true;
+ el('receiptSummary').scrollIntoView({block:'start',behavior:'smooth'});
+}
+function openEditor(){
+ el('receiptSummary').hidden=true;el('manualEditor').hidden=false;el('closeEditor').hidden=!qrReceipt;el('openManual').hidden=true;
+ clearReview();el('manualEditor').scrollIntoView({block:'start',behavior:'smooth'});
+}
+el('editReceipt').onclick=openEditor;el('openManual').onclick=openEditor;el('closeEditor').onclick=showSummary;
+el('confirmSummary').onclick=()=>el('confirm').click();
+
 el('confirm').onclick=async()=>{
- const token=++revision,box=el('review');
+ const token=++revision,box=el('review');el('resultPanel').hidden=false;
  const {receipt:r}=F.draft(state,{date:el('date').value,price:el('price').value,million:el('million').value,confirmed:true});
  applyQRProvenance(r);const v=LotoScanReceipt.validateReceipt(r);
  box.className='';
  if(!v.ready){box.textContent='Revisa los datos: '+[...v.errors,...v.missing].join(', ');box.className='error';return;}
  if(r.modality!=='simple'){box.textContent='Datos completos: '+v.combinationCount+' combinaciones. Comprobación de premios pendiente de validar la modalidad y la participación en El Millón. No se asigna premio ni ausencia de premio.';return;}
- box.textContent='Consultando el histórico de LotoScan…';
+ box.textContent='Consultando el histórico de LotoScan…';el('resultPanel').scrollIntoView({block:'nearest',behavior:'smooth'});
  try{
  await loadHistory();if(token!==revision)return;
  const result=LotoScanEuromillonesCheck.check(r,officialUiCheck);
