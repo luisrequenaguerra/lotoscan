@@ -485,6 +485,19 @@ function officialUiIntegrity(draw,game,t){
   if(amount==null||!/^[0-9]+(?:\.[0-9]+)?$/.test(String(amount))){issues.push('Escrutinio incompleto en apuesta '+(i+1));continue}
   if(Number(amount)===0&&!zero(row)){issues.push('Importe oficial pendiente en apuesta '+(i+1));continue}
   components.push({label:'Apuesta '+(i+1)+' · '+(row.category_label||'Categoría '+cat),amount:Number(amount)});
+  // SELAE norma 40ª (junio 2022): Especial and first category are cumulative.
+  if(game==='LAPR'&&cat===1){
+   const first=rows.find(r=>Number(r.category_code)===2),firstAmount=Number(first?.amount_eur);
+   const validWinners=r=>/^\d+$/.test(String(r?.winners));
+   if(!first||!Number.isFinite(firstAmount)||firstAmount<0||
+      !validWinners(row)||!validWinners(first)||
+      (Number(amount)>0)!==(Number(row.winners)>0)||
+      (firstAmount>0)!==(Number(first.winners)>0)||
+      Number(first.winners)<Number(row.winners)){
+    issues.push('Categoría especial: escrutinio de primera categoría incoherente o incompleto');continue;
+   }
+   components.push({label:'Apuesta '+(i+1)+' · '+(first.category_label||'1ª (6 Aciertos)'),amount:firstAmount});
+  }
  }
  // No sumar complementarios sin la información de participación del resguardo.
  if(game!=='EMIL'){
@@ -496,7 +509,6 @@ function officialUiIntegrity(draw,game,t){
    if(refundRows.length!==1||!Number.isFinite(amount)||amount<0)issues.push('Reintegro: escrutinio incompleto');
    else if(amount===0&&!zero(refundRows[0]))issues.push('Reintegro: importe oficial pendiente');
    else if(entries.length!==1)issues.push('Reintegro: varias apuestas; multiplicidad pendiente');
-   else if(game==='LAPR'&&components.some(x=>/^Apuesta 1 · Especial/i.test(x.label)))issues.push('Categoría especial: reintegro ya incluido; no se suma dos veces');
    else {
     components.push({label:'Reintegro · apuesta simple (importe unitario)',amount});
     // El importe unitario del reintegro ya está determinado para una apuesta sencilla.
@@ -549,7 +561,7 @@ function officialUiIntegrity(draw,game,t){
   }
   // La autenticidad del resguardo se advierte por separado: no bloquea el resultado calculado.
  }
- // La categoría Especial de Primitiva incluye el reintegro: evitar cualquier acumulación adicional.
+ // Norma 9ª: reintegro del resguardo independiente de las categorías de las apuestas; se agrupa una vez en el adaptador.
  const partial=components.reduce((n,x)=>n+x.amount,0);
  // Sin incidencias de cálculo: no confundir falta de autenticación con resultado pendiente.
  if(issues.length){
@@ -1671,8 +1683,6 @@ function settlePrimitivaPass(r,history,check){
   if(!draw||draw.issues?.length||draw.draw?.date&&draw.draw.date!==date)return pending('Escrutinio no disponible o incompleto.');
   if(!rows||rows.length!==r.combinationCount)return pending('Combinaciones no verificadas.');
   if(r.complements.joker!==null&&!/^[0-9]{7}$/.test(r.complements.joker))return pending('Código Joker inválido.');
-  // The existing engine does not yet settle the special category safely.
-  if(Array.isArray(draw.result?.numbers)&&draw.result.reintegro===r.complements.reintegro&&rows.some(nums=>nums.every(n=>draw.result.numbers.includes(n))))return pending('Categoría especial pendiente de validación del motor.');
   let cents=0,refundCount=0;const components=[],groups=new Map();
   for(let i=0;i<rows.length;i++){
    // Joker is attached once per receipt, never once per equivalent combination.
