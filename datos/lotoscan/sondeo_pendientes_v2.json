@@ -918,9 +918,9 @@
       "evidence": [
         "confirmed_calendar"
       ],
-      "status": "pending",
-      "last_attempt": null,
-      "http_attempts": 0,
+      "status": "temporary_error",
+      "last_attempt": "2026-12-03T20:54:54.709339+01:00",
+      "http_attempts": 1,
       "game": "QGOL",
       "date": "2026-12-02"
     },
