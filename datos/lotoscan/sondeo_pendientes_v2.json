@@ -617,11 +617,13 @@
     },
     {
       "evidence": [
-        "fixed_calendar"
+        "fixed_calendar",
+        "observed_response"
       ],
-      "status": "temporary_error",
+      "status": "incomplete",
       "last_attempt": "2026-12-03T20:55:11.035675+01:00",
       "http_attempts": 1,
+      "observed_id": "1330504145",
       "game": "LAPR",
       "date": "2026-12-03"
     },
