@@ -1993,8 +1993,12 @@ function renderDreamsResult(r,result,loading=false){
 // Quiniela: official rules 5,7,8,18–22. Date is not a fixed weekday or inferred jornada.
 function qUnique(s,allowed){return typeof s==='string'&&s.length>0&&[...s].every(x=>allowed.includes(x))&&new Set(s).size===s.length;}
 function qProduct(values){return values.reduce((n,x)=>n*x.length,1);}
-// Norma 23ª B.1/B.2/B.3/B.5 y 24ª. Official reduction tables; never substitute another system.
+// Norma 23ª B.1–B.6 y 24ª. Official reduction tables; never substitute another system.
 const QRED=Object.freeze({
+ // Norma 23ª B.4, página 14; 64 columnas oficiales en orden impreso.
+ '6,2':{"id":4,"d":["111111111111111X1111111X1XXX11XXXXXXXX1X11X1XXXXXXXXXXXXXXX111XX","1XXX11XX11XXX1111XXXXX11111X111XXX1XX1111111XXX1111XXXXX111XXXXX","111X11X1X1XX111111XX1111X11XXX1XX11X11X1XXXX111XXXXXX111XXXXX1XX","1111X11XXXXX11XX1X1XX1XX111111111XXX1XX11XXX1XX1XX1XX11X11X1XXX1","X1X111X11XXX1XX111X1XX1XXXXX1X1X11XXX1X1111XXX1XX1XX111X11X11X11","11111XXX11X1XXX111111XXXX1X1111XX11XXX1XXX1X11X11XX1X1XX1XXXXX11"],"t":["X21X2111XXX222111X211XXXX21X21X21X21X21X21X2111111XXX222222X2221","XX2221X21X21X21X111X21X211XXX22211111122X21X2222221XXXXXXXX21X21"]},
+ // Norma 23ª B.6, página 16; 132 columnas oficiales en orden impreso.
+ '11,0':{"id":6,"d":["XXXX11X11XX11X1XX1X1X11XX11XX1XX1111X11X1X1XX1XX11X1111XXX1111111X1XXXXXXX111XXXX1XX11X11X1X1XX1XXXX11X11XX11XX1X1X11X1XX11XX1XX1111","XX11XXX1X1X1X1XX11X11XXX1X11XX11111XXXX11X111X1X1X1X11X11X1X111X11XX1XXX1X1XX1XX1X1X1X1XXX1XX1111XXXXX11XX1X111XX1XX11X1X1X1X111XX11","X1XXXX11X1XX1X111X1XX1XX11X11XX11X11X1X1X1X1X1X1X11X11XX1111X111X1X1XXX1XXXX11XX1XX1X1X1X1X1X1X1XX1XX11XX1XX11X11X1XXX1X11X1XX1111X1","XX1X1X1XXX1X11X1X11XXX11XX11X111XX111X1XXXX111X11X11X1X1X1111XX111XXX11XXXX1X1X1XX1XX1XXX1111X1XXX11XXX1XX11XX111XX1X1XX1X111X1X1X11","X1X1X1XX1X1XXXX111XX1X11X1X11X1X11X11XXX11XX111XX1111X1X11XX11X111XXX1XX11XX1X1XXXX11XXX11XX111XX1XX1X1XX1X1XX1X11XXX1111X1X11X1X1X1","1XXXX11XXX11X11X1XXX11X11X1X11X1X1X1XX11X11X1X11X1X1X111X1X1X11X11XX1XX1X1X1XXX1X1X1XX1X1XX1XX11X1X1X1XX1X1XX1XX111X1XX1XX111XX1111X","1XX11XXX11XXX111XX11XXX111XX111XX11X11XXX111XX111XX11X111XX11X11X1X1XX1XX11XXX1XX11XXX11XXX111XX1XX11XXX11XXX111XX11XXX111XX111XX11X","111XXXXX11111XXXXX11111XXXXX11111XXX11111XXXXX11111XXX11111XXX111X1XXX111XXXXX111XXXXX11111XXXXX111XXXXX11111XXXXX11111XXXXX11111XXX","11111111XXXXXXXXXX1111111111XXXXXXXX1111111111XXXXXXXX11111111XXXX1111XXXXXXXX11111111XXXXXXXXXX11111111XXXXXXXXXX1111111111XXXXXXXX","111111111111111111XXXXXXXXXXXXXXXXXX111111111111111111XXXXXXXXXXXX111111111111XXXXXXXXXXXXXXXXXX111111111111111111XXXXXXXXXXXXXXXXXX","111111111111111111111111111111111111XXXXXXXXXXXXXXXXXXXXXXXXXXXXXX111111111111111111111111111111XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"],"t":[]},
  '0,4':{id:1,d:[],t:['111XXX222','1X21X21X2','1X2X2121X','1X221XX21']},
  '7,0':{id:2,d:['11XXXX11XX11XX11','11XXXX1111XX11XX','11XX11XXXX1111XX','11XX11XX11XXXX11','1X1XX1X11X1X1X1X','1X1X1X1XX1X11X1X','1X1X1X1X1X1XX1X1'],t:[]},
  '3,3':{id:3,d:['111XXXXXX111XXX111111XXX','111111XXXXXXXXXXXX111111','111111XXXXXX111111XXXXXX'],t:['1X2'.repeat(8),'1X2'.repeat(4)+'X2121XX2121X','1X2'.repeat(4)+'21XX2121XX21']},
@@ -2037,7 +2041,7 @@ function validateQuiniela(r){
  if(system&&!errors.length){
   const marks=r.marked,col=cols[0],c=r.conditions||{};
   if(!Array.isArray(marks)||marks.length<2||new Set(marks).size!==marks.length||marks.some(n=>!Number.isInteger(n)||n<1||n>14||col[n-1].length<2))errors.push('Marca los partidos múltiples incluidos en el sistema.');
-  else if(r.modality==='reduced'&&!qReduction(r))errors.push('Reducción no validada o combinación de dobles y triples no admitida (4 y 6 pendientes).');
+  else if(r.modality==='reduced'&&!qReduction(r))errors.push('Reducción no admitida: verifica la cantidad de dobles y triples marcados.');
   else if(r.modality==='conditioned'){
    const allowed=['V','X','D'],max={V:marks.length,X:marks.filter(n=>col[n-1].includes('X')).length,D:marks.filter(n=>col[n-1].includes('2')).length},minV=marks.filter(n=>!col[n-1].includes('1')).length;
    if(!allowed.some(k=>c[k]?.length)||Object.keys(c).some(k=>!allowed.includes(k)||!Array.isArray(c[k])||new Set(c[k]).size!==c[k].length||c[k].some(n=>!Number.isInteger(n)||n<(k==='V'?minV:0)||n>max[k])))errors.push('Revisa los valores permitidos de variantes, equis y doses.');
@@ -2106,7 +2110,7 @@ function renderQuiniela(){
  if(system){
   sys.append(resultNode('h2','',qState.modality==='reduced'?'Partidos reducidos':'Partidos en sistema'),resultNode('small','','Selecciona los partidos marcados en el resguardo.'));
   const grid=resultNode('div','tabs');for(let i=0;i<14;i++){const n=i+1;grid.append(button(String(n),()=>change(()=>{qState.marked??=[];qState.marked=qState.marked.includes(n)?qState.marked.filter(x=>x!==n):[...qState.marked,n];}),qState.marked?.includes(n),col[i].length<2&&!qState.marked?.includes(n)));}sys.append(grid);
-  if(qState.modality==='reduced'){const def=qReduction(qState);sys.append(resultNode('p','',def?'Reducción '+def.id+' · '+[...def.d,...def.t][0].length+' grupos base':'Reducciones 1, 2, 3 y 5 disponibles; 4 y 6 pendientes.'));}
+  if(qState.modality==='reduced'){const def=qReduction(qState);sys.append(resultNode('p','',def?'Reducción '+def.id+' · '+[...def.d,...def.t][0].length+' grupos base':'Selecciona uno de los seis sistemas oficiales de reducción.'));}
   else for(const [key,label] of [['V','Variantes (X o 2)'],['X','Equis'],['D','Doses']]){sys.append(resultNode('strong','',label));const g=resultNode('div','tabs');for(let n=0;n<=(qState.marked?.length||0);n++)g.append(button(String(n),()=>change(()=>{qState.conditions??={};const old=qState.conditions[key]||[];qState.conditions[key]=old.includes(n)?old.filter(x=>x!==n):[...old,n];}),qState.conditions?.[key]?.includes(n)));sys.append(g);}
  }
  el('qEligeMode').replaceChildren(button('Sin Elige8',()=>change(()=>{qState.elige=null;}),qState.elige===null),button('Con Elige8',()=>change(()=>{qState.elige??=[];}),qState.elige!==null,system));
