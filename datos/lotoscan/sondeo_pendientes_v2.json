@@ -285,7 +285,7 @@
         "fixed_calendar",
         "observed_response"
       ],
-      "status": "temporary_error",
+      "status": "publication_pending",
       "last_attempt": "2026-12-03T22:54:15.831438+01:00",
       "http_attempts": 2,
       "observed_id": "1330501337",
