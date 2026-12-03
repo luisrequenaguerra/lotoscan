@@ -1476,7 +1476,7 @@ function refreshPriceHint(){
 
 function renderPrimiFields(){
  const pass=state.subscription??0;
- el('primiPass').replaceChildren(button('Un sorteo',()=>update({...state,subscription:0,drawCount:1}),pass===0),button('Abono semanal',()=>update({...state,subscription:1,drawCount:null}),pass===1),...(pass===2?[button('Dos semanas (QR)',()=>{},true,true)]:[]));
+ el('primiPass').replaceChildren(button('Un sorteo',()=>update({...state,subscription:0,drawCount:1}),pass===0),button('Abono semanal',()=>update({...state,subscription:1,drawCount:null}),pass===1),button('Dos semanas',()=>update({...state,subscription:2,drawCount:null}),pass===2));
  el('primiJokerModes').replaceChildren(button('Sin Joker',()=>update({...state,jokerEnabled:false}),!state.jokerEnabled),button('Con Joker',()=>update({...state,jokerEnabled:true}),!!state.jokerEnabled));
  el('primiJokerField').hidden=!state.jokerEnabled;
 }
@@ -1484,7 +1484,7 @@ function primitivaDraft(){
  const date=el('date').value,subscription=state.subscription??0,selection=state.selections.map(s=>({main:s.main.slice(),extra:s.extra.slice()}));
  let drawCount=subscription===0?1:null;
  if(qrReceipt?.game==='primitiva'&&qrReceipt.drawDate===date&&qrReceipt.subscription===subscription)drawCount=qrReceipt.drawCount;
- else if(subscription===1&&drawDayAllowed('primitiva',date)){const d=new Date(date+'T00:00:00Z');drawCount=[1,4,6].filter(n=>n>=d.getUTCDay()).length;}
+ else if([1,2].includes(subscription)&&drawDayAllowed('primitiva',date)){const d=new Date(date+'T00:00:00Z');drawCount=[1,4,6].filter(n=>n>=d.getUTCDay()).length+(subscription===2?3:0);}
  const refund=el('refund').value,joker=state.jokerEnabled?el('primiJoker').value.trim():null,rawPrice=el('price').value,amountCents=F.amount(rawPrice);
  const multiple=state.modality==='multiple',counts={5:44,7:7,8:28,9:84,10:210,11:462},combinationCount=multiple?counts[state.targetCount]:selection.length;
  const r={game:'primitiva',drawDate:date,drawCode:null,drawCount,subscription,modality:multiple?'multiple':selection.length===1?'simple':'several',selections:selection,combinationCount,amountCents,complements:{reintegro:/^[0-9]$/.test(refund)?Number(refund):null,joker},evidence:{}};
@@ -1616,8 +1616,8 @@ function resolvePassDates(r,policy){
  if(!Number.isFinite(start.getTime())||start.toISOString().slice(0,10)!==r.drawDate||!policy.days.includes(start.getUTCDay()))return null;
  const dates=[];
  if(r.subscription===0){if(r.drawCount!==1)return null;dates.push(r.drawDate);}
- else if(r.subscription===1){
-  const remaining=(7-start.getUTCDay())%7;
+ else if(r.subscription===1||(r.subscription===2&&policy.twoWeeks===true)){
+  const remaining=(7-start.getUTCDay())%7+(r.subscription===2?7:0);
   for(let offset=0;offset<=remaining;offset++){
    const d=new Date(start.getTime()+offset*86400000);
    if(policy.days.includes(d.getUTCDay()))dates.push(d.toISOString().slice(0,10));
@@ -1626,7 +1626,7 @@ function resolvePassDates(r,policy){
  }else return null;
  return dates.every(d=>d>=policy.from&&d<=policy.to)?dates:null;
 }
-const PRIMITIVA_PASS_POLICY=Object.freeze({days:[1,4,6],from:'2026-01-01',to:'2026-12-31'});
+const PRIMITIVA_PASS_POLICY=Object.freeze({days:[1,4,6],twoWeeks:true,from:'2026-01-01',to:'2026-12-31'});
 function primitivaPassDates(r){return resolvePassDates(r,PRIMITIVA_PASS_POLICY);}
 function primitivaQRPrice(r){
  const dates=primitivaPassDates(r);
@@ -1650,7 +1650,7 @@ function settlePrimitivaPass(r,history,check){
   const draw=history?.[date],pending=message=>({date,state:'pending',message,draw});
   if(!draw||draw.issues?.length||draw.draw?.date&&draw.draw.date!==date)return pending('Escrutinio no disponible o incompleto.');
   if(!rows||rows.length!==r.combinationCount)return pending('Combinaciones no verificadas.');
-  if(r.complements.joker!==null&&dates.length!==1)return pending('Joker de abono pendiente de contrastar.');
+  if(r.complements.joker!==null&&!/^[0-9]{7}$/.test(r.complements.joker))return pending('Código Joker inválido.');
   // The existing engine does not yet settle the special category safely.
   if(Array.isArray(draw.result?.numbers)&&draw.result.reintegro===r.complements.reintegro&&rows.some(nums=>nums.every(n=>draw.result.numbers.includes(n))))return pending('Categoría especial pendiente de validación del motor.');
   let cents=0,refundCount=0;const components=[],groups=new Map();
@@ -1714,6 +1714,7 @@ function renderPrimitivaPassResult(r,result,loading=false){
    for(const n of win.numbers)balls.append(resultNode('span','summaryBall'+(r.selections.some(s=>s.main.includes(n))?' hit':''),n));
    block.append(balls);const special=resultNode('div','passSpecial');if(Number.isInteger(win.complementary)&&win.complementary>=1&&win.complementary<=49)special.append(specialBall('Complementario',win.complementary,'secondary'));if(Number.isInteger(win.reintegro)&&win.reintegro>=0&&win.reintegro<=9)special.append(specialBall('Reintegro',win.reintegro));block.append(special);
    if(r.modality==='simple')block.append(resultNode('small','',r.selections[0].main.filter(n=>win.numbers.includes(n)).length+' aciertos'));
+   if(r.complements.joker!==null){const code=win.joker?.combinacion;const raw=code==null?'':String(code);const row=resultNode('div','row');row.append(resultNode('small','','Joker ganador'),resultNode('strong','',/^[0-9]{1,7}$/.test(raw)?raw.padStart(7,'0'):'Pendiente'));block.append(row);}
   }
   block.append(resultNode('small','',p.label));
   for(const item of day.components||[]){const row=resultNode('div','row');row.append(resultNode('span','',item.label),resultNode('strong','',euro.format(item.amount)));block.append(row);}
