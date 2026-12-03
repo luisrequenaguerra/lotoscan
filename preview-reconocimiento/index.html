@@ -1461,7 +1461,11 @@ function refreshMillionInput(){
 function parseMillionList(value){const parsed=expandMillionRanges(value);return parsed.error?['INVALID_RANGE']:parsed.codes;}
 function refreshPriceHint(){
  const {r,v}=currentDraft();
- if(r.game==='primitiva'){el('primiDates').textContent=primitivaPassDates(r)?.map(d=>d.split('-').reverse().join('/')).join(' · ')??'Fechas pendientes de verificar';const p=v.ready?resolveReceiptPrice(r):{cents:null};el('priceHint').textContent=p.cents===null?'Completa el resguardo. Si la tarifa no está verificada, indica el importe impreso.':(p.source==='manual'?'Importe indicado: ':'Importe calculado: ')+euro.format(p.cents/100);return;}
+ if(r.game==='primitiva'){el('primiDates').textContent=primitivaPassDates(r)?.map(d=>d.split('-').reverse().join('/')).join(' · ')??'Fechas pendientes de verificar';const priceReady=v.ready||(r.complements.joker!==null&&v.errors.length===1&&v.errors[0]==='Introduce las siete cifras del Joker.');
+ const p=priceReady?resolveReceiptPrice(r):{cents:null};
+ const dates=primitivaPassDates(r);
+ const jokerCost=dates&&r.complements.joker!==null?' (Joker: '+euro.format(dates.length)+')':'';
+ el('priceHint').textContent=p.cents===null?'Completa el resguardo. Si la tarifa no está verificada, indica el importe impreso.':(p.source==='manual'?'Importe indicado: ':'Importe calculado: ')+euro.format(p.cents/100)+(p.source==='tariff'?jokerCost:'');return;}
  if(r.game==='euromillones'&&r.modality!=='simple'){
  const parsed=expandMillionRanges(el('million').value),expected=LotoScanReceipt.validateReceipt({...r,complements:{elMillon:[]}}).combinationCount;
  el('millionHint').textContent=parsed.error||parsed.codes.length+' / '+(expected??'—')+' códigos. Copia los extremos impresos. Si hay un código aislado, repítelo en ambos campos.';
@@ -1626,8 +1630,10 @@ const PRIMITIVA_PASS_POLICY=Object.freeze({days:[1,4,6],from:'2026-01-01',to:'20
 function primitivaPassDates(r){return resolvePassDates(r,PRIMITIVA_PASS_POLICY);}
 function primitivaQRPrice(r){
  const dates=primitivaPassDates(r);
- if(!dates||!Number.isInteger(r.combinationCount)||r.combinationCount<1||r.complements.joker!==null&&(!/^[0-9]{7}$/.test(r.complements.joker)||dates.length!==1))return null;
- return dates.length*100*r.combinationCount+(r.complements.joker===null?0:100);
+ if(!dates||!Number.isInteger(r.combinationCount)||r.combinationCount<1)return null;
+ // SELAE Joker: 1 EUR per receipt and draw, not per equivalent bet.
+ // The selected Joker option establishes the tariff; code validity is checked separately.
+ return dates.length*100*(r.combinationCount+(r.complements.joker===null?0:1));
 }
 function expandPrimitivaRows(r){
  if(r.modality!=='multiple')return r.selections.map(s=>s.main.slice());
