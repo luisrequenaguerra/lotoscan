@@ -24,7 +24,7 @@
       "next_id": "1330809098",
       "price": 3.0,
       "source_time": "2026-12-03T21:00:00.000Z",
-      "status": "programado"
+      "status": "pendiente"
     },
     "1330809098": {
       "attempt_reference": "2026-12-06T21:00:00.000Z",
