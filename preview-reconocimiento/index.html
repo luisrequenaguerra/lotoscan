@@ -84,7 +84,52 @@ header{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-c
  <button id="resultNew" type="button" class="wide primary">Escanear otro boleto</button>
  <button id="resultEdit" type="button" class="wide secondaryAction">Editar datos</button>
  <p class="previewNote">Versión experimental: el boleto no se guarda. El resultado no verifica su autenticidad.</p>
- </section><p class="notice">Sin almacenamiento local. Los datos se pierden al recargar. No se envían los números ni el código a SELAE. Las modalidades avanzadas siguen en investigación.</p></main><script>/* Modelo provisional aislado: no conectado a producción ni a motores de premios. */
+ </section><p class="notice">Sin almacenamiento local. Los datos se pierden al recargar. No se envían los números ni el código a SELAE. Las modalidades avanzadas siguen en investigación.</p></main><script>/* Catálogo único de reglas del preview. Desde = inicio de cobertura comprobada,
+ no fecha legal de entrada en vigor. Las reglas permanecen como estimación hasta
+ revisión o sustitución; añadir una nueva versión conserva las anteriores.
+ Revisado 2026-12-03 en las páginas oficiales de SELAE; no consulta automática. */
+const LotoScanRules=(()=>{
+ const catalog=Object.freeze({
+  bonoloto:Object.freeze([{id:'BONO-base-2026',from:'2026-01-01',to:null,unitCents:50,days:[1,2,3,4,5,6,0],source:'https://www.loteriasyapuestas.es/es/centro-de-ayuda/como-se-juega/jugar-a-bonoloto'}].map(freeze)),
+  euromillones:Object.freeze([{id:'EMIL-base-2026',from:'2026-01-01',to:null,unitCents:250,days:[2,5],source:'https://www.loteriasyapuestas.es/es/centro-de-ayuda/como-se-juega/jugar-a-euromillones'}].map(freeze)),
+  primitiva:Object.freeze([{id:'LAPR-base-2026',from:'2026-01-01',to:null,unitCents:100,jokerCents:100,days:[1,4,6],twoWeeks:true,source:'https://www.loteriasyapuestas.es/es/centro-de-ayuda/como-se-juega/jugar-a-la-primitiva',jokerSource:'https://www.loteriasyapuestas.es/es/centro-de-ayuda/como-se-juega/como-jugar-a-el-joker'}].map(freeze)),
+  eurodreams:Object.freeze([{id:'EDMS-base-2026',from:'2026-01-01',to:null,unitCents:250,days:[1,4],source:'https://www.loteriasyapuestas.es/es/centro-de-ayuda/como-se-juega/como-jugar-a-eurodreams'}].map(freeze))
+ });
+ function freeze(rule){return Object.freeze({...rule,days:Object.freeze(rule.days.slice())});}
+ function dateOf(iso){if(typeof iso!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(iso))return null;const date=new Date(iso+'T00:00:00Z');return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===iso?date:null;}
+ function at(game,iso,source=catalog){
+  if(!dateOf(iso))return null;
+  let latest=null;
+  for(const rule of source[game]||[]){if(rule.from<=iso&&(!latest||rule.from>latest.from))latest=rule;}
+  return latest&&(!latest.to||iso<=latest.to)?latest:null;
+ }
+ // Only for the manual date picker, preserve the ability to enter older dates.
+ // A pre-baseline calendar selection is not evidence that the historical rule applied.
+ function pickerDays(game,iso){return (at(game,iso)||((catalog[game]||[]).find(rule=>iso<rule.from)))?.days||[];}
+ function passDays(game,iso,subscription,source=catalog){
+  const first=dateOf(iso),rule=at(game,iso,source);
+  if(!first||!rule||!rule.days.includes(first.getUTCDay()))return null;
+  if(subscription===0)return [iso];
+  if(subscription!==1&&!(subscription===2&&rule.twoWeeks===true))return null;
+  const last=(7-first.getUTCDay())%7+(subscription===2?7:0),dates=[];
+  for(let offset=0;offset<=last;offset++){
+   const d=new Date(first.getTime()+offset*86400000),date=d.toISOString().slice(0,10),current=at(game,date,source);
+   // Do not assume a receipt spanning a change has the same schedule or tariff.
+   if(!current||current.id!==rule.id)return null;
+   if(rule.days.includes(d.getUTCDay()))dates.push(date);
+  }
+  return dates;
+ }
+ function passPrice(game,dates,count,joker=false,source=catalog){
+  if(!Array.isArray(dates)||!dates.length||!Number.isSafeInteger(count)||count<1)return null;
+  const rule=at(game,dates[0],source);
+  if(!rule||dates.some(d=>at(game,d,source)?.id!==rule.id)||!Number.isSafeInteger(rule.unitCents)||rule.unitCents<=0||joker&&(!Number.isSafeInteger(rule.jokerCents)||rule.jokerCents<0))return null;
+  const cents=dates.length*(count*rule.unitCents+(joker?rule.jokerCents:0));
+  return Number.isSafeInteger(cents)?{cents,source:'tariff',rateId:rule.id}:null;
+ }
+ return Object.freeze({catalog,at,dateOf,pickerDays,passDays,passPrice});
+})();
+/* Modelo provisional aislado: no conectado a producción ni a motores de premios. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.LotoScanReceipt=api;})(typeof globalThis!=='undefined'?globalThis:this,function(){
 'use strict';
 const validDate=v=>{if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;const d=new Date(v+'T00:00:00Z');return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===v;};
@@ -549,7 +594,7 @@ function check(receipt,officialCheck,draw){
  // Norma 2ª de El Millón (abril 2025): un código único por apuesta equivalente.
  // No inferir intervalos de códigos ni vincularlos a filas individuales.
  const advanced=receipt.modality!=='simple';
- if(advanced&&(receipt.drawDate<'2026-01-01'||receipt.drawDate>'2026-12-31'))return {state:'pending',message:'Modalidad avanzada fuera del periodo experimental.'};
+ if(advanced&&!LotoScanRules.at('euromillones',receipt.drawDate))return {state:'pending',message:'No hay una regla de modalidad avanzada verificada para esta fecha.'};
  const winning=String(draw?.result?.millon?.combinacion??'').trim().toUpperCase();
  if(advanced&&!/^[A-Z]{3}[0-9]{5}$/.test(winning))return {state:'pending',message:'Falta resultado oficial de El Millón.'};
  const codes=advanced?expanded.elMillon:[expanded.elMillon];
@@ -683,9 +728,7 @@ function price(r){
  const unknown={cents:null,source:'unknown',rateId:null};
  if(!v.ok)return unknown;
  if(r.amountCents!==null)return {cents:r.amountCents,source:'manual',rateId:null};
- // Coverage of this experiment, not the legal effective dates of the tariff.
- if(r.drawDate<'2026-01-01'||r.drawDate>'2026-12-31')return unknown;
- return {cents:50*v.combinationCount,source:'tariff',rateId:'BONO-'+r.modality+'-2026'};
+ return LotoScanRules.passPrice('bonoloto',[r.drawDate],v.combinationCount)||unknown;
 }
 return Object.freeze({validateBonoloto,price,expandBonoloto,MULTIPLE_COUNTS});
 });
@@ -697,7 +740,7 @@ const {validateBonoloto,expandBonoloto}=model;
 function check(r,officialCheck){
  const pending=message=>({state:'pending',message,receiptVerified:false});
  if(!validateBonoloto(r).ready)return pending('Revisa y confirma todos los datos del resguardo.');
- if(r.drawDate<'2026-01-01'||r.drawDate>'2026-12-31')return pending('Tarifa del sorteo fuera de la cobertura experimental.');
+ const rule=LotoScanRules.at('bonoloto',r.drawDate);if(!rule)return pending('No hay una regla de reintegro verificada para esta fecha.');
  if(typeof officialCheck!=='function')return pending('Motor de premios no disponible.');
  const rows=expandBonoloto(r);if(!rows)return pending('No se han podido desarrollar las combinaciones.');
  const components=[],groups=new Map();let refundCount=0,totalCents=0;
@@ -713,7 +756,7 @@ function check(r,officialCheck){
     const value=toCents(c?.amount);if(value===null||typeof c?.label!=='string')return pending('Desglose unitario no válido.');
     sum+=value;
     if(/^Reintegro\b/i.test(c.label)){
-     if(++refunds!==1||value!==50)return pending('Reintegro oficial incoherente con la tarifa por apuesta.');
+     if(++refunds!==1||value!==rule.unitCents)return pending('Reintegro oficial incoherente con la tarifa por apuesta.');
      refundCount++;
     }else{
      if(!/^Apuesta 1 · /.test(c.label))return pending('Categoría unitaria inesperada.');
@@ -730,7 +773,7 @@ function check(r,officialCheck){
  }catch{return pending('No se ha podido completar la comprobación.');}
  if(refundCount!==0&&refundCount!==rows.length)return pending('Reintegro inconsistente entre las apuestas del resguardo.');
  for(const [label,g] of groups)components.push({label:g.count+' × '+label,amount:g.count*g.unit/100,count:g.count});
- if(refundCount===rows.length)components.push({label:'Reintegro · resguardo completo',amount:refundCount*0.50});
+ if(refundCount===rows.length)components.push({label:'Reintegro · resguardo completo',amount:refundCount*rule.unitCents/100});
  return {state:totalCents>0?'won':components.length?'matched_unpaid':'lost',prize:totalCents/100,components,receiptVerified:false,grossEstimate:totalCents>0,message:totalCents===0&&components.length?'Coincidencia con categoría sin acertantes registrados. No se asigna importe.':'Calculado con escrutinio oficial SELAE. Reintegro agrupado una vez por resguardo.',source:'SELAE · histórico normalizado'};
 }
 return Object.freeze({check});
@@ -962,7 +1005,7 @@ function parseUniversalQR(raw){
 function drawDayAllowed(game,iso){
  if(typeof iso!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(iso))return false;
  const d=new Date(iso+'T00:00:00Z');if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==iso)return false;
- return game==='bonoloto'||(game==='primitiva'&&[1,4,6].includes(d.getUTCDay()))||(game==='euromillones'&&[2,5].includes(d.getUTCDay()));
+ return LotoScanRules.pickerDays(game,iso).includes(d.getUTCDay());
 }
 const calendarMonthFormat=new Intl.DateTimeFormat('es-ES',{month:'long',year:'numeric',timeZone:'UTC'});
 const calendarDayFormat=new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
@@ -970,7 +1013,7 @@ let monthCursor=null;
 function refreshDateLabel(){
  const iso=el('date').value,d=new Date(iso+'T00:00:00Z');
  el('dateLabel').textContent=iso&&Number.isFinite(d.getTime())?calendarDayFormat.format(d):'Seleccionar fecha';
- el('calendarHelp').textContent=currentGame==='bonoloto'?'Sorteos todos los días.':currentGame==='primitiva'?'Sorteos los lunes, jueves y sábados.':'Sorteos los martes y viernes.';
+ const days=LotoScanRules.pickerDays(currentGame,LotoScanRules.dateOf(iso)?iso:new Date().toISOString().slice(0,10));const names=['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];el('calendarHelp').textContent=days.length===7?'Sorteos todos los días.':days.length?'Sorteos: '+days.map(n=>names[n]).join(', ')+'.':'Calendario no verificado.';
 }
 function closeDrawCalendar(){el('drawCalendar').hidden=true;el('dateTrigger').setAttribute('aria-expanded','false');}
 function renderDrawCalendar(){
@@ -1393,21 +1436,17 @@ function applyQRProvenance(r){
 }
 
 const euro=new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'});
-// Catálogo inicial de tarifas. Intervalo de cobertura de la prueba, no fechas oficiales de entrada en vigor.
-// Tarifa oficial consultada 02/12/2026. El Millón incluido. No extrapolar a otras fechas/modalidades.
-const PREVIEW_TARIFFS=Object.freeze([{"id":"EMIL-2026","game":"euromillones","from":"2026-01-01","to":"2026-12-31","unitCents":250,"draws":1,"source":"https://www.loteriasyapuestas.es/es/centro-de-ayuda/como-se-juega/jugar-a-euromillones"}]);
+// Manual amount takes precedence. Catalogue values are calculated estimates, not amounts read from the receipt.
 function resolveReceiptPrice(r){
- if(r?.game==='bonoloto')return LotoScanBonolotoReceipt.price(r);
  const unknown={cents:null,source:'unknown',rateId:null};
  if(!r||typeof r!=='object')return unknown;
- if(r.game==='primitiva'){if(r.amountCents!==null&&r.amountCents!==undefined)return Number.isSafeInteger(r.amountCents)&&r.amountCents>=0?{cents:r.amountCents,source:'manual',rateId:null}:unknown;const cents=primitivaQRPrice(r);return cents===null?unknown:{cents,source:'tariff',rateId:'LAPR-2026'};}
+ if(r.game==='bonoloto')return LotoScanBonolotoReceipt.price(r);
  if(r.amountCents!==null&&r.amountCents!==undefined)return Number.isSafeInteger(r.amountCents)&&r.amountCents>=0?{cents:r.amountCents,source:'manual',rateId:null}:unknown;
- if(typeof r.drawDate!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(r.drawDate))return unknown;
- const date=new Date(r.drawDate+'T00:00:00Z');if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==r.drawDate)return unknown;
- const rule=PREVIEW_TARIFFS.find(t=>t.game===r.game&&r.drawDate>=t.from&&r.drawDate<=t.to&&t.draws===(r.drawCount??1));
+ if(r.game==='primitiva')return LotoScanRules.passPrice(r.game,primitivaPassDates(r),r.combinationCount,r.complements.joker!==null)||unknown;
+ if(r.game==='eurodreams')return LotoScanRules.passPrice(r.game,euroDreamsDates(r),r.combinationCount)||unknown;
+ if(r.game!=='euromillones'||(r.drawCount??1)!==1)return unknown;
  const v=LotoScanReceipt.validateReceipt({...r,complements:{elMillon:r.modality==='simple'?null:[]}});
- if(!rule||!v.ok)return unknown;
- return {cents:rule.unitCents*v.combinationCount,source:'tariff',rateId:rule.id};
+ return v.ok?LotoScanRules.passPrice(r.game,[r.drawDate],v.combinationCount)||unknown:unknown;
 }
 function receiptPriceRow(r){
  const p=resolveReceiptPrice(r);
@@ -1464,14 +1503,14 @@ function refreshPriceHint(){
  if(r.game==='primitiva'){el('primiDates').textContent=primitivaPassDates(r)?.map(d=>d.split('-').reverse().join('/')).join(' · ')??'Fechas pendientes de verificar';const priceReady=v.ready||(r.complements.joker!==null&&v.errors.length===1&&v.errors[0]==='Introduce las siete cifras del Joker.');
  const p=priceReady?resolveReceiptPrice(r):{cents:null};
  const dates=primitivaPassDates(r);
- const jokerCost=dates&&r.complements.joker!==null?' (Joker: '+euro.format(dates.length)+')':'';
+ const jokerCost=dates&&r.complements.joker!==null?' (Joker: '+euro.format(dates.length*LotoScanRules.at('primitiva',dates[0]).jokerCents/100)+')':'';
  el('priceHint').textContent=p.cents===null?'Completa el resguardo. Si la tarifa no está verificada, indica el importe impreso.':(p.source==='manual'?'Importe indicado: ':'Importe calculado: ')+euro.format(p.cents/100)+(p.source==='tariff'?jokerCost:'');return;}
  if(r.game==='euromillones'&&r.modality!=='simple'){
  const parsed=expandMillionRanges(el('million').value),expected=LotoScanReceipt.validateReceipt({...r,complements:{elMillon:[]}}).combinationCount;
  el('millionHint').textContent=parsed.error||parsed.codes.length+' / '+(expected??'—')+' códigos. Copia los extremos impresos. Si hay un código aislado, repítelo en ambos campos.';
  }
  const p=resolveReceiptPrice(r);
- el('priceHint').textContent=p.source==='tariff'?'Tarifa calculada: '+euro.format(p.cents/100)+(r.game==='bonoloto'?'. '+LotoScanBonolotoReceipt.validateBonoloto(r).combinationCount+' apuestas de 0,50 €.':'. El Millón incluido.')+' Escribe el importe real si es distinto.':p.source==='manual'?'Importe indicado manualmente. Borra el valor para recuperar el cálculo automático, si está disponible.':el('price').value.trim()?'Introduce un importe válido en euros.':'Sin tarifa automática verificada para estos datos. Puedes indicar el importe del resguardo.';
+ el('priceHint').textContent=p.source==='tariff'?'Tarifa calculada: '+euro.format(p.cents/100)+(r.game==='bonoloto'?'. '+LotoScanBonolotoReceipt.validateBonoloto(r).combinationCount+' apuestas de '+euro.format(LotoScanRules.at('bonoloto',r.drawDate).unitCents/100)+'.':'. El Millón incluido.')+' Escribe el importe real si es distinto.':p.source==='manual'?'Importe indicado manualmente. Borra el valor para recuperar el cálculo automático, si está disponible.':el('price').value.trim()?'Introduce un importe válido en euros.':'Sin tarifa automática verificada para estos datos. Puedes indicar el importe del resguardo.';
 }
 
 function renderPrimiFields(){
@@ -1484,7 +1523,7 @@ function primitivaDraft(){
  const date=el('date').value,subscription=state.subscription??0,selection=state.selections.map(s=>({main:s.main.slice(),extra:s.extra.slice()}));
  let drawCount=subscription===0?1:null;
  if(qrReceipt?.game==='primitiva'&&qrReceipt.drawDate===date&&qrReceipt.subscription===subscription)drawCount=qrReceipt.drawCount;
- else if([1,2].includes(subscription)&&drawDayAllowed('primitiva',date)){const d=new Date(date+'T00:00:00Z');drawCount=[1,4,6].filter(n=>n>=d.getUTCDay()).length+(subscription===2?3:0);}
+ else if([1,2].includes(subscription))drawCount=LotoScanRules.passDays('primitiva',date,subscription)?.length??null;
  const refund=el('refund').value,joker=state.jokerEnabled?el('primiJoker').value.trim():null,rawPrice=el('price').value,amountCents=F.amount(rawPrice);
  const multiple=state.modality==='multiple',counts={5:44,7:7,8:28,9:84,10:210,11:462},combinationCount=multiple?counts[state.targetCount]:selection.length;
  const r={game:'primitiva',drawDate:date,drawCode:null,drawCount,subscription,modality:multiple?'multiple':selection.length===1?'simple':'several',selections:selection,combinationCount,amountCents,complements:{reintegro:/^[0-9]$/.test(refund)?Number(refund):null,joker},evidence:{}};
@@ -1608,33 +1647,14 @@ function displayResult(r,result,loading=false,draw=null){
  el('resultBreakdown').hidden=!components.childNodes.length;
  el('review').textContent=loading?'':(result?.message||'');
 }
-// Reusable calendar resolution, separate from settlement. A weekly pass ends on Sunday.
-// Only the verified 2026 Primitiva calendar is enabled; never silently shorten a pass.
-function resolvePassDates(r,policy){
- if(!policy||typeof r?.drawDate!=='string'||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(r.drawDate)||!Number.isInteger(r.drawCount)||r.drawCount<1)return null;
- const start=new Date(r.drawDate+'T00:00:00Z');
- if(!Number.isFinite(start.getTime())||start.toISOString().slice(0,10)!==r.drawDate||!policy.days.includes(start.getUTCDay()))return null;
- const dates=[];
- if(r.subscription===0){if(r.drawCount!==1)return null;dates.push(r.drawDate);}
- else if(r.subscription===1||(r.subscription===2&&policy.twoWeeks===true)){
-  const remaining=(7-start.getUTCDay())%7+(r.subscription===2?7:0);
-  for(let offset=0;offset<=remaining;offset++){
-   const d=new Date(start.getTime()+offset*86400000);
-   if(policy.days.includes(d.getUTCDay()))dates.push(d.toISOString().slice(0,10));
-  }
-  if(dates.length!==r.drawCount)return null;
- }else return null;
- return dates.every(d=>d>=policy.from&&d<=policy.to)?dates:null;
+// Calendar resolution and price are independent from the presence of official results.
+function resolvePassDates(r,game){
+ if(!r||!Number.isSafeInteger(r.drawCount)||r.drawCount<1)return null;
+ const dates=LotoScanRules.passDays(game,r.drawDate,r.subscription);
+ return dates?.length===r.drawCount?dates:null;
 }
-const PRIMITIVA_PASS_POLICY=Object.freeze({days:[1,4,6],twoWeeks:true,from:'2026-01-01',to:'2026-12-31'});
-function primitivaPassDates(r){return resolvePassDates(r,PRIMITIVA_PASS_POLICY);}
-function primitivaQRPrice(r){
- const dates=primitivaPassDates(r);
- if(!dates||!Number.isInteger(r.combinationCount)||r.combinationCount<1)return null;
- // SELAE Joker: 1 EUR per receipt and draw, not per equivalent bet.
- // The selected Joker option establishes the tariff; code validity is checked separately.
- return dates.length*100*(r.combinationCount+(r.complements.joker===null?0:1));
-}
+function primitivaPassDates(r){return resolvePassDates(r,'primitiva');}
+function primitivaQRPrice(r){return LotoScanRules.passPrice('primitiva',primitivaPassDates(r),r.combinationCount,r.complements.joker!==null)?.cents??null;}
 function expandPrimitivaRows(r){
  if(r.modality!=='multiple')return r.selections.map(s=>s.main.slice());
  const main=r.selections[0].main.slice(),out=[];
@@ -1663,7 +1683,7 @@ function settlePrimitivaPass(r,history,check){
     const v=Math.round(c.amount*100);
     if(!Number.isSafeInteger(v)||v<0||Math.abs(c.amount*100-v)>0.00001||typeof c.label!=='string')return pending('Importe unitario no válido.');
     sum+=v;
-    if(/^Reintegro\b/i.test(c.label)){if(v!==100)return pending('Importe del reintegro no verificado.');refundCount++;}
+    if(/^Reintegro\b/i.test(c.label)){if(v!==LotoScanRules.at('primitiva',date)?.unitCents)return pending('Importe del reintegro no verificado.');refundCount++;}
     else if(/^Joker\b/.test(c.label)){if(i!==0)return pending('Joker duplicado.');components.push(c);}
     else if(/^Apuesta 1 · /.test(c.label)){
      const label=c.label.replace(/^Apuesta 1 · /,'');
@@ -1675,7 +1695,7 @@ function settlePrimitivaPass(r,history,check){
    cents+=sum;
   }
   if(refundCount!==0&&refundCount!==rows.length)return pending('Reintegro incompleto.');
-  if(refundCount)components.push({label:'Reintegro · resguardo',amount:refundCount});
+  if(refundCount)components.push({label:'Reintegro · resguardo',amount:refundCount*LotoScanRules.at('primitiva',date).unitCents/100});
   for(const [label,g] of groups)components.push({label:g.n+' × '+label,amount:g.n*g.cents/100});
   return {date,state:cents>0?'won':components.length?'matched_unpaid':'lost',prize:cents/100,components,draw};
  });
@@ -1724,9 +1744,8 @@ function renderPrimitivaPassResult(r,result,loading=false){
  el('resultBreakdown').hidden=!detail.childNodes.length;
  el('review').textContent=loading?'':(result?.message||'');
 }
-const EURODREAMS_PASS_POLICY=Object.freeze({days:[1,4],from:'2026-01-01',to:'2026-12-31'});
-function euroDreamsDates(r){return resolvePassDates(r,EURODREAMS_PASS_POLICY);}
-function euroDreamsPrice(r){const dates=euroDreamsDates(r);return dates?dates.length*r.combinationCount*250:null;}
+function euroDreamsDates(r){return resolvePassDates(r,'eurodreams');}
+function euroDreamsPrice(r){return LotoScanRules.passPrice('eurodreams',euroDreamsDates(r),r.combinationCount)?.cents??null;}
 function specialBall(label,value,variant='outline'){
  const group=resultNode('div','row'),ball=resultNode('span','summaryBall '+variant,String(value));
  ball.setAttribute('aria-label',label+': '+value);group.append(resultNode('small','',label),ball);return group;
