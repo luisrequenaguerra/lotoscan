@@ -916,11 +916,13 @@
     },
     {
       "evidence": [
-        "confirmed_calendar"
+        "confirmed_calendar",
+        "observed_response"
       ],
-      "status": "temporary_error",
+      "status": "publication_pending",
       "last_attempt": "2026-12-03T20:54:54.709339+01:00",
       "http_attempts": 1,
+      "observed_id": "1330407081",
       "game": "QGOL",
       "date": "2026-12-02"
     },
