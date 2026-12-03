@@ -12737,6 +12737,158 @@
           "endpoint": "fechav3",
           "provider": "SELAE"
         }
+      },
+      "2026-12-02": {
+        "draw": {
+          "date": "2026-12-02",
+          "game_id": "QGOL",
+          "id_sorteo": "1330407081",
+          "jornada": "28",
+          "temporada": "2026-2027"
+        },
+        "issues": [],
+        "prizes": [
+          {
+            "amount_eur": "63366",
+            "category_code": 1,
+            "category_label": "1ª  (6 Aciertos) ",
+            "product": "QGOL",
+            "raw": {
+              "categoria": 1,
+              "ganadores": "1",
+              "premio": "63366",
+              "tipo": "1ª  (6 Aciertos) "
+            },
+            "raw_amount": "63366",
+            "winners": "1",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "230.7",
+            "category_code": 2,
+            "category_label": "2ª  (5 Aciertos) ",
+            "product": "QGOL",
+            "raw": {
+              "categoria": 2,
+              "ganadores": "32",
+              "premio": "230,7",
+              "tipo": "2ª  (5 Aciertos) "
+            },
+            "raw_amount": "230,7",
+            "winners": "32",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "14.58",
+            "category_code": 3,
+            "category_label": "3ª  (4 Aciertos) ",
+            "product": "QGOL",
+            "raw": {
+              "categoria": 3,
+              "ganadores": "450",
+              "premio": "14,58",
+              "tipo": "3ª  (4 Aciertos) "
+            },
+            "raw_amount": "14,58",
+            "winners": "450",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "1.81",
+            "category_code": 4,
+            "category_label": "4ª  (3 Aciertos) ",
+            "product": "QGOL",
+            "raw": {
+              "categoria": 4,
+              "ganadores": "3633",
+              "premio": "1,81",
+              "tipo": "4ª  (3 Aciertos) "
+            },
+            "raw_amount": "1,81",
+            "winners": "3633",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "1.07",
+            "category_code": 5,
+            "category_label": "5ª  (2 Aciertos) ",
+            "product": "QGOL",
+            "raw": {
+              "categoria": 5,
+              "ganadores": "15350",
+              "premio": "1,07",
+              "tipo": "5ª  (2 Aciertos) "
+            },
+            "raw_amount": "1,07",
+            "winners": "15350",
+            "winners_europe": null
+          }
+        ],
+        "result": {
+          "complementary": null,
+          "dream": null,
+          "elige8": null,
+          "joker": null,
+          "key_number": null,
+          "matches": [
+            {
+              "local": "Real Sociedad",
+              "marcador": "0 - 4",
+              "signo": "0-M",
+              "visitante": "Real Madrid"
+            },
+            {
+              "local": "Albacete",
+              "marcador": "2 - 1",
+              "signo": "2-1",
+              "visitante": "Las Palmas"
+            },
+            {
+              "local": "Cd Extremadura",
+              "marcador": "1 - 3",
+              "signo": "1-M",
+              "visitante": "Betis"
+            },
+            {
+              "local": "Cd Numancia",
+              "marcador": "0 - 2",
+              "signo": "0-2",
+              "visitante": "Athletic Club"
+            },
+            {
+              "local": "Sestao Rc",
+              "marcador": "1 - 2",
+              "signo": "1-2",
+              "visitante": "Villarreal"
+            },
+            {
+              "local": "Barcelona",
+              "marcador": "2 - 1",
+              "signo": "2-1",
+              "visitante": "At. Madrid"
+            }
+          ],
+          "millon": null,
+          "numbers": [],
+          "pleno_15": null,
+          "quiniela_signs": [],
+          "quinigol_scores": [
+            "0M",
+            "21",
+            "1M",
+            "02",
+            "12",
+            "21"
+          ],
+          "races": [],
+          "raw_combination": " 0M - 21 - 1M - 02 - 12 - 21",
+          "reintegro": null,
+          "stars": []
+        },
+        "source": {
+          "endpoint": "fechav3",
+          "provider": "SELAE"
+        }
       }
     },
     "QUPL": {
