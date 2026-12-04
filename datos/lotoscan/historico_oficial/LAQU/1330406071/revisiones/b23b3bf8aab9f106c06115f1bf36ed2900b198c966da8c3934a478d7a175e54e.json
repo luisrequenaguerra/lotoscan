@@ -1,0 +1,159 @@
+{
+  "anyo": "2026",
+  "apuestas": "944811",
+  "cdc": "13304",
+  "combinacion": "2 - 1 - 1 - 2 - 2 - 1 - 2 - X - 2 - 2 - 2 - 1 - 2 - 2 - 21",
+  "dia_semana": "miércoles",
+  "elige8": {
+    "activo": "1",
+    "gameid": "ELG8",
+    "relsorteoid_asociado": "1330413071"
+  },
+  "escrutinio": [
+    {
+      "categoria": 1,
+      "ganadores": "4",
+      "premio": "13286,41",
+      "tipo": "Pleno al 15 "
+    },
+    {
+      "categoria": 2,
+      "ganadores": "31",
+      "premio": "3657,33",
+      "tipo": "1ª (14 Aciertos) "
+    },
+    {
+      "categoria": 3,
+      "ganadores": "1167",
+      "premio": "45,54",
+      "tipo": "2ª (13 Aciertos) "
+    },
+    {
+      "categoria": 4,
+      "ganadores": "12143",
+      "premio": "8,75",
+      "tipo": "3ª (12 Aciertos) "
+    },
+    {
+      "categoria": 5,
+      "ganadores": "55696",
+      "premio": "0",
+      "tipo": "4ª (11 Aciertos) "
+    },
+    {
+      "categoria": 6,
+      "ganadores": "145706",
+      "premio": "0",
+      "tipo": "5ª (10 Aciertos) "
+    }
+  ],
+  "escrutinioElige8": [
+    {
+      "categoria": 1,
+      "ganadores": "2258",
+      "premio": "7,15",
+      "tipo": "8 Acertados 8 "
+    }
+  ],
+  "fecha_sorteo": "2026-12-02 22:55:00",
+  "fondo_bote": "0",
+  "game_id": "LAQU",
+  "id_sorteo": "1330406071",
+  "jornada": "26",
+  "partidos": [
+    {
+      "local": "Real Sociedad (m)",
+      "marcador": "0 - 4",
+      "signo": "2 ",
+      "visitante": "Real Madrid (m)"
+    },
+    {
+      "local": "Albacete (m)",
+      "marcador": "2 - 1",
+      "signo": "1 ",
+      "visitante": "Las Palmas (m)"
+    },
+    {
+      "local": "Fc Cartagena (m)",
+      "marcador": "4 - 3",
+      "signo": "1 ",
+      "visitante": "Elche (m)"
+    },
+    {
+      "local": "Cd Extremadura (m)",
+      "marcador": "1 - 3",
+      "signo": "2 ",
+      "visitante": "Betis (m)"
+    },
+    {
+      "local": "Cd Numancia (m)",
+      "marcador": "0 - 2",
+      "signo": "2 ",
+      "visitante": "Athletic Club (m)"
+    },
+    {
+      "local": "Mirandés (m)",
+      "marcador": "5 - 4",
+      "signo": "1 ",
+      "visitante": "Leganés (m)"
+    },
+    {
+      "local": "Almería (m)",
+      "marcador": "0 - 2",
+      "signo": "2 ",
+      "visitante": "Granada (m)"
+    },
+    {
+      "local": "Cf Rayo Majadahonda (m)",
+      "marcador": "1 - 1",
+      "signo": "X ",
+      "visitante": "Mallorca (m)"
+    },
+    {
+      "local": "Sestao Rc (m)",
+      "marcador": "1 - 2",
+      "signo": "2 ",
+      "visitante": "Villarreal (m)"
+    },
+    {
+      "local": "Cd Atlético Paso (m)",
+      "marcador": "1 - 8",
+      "signo": "2 ",
+      "visitante": "Sevilla (m)"
+    },
+    {
+      "local": "Sd Amorebieta (m)",
+      "marcador": "0 - 3",
+      "signo": "2 ",
+      "visitante": "Osasuna (m)"
+    },
+    {
+      "local": "R. Zaragoza (m)",
+      "marcador": "5 - 0",
+      "signo": "1 ",
+      "visitante": "Burgos (m)"
+    },
+    {
+      "local": "Cd Coria (m)",
+      "marcador": "0 - 2",
+      "signo": "2 ",
+      "visitante": "Málaga (m)"
+    },
+    {
+      "local": "R Jaén Cf (m)",
+      "marcador": "0 - 2",
+      "signo": "2 ",
+      "visitante": "Valencia (m)"
+    },
+    {
+      "local": "Barcelona (m)",
+      "marcador": "2 - 1",
+      "signo": "2-1",
+      "visitante": "At. Madrid (m)"
+    }
+  ],
+  "premio_bote": "0",
+  "premios": "389734",
+  "recaudacion": "708608",
+  "temporada": "2026-2027"
+}

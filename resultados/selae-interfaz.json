@@ -11377,6 +11377,254 @@
           "endpoint": "fechav3",
           "provider": "SELAE"
         }
+      },
+      "2026-12-02": {
+        "draw": {
+          "date": "2026-12-02",
+          "game_id": "LAQU",
+          "id_sorteo": "1330406071",
+          "jornada": "26",
+          "temporada": "2026-2027"
+        },
+        "issues": [],
+        "prizes": [
+          {
+            "amount_eur": "13286.41",
+            "category_code": 1,
+            "category_label": "Pleno al 15 ",
+            "product": "LAQU",
+            "raw": {
+              "categoria": 1,
+              "ganadores": "4",
+              "premio": "13286,41",
+              "tipo": "Pleno al 15 "
+            },
+            "raw_amount": "13286,41",
+            "winners": "4",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "3657.33",
+            "category_code": 2,
+            "category_label": "1ª (14 Aciertos) ",
+            "product": "LAQU",
+            "raw": {
+              "categoria": 2,
+              "ganadores": "31",
+              "premio": "3657,33",
+              "tipo": "1ª (14 Aciertos) "
+            },
+            "raw_amount": "3657,33",
+            "winners": "31",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "45.54",
+            "category_code": 3,
+            "category_label": "2ª (13 Aciertos) ",
+            "product": "LAQU",
+            "raw": {
+              "categoria": 3,
+              "ganadores": "1167",
+              "premio": "45,54",
+              "tipo": "2ª (13 Aciertos) "
+            },
+            "raw_amount": "45,54",
+            "winners": "1167",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "8.75",
+            "category_code": 4,
+            "category_label": "3ª (12 Aciertos) ",
+            "product": "LAQU",
+            "raw": {
+              "categoria": 4,
+              "ganadores": "12143",
+              "premio": "8,75",
+              "tipo": "3ª (12 Aciertos) "
+            },
+            "raw_amount": "8,75",
+            "winners": "12143",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "0",
+            "category_code": 5,
+            "category_label": "4ª (11 Aciertos) ",
+            "product": "LAQU",
+            "raw": {
+              "categoria": 5,
+              "ganadores": "55696",
+              "premio": "0",
+              "tipo": "4ª (11 Aciertos) "
+            },
+            "raw_amount": "0",
+            "winners": "55696",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "0",
+            "category_code": 6,
+            "category_label": "5ª (10 Aciertos) ",
+            "product": "LAQU",
+            "raw": {
+              "categoria": 6,
+              "ganadores": "145706",
+              "premio": "0",
+              "tipo": "5ª (10 Aciertos) "
+            },
+            "raw_amount": "0",
+            "winners": "145706",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "7.15",
+            "category_code": 1,
+            "category_label": "8 Acertados 8 ",
+            "product": "ELIGE8",
+            "raw": {
+              "categoria": 1,
+              "ganadores": "2258",
+              "premio": "7,15",
+              "tipo": "8 Acertados 8 "
+            },
+            "raw_amount": "7,15",
+            "winners": "2258",
+            "winners_europe": null
+          }
+        ],
+        "result": {
+          "complementary": null,
+          "dream": null,
+          "elige8": {
+            "activo": "1",
+            "gameid": "ELG8",
+            "relsorteoid_asociado": "1330413071"
+          },
+          "joker": null,
+          "key_number": null,
+          "matches": [
+            {
+              "local": "Real Sociedad (m)",
+              "marcador": "0 - 4",
+              "signo": "2 ",
+              "visitante": "Real Madrid (m)"
+            },
+            {
+              "local": "Albacete (m)",
+              "marcador": "2 - 1",
+              "signo": "1 ",
+              "visitante": "Las Palmas (m)"
+            },
+            {
+              "local": "Fc Cartagena (m)",
+              "marcador": "4 - 3",
+              "signo": "1 ",
+              "visitante": "Elche (m)"
+            },
+            {
+              "local": "Cd Extremadura (m)",
+              "marcador": "1 - 3",
+              "signo": "2 ",
+              "visitante": "Betis (m)"
+            },
+            {
+              "local": "Cd Numancia (m)",
+              "marcador": "0 - 2",
+              "signo": "2 ",
+              "visitante": "Athletic Club (m)"
+            },
+            {
+              "local": "Mirandés (m)",
+              "marcador": "5 - 4",
+              "signo": "1 ",
+              "visitante": "Leganés (m)"
+            },
+            {
+              "local": "Almería (m)",
+              "marcador": "0 - 2",
+              "signo": "2 ",
+              "visitante": "Granada (m)"
+            },
+            {
+              "local": "Cf Rayo Majadahonda (m)",
+              "marcador": "1 - 1",
+              "signo": "X ",
+              "visitante": "Mallorca (m)"
+            },
+            {
+              "local": "Sestao Rc (m)",
+              "marcador": "1 - 2",
+              "signo": "2 ",
+              "visitante": "Villarreal (m)"
+            },
+            {
+              "local": "Cd Atlético Paso (m)",
+              "marcador": "1 - 8",
+              "signo": "2 ",
+              "visitante": "Sevilla (m)"
+            },
+            {
+              "local": "Sd Amorebieta (m)",
+              "marcador": "0 - 3",
+              "signo": "2 ",
+              "visitante": "Osasuna (m)"
+            },
+            {
+              "local": "R. Zaragoza (m)",
+              "marcador": "5 - 0",
+              "signo": "1 ",
+              "visitante": "Burgos (m)"
+            },
+            {
+              "local": "Cd Coria (m)",
+              "marcador": "0 - 2",
+              "signo": "2 ",
+              "visitante": "Málaga (m)"
+            },
+            {
+              "local": "R Jaén Cf (m)",
+              "marcador": "0 - 2",
+              "signo": "2 ",
+              "visitante": "Valencia (m)"
+            },
+            {
+              "local": "Barcelona (m)",
+              "marcador": "2 - 1",
+              "signo": "2-1",
+              "visitante": "At. Madrid (m)"
+            }
+          ],
+          "millon": null,
+          "numbers": [],
+          "pleno_15": "21",
+          "quiniela_signs": [
+            "2",
+            "1",
+            "1",
+            "2",
+            "2",
+            "1",
+            "2",
+            "X",
+            "2",
+            "2",
+            "2",
+            "1",
+            "2",
+            "2"
+          ],
+          "quinigol_scores": [],
+          "races": [],
+          "raw_combination": "2 - 1 - 1 - 2 - 2 - 1 - 2 - X - 2 - 2 - 2 - 1 - 2 - 2 - 21",
+          "reintegro": null,
+          "stars": []
+        },
+        "source": {
+          "endpoint": "fechav3",
+          "provider": "SELAE"
+        }
       }
     },
     "LOTU": {
