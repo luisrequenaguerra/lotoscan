@@ -296,9 +296,10 @@
     {
       "evidence": [
         "fixed_calendar",
-        "observed_response"
+        "observed_response",
+        "historical_identity"
       ],
-      "status": "publication_pending",
+      "status": "published_complete",
       "last_attempt": "2026-12-04T22:24:42.461083+01:00",
       "http_attempts": 3,
       "observed_id": "1330601338",
