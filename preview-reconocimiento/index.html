@@ -2318,6 +2318,215 @@ function effectiveLototurfHorse(horse,participants){
  for(let i=0;i<12;i++){const n=(horse-1-i+12)%12+1;if(active.has(n))return n;}
  return null;
 }
+// Archivo local de documentos SELAE, revisado 04/12/2026.
+// Los inscritos y retirados anunciados NO constituyen un acta de salida definitiva.
+// Un array de retiradas vacío solo indica que no se ha archivado ningún aviso.
+const HIPICA_DOCUMENTS={
+ "2026-11-22": {
+  "date": "2026-11-22",
+  "jornada": 73,
+  "season": 2026,
+  "programs": {
+   "4": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ]
+  },
+  "sources": [
+   {
+    "kind": "program",
+    "url": "https://www.loteriasyapuestas.es/f/loterias/documentos/Lototurf/Programas%20de%20carreras/Temporada%202026/Programa%20LT%2073.pdf",
+    "races": [
+     4
+    ]
+   },
+   {
+    "kind": "withdrawals",
+    "url": "https://www.loteriasyapuestas.es/f/loterias/documentos/Apuestas_H%C3%ADpicas/Caballos%20retirados/Temporada%202026/Caballos%20Retirados%2073%202026.pdf",
+    "published": "2026-11-21"
+   }
+  ],
+  "withdrawals": [
+   {
+    "race": 3,
+    "horse": 5,
+    "announced": "2026-11-21"
+   }
+  ],
+  "final": {}
+ },
+ "2026-11-29": {
+  "date": "2026-11-29",
+  "jornada": 74,
+  "season": 2026,
+  "programs": {
+   "4": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ]
+  },
+  "sources": [
+   {
+    "kind": "program",
+    "url": "https://www.loteriasyapuestas.es/f/loterias/documentos/Lototurf/Programas%20de%20carreras/Temporada%202026/Programa%20LT%2074.pdf",
+    "races": [
+     4
+    ]
+   }
+  ],
+  "withdrawals": [],
+  "final": {}
+ },
+ "2026-12-06": {
+  "date": "2026-12-06",
+  "jornada": 75,
+  "season": 2026,
+  "programs": {
+   "1": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "2": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "3": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "4": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+   ],
+   "5": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ]
+  },
+  "sources": [
+   {
+    "kind": "program",
+    "url": "https://www.loteriasyapuestas.es/f/loterias/documentos/Lototurf/Programas%20de%20carreras/Temporada%202026/Programa%20LT%2075.pdf",
+    "races": [
+     4
+    ]
+   },
+   {
+    "kind": "program",
+    "url": "https://www.loteriasyapuestas.es/f/loterias/documentos/Qu%C3%ADntuple%20Plus/Programas%20de%20carreras/Temporada%202026/PROGRAMA_DE_CARRERAS_APUESTA_H%C3%8DPICA_06_12_26.pdf",
+    "races": [
+     1,
+     2,
+     3,
+     4,
+     5
+    ]
+   },
+   {
+    "kind": "withdrawals",
+    "url": "https://www.loteriasyapuestas.es/f/loterias/documentos/Apuestas_H%C3%ADpicas/Caballos%20retirados/Temporada%202026/Caballos%20Retirados%2075_2%202026.pdf",
+    "published": "2026-12-04"
+   }
+  ],
+  "withdrawals": [
+   {
+    "race": 2,
+    "horse": 5,
+    "announced": "2026-12-04"
+   },
+   {
+    "race": 3,
+    "horse": 3,
+    "announced": "2026-12-01"
+   }
+  ],
+  "final": {}
+ }
+};
+function hipicaSource(url){return typeof url==='string'&&/^https:\/\/www\.loteriasyapuestas\.es\/f\/loterias\/documentos\/[A-Za-z0-9_%./-]+\.pdf$/.test(url)&&!url.includes('..');}
+function hipicaDorsals(a,max){return Array.isArray(a)&&a.length>0&&a.length<=max&&new Set(a).size===a.length&&a.every(n=>Number.isInteger(n)&&n>=1&&n<=max);}
+function hipicaRaceRecord(date,race,archive=HIPICA_DOCUMENTS){
+ const doc=archive?.[date];if(!doc||doc.date!==date||doc.season!==Number(date.slice(0,4))||!Number.isInteger(doc.jornada)||doc.jornada<1||!Number.isInteger(race)||race<1||race>5||!Array.isArray(doc.sources)||!doc.sources.length||doc.sources.some(x=>!hipicaSource(x.url))||!Array.isArray(doc.withdrawals))return null;
+ const max=20,program=doc.programs?.[race]??null;
+ if(program!==null&&(!hipicaDorsals(program,max)||!doc.sources.some(x=>x.kind==='program'&&x.races?.includes(race))))return null;
+ const notices=doc.withdrawals.filter(x=>x.race===race);
+ if(notices.some(x=>!Number.isInteger(x.horse)||x.horse<1||x.horse>max||!LotoScanRules.dateOf(x.announced)||x.announced>date||program&&!program.includes(x.horse)||!doc.sources.some(y=>y.kind==='withdrawals'&&LotoScanRules.dateOf(y.published)&&y.published>=x.announced)))return null;
+ const withdrawn=[...new Set(notices.map(x=>x.horse))];
+ const final=doc.final?.[race]??null;
+ if(final!==null){
+  // Final evidence must explicitly record effective starters and all winning dorsals.
+  // Never infer it from a program or an incomplete withdrawal notice.
+  if(final.status!=='final'||final.method!=='race'||!hipicaSource(final.source)||!LotoScanRules.dateOf(final.confirmed)||final.confirmed<date||!hipicaDorsals(final.participants,max)||!hipicaDorsals(final.winners,max)||final.winners.some(n=>!final.participants.includes(n))||program&&final.participants.some(n=>!program.includes(n))||withdrawn.some(n=>final.participants.includes(n)))return null;
+ }
+ return {date,race,jornada:doc.jornada,program,withdrawn,notices,final,sources:doc.sources};
+}
+function hipicaPredecessor(horse,participants,max,excluded=null){
+ if(!Number.isInteger(horse)||horse<1||horse>max||!hipicaDorsals(participants,max))return null;
+ for(let i=0;i<max;i++){const n=(horse-1-i+max)%max+1;if(n!==excluded&&participants.includes(n))return n;}return null;
+}
+// Rules 10.2 and 22.2 share predecessor semantics. Quintuple fifth race
+// resolves the first position first, avoiding the original second pick, then the second.
+function hipicaFifthPair(first,second,participants,max=20){
+ if(first===second||!Number.isInteger(first)||!Number.isInteger(second)||first<1||second<1||first>max||second>max||!hipicaDorsals(participants,max)||participants.length<2)return null;
+ const a=participants.includes(first)?first:hipicaPredecessor(first,participants,max,second);
+ const b=participants.includes(second)&&second!==a?second:hipicaPredecessor(second,participants,max,a);
+ return a!==null&&b!==null&&a!==b?[a,b]:null;
+}
+function lototurfRaceEvidence(date,officialHorse,archive=HIPICA_DOCUMENTS){
+ const rec=hipicaRaceRecord(date,4,archive);
+ if(!rec)return {status:'missing',record:null,evidence:null};
+ if(rec.program&&!rec.program.includes(officialHorse)||rec.withdrawn.includes(officialHorse))return {status:'conflict',record:rec,evidence:null};
+ if(rec.final){
+  if(!rec.final.winners.includes(officialHorse)||rec.final.participants.some(n=>n>12))return {status:'conflict',record:rec,evidence:null};
+  return {status:'final',record:rec,evidence:{participants:rec.final.participants,winners:rec.final.winners}};
+ }
+ return {status:'partial',record:rec,evidence:null};
+}
 function settleLototurf(r,history,raceEvidence={}){
  const pending=(message,draw=null,components=[])=>({state:'pending',message,draw,components}),bets=expandLototurf(r);
  if(!bets)return pending('Resguardo no verificable.');
@@ -2330,7 +2539,9 @@ function settleLototurf(r,history,raceEvidence={}){
  const money=p=>/^\d+(?:\.\d{1,2})?$/.test(String(p?.amount_eur))&&Number.isSafeInteger(Math.round(Number(p.amount_eur)*100))?Math.round(Number(p.amount_eur)*100):null;
  const rows=draw.prizes.filter(p=>p?.product==='LOTU'),labels=[/6\s*Números\s*\+\s*Caballo/i,/\(6\s*Números\)/i,/5\s*Números\s*\+\s*Caballo/i,/\(5\s*Números\)/i,/4\s*Números\s*\+\s*Caballo/i,/\(4\s*Números\)/i,/3\s*Números\s*\+\s*Caballo/i,/^Reintegro\s*$/i];
  if(rows.length!==8||rows.some((p,i)=>Number(p.category_code)!==i+1||!labels[i].test(p.category_label||'')||money(p)===null||!/^\d+$/.test(String(p.winners))||Number(p.winners)===0&&money(p)>0||i<7&&money(p)>0&&money(p)<150)||money(rows[7])!==rule.unitCents)return pending('Categorías o importes oficiales incoherentes.',draw);
- const evidence=raceEvidence[r.drawDate],hasEvidence=evidence!=null;
+ const archived=lototurfRaceEvidence(r.drawDate,w.complementary);
+ if(archived.status==='conflict')return pending('La documentación hípica contradice el escrutinio oficial.',draw);
+ const evidence=raceEvidence[r.drawDate]??archived.evidence,hasEvidence=evidence!=null;
  if(hasEvidence&&(!lototurfInts(evidence.participants,1,12,1,12)||!lototurfInts(evidence.winners,1,12,1,12)||!evidence.winners.includes(w.complementary)||!evidence.winners.every(n=>evidence.participants.includes(n))))return pending('Datos de carrera incoherentes.',draw);
  const counts=Array(8).fill(0);let uncertain=0;
  for(const b of bets){
@@ -2347,7 +2558,7 @@ function settleLototurf(r,history,raceEvidence={}){
   if(r.amountCents!==null&&r.amountCents!==cents)return pending('El importe indicado no coincide con la tarifa; reintegro pendiente de verificar.',draw,components);
   components.push({label:'Reintegro del resguardo',amount:cents/100});
  }
- if(uncertain)return pending('Falta contrastar participantes y retiradas de la cuarta carrera ('+uncertain+' combinaciones). Se muestran únicamente importes parciales; no es un resultado definitivo.',draw,components);
+ if(uncertain)return pending((archived.status==='partial'?'Programa oficial archivado, pero falta la confirmación final de participantes y posibles empates de la cuarta carrera.':'Falta contrastar participantes y retiradas de la cuarta carrera.')+' '+uncertain+' combinaciones pendientes. Se muestran únicamente importes parciales; no es un resultado definitivo.',draw,components);
  const cents=components.reduce((n,c)=>n+Math.round(c.amount*100),0);
  return {state:cents>0?'won':components.length?'matched_unpaid':'lost',prize:cents/100,draw,components,message:'Estimación con el escrutinio oficial. No verifica la autenticidad del resguardo.'};
 }
@@ -2374,14 +2585,14 @@ function lototurfTicket(container,r){container.replaceChildren();for(const [i,x]
 function lototurfMeta(container,r){container.replaceChildren(specialBall('Reintegro',r.complements.reintegro));for(const [k,v] of [['Combinaciones',r.combinationCount],receiptPriceRow(r)]){const row=resultNode('div','row');row.append(resultNode('small','',k),resultNode('strong','',v));container.append(row);}}
 function showLototurfSummary(r){
  el('summaryOrigin').textContent=qrReceipt?'RESGUARDO RECONOCIDO':'RESGUARDO INTRODUCIDO';el('summaryTitle').textContent='Lototurf.';el('summaryDate').textContent=r.drawDate.split('-').reverse().join('/')+(r.drawCode?' · Sorteo '+r.drawCode:'');
- lototurfTicket(el('summaryBets'),r);lototurfMeta(el('summaryMeta'),r);el('summaryReviewNote').textContent='Comprueba números, caballos, reintegro y fecha.';el('editReceipt').hidden=false;el('confirmSummary').hidden=false;el('openManual').hidden=true;setPreviewScreen('receiptSummary');
+ lototurfTicket(el('summaryBets'),r);lototurfMeta(el('summaryMeta'),r);el('summaryReviewNote').textContent='Comprueba números, caballos, reintegro y fecha.'+(hipicaRaceRecord(r.drawDate,4)?' Programa oficial archivado; no confirma los participantes efectivos.':'');el('editReceipt').hidden=false;el('confirmSummary').hidden=false;el('openManual').hidden=true;setPreviewScreen('receiptSummary');
 }
 function renderLototurfResult(r,result,loading=false){
  const p=resultPresentation(result);el('resultHero').dataset.tone=result?.state==='matched_unpaid'?'lost':p.tone;el('resultSymbol').textContent=result?.state==='matched_unpaid'?'×':p.symbol;el('resultHeading').textContent=loading?'Comprobando…':result?.state==='matched_unpaid'?'Coincidencia sin premio abonable':p.label;el('resultAmount').hidden=p.amount===null;el('resultAmount').textContent=p.amount===null?'':euro.format(p.amount);el('resultDetail').textContent=loading?'Consultando histórico de LotoScan.':p.detail;el('resultEdit').hidden=false;
  const t=el('resultTicket');t.replaceChildren(resultNode('h2','','Lototurf.'),resultNode('small','',r.drawDate));const bets=resultNode('div',''),meta=resultNode('div','summaryMeta');lototurfTicket(bets,r);lototurfMeta(meta,r);t.append(bets,meta);
  const w=result?.draw?.result;el('resultWinning').hidden=!w;el('winningBalls').replaceChildren();el('winningMillion').hidden=true;
  if(w){const balls=resultNode('div','summaryBalls');for(const n of w.numbers)balls.append(resultNode('span','summaryBall'+(r.selections.some(x=>x.main.includes(n))?' hit':''),n));el('winningBalls').append(balls,specialBall('Caballo',w.complementary),specialBall('Reintegro',w.reintegro,'secondary'));}
- const detail=el('resultComponents');detail.replaceChildren();if(result?.state==='pending'&&result.components?.length)detail.append(resultNode('small','','Importes parciales · no definitivos'));for(const item of result?.components||[]){const row=resultNode('div','row');row.append(resultNode('span','',item.label),resultNode('strong','',euro.format(item.amount)));detail.append(row);}el('resultBreakdown').hidden=!detail.childNodes.length;el('review').textContent=loading?'':result?.message||'';
+ const detail=el('resultComponents');detail.replaceChildren();if(result?.state==='pending'&&result.components?.length)detail.append(resultNode('small','','Importes parciales · no definitivos'));const doc=hipicaRaceRecord(r.drawDate,4);if(!loading&&doc){const info=resultNode('div','summaryMeta');info.append(resultNode('strong','','Documentación SELAE · Jornada '+doc.jornada),resultNode('small','',doc.program?'Dorsales programados: '+doc.program.join(', '):'Programa no archivado'),resultNode('small','',doc.withdrawn.length?'Retiradas anunciadas en 4ª carrera: '+doc.withdrawn.join(', '):'Sin aviso de retirada de 4ª carrera archivado (no equivale a ninguna retirada).'),resultNode('small','',doc.final?'Evidencia final archivada.':'Participantes efectivos pendientes de confirmar.'));for(const src of doc.sources.filter(x=>x.kind==='withdrawals'||x.kind==='program'&&x.races?.includes(4))){const a=resultNode('a','',src.kind==='withdrawals'?'Aviso oficial de retiradas':'Programa oficial');a.href=src.url;a.target='_blank';a.rel='noopener noreferrer';info.append(a);}detail.append(info);}for(const item of result?.components||[]){const row=resultNode('div','row');row.append(resultNode('span','',item.label),resultNode('strong','',euro.format(item.amount)));detail.append(row);}el('resultBreakdown').hidden=!detail.childNodes.length;el('review').textContent=loading?'':result?.message||'';
 }
 function specialBall(label,value,variant='outline'){
  const group=resultNode('div','row'),ball=resultNode('span','summaryBall '+variant,String(value));
