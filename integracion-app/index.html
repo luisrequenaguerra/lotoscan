@@ -4675,6 +4675,14 @@ for(const id of ['date','million','refund','price','primiJoker'])el(id).addEvent
 function createOriginalUI({getGames,getNational,open,begin,labels}){
  let tickets=[],LNAC_DRAWS_066={},OFFICIAL_DRAWS_UI={},officialUiState='';
  const GAME_DEFS=Object.fromEntries(Object.entries(labels).map(([k,label])=>[k,{label}]));
+ // A historic LOTU marker concerns C/R interpretation, not missing publication.
+ function displayableDraw(code,draw){
+  if(!Array.isArray(draw?.issues))return false;
+  if(code!=='LOTU')return draw.issues.length===0;
+  if(draw.issues.some(x=>x!=='lototurf_C_R_semantics_pending_validation'))return false;
+  const w=draw.result,raw=/^\s*(\d{1,2}(?:\s*-\s*\d{1,2}){5})\s+C\((\d{1,2})\)\s+R\((\d)\)\s*$/.exec(w?.raw_combination||'');
+  return !!raw&&Array.isArray(w.numbers)&&w.numbers.length===6&&new Set(w.numbers).size===6&&w.numbers.every(n=>Number.isInteger(n)&&n>=1&&n<=31)&&Number.isInteger(w.complementary)&&w.complementary>=1&&w.complementary<=12&&Number.isInteger(w.reintegro)&&w.reintegro>=0&&w.reintegro<=9&&Number(raw[2])===w.complementary&&Number(raw[3])===w.reintegro&&raw[1].split('-').map(Number).sort((a,b)=>a-b).join(',')===w.numbers.slice().sort((a,b)=>a-b).join(',');
+ }
  const checkTicket38=t=>t.result;
  function openTicket(i){const t=tickets.find(t=>t.id===i);if(t)open(t.recordId);}
  function openGameForm(game){begin(game==='quintuple_plus'?'quintuple':game);}
@@ -4720,7 +4728,7 @@ function drawsEsc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<
 function drawsBall(v,extra=false,pad=true){return '<span class="draws-ball'+(extra?' extra':'')+'">'+drawsEsc(pad?String(v).padStart(2,'0'):String(v))+'</span>'}
 function drawsLatestCard(code,name){
  const catalog=OFFICIAL_DRAWS_UI[code]||{};
- const dates=Object.keys(catalog).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&catalog[d]?.result&&catalog[d]?.source?.provider==='SELAE'&&catalog[d]?.draw?.date===d&&catalog[d]?.draw?.game_id===code&&Array.isArray(catalog[d]?.issues)&&!catalog[d].issues.length).sort().reverse();
+ const dates=Object.keys(catalog).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&catalog[d]?.result&&catalog[d]?.source?.provider==='SELAE'&&catalog[d]?.draw?.date===d&&catalog[d]?.draw?.game_id===code&&displayableDraw(code,catalog[d])).sort().reverse();
  const date=dates[0],item=date?catalog[date]:null,r=item?.result||{};
  const heading='<div class="draws-head"><span class="draws-name">'+drawsEsc(name)+'</span><span class="draws-date">'+(date?drawsEsc(date.split('-').reverse().join('/')):'Sin publicar')+'</span></div>';
  if(!item)return '<article class="draws-card" data-game="'+code+'">'+heading+'<p class="notice">Todavía no hay resultados oficiales disponibles para este juego.</p></article>';
@@ -4729,7 +4737,7 @@ function drawsLatestCard(code,name){
  if(code==='EMIL'){balls+=(r.stars||[]).map(n=>drawsBall('★'+String(n).padStart(2,'0'),true)).join('');if(r.millon?.combinacion)extras.push('El Millón: '+r.millon.combinacion)}
  if(code==='EDMS'&&r.dream!=null)extras.push('Sueño: '+r.dream);
  if(code==='ELGR'&&r.key_number!=null)extras.push('Número clave: '+r.key_number);
- if(['BONO','LAPR','LOTU'].includes(code)){if(r.complementary!=null)extras.push('Complementario: '+String(r.complementary).padStart(2,'0'));if(r.reintegro!=null)extras.push('Reintegro: '+r.reintegro)}
+ if(['BONO','LAPR','LOTU'].includes(code)){if(r.complementary!=null)extras.push((code==='LOTU'?'Caballo ganador: ':'Complementario: ')+String(r.complementary).padStart(2,'0'));if(r.reintegro!=null)extras.push('Reintegro: '+r.reintegro)}
  if(code==='LAPR'&&r.joker?.combinacion)extras.push('Joker: '+r.joker.combinacion);
  if(code==='LAQU'){balls=(r.quiniela_signs||[]).map(n=>drawsBall(String(n).replace(/^0(?=[12Xx]$)/,''),false,false)).join('');if(r.pleno_15!=null)extras.push('Pleno al 15: '+String(r.pleno_15).replace(/^([0-9Mm])([0-9Mm])$/,'$1-$2'));}
  if(code==='QGOL')balls=(r.quinigol_scores||[]).map(n=>drawsBall(String(n).replace(/^([0-9Mm])([0-9Mm])$/,'$1-$2'))).join('');
