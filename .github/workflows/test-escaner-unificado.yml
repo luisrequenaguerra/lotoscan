@@ -5,6 +5,7 @@ on:
     paths:
       - 'integration/**'
       - 'tests/test_integration_wallet_v1.js'
+      - 'tests/test_integration_prize_engine.js'
       - '.github/workflows/test-escaner-unificado.yml'
 permissions:
   contents: read
@@ -20,6 +21,7 @@ jobs:
         run: |
           node --version
           node tests/test_integration_wallet_v1.js
+          node tests/test_integration_prize_engine.js
           node - <<'JS'
           const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
           for(const file of ['index.html','preview-reconocimiento/index.html']){
