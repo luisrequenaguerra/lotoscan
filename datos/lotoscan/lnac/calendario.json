@@ -116,6 +116,19 @@
       "price": 3.0,
       "source_time": "2026-12-31T21:00:00.000Z",
       "status": "programado"
+    },
+    "1333909001": {
+      "attempt_reference": "2027-01-06T12:00:00.000Z",
+      "attempts": {},
+      "date": "2027-01-06",
+      "id": "1333909001",
+      "kind": "desconocido",
+      "model": 114,
+      "name": "SORTEO EXTRAORDINARIO DE \"EL NIÑO\"",
+      "next_id": "1334009002",
+      "price": 20.0,
+      "source_time": "2027-01-06T12:00:00.000Z",
+      "status": "programado"
     }
   },
   "version": 1
