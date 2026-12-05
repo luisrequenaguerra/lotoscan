@@ -1,0 +1,31 @@
+name: Integración escáner - pruebas aisladas
+on:
+  push:
+    branches: ['integracion/escaner-unificado']
+    paths:
+      - 'integration/**'
+      - 'tests/test_integration_wallet_v1.js'
+      - '.github/workflows/test-escaner-unificado.yml'
+permissions:
+  contents: read
+jobs:
+  wallet:
+    if: github.ref == 'refs/heads/integracion/escaner-unificado'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Validar cartera y sintaxis de ambos frontends
+        run: |
+          node --version
+          node tests/test_integration_wallet_v1.js
+          node - <<'JS'
+          const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+          for(const file of ['index.html','preview-reconocimiento/index.html']){
+            const scripts=[...fs.readFileSync(file,'utf8').matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m=>m[1]);
+            assert(scripts.length,file);
+            scripts.forEach((s,i)=>new vm.Script(s,{filename:file+':'+i}));
+            console.log('Sintaxis OK:',file);
+          }
+          JS
