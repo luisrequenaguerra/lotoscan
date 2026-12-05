@@ -18,13 +18,49 @@
  let gameFormsOrigin='appHome';
  const begin=game=>{if(busy||!canLeave())return;reset();message('');beginManualGame(game);};
  const ui=createOriginalUI({getGames:()=>OFFICIAL_DRAWS_UI,getNational:()=>national,open:id=>void openRecord(id),begin,labels:names});
+
+ function cardPreview(r,result,legacyRaw=null,verifiedCount=null){
+  if(r.game==='loteria_nacional')return null;
+  const ordinary=Array.isArray(r.selections)&&r.selections.length?r.selections.map(s=>({number:s.main.map(n=>String(n).padStart(2,'0')).join(' '),extra:s.extra?.length?s.extra.join(' · '):''})):
+   Array.isArray(r.columns)&&r.columns.length?r.columns.map(c=>({number:c.map(x=>Array.isArray(x)?x.join('/'):x).join(' '),extra:''})):
+   Array.isArray(r.picks)&&r.picks.length?[{number:r.picks.map(x=>x.join('/')).join(' '),extra:''}]:
+   Array.isArray(legacyRaw?.entries)&&legacyRaw.entries.length?legacyRaw.entries.map(x=>({number:Array.isArray(x)?x.join(' '):String(x),extra:''})):[];
+  if(!ordinary.length)return null;
+  const extraLabel={euromillones:'Estrellas',gordo:'Clave',eurodreams:'Sueño',lototurf:'Caballo'}[r.game]||'';
+  const multi=['multiple','teams','scores','reduced','conditioned'].includes(r.modality);
+  const scores=Array(ordinary.length).fill(0),shared=new Set();
+  const complete=result?.state==='won'&&!result.partialTotal&&!result.jokerPending&&!result.mainPending&&!result.days?.some(d=>d.state==='pending');
+  if(complete){
+   const parts=result.days?.length?result.days:[result];
+   for(const p of parts){
+    for(const c of p.components||[]){
+     const cash=Number.isFinite(c.amount)&&c.amount>0?Math.round(c.amount*100):0;
+     const periodic=Number.isFinite(c.monthly)&&c.monthly>0&&Number.isInteger(c.months)&&c.months>0?Math.round(c.monthly*100)*c.months:0;
+     if(!cash&&!periodic)continue;
+     const m=/^Apuesta (\d+) · /.exec(c.label||'');
+     if(m&&!multi&&Number(m[1])>=1&&Number(m[1])<=ordinary.length)scores[Number(m[1])-1]+=cash+periodic;
+     else if(/^Reintegro\b/i.test(c.label))shared.add('Reintegro');
+     else if(/^Joker\b/i.test(c.label))shared.add('Joker');
+     else if(/^El Millón\b/i.test(c.label))shared.add('El Millón');
+     else if(/^Elige8\b/i.test(c.label))shared.add('Elige8');
+    }
+    for(const x of p.rowPrizes||[])if(!multi&&Number.isInteger(x.index)&&x.index>=1&&x.index<=ordinary.length&&Number.isSafeInteger(x.cents)&&x.cents>0)scores[x.index-1]+=x.cents;
+   }
+  }
+  const order=ordinary.map((x,i)=>({...x,index:i+1,prize:scores[i]>0,rank:scores[i]}));
+  if(!multi)order.sort((a,b)=>b.rank-a.rank||a.index-b.index);
+  return {rows:order.slice(0,multi?1:2),hidden:multi?0:Math.max(0,ordinary.length-2),count:ordinary.length,extraLabel,multi,combinationCount:multi&&Number.isSafeInteger(verifiedCount)&&verifiedCount>0?verifiedCount:null,drawCount:Number.isSafeInteger(r.drawCount)&&r.drawCount>1?r.drawCount:null,shared:[...shared]};
+ }
  function presentationRecords(records){
-  const svc=service();
+  const svc=service(),validate=E.createPrizeEngine().validate;
   return records.map((record,i)=>{
    const legacy=record.kind==='legacy',r=legacy?record.original:record.receipt,game=r.game==='quintuple'?'quintuple_plus':r.game;
    let number=legacy?String(r.number??'Apuesta'):r.number;
    if(number==null){if(r.selections?.length)number=r.selections[0].main.map(n=>String(n).padStart(2,'0')).join(' ');else if(r.columns?.length)number=r.columns[0].map(x=>Array.isArray(x)?x.join('/'):x).join(' ');else if(r.picks?.length)number=r.picks.map(x=>x.join('/')).join(' ');else number='Apuesta';}
-   return {id:i+1,recordId:record.id,game,date:String(r.drawDate??r.date??''),number,entries:legacy?r.entries:r.selections?.length?r.selections:r.columns,series:Number.isInteger(Number(r.series))&&r.series!=null?Number(r.series):null,fraction:legacy&&Number.isInteger(Number(r.fraction))&&r.fraction!=null?Number(r.fraction):!legacy&&r.fractions?.length===1?r.fractions[0]:null,code:String(r.drawCode??r.code??''),result:svc.checkRecord(record)};
+   const result=svc.checkRecord(record),adapted=legacy?svc.adaptLegacy(r):null;
+   const display=legacy?(adapted.ready?adapted.receipt:{game:r.game,modality:r.modality}):r;
+   const v=validate(display),combinations=cardPreview(display,result,legacy?r:null,v.ready?(v.combinationCount??v.count):null);
+   return {id:i+1,recordId:record.id,combinations,game,date:String(r.drawDate??r.date??''),number,entries:legacy?r.entries:r.selections?.length?r.selections:r.columns,series:Number.isInteger(Number(r.series))&&r.series!=null?Number(r.series):null,fraction:legacy&&Number.isInteger(Number(r.fraction))&&r.fraction!=null?Number(r.fraction):!legacy&&r.fractions?.length===1?r.fractions[0]:null,code:String(r.drawCode??r.code??''),result};
   });
  }
  async function mutate(fn){
