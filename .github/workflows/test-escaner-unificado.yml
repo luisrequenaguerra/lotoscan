@@ -4,6 +4,8 @@ on:
     branches: ['integracion/escaner-unificado']
     paths:
       - 'integration/**'
+      - 'integracion-app/**'
+      - 'tests/test_integration_browser.js'
       - 'tests/test_integration_wallet_v1.js'
       - 'tests/test_integration_prize_engine.js'
       - 'tests/test_integration_wallet_service.js'
@@ -24,12 +26,27 @@ jobs:
           node tests/test_integration_wallet_v1.js
           node tests/test_integration_prize_engine.js
           node tests/test_integration_wallet_service.js
+          node integration/build-app.js --check
           node - <<'JS'
           const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-          for(const file of ['index.html','preview-reconocimiento/index.html']){
+          for(const file of ['index.html','preview-reconocimiento/index.html','integracion-app/index.html']){
             const scripts=[...fs.readFileSync(file,'utf8').matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m=>m[1]);
             assert(scripts.length,file);
             scripts.forEach((s,i)=>new vm.Script(s,{filename:file+':'+i}));
             console.log('Sintaxis OK:',file);
           }
           JS
+
+  browser:
+    if: github.ref == 'refs/heads/integracion/escaner-unificado'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Instalar navegador de pruebas
+        run: |
+          npm install --no-save --ignore-scripts playwright@1.51.1
+          npx playwright install --with-deps chromium
+      - name: Probar app local con datos sintéticos
+        run: node tests/test_integration_browser.js
