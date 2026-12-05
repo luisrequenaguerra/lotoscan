@@ -217,6 +217,9 @@ def collect(date, cfg, games, today, fetcher=fetch):
         html, digest = fetcher(url)
         programs, results = parse_jce(html, date, cfg["heading"])
         sources.append(dict(kind="race_result", url=url, races=list(range(1,6)), sha256=digest))
+        sources.extend(cfg.get("sources", []))
+        if any(programs[int(i)] != v for i,v in cfg.get("programs", {}).items()):
+            raise ValueError("SELAE and JCE program differ; manual review required")
         urls = {i:url for i in results}
     elif cfg["kind"] == "fbt":
         programs = {int(k):v for k,v in cfg["programs"].items()}
@@ -252,6 +255,7 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument("--date", help="Explicit configured date; allows historical retries")
     p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--require-success", action="store_true", help="Fail if an explicitly requested date is not validated")
     args=p.parse_args()
     today=dt.datetime.now(ZoneInfo("Europe/Madrid")).date()
     games=json.loads(HISTORY.read_text())["games"]
@@ -263,9 +267,10 @@ def main():
         dates=[args.date]
     else:
         dates=[d for d in sorted(cfg) if 0 <= (today-dt.date.fromisoformat(d)).days <= 2]
+    ok = set()
     for date in dates:
         if date in archive and len(archive[date].get("final", {})) == 5:
-            print(date, "already archived"); continue
+            print(date, "already archived"); ok.add(date); continue
         if date not in games["QUPL"] or date not in games["LOTU"]:
             print(date, "awaiting SELAE history; no network"); continue
         try:
@@ -274,6 +279,7 @@ def main():
             print(date, "PENDING:",str(e))
             continue
         archive[date]=record
+        ok.add(date)
         print(date,"validated five races")
     if not args.dry_run:
         out=json.dumps(archive,ensure_ascii=False,indent=2,sort_keys=True)+"\n"
@@ -281,5 +287,7 @@ def main():
             OUT.write_text(out)
     else:
         print("dry-run; no write")
+    if args.require_success and args.date not in ok:
+        raise SystemExit(2)
 if __name__=="__main__":
     main()
