@@ -2570,8 +2570,33 @@ function dates(r){
  if(r.game==='eurodreams')return euroDreamsDates(r);
  return [r.drawDate];
 }
+
+function price(r){
+ const unknown={cents:null,source:'unknown',rateId:null};
+ try{
+  const v=validate(r);if(!v.ready)return unknown;
+  if(r.amountCents!=null)return {cents:r.amountCents,source:'manual',rateId:null};
+  if(r.game==='loteria_nacional'){
+   const d=national[r.drawDate];
+   if(nationalIdentity(r,d)&&(!r.printed||d.modelDraw===108)){
+    NationalEngine.register(d);
+    const cents=Math.round(d.precioDecimo*100)*r.fractionCount;
+    if(Number.isSafeInteger(cents)&&cents>0)return {cents,source:'tariff',rateId:'LNAC-'+d.drawIdSorteo};
+   }
+   if(!d&&r.printed&&['2025-12-22','2026-12-22'].includes(r.drawDate)&&Number(r.drawCode)===102&&r.estimatedUnitCents===2000)return {cents:2000*r.fractionCount,source:'tariff',rateId:'LNAC-navidad-'+r.drawDate};
+   return unknown;
+  }
+  const rule=LotoScanRules.at(r.game,r.drawDate);if(!rule)return unknown;
+  if(['quiniela','quinigol','quintuple'].includes(r.game)){
+   const p={quiniela:quinielaPrice,quinigol:quinigolPrice,quintuple:quintuplePrice}[r.game](r);
+   return p&&Number.isSafeInteger(p.cents)&&p.cents>0?{...p,rateId:rule.id}:unknown;
+  }
+  return LotoScanRules.passPrice(r.game,dates(r),v.combinationCount??r.combinationCount??v.count,r.game==='primitiva'&&r.complements.joker!==null)||unknown;
+ }catch{return unknown;}
+}
+
 if(hipica)mergeHipicaArchive(hipica,OFFICIAL_DRAWS_UI);
-return Object.freeze({validate,check,dates});
+return Object.freeze({validate,check,dates,price});
 }
 if(typeof module==='object'&&module.exports)module.exports={createPrizeEngine};
 else globalThis.LotoScanPrizeEngine=Object.freeze({createPrizeEngine});
