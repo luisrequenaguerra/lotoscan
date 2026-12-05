@@ -21,3 +21,8 @@ La futura vista completa de pruebas deberá usar la clave lotoscan_integration_w
 4. Mantener el escáner anterior y no tocar automatizaciones. Validación física y OCR nacional quedan pendientes; no declarar certificación.
 
 Código inicial: integration/wallet-v1.js. Pruebas sintéticas: node tests/test_integration_wallet_v1.js. Sin interfaz conectada, sin migración, sin despliegue. Los ejemplos comprueban transporte/persistencia, no validez de las apuestas ni premios.
+
+## Diferencias concretas del núcleo (comparación adicional)
+- Euromillones: el laboratorio admite entryStars por apuesta, valida su longitud y utiliza las estrellas individuales; producción usa t.extra común. La proyección plana de varias apuestas puede perder premios o producir coincidencias falsas.
+- Primitiva: el laboratorio acumula primera categoría a Especial (referencia a norma 40ª en el código), comprueba coherencia entre acertantes y trata el reintegro por resguardo; producción contiene una rama distinta para Especial y reintegro. Verificar documentalmente y con casos de regresión antes de decidir el motor común; no asumir que la diferencia certifica el cálculo.
+- Nacional: la diferencia textual observada en el tramo calcLNAC066 es la inicialización de fixtures de producción, no el algoritmo de cálculo. El laboratorio encapsula el motor como NationalEngine, registra el sorteo al comprobar y acumula por fracción. Requiere pruebas de equivalencia de datos y de los modelos especiales.
