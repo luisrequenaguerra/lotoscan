@@ -20,7 +20,7 @@ function build(p,v){
   }return out;
  }
  const styles=s=>[...s.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)].map(m=>m[1]).join('\n');
- const css=scope(styles(p),true)+'\n'+scope(styles(v),false)+'\n[hidden]{display:none!important} #appNotice:not(:empty){font-size:12px;line-height:1.5;color:#777b70;margin:12px 0}';
+ const css=scope(styles(p),true)+'\n'+scope(styles(v),false)+'\n[hidden]{display:none!important} #appNotice:not(:empty){font-size:12px;line-height:1.5;color:#777b70;margin:12px 0} .originalUI .ticket-preview-row+.ticket-preview-row{margin-top:8px}.originalUI .ticket-preview-row .ticket-number{overflow-wrap:anywhere}.originalUI .ticket-preview-row.is-prized .ticket-number{color:#4b795e}.originalUI .ticket-preview-row .ticketmeta{margin:0 0 3px}.originalUI .ticket-preview-more{margin-top:7px;color:var(--olive);font-weight:650}';
  const header=range(p,'<header>','</header>')+'</header>';
  const section=(id,next)=>range(p,'<section id="'+id+'"','<section id="'+next+'"').trim().replace('id="'+id+'" class="screen'+(id==='home'?' active':'')+'"','id="'+ids[id]+'"'+(id==='home'?'':' hidden'));
  const home=section('home','scan');
@@ -44,7 +44,9 @@ function build(p,v){
  h=once(h,'Versión experimental: el boleto no se guarda. El resultado no verifica su autenticidad.','El resultado no verifica la autenticidad del boleto.');
  h=once(h,'<p class="notice">Sin almacenamiento local. Los datos se pierden al recargar. No se envían los números ni el código a SELAE. Las modalidades avanzadas siguen en investigación.</p></main><script>','</div><p id="appNotice" role="status" aria-live="polite"></p><div class="originalUI"><p class="notice" style="text-align:center">LotoScan · Escáner y entrada manual · Versión de pruebas</p></div></main>'+nav+'<script>');
  h=once(h,"r.evidence.drawCode={source:'QR',state:'confirmed'};","if(r.drawCode!=null)r.evidence.drawCode={source:'QR',state:'confirmed'};else delete r.evidence.drawCode;");
- const ui=[range(p,'function gameLabel(g){','\n'),range(p,'function money38(n){','\n'),range(p,'function ticketStatus(t){','\n'),range(p,'function sortedTickets(items,mode=','function ticketCard(t){'),range(p,'function ticketCard(t){','function openTicketByIndex072'),range(p,'const GAME_GLYPHS=','\nwindow.addEventListener(\'error\''),range(p,'const DRAWS_LATEST_GAMES=','\n</script>')].join('\n').replace("const dates=Object.keys(catalog).filter(d=>/^\\d{4}-\\d{2}-\\d{2}$/.test(d)&&catalog[d]?.result)","const dates=Object.keys(catalog).filter(d=>/^\\d{4}-\\d{2}-\\d{2}$/.test(d)&&catalog[d]?.result&&catalog[d]?.source?.provider==='SELAE'&&catalog[d]?.draw?.date===d&&catalog[d]?.draw?.game_id===code&&displayableDraw(code,catalog[d]))").replace("extras.push('Complementario: '+String(r.complementary).padStart(2,'0'))","extras.push((code==='LOTU'?'Caballo ganador: ':'Complementario: ')+String(r.complementary).padStart(2,'0'))").replace("Number(r.prize)>0?money38(r.prize):'Importe no publicado'","r.periodic?.length?r.periodic.map(p=>money38(p.monthly)+'/mes').join(' · '):Number(r.prize)>0?money38(r.prize):'Importe no publicado'");
+ let ui=[range(p,'function gameLabel(g){','\n'),range(p,'function money38(n){','\n'),range(p,'function ticketStatus(t){','\n'),range(p,'function sortedTickets(items,mode=','function ticketCard(t){'),range(p,'function ticketCard(t){','function openTicketByIndex072'),range(p,'const GAME_GLYPHS=','\nwindow.addEventListener(\'error\''),range(p,'const DRAWS_LATEST_GAMES=','\n</script>')].join('\n').replace("const dates=Object.keys(catalog).filter(d=>/^\\d{4}-\\d{2}-\\d{2}$/.test(d)&&catalog[d]?.result)","const dates=Object.keys(catalog).filter(d=>/^\\d{4}-\\d{2}-\\d{2}$/.test(d)&&catalog[d]?.result&&catalog[d]?.source?.provider==='SELAE'&&catalog[d]?.draw?.date===d&&catalog[d]?.draw?.game_id===code&&displayableDraw(code,catalog[d]))").replace("extras.push('Complementario: '+String(r.complementary).padStart(2,'0'))","extras.push((code==='LOTU'?'Caballo ganador: ':'Complementario: ')+String(r.complementary).padStart(2,'0'))").replace("Number(r.prize)>0?money38(r.prize):'Importe no publicado'","r.periodic?.length?r.periodic.map(p=>money38(p.monthly)+'/mes').join(' · '):Number(r.prize)>0?money38(r.prize):'Importe no publicado'");
+ ui=once(ui,"<div class=\"ticket-number\">${esc(t.number||'Apuesta')}</div>","${renderTicketPreview(t)}");
+ ui=once(ui,"${t.entries?.length?t.entries.length+' apuesta(s) · ':''}","${t.combinations?.multi?(t.combinations.combinationCount?t.combinations.combinationCount+' combinaciones · ':'Múltiple · '):t.entries?.length?t.entries.length+' apuesta(s) · ':''}${t.combinations?.drawCount?t.combinations.drawCount+' sorteos · ':''}");
  const balanceRenderer=range(p," const warnings=[];\n if(x.missing)","function openOfficialForCurrentTicket()").trim().replace(/\}\s*$/,'');
  const renderer=`<script>
 function createOriginalUI({getGames,getNational,open,begin,labels}){
@@ -62,6 +64,13 @@ function createOriginalUI({getGames,getNational,open,begin,labels}){
  function openTicket(i){const t=tickets.find(t=>t.id===i);if(t)open(t.recordId);}
  function openGameForm(game){begin(game==='quintuple_plus'?'quintuple':game);}
  ${ui}
+ function renderTicketPreview(t){
+  const v=t.combinations;
+  if(!v||!v.rows.length)return '<div class="ticket-number">'+esc(t.number||'Apuesta')+'</div>';
+  const labels=v.count>1;
+  const rows=v.rows.map(row=>'<div class="ticket-preview-row'+(row.prize?' is-prized':'')+'">'+(labels?'<div class="ticketmeta">Apuesta '+row.index+(row.prize?' · Premiada':'')+'</div>':'')+'<div class="ticket-number">'+esc(row.number)+'</div>'+(row.extra&&v.extraLabel?'<div class="ticketmeta">'+esc(v.extraLabel+': '+row.extra)+'</div>':'')+'</div>').join('');
+  return rows+(v.hidden?'<div class="ticketmeta ticket-preview-more">+ '+v.hidden+' apuesta'+(v.hidden===1?' más':'s más')+'</div>':'')+(v.shared.length?'<div class="ticketmeta">Premio adicional: '+esc(v.shared.join(' · '))+'</div>':'');
+ }
  function renderBalance(el,x,balancePeriod){const m=n=>money38(n/100);
  document.querySelectorAll('.balance-filters button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.period===balancePeriod)));
  ${balanceRenderer}

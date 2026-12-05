@@ -56,3 +56,6 @@ Se genera la vista a partir del HTML y CSS reales de index.html, reutilizando ca
 
 ## Corrección Lototurf en Sorteos
 El filtro de la vista experimental rechazaba todos los registros LOTU por el marcador histórico `lototurf_C_R_semantics_pending_validation`. Se acepta exclusivamente este aviso conocido si los seis números, caballo y reintegro concuerdan con la combinación original y sus rangos. Otros avisos o incoherencias siguen excluidos. Etiqueta Caballo ganador en lugar de Complementario. Sin cambios en la fuente, automatización ni motor de premios.
+
+## Tarjetas de varios pronósticos
+Máximo dos filas originales; se destacan y ordenan las premiadas únicamente con desglose atribuible y resultado definitivo; el premio de resguardo (Joker, Millón, Elige8, reintegro) se indica aparte. Las múltiples muestran la selección original, no combinaciones generadas; los abonos indican número de sorteos. Se añaden metadatos de atribución por fila al cálculo ya existente de Quiniela, Quinigol y Lototurf, sin cambiar importes. La interfaz mantiene los estilos de producción y se aplica a Inicio y Boletos experimentales.

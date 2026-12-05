@@ -890,12 +890,13 @@ function settleQuiniela(r,history){
  const money=p=>/^\d+(?:\.\d{1,2})?$/.test(String(p?.amount_eur))&&Number.isSafeInteger(Math.round(Number(p.amount_eur)*100))?Math.round(Number(p.amount_eur)*100):null;
  const rows=draw.prizes.filter(p=>p?.product==='LAQU');
  if(rows.length!==6||rows.some((p,i)=>Number(p.category_code)!==i+1||money(p)===null||!/^\d+$/.test(String(p.winners))||Number(p.winners)===0&&money(p)>0||i<2&&Number(p.winners)>0&&money(p)===0)||Number(rows[0].winners)>Number(rows[1].winners))return pending('Categorías oficiales incompletas o incoherentes.');
- const counts=Array(7).fill(0),multiplier=qProduct(r.pleno),special=r.pleno.every((p,i)=>p.includes(pleno[i]));
+ const counts=Array(7).fill(0),rowPrizes=[],multiplier=qProduct(r.pleno),special=r.pleno.every((p,i)=>p.includes(pleno[i]));
  if(['reduced','conditioned'].includes(r.modality)){const dist=qSystemDist(r,signs);if(!dist)return pending('Sistema no validado.');for(let hits=10;hits<=14;hits++)counts[16-hits]+=dist[hits]*multiplier;if(special)counts[1]+=dist[14];}
- else for(const col of r.columns){
+ else for(const [index,col] of r.columns.entries()){
   let dist=[1];for(let i=0;i<14;i++){const hit=Number(col[i].includes(signs[i])),miss=col[i].length-hit,next=Array(dist.length+1).fill(0);dist.forEach((n,j)=>{next[j]+=n*miss;next[j+1]+=n*hit;});dist=next;}
   for(let hits=10;hits<=14;hits++)counts[16-hits]+=dist[hits]*multiplier;
   if(special)counts[1]+=dist[14];
+  if(r.modality==='several'){let cents=special?dist[14]*money(rows[0]):0;for(let hits=10;hits<=14;hits++)cents+=dist[hits]*multiplier*money(rows[15-hits]);rowPrizes.push({index:index+1,cents});}
  }
  const components=[];for(let i=1;i<=6;i++)if(counts[i])components.push({label:counts[i]+' × '+String(rows[i-1].category_label).trim()+(money(rows[i-1])===0?' · sin premio abonable':''),count:counts[i],amount:counts[i]*money(rows[i-1])/100});
  if(r.elige!==null){
@@ -905,7 +906,7 @@ function settleQuiniela(r,history){
  }
  const cents=components.reduce((n,c)=>n+Math.round(c.amount*100),0);
  if(!Number.isSafeInteger(cents))return pending('Importe fuera de rango.');
- return {state:cents>0?'won':components.length?'matched_unpaid':'lost',prize:cents/100,components,draw,message:'Comprobado con el histórico SELAE de LotoScan. El Pleno al 15 se acumula a los 14 aciertos; Elige8 se evalúa por separado.'};
+ return {state:cents>0?'won':components.length?'matched_unpaid':'lost',prize:cents/100,components,draw,rowPrizes,message:'Comprobado con el histórico SELAE de LotoScan. El Pleno al 15 se acumula a los 14 aciertos; Elige8 se evalúa por separado.'};
 }
 ;
 // Quinigol, normas 4,5,7,9,10: six exact scores, each 0,1,2,M.
@@ -943,11 +944,11 @@ function settleQuinigol(r,history){
  const money=p=>/^\d+(?:\.\d{1,2})?$/.test(String(p?.amount_eur))&&Number.isSafeInteger(Math.round(Number(p.amount_eur)*100))?Math.round(Number(p.amount_eur)*100):null;
  const rows=draw.prizes.filter(p=>p?.product==='QGOL');
  if(rows.length!==5||rows.some((p,i)=>Number(p.category_code)!==i+1||money(p)===null||!/^\d+$/.test(String(p.winners))||Number(p.winners)===0&&money(p)>0||i===0&&Number(p.winners)>0&&money(p)===0||i>0&&money(p)>0&&money(p)<100))return pending('Categorías oficiales incompletas o incoherentes.');
- const dist=quinigolDistribution(r,win),components=[];
+ const dist=quinigolDistribution(r,win),components=[],rowPrizes=r.modality==='simple'?r.columns.map((col,i)=>{const d=quinigolDistribution({...r,columns:[col]},win);let cents=0;for(let hits=6;hits>=2;hits--)cents+=d[hits]*money(rows[6-hits]);return {index:i+1,cents};}):[];
  for(let hits=6;hits>=2;hits--){const count=dist[hits],p=rows[6-hits];if(count)components.push({label:count+' × '+hits+' aciertos'+(money(p)===0?' · sin premio abonable':''),count,hits,amount:count*money(p)/100});}
  const cents=components.reduce((n,c)=>n+Math.round(c.amount*100),0);
  if(!Number.isSafeInteger(cents))return pending('Importe fuera de rango.');
- return {state:cents>0?'won':components.length?'matched_unpaid':'lost',prize:cents/100,components,draw,win,distribution:dist,message:'Comprobado con el histórico SELAE de LotoScan. Premio bruto según el escrutinio publicado; no acredita derecho de cobro.'};
+ return {state:cents>0?'won':components.length?'matched_unpaid':'lost',prize:cents/100,components,draw,win,rowPrizes,distribution:dist,message:'Comprobado con el histórico SELAE de LotoScan. Premio bruto según el escrutinio publicado; no acredita derecho de cobro.'};
 }
 ;
 // Normas 17–23, junio 2026: 6/31, 1–4 horses, receipt-wide refund.
@@ -2132,14 +2133,14 @@ function settleLototurf(r,history,raceEvidence={}){
  if(archived.status==='conflict')return pending('La documentación hípica contradice el escrutinio oficial.',draw);
  const evidence=raceEvidence[r.drawDate]??archived.evidence,hasEvidence=evidence!=null;
  if(hasEvidence&&(!lototurfInts(evidence.participants,1,12,1,12)||!lototurfInts(evidence.winners,1,12,1,12)||!evidence.winners.includes(w.complementary)||!evidence.winners.every(n=>evidence.participants.includes(n))))return pending('Datos de carrera incoherentes.',draw);
- const counts=Array(8).fill(0);let uncertain=0;
- for(const b of bets){
+ const counts=Array(8).fill(0),rowPrizes=[];let uncertain=0;
+ for(const [index,b] of bets.entries()){
   const hits=b.main.filter(n=>w.numbers.includes(n)).length;
   if(hits<3)continue;
   const horse=hasEvidence?effectiveLototurfHorse(b.horse,evidence.participants):b.horse===w.complementary?b.horse:null;
   if(horse===null){uncertain++;continue;}
   const category=lototurfCategory(hits,hasEvidence?evidence.winners.includes(horse):true);
-  if(category!==null)counts[category]++;
+  if(category!==null){counts[category]++;if(r.modality!=='multiple')rowPrizes.push({index:index+1,cents:money(rows[category-1])});}
  }
  const components=[];for(let i=1;i<=7;i++)if(counts[i])components.push({label:counts[i]+' × '+rows[i-1].category_label.trim()+(money(rows[i-1])===0?' · sin premio abonable':''),count:counts[i],amount:counts[i]*money(rows[i-1])/100});
  if(r.complements.reintegro===w.reintegro){
@@ -2149,7 +2150,7 @@ function settleLototurf(r,history,raceEvidence={}){
  }
  if(uncertain)return pending((archived.status==='partial'?'Programa oficial archivado, pero falta la confirmación final de participantes y posibles empates de la cuarta carrera.':'Falta contrastar participantes y retiradas de la cuarta carrera.')+' '+uncertain+' combinaciones pendientes. Se muestran únicamente importes parciales; no es un resultado definitivo.',draw,components);
  const cents=components.reduce((n,c)=>n+Math.round(c.amount*100),0);
- return {state:cents>0?'won':components.length?'matched_unpaid':'lost',prize:cents/100,draw,components,message:'Estimación con el escrutinio oficial. No verifica la autenticidad del resguardo.'};
+ return {state:cents>0?'won':components.length?'matched_unpaid':'lost',prize:cents/100,draw,components,rowPrizes,message:'Estimación con el escrutinio oficial. No verifica la autenticidad del resguardo.'};
 }
 ;
 // Normas 3,4,6,9,10: six rows; fifth-race positions must be distinct.

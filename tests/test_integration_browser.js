@@ -94,6 +94,24 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
    {...base('quintuple',qp),picks:[...qp.result.races,qp.result.second_fifth_race].map(x=>[x])},
    {game:'loteria_nacional',drawDate:'2026-12-03',drawCode:'097',productId:null,drawCount:1,subscription:0,number:'53683',fractionCount:2,series:null,fractions:[1,2],amountCents:null,selections:[],complements:{},evidence:{}}
   ];
+  // Multi-bet preview: a winning second row must be visible first, without changing stored order.
+  const secondBono={...base('bonoloto',bo),modality:'several',selections:[select([1,3,4,5,6,7]),select(bo.result.numbers),select([1,3,4,5,6,8]),select([1,3,4,5,6,9]),select([1,3,4,5,6,11]),select([1,3,4,5,6,12])],complements:{reintegro:(bo.result.reintegro+1)%10}};
+  await page.locator('#appNav button[data-screen="scanPanel"]').click();
+  await page.evaluate(r=>{if(!applyRecognizedQR({status:'review',receipt:r},revision))throw Error('preview fixture rejected');},secondBono);
+  await page.locator('#receiptSummary').waitFor({state:'visible'});
+  await page.locator('#confirmSummary').click();
+  await page.locator('#resultPanel').waitFor({state:'visible'});
+  await page.locator('#appResultWallet').click();
+  const winner=page.locator('#allTickets .ticket').filter({hasText:'BONOLOTO'}).first();
+  await winner.waitFor();
+  assert.match(await winner.locator('.ticket-preview-row').first().textContent(),/Apuesta 2 · Premiada/);
+  assert.equal(await winner.locator('.ticket-preview-row').count(),2);
+  assert.match(await winner.locator('.ticket-preview-more').textContent(),/\+ 4 apuestas más/);
+  const savedPreview=await page.evaluate(()=>JSON.parse(localStorage.getItem('lotoscan_integration_wallet_v1')).records.at(-1));
+  assert.deepEqual(savedPreview.receipt.selections[0].main,secondBono.selections[0].main);
+  await page.locator('#appNav button[data-screen="appHome"]').click();
+  await page.locator('#homeTickets .ticket-preview-row.is-prized').first().waitFor();
+  console.log('OK resumen de apuestas: premiada primero, máximo dos, Inicio/Boletos y orden persistido');
   const store=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('lotoscan_integration_wallet_v1')).records);
   const editButton={quiniela:'qConfirm',quinigol:'gConfirm',quintuple:'pConfirm',loteria_nacional:'nConfirm'};
   const compareFields=['game','drawDate','drawCode','modality','selections','complements','columns','pleno','elige','marked','conditions','picks','number','series','fractions','fractionCount','drawCount','subscription','combinationCount','multipleSize'];
