@@ -3404,13 +3404,20 @@ const HIPICA_DOCUMENTS={
  }
 };
 // Separate allowlist: HZ publishes actual race results in HTML, not lottery prizes.
-function hipicaRaceSource(url,date){return typeof url==='string'&&/^https:\/\/www\.hipodromodelazarzuela\.es\/carreras\/carrera\/[0-9]+\/[0-9]{8}$/.test(url)&&url.endsWith('/'+date.replace(/-/g,''));}
+function hipicaRaceSource(url,date){
+ if(typeof url!=='string')return false;
+ const d=date.replace(/-/g,'');
+ return /^https:\/\/www\.hipodromodelazarzuela\.es\/carreras\/carrera\/[0-9]+\/[0-9]{8}$/.test(url)&&url.endsWith('/'+d)
+ ||url==='https://jockey-club.es/datos-de-jornada/?date='+d+'&id=2'
+ ||url==='https://jockey-club.es/datos-de-jornada/?date='+d+'&id=1'
+ ||date==='2026-11-12'&&/^https:\/\/federaciobaleardetrot\.com\/verCarrera\.php\?idCarrera=156(?:467|468|469|470|471)&idTipo=3$/.test(url);
+}
 function hipicaSource(url){return typeof url==='string'&&/^https:\/\/www\.loteriasyapuestas\.es\/f\/loterias\/documentos\/[A-Za-z0-9_%./-]+\.pdf$/.test(url)&&!url.includes('..');}
 function hipicaDorsals(a,max){return Array.isArray(a)&&a.length>0&&a.length<=max&&new Set(a).size===a.length&&a.every(n=>Number.isInteger(n)&&n>=1&&n<=max);}
 function hipicaRaceRecord(date,race,archive=HIPICA_DOCUMENTS){
- const doc=archive?.[date];if(!doc||doc.date!==date||doc.season!==Number(date.slice(0,4))||!Number.isInteger(doc.jornada)||doc.jornada<1||!Number.isInteger(race)||race<1||race>5||!Array.isArray(doc.sources)||!doc.sources.length||doc.sources.some(x=>x.kind==='race_result'?!hipicaRaceSource(x.url,date):!hipicaSource(x.url))||!Array.isArray(doc.withdrawals))return null;
+ const doc=archive?.[date];if(!doc||doc.date!==date||doc.season!==Number(date.slice(0,4))||!Number.isInteger(doc.jornada)||doc.jornada<1||!Number.isInteger(race)||race<1||race>5||!Array.isArray(doc.sources)||!doc.sources.length||doc.sources.some(x=>['race_result','race_program'].includes(x.kind)?!hipicaRaceSource(x.url,date):!hipicaSource(x.url))||!Array.isArray(doc.withdrawals))return null;
  const max=20,program=doc.programs?.[race]??null;
- if(program!==null&&(!hipicaDorsals(program,max)||!doc.sources.some(x=>x.kind==='program'&&x.races?.includes(race))))return null;
+ if(program!==null&&(!hipicaDorsals(program,max)||!doc.sources.some(x=>['program','race_program'].includes(x.kind)&&x.races?.includes(race))))return null;
  const notices=doc.withdrawals.filter(x=>x.race===race);
  if(notices.some(x=>!Number.isInteger(x.horse)||x.horse<1||x.horse>max||!LotoScanRules.dateOf(x.announced)||x.announced>date||program&&!program.includes(x.horse)||!doc.sources.some(y=>y.kind==='withdrawals'&&LotoScanRules.dateOf(y.published)&&y.published>=x.announced)))return null;
  const withdrawn=[...new Set(notices.map(x=>x.horse))];
@@ -3419,10 +3426,37 @@ function hipicaRaceRecord(date,race,archive=HIPICA_DOCUMENTS){
   // Final evidence must explicitly record effective starters and all winning dorsals.
   // Never infer it from a program or an incomplete withdrawal notice.
   if(final.status!=='final'||final.method!=='race'||!hipicaRaceSource(final.source,date)||!doc.sources.some(x=>x.kind==='race_result'&&x.url===final.source&&x.races?.includes(race))||!LotoScanRules.dateOf(final.confirmed)||final.confirmed<date||!hipicaDorsals(final.participants,max)||!hipicaDorsals(final.winners,max)||final.winners.some(n=>!final.participants.includes(n))||program&&final.participants.some(n=>!program.includes(n))||withdrawn.some(n=>final.participants.includes(n)))return null;
-  if(!Array.isArray(final.withdrawn)||new Set(final.withdrawn).size!==final.withdrawn.length||final.withdrawn.some(n=>!Number.isInteger(n)||n<1||n>max||final.participants.includes(n))||withdrawn.some(n=>!final.withdrawn.includes(n))||!hipicaDorsals(final.order,max)||final.order.length!==final.participants.length||final.order.some(n=>!final.participants.includes(n))||final.winners.length!==1||final.winners[0]!==final.order[0]||race===5&&(!hipicaDorsals(final.second,max)||final.second.length!==1||final.second[0]!==final.order[1]))return null;
+  if(!Array.isArray(final.withdrawn)||new Set(final.withdrawn).size!==final.withdrawn.length||final.withdrawn.some(n=>!Number.isInteger(n)||n<1||n>max||final.participants.includes(n))||withdrawn.some(n=>!final.withdrawn.includes(n))||!hipicaDorsals(final.order,max)||!Array.isArray(final.unclassified??[])||new Set(final.unclassified??[]).size!==(final.unclassified??[]).length||(final.unclassified??[]).some(n=>!final.participants.includes(n)||final.order.includes(n))||final.order.length+(final.unclassified??[]).length!==final.participants.length||final.order.some(n=>!final.participants.includes(n))||final.winners.length!==1||final.winners[0]!==final.order[0]||race===5&&(!hipicaDorsals(final.second,max)||final.second.length!==1||final.second[0]!==final.order[1]))return null;
   if(program&&program.some(n=>!final.participants.includes(n)&&!final.withdrawn.includes(n)))return null;
  }
  return {date,race,jornada:doc.jornada,program,withdrawn:final?final.withdrawn:withdrawn,notices,final,sources:doc.sources};
+}
+// Validate the complementary archive independently before using any new record.
+function mergeHipicaArchive(incoming,games){
+ if(!incoming||typeof incoming!=='object'||Array.isArray(incoming))return 0;
+ let accepted=0;
+ for(const [date,doc] of Object.entries(incoming)){
+  if(!LotoScanRules.dateOf(date)||!doc||doc.date!==date)continue;
+  const q=games?.QUPL?.[date],l=games?.LOTU?.[date];
+  const wins=q?.result?.races,second=q?.result?.second_fifth_race;
+  if(q?.source?.provider!=='SELAE'||l?.source?.provider!=='SELAE'||q.draw?.game_id!=='QUPL'||l.draw?.game_id!=='LOTU'||q.draw?.date!==date||l.draw?.date!==date||!Array.isArray(q.issues)||q.issues.length||!Array.isArray(l.issues)||l.issues.some(x=>x!=='lototurf_C_R_semantics_pending_validation')||!Array.isArray(wins)||wins.length!==5||wins[3]!==l.result?.complementary)continue;
+  if(String(q.draw.id_sorteo).slice(-3)!==String(l.draw.id_sorteo).slice(-3)||Number(String(q.draw.id_sorteo).slice(-3))!==doc.jornada)continue;
+  const old=HIPICA_DOCUMENTS[date];
+  if(old&&Object.keys(old.final??{}).length)continue;
+  const records=Array.from({length:5},(_,i)=>hipicaRaceRecord(date,i+1,{[date]:doc}));
+  if(records.some((rec,i)=>!rec?.final||!rec.final.winners.includes(wins[i])||i===4&&!rec.final.second.includes(second)||i===3&&rec.final.participants.some(n=>n>12)))continue;
+  if(old?.withdrawals?.some(x=>!records[x.race-1]?.final.withdrawn.includes(x.horse)))continue;
+  if(old?.programs&&Object.entries(old.programs).some(([i,p])=>{const f=records[Number(i)-1]?.final;return !f||p.some(n=>!f.participants.includes(n)&&!f.withdrawn.includes(n))||[...f.participants,...f.withdrawn].some(n=>!p.includes(n));}))continue;
+  HIPICA_DOCUMENTS[date]=doc;accepted++;
+ }
+ return accepted;
+}
+let hipicaPromise=null;
+async function loadHipica(){
+ if(!hipicaPromise)hipicaPromise=fetch('../resultados/hipica-complementaria.json',{cache:'no-store',credentials:'omit'}).then(async response=>{
+  if(!response.ok)throw Error('archive unavailable');mergeHipicaArchive(await response.json(),OFFICIAL_DRAWS_UI);
+ }).catch(()=>{hipicaPromise=null;});
+ return hipicaPromise;
 }
 function hipicaPredecessor(horse,participants,max,excluded=null){
  if(!Number.isInteger(horse)||horse<1||horse>max||!hipicaDorsals(participants,max))return null;
@@ -3511,7 +3545,7 @@ function renderLototurfResult(r,result,loading=false){
  const t=el('resultTicket');t.replaceChildren(resultNode('h2','','Lototurf.'),resultNode('small','',r.drawDate));const bets=resultNode('div',''),meta=resultNode('div','summaryMeta');lototurfTicket(bets,r);lototurfMeta(meta,r);t.append(bets,meta);
  const w=result?.draw?.result;el('resultWinning').hidden=!w;el('winningBalls').replaceChildren();el('winningMillion').hidden=true;
  if(w){const balls=resultNode('div','summaryBalls');for(const n of w.numbers)balls.append(resultNode('span','summaryBall'+(r.selections.some(x=>x.main.includes(n))?' hit':''),n));el('winningBalls').append(balls,specialBall('Caballo',w.complementary),specialBall('Reintegro',w.reintegro,'secondary'));}
- const detail=el('resultComponents');detail.replaceChildren();if(result?.state==='pending'&&result.components?.length)detail.append(resultNode('small','','Importes parciales · no definitivos'));const doc=hipicaRaceRecord(r.drawDate,4);if(!loading&&doc){const info=resultNode('div','summaryMeta');info.append(resultNode('strong','','Documentación hípica · Jornada '+doc.jornada),resultNode('small','',doc.program?'Dorsales programados: '+doc.program.join(', '):'Programa no archivado'),resultNode('small','',doc.final?'Retirados confirmados: '+(doc.withdrawn.join(', ')||'Ninguno'):doc.withdrawn.length?'Retiradas anunciadas en 4ª carrera: '+doc.withdrawn.join(', '):'Sin aviso de retirada de 4ª carrera archivado (no equivale a ninguna retirada).'),resultNode('small','',doc.final?'Participantes efectivos: '+doc.final.participants.join(', ')+'. Fuente: resultados oficiales del hipódromo.':'Participantes efectivos pendientes de confirmar.'));for(const src of doc.sources.filter(x=>x.kind==='withdrawals'||['program','race_result'].includes(x.kind)&&x.races?.includes(4))){const a=resultNode('a','',src.kind==='withdrawals'?'Aviso SELAE de retiradas':src.kind==='race_result'?'Resultado oficial de la carrera':'Programa oficial');a.href=src.url;a.target='_blank';a.rel='noopener noreferrer';info.append(a);}detail.append(info);}for(const item of result?.components||[]){const row=resultNode('div','row');row.append(resultNode('span','',item.label),resultNode('strong','',euro.format(item.amount)));detail.append(row);}el('resultBreakdown').hidden=!detail.childNodes.length;el('review').textContent=loading?'':result?.message||'';
+ const detail=el('resultComponents');detail.replaceChildren();if(result?.state==='pending'&&result.components?.length)detail.append(resultNode('small','','Importes parciales · no definitivos'));const doc=hipicaRaceRecord(r.drawDate,4);if(!loading&&doc){const info=resultNode('div','summaryMeta');info.append(resultNode('strong','','Documentación hípica · Jornada '+doc.jornada),resultNode('small','',doc.program?'Dorsales programados: '+doc.program.join(', '):'Programa no archivado'),resultNode('small','',doc.final?'Retirados confirmados: '+(doc.withdrawn.join(', ')||'Ninguno'):doc.withdrawn.length?'Retiradas anunciadas en 4ª carrera: '+doc.withdrawn.join(', '):'Sin aviso de retirada de 4ª carrera archivado (no equivale a ninguna retirada).'),resultNode('small','',doc.final?'Participantes efectivos: '+doc.final.participants.join(', ')+'. Fuente: resultados oficiales del hipódromo.':'Participantes efectivos pendientes de confirmar.'));for(const src of doc.sources.filter(x=>x.kind==='withdrawals'||['program','race_result','race_program'].includes(x.kind)&&x.races?.includes(4))){const a=resultNode('a','',src.kind==='withdrawals'?'Aviso SELAE de retiradas':src.kind==='race_result'?'Resultado oficial de la carrera':'Programa oficial');a.href=src.url;a.target='_blank';a.rel='noopener noreferrer';info.append(a);}detail.append(info);}for(const item of result?.components||[]){const row=resultNode('div','row');row.append(resultNode('span','',item.label),resultNode('strong','',euro.format(item.amount)));detail.append(row);}el('resultBreakdown').hidden=!detail.childNodes.length;el('review').textContent=loading?'':result?.message||'';
 }
 // Normas 3,4,6,9,10: six rows; fifth-race positions must be distinct.
 function quintupleCount(p){return p.slice(0,4).reduce((n,a)=>n*a.length,1)*(p[4].length*p[5].length-p[4].filter(n=>p[5].includes(n)).length);}
@@ -3569,7 +3603,7 @@ function pTicket(container,picks){container.replaceChildren();picks.forEach((a,i
 function pMeta(container,r){container.replaceChildren();const v=validateQuintuple(r),price=quintuplePrice(r);for(const [k,val] of [['Apuestas',v.count],['Importe '+(price?.source==='manual'?'indicado':'calculado'),price?euro.format(price.cents/100):'Pendiente']]){const row=resultNode('div','row');row.append(resultNode('small','',k),resultNode('strong','',val));container.append(row);}}
 function showQuintupleSummary(){const {r,v}=quintupleDraft();if(!v.ready){setPreviewScreen('quintupleEditor');el('pError').textContent=v.errors.join(' ');return false;}el('summaryOrigin').textContent=qrReceipt?'RESGUARDO RECONOCIDO':'RESGUARDO INTRODUCIDO';el('summaryTitle').textContent='Quíntuple Plus.';el('summaryDate').textContent=r.drawDate.split('-').reverse().join('/');pTicket(el('summaryBets'),r.picks);pMeta(el('summaryMeta'),r);el('summaryReviewNote').textContent='Confirma fecha y dorsales, incluido el segundo de la quinta carrera.';el('editReceipt').hidden=false;el('confirmSummary').hidden=false;el('openManual').hidden=true;setPreviewScreen('receiptSummary');return true;}
 function renderQuintupleResult(r,result,loading=false){const p=resultPresentation(result);el('resultHero').dataset.tone=result?.state==='matched_unpaid'?'lost':p.tone;el('resultSymbol').textContent=result?.state==='matched_unpaid'?'×':p.symbol;el('resultHeading').textContent=loading?'Comprobando…':result?.state==='matched_unpaid'?'Coincidencia sin premio abonable':p.label;el('resultAmount').hidden=p.amount===null;el('resultAmount').textContent=p.amount===null?'':euro.format(p.amount);el('resultDetail').textContent=loading?'Consultando histórico de LotoScan.':p.detail;el('resultEdit').hidden=false;const t=el('resultTicket');t.replaceChildren(resultNode('h2','','Quíntuple Plus.'),resultNode('small','',r.drawDate));const b=resultNode('div',''),m=resultNode('div','summaryMeta');pTicket(b,r.picks);pMeta(m,r);t.append(b,m);const w=result?.draw?.result;el('resultWinning').hidden=!w;el('winningBalls').replaceChildren();el('winningMillion').hidden=true;if(w)pTicket(el('winningBalls'),[...w.races,w.second_fifth_race].map(n=>[n]));const detail=el('resultComponents');detail.replaceChildren();if(result?.state==='pending'&&result.components?.length)detail.append(resultNode('small','','Importes parciales · no definitivos'));for(const item of result?.components||[]){const row=resultNode('div','row');row.append(resultNode('span','',item.label),resultNode('strong','',euro.format(item.amount)));detail.append(row);}if(!loading&&result?.draw){const info=resultNode('div','summaryMeta');const recs=Array.from({length:5},(_,i)=>hipicaRaceRecord(r.drawDate,i+1));info.append(resultNode('strong','','Documentación de carreras'),resultNode('small','',recs.filter(x=>x?.final).length+'/5 carreras con resultados y participantes contrastados.'));recs.forEach((rec,i)=>{if(!rec?.final)return;const a=resultNode('a','', 'Carrera '+(i+1)+' · retirados: '+(rec.final.withdrawn.join(', ')||'ninguno'));a.href=rec.final.source;a.target='_blank';a.rel='noopener noreferrer';info.append(a);});detail.append(info);}el('resultBreakdown').hidden=!detail.childNodes.length;el('review').textContent=loading?'':result?.message||'';}
-async function checkQuintupleUI(){const {r,v}=quintupleDraft();if(!v.ready){openEditor();el('pError').textContent=v.errors.join(' ');return;}const token=++revision;renderQuintupleResult(r,null,true);setPreviewScreen('resultPanel');try{await loadHistory();if(token===revision)renderQuintupleResult(r,settleQuintuple(r,OFFICIAL_DRAWS_UI.QUPL));}catch{if(token===revision)renderQuintupleResult(r,{state:'pending',message:'No se pudo cargar el histórico.'});}}
+async function checkQuintupleUI(){const {r,v}=quintupleDraft();if(!v.ready){openEditor();el('pError').textContent=v.errors.join(' ');return;}const token=++revision;renderQuintupleResult(r,null,true);setPreviewScreen('resultPanel');try{await loadHistory();await loadHipica();if(token===revision)renderQuintupleResult(r,settleQuintuple(r,OFFICIAL_DRAWS_UI.QUPL));}catch{if(token===revision)renderQuintupleResult(r,{state:'pending',message:'No se pudo cargar el histórico.'});}}
 for(const id of ['pDate','pPrice'])el(id).addEventListener('input',()=>{clearReview();pRefresh();});el('pConfirm').onclick=showQuintupleSummary;el('pNew').onclick=newPreviewReceipt;
 function specialBall(label,value,variant='outline'){
  const group=resultNode('div','row'),ball=resultNode('span','summaryBall '+variant,String(value));
@@ -3671,7 +3705,7 @@ el('resultEdit').onclick=openEditor;
 el('resultBack').onclick=()=>{clearReview();showSummary();};
 el('confirmSummary').onclick=async()=>{
  if(currentGame==='quintuple'){await checkQuintupleUI();return;}
- if(currentGame==='lototurf'){const {r,v}=lototurfDraft();if(!v.ready){openEditor();el('editorError').textContent=v.errors.join(' ');return;}const token=++revision;renderLototurfResult(r,null,true);setPreviewScreen('resultPanel');try{await loadHistory();if(token===revision)renderLototurfResult(r,settleLototurf(r,OFFICIAL_DRAWS_UI.LOTU));}catch{if(token===revision)renderLototurfResult(r,{state:'pending',message:'No se pudo cargar el histórico.'});}return;}
+ if(currentGame==='lototurf'){const {r,v}=lototurfDraft();if(!v.ready){openEditor();el('editorError').textContent=v.errors.join(' ');return;}const token=++revision;renderLototurfResult(r,null,true);setPreviewScreen('resultPanel');try{await loadHistory();await loadHipica();if(token===revision)renderLototurfResult(r,settleLototurf(r,OFFICIAL_DRAWS_UI.LOTU));}catch{if(token===revision)renderLototurfResult(r,{state:'pending',message:'No se pudo cargar el histórico.'});}return;}
  if(currentGame==='quinigol'){await checkQuinigolUI();return;}
  if(currentGame==='quiniela'){await checkQuinielaUI();return;}
  if(['eurodreams','gordo'].includes(currentGame)){

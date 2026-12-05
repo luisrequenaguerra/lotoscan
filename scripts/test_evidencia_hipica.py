@@ -1,0 +1,109 @@
+import datetime as dt
+import json
+import unittest
+from actualizar_evidencia_hipica import (
+    ROOT, CONFIG, HISTORY, parse_jce, parse_fbt, result_rows, collect, draw_identity
+)
+
+def table(rows):
+    return "<table>" + "".join("<tr>"+"".join("<td>"+str(x)+"</td>" for x in r)+"</tr>" for r in rows) + "</table>"
+
+def jce_fixture(wins, second, venue="La Zarzuela", date="29/11/2026"):
+    """Synthetic HTML using the observed JCE headings and column names."""
+    html="<h2>"+venue+" "+date+"</h2>"
+    programs={}
+    for i,w in enumerate(wins,1):
+        ids=sorted(set([1,2,3,w,second])); programs[i]=ids
+        html+=f"<h4>{i}ª Carrera ({i}): Partants</h4>"+table([["Nº","Caballo","Peso","Jockey"]]+[[n,"Caballo",57,"J"] for n in ids])
+    for i,w in enumerate(wins,1):
+        others=[n for n in programs[i] if n!=w]
+        if i==5:
+            others=[second]+[n for n in others if n!=second]
+        order=[w]+others
+        html+=f"<h4>{i}ª Carrera (nº {i}): Resultado</h4>"+table([["Pos","Nombre","Nº","Dist."]]+[[j,"Caballo",n,"-"] for j,n in enumerate(order,1)])
+    return html
+
+def fbt_fixture(order, nonfinish, withdrawn, ordinal=2):
+    html=f"<h1>{ordinal} - Carrera</h1><p>Son Pardo 12-11-2026</p>"
+    rows=[["Posición","Tiempo KM","Caballos","Conductor","Premio (€)","Dorsal"]]
+    rows += [["."+str(i),"-","Caballo","-","-",n] for i,n in enumerate(order,1)]
+    rows += [[code,"","Caballo","-","-",n] for code,ns in nonfinish.items() for n in ns]
+    rows += [["R","","Caballo retirado","-","-",n] for n in withdrawn]
+    return html+table(rows)
+
+class HipicaTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.games=json.loads(HISTORY.read_text())["games"]
+        cls.cfg=json.loads(CONFIG.read_text())
+
+    def test_jce(self):
+        wins=[2,4,5,5,8]
+        p,r=parse_jce(jce_fixture(wins,2),"2026-11-29","La Zarzuela")
+        self.assertEqual([x["winners"][0] for x in r.values()],wins)
+        self.assertEqual(r[5]["second"],[2])
+        self.assertEqual(p[4],r[4]["participants"])
+
+    def test_wrong_date(self):
+        with self.assertRaises(ValueError):
+            parse_jce(jce_fixture([2,4,5,5,8],2),"2026-11-28","La Zarzuela")
+
+    def test_no_final(self):
+        with self.assertRaises(ValueError):
+            parse_jce(jce_fixture([2,4,5,5,8],2).split("<h4>1ª Carrera (nº")[0],"2026-11-29","La Zarzuela")
+
+    def test_retired_vs_nonfinish(self):
+        # The actual 4th SELAE race (5th at Son Pardo) had this roster.
+        order=[4,2,9,7,1,6,10]
+        html=fbt_fixture(order,{"A":[5,8]},[3],5)
+        r=parse_fbt(html,"2026-11-12",5,list(range(1,11)))
+        self.assertEqual(r["winners"],[4])
+        self.assertEqual(r["participants"],[1,2,4,5,6,7,8,9,10])
+        self.assertEqual(r["withdrawn"],[3])
+        self.assertEqual(r["unclassified"],[5,8])
+
+    def test_wrong_fbt_ordinal(self):
+        with self.assertRaises(ValueError):
+            parse_fbt(fbt_fixture([1,2],{},[],2),"2026-11-12",1,[1,2])
+
+    def test_incomplete_fbt(self):
+        with self.assertRaises(ValueError):
+            parse_fbt(fbt_fixture([1,2],{},[],2),"2026-11-12",2,[1,2,3])
+
+    def test_tie(self):
+        with self.assertRaises(ValueError):
+            result_rows([["1","1"],["1","2"]],0,1,{"ret"},set())
+
+    def test_unknown_status(self):
+        with self.assertRaises(ValueError):
+            result_rows([["1","1"],["2","2"],["?","3"]],0,1,{"ret"},set())
+
+    def test_duplicate(self):
+        with self.assertRaises(ValueError):
+            result_rows([["1","1"],["2","1"]],0,1,{"ret"},set())
+
+    def test_historical_crosscheck(self):
+        j,w,s=draw_identity(self.games,"2026-11-29")
+        self.assertEqual((j,w,s),(74,[2,4,5,5,8],2))
+        html=jce_fixture(w,s)
+        doc=collect("2026-11-29",self.cfg["2026-11-29"],self.games,"2026-12-05",lambda url:(html,"a"*64))
+        self.assertEqual(len(doc["final"]),5)
+
+    def test_wrong_winner(self):
+        html=jce_fixture([1,4,5,5,8],2)
+        with self.assertRaises(ValueError):
+            collect("2026-11-29",self.cfg["2026-11-29"],self.games,"2026-12-05",lambda url:(html,"a"*64))
+
+    def test_absence_selae(self):
+        with self.assertRaises(ValueError):
+            draw_identity(self.games,"2027-01-03")
+
+    def test_son_pardo_mapping(self):
+        j,w,s=draw_identity(self.games,"2026-11-12")
+        self.assertEqual((j,w,s),(71,[4,15,10,4,7],8))
+        cfg=self.cfg["2026-11-12"]
+        self.assertEqual(cfg["offset"],1)
+        self.assertEqual(cfg["race_ids"],[156467,156470,156469,156468,156471])
+
+if __name__=="__main__":
+    unittest.main()
