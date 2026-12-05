@@ -1248,6 +1248,49 @@ function loadPreviewQR(){
  }).catch(e=>{qrLibraryPromise=null;throw e;});
  return qrLibraryPromise;
 }
+let barcodeLibraryPromise=null;
+function loadPreviewBarcode(){
+ if(window.ZXing?.MultiFormatReader)return Promise.resolve(window.ZXing);
+ if(!barcodeLibraryPromise)barcodeLibraryPromise=new Promise((resolve,reject)=>{
+  const script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';script.referrerPolicy='no-referrer';
+  const timer=setTimeout(()=>{script.remove();reject(Error('Lector de barras no disponible'));},12000);
+  script.onload=()=>{clearTimeout(timer);if(window.ZXing?.MultiFormatReader)resolve(window.ZXing);else reject(Error('Lector de barras no disponible'));};
+  script.onerror=()=>{clearTimeout(timer);script.remove();reject(Error('No se pudo cargar el lector de barras'));};document.head.appendChild(script);
+ }).catch(e=>{barcodeLibraryPromise=null;throw e;});
+ return barcodeLibraryPromise;
+}
+function readCode128(z,image){
+ if(!z||!image)return null;
+ try{
+  const {width:w,height:h,data}=image,gray=new Uint8ClampedArray(w*h);
+  for(let i=0,j=0;i<gray.length;i++,j+=4)gray[i]=Math.round((data[j]+2*data[j+1]+data[j+2])/4);
+  const hints=new Map([[z.DecodeHintType.POSSIBLE_FORMATS,[z.BarcodeFormat.CODE_128]],[z.DecodeHintType.TRY_HARDER,true]]);
+  const reader=new z.MultiFormatReader();
+  const bitmap=new z.BinaryBitmap(new z.HybridBinarizer(new z.RGBLuminanceSource(gray,w,h)));
+  const result=reader.decode(bitmap,hints);
+  return result.getBarcodeFormat()===z.BarcodeFormat.CODE_128?result.getText():null;
+ }catch{return null;}
+}
+async function decodeNationalImage(img,z,isCurrent){
+ const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;
+ const regions=[[0,0,1,1],[0,.35,1,.65],[.25,.48,.65,.45],[.25,.6,.65,.25],[0,0,.7,1],[.3,0,.7,1]];
+ const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});if(!ctx)return null;
+ for(const [x,y,a,b] of regions)for(const maxSide of [1600,2300]){
+  await new Promise(resolve=>setTimeout(resolve,0));if(!isCurrent())return null;
+  const sw=Math.floor(iw*a),sh=Math.floor(ih*b),scale=Math.min(3,maxSide/Math.max(sw,sh));
+  const w=Math.round(sw*scale),h=Math.round(sh*scale);if(w<50||h<20)continue;
+  for(const angle of [0,90,-90]){
+   // Rotate portrait photos as well as trying the original scan direction.
+   canvas.width=angle?w===h?w:h:w;canvas.height=angle?w:h;
+   ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();
+   ctx.translate(canvas.width/2,canvas.height/2);ctx.rotate(angle*Math.PI/180);
+   ctx.drawImage(img,Math.floor(iw*x),Math.floor(ih*y),sw,sh,-w/2,-h/2,w,h);ctx.restore();
+   const raw=readCode128(z,ctx.getImageData(0,0,canvas.width,canvas.height));
+   if(raw){const parsed=parseNationalBarcode(raw);if(parsed.status==='review')return parsed;}
+  }
+ }
+ return null;
+}
 function openPreviewImage(file){
  return new Promise((resolve,reject)=>{const url=URL.createObjectURL(file),img=new Image();
  img.onload=()=>{URL.revokeObjectURL(url);resolve(img);};img.onerror=()=>{URL.revokeObjectURL(url);reject(Error('Imagen no compatible'));};img.src=url;});
@@ -1298,7 +1341,7 @@ function applyRecognizedQR(parsed,startRevision){
   if(startRevision!==revision){scanStatus('El formulario ha cambiado durante la lectura. Repite el escaneo para evitar sobrescribir los datos.');return false;}
   if((state.selections.some(s=>s.main.length||s.extra.length)||el('date').value||el('million').value||el('refund').value||el('price').value)&&!window.confirm('¿Sustituir los datos actuales por los datos leídos del QR?')){scanStatus('Lectura cancelada. Se conservan tus datos.');return false;}
   qrReceipt={...parsed.receipt,...(parsed.relatedDraw?{relatedDraw:{...parsed.relatedDraw}}:{})};active=0;currentGame=qrReceipt.game;
-  if(currentGame==='loteria_nacional'){nState=JSON.parse(JSON.stringify(qrReceipt));fillNationalFields(nState);clearReview();renderNational();scanStatus('QR de Lotería Nacional reconocido.');showNationalSummary();return true;}
+  if(currentGame==='loteria_nacional'){nState=JSON.parse(JSON.stringify(qrReceipt));fillNationalFields(nState);clearReview();renderNational();scanStatus(qrReceipt.printed?'Código de barras de Lotería Nacional reconocido.':'QR de Lotería Nacional reconocido.');showNationalSummary();return true;}
   if(currentGame==='quintuple'){pState=JSON.parse(JSON.stringify(qrReceipt));fillQuintupleFields(pState);clearReview();renderQuintuple();scanStatus('QR de Quíntuple Plus reconocido.');showQuintupleSummary();return true;}
   if(currentGame==='quinigol'){gState=JSON.parse(JSON.stringify(qrReceipt));fillQuinigolFields(gState);clearReview();renderQuinigol();scanStatus('QR de El Quinigol reconocido.');showQuinigolSummary();return true;}
   if(currentGame==='quiniela'){qState=qrReceipt;fillQuinielaFields(qState);clearReview();renderQuiniela();scanStatus('QR de La Quiniela reconocido.');showQuinielaSummary();return true;}
@@ -1326,16 +1369,27 @@ async function scanFile(file){
  if(!file)return;
  if(file.size>30*1024*1024){scanStatus('Imagen demasiado grande. Prueba otra foto de menos de 30 MB.');return;}
  const token=++scanSequence,startRevision=revision,isCurrent=()=>token===scanSequence;
- scanBusy(true);scanStatus('Buscando el código QR…');
+ scanBusy(true);scanStatus('Buscando QR o código de barras…');
  try{
-  const [img,reader]=await Promise.all([openPreviewImage(file),loadPreviewQR()]);
+  const img=await openPreviewImage(file);
   if(!isCurrent())return;
-  const raw=await decodeQRImage(img,reader,isCurrent);
+  // Try the existing QR decoder first on the full image and the Code 128
+  // reader before the more expensive exhaustive QR crops.
+  const [reader,z]=await Promise.all([loadPreviewQR().catch(()=>null),loadPreviewBarcode().catch(()=>null)]);
   if(!isCurrent())return;
-  if(!raw){scanStatus('No se ha encontrado un QR legible. Acerca la cámara al código, evita reflejos y vuelve a intentarlo.');return;}
-  const parsed=parseUniversalQR(raw);
+  let parsed=null;
+  if(reader){
+   const c=document.createElement('canvas'),iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height,k=Math.min(1,1400/Math.max(iw,ih));
+   c.width=Math.max(1,Math.round(iw*k));c.height=Math.max(1,Math.round(ih*k));const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0,c.width,c.height);
+   const raw=reader(ctx.getImageData(0,0,c.width,c.height).data,c.width,c.height,{inversionAttempts:'attemptBoth'})?.data;
+   if(raw){const q=parseUniversalQR(raw);if(q.status==='review')parsed=q;}
+  }
+  if(!parsed&&z)parsed=await decodeNationalImage(img,z,isCurrent);
+  if(!parsed&&reader&&isCurrent()){const raw=await decodeQRImage(img,reader,isCurrent);if(raw)parsed=parseUniversalQR(raw);}
+  if(!isCurrent())return;
+  if(!parsed){scanStatus('No se ha encontrado un código compatible. Enfoca el QR o las barras horizontales, evita reflejos y vuelve a intentarlo.');return;}
   applyRecognizedQR(parsed,startRevision);
- }catch(e){if(isCurrent())scanStatus('No se ha podido leer la imagen o cargar el lector QR. Prueba otra foto o utiliza la entrada manual.');}
+ }catch(e){if(isCurrent())scanStatus('No se ha podido leer la imagen. Prueba otra foto o utiliza la entrada manual.');}
  finally{if(isCurrent())scanBusy(false);}
 }
 
@@ -1512,9 +1566,11 @@ async function startLiveQR(request){
  const current=()=>request===cameraRequest&&!!previewStream&&!document.hidden&&revision===startRevision;
  const say=s=>{if(current()){status.hidden=false;if(status.textContent!==s)status.textContent=s;}};
  let candidate=null,regionIndex=0,lastFrame=-1;
- say('Buscando QR en directo…');
+ say('Buscando QR o código de barras…');
+ let z=null;
+ loadPreviewBarcode().then(lib=>{if(current())z=lib;}).catch(()=>{});
  let reader;
- try{reader=await loadPreviewQR();}catch{say('Lectura en directo no disponible. Puedes capturar manualmente.');return;}
+ try{reader=await loadPreviewQR();}catch{reader=null;}
  if(!current())return;
  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
  if(!ctx){say('Lectura en directo no disponible. Puedes capturar manualmente.');return;}
@@ -1531,21 +1587,21 @@ async function startLiveQR(request){
     const w=Math.max(1,Math.round(rw*k)),h=Math.max(1,Math.round(rh*k));
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
     ctx.drawImage(video,(vw-sw)/2+r[0]*sw,(vh-sh)/2+r[1]*sh,rw,rh,0,0,w,h);
-    const raw=reader(ctx.getImageData(0,0,w,h).data,w,h,{inversionAttempts:'dontInvert'})?.data;
+    const image=ctx.getImageData(0,0,w,h);let raw=reader?reader(image.data,w,h,{inversionAttempts:'dontInvert'})?.data:null;let parsed=raw?parseUniversalQR(raw):null;
+    if(parsed?.status!=='review'&&z){const code=readCode128(z,image);if(code){const p=parseNationalBarcode(code);if(p.status==='review'){raw=code;parsed=p;}}}
     const now=performance.now();
     if(candidate&&now-candidate.now>4000)candidate=null;
     if(raw){
-     const parsed=parseUniversalQR(raw);
-     if(parsed.status==='review'){
+     if(parsed?.status==='review'){
       const match=liveQRConsensus(candidate,raw,frameTime,now);candidate=match.candidate;
       if(match.confirmed&&current()){
        stopPreviewCamera();applyRecognizedQR(parsed,startRevision);return;
       }
       // Repeat the region that decoded successfully for a fast second independent reading.
-      regionIndex--;say('QR localizado. Confirmando lectura…');
-     }else{candidate=null;say('QR encontrado, formato aún no compatible.');}
-    }else if(candidate){say('Confirmando QR. Mantén el código visible…');}
-    else say('Buscando QR en directo…');
+      regionIndex--;say('Código localizado. Confirmando lectura…');
+     }else{candidate=null;say('Código encontrado, formato aún no compatible.');}
+    }else if(candidate){say('Confirmando código. Mantén el código visible…');}
+    else say('Buscando QR o código de barras…');
    }
   }catch{candidate=null;say('Lectura en directo no disponible. Puedes capturar manualmente.');return;}
   if(current())liveQRTimer=setTimeout(tick,850);
@@ -3899,10 +3955,30 @@ function validateNational(r){
  if(!/^[0-9]{5}$/.test(r?.number||''))errors.push('Introduce las cinco cifras.');
  if(!LotoScanRules.dateOf(r?.drawDate)||r.drawCount!==1||r.subscription!==0)errors.push('Indica la fecha de un sorteo.');
  if(!Number.isInteger(r?.fractionCount)||r.fractionCount<1||r.fractionCount>10)errors.push('Cantidad de décimos inválida.');
+ if(r?.printed&&String(r.drawDate||'').slice(3,4)!==r.printedYearDigit)errors.push('El año indicado no coincide con la última cifra codificada.');
  if(r?.series!==null&&(!Number.isInteger(r.series)||r.series<1||r.series>9999))errors.push('Serie inválida.');
  if(r?.fractions!==null&&(!Array.isArray(r.fractions)||r.fractions.length!==r.fractionCount||new Set(r.fractions).size!==r.fractions.length||r.fractions.some(n=>!Number.isInteger(n)||n<1||n>10)))errors.push('El número de fracciones seleccionadas debe coincidir con la cantidad de décimos.');
  if(r?.amountCents!==null&&(!Number.isSafeInteger(r.amountCents)||r.amountCents<0))errors.push('Importe inválido.');
  return {ready:!errors.length,errors};
+}
+// Experimental traditional Code 128 layout, corroborated with three real photos.
+// Never retain the final security digits or the raw barcode in a receipt.
+// The year digit alone cannot establish the decade. Only the two documented
+// Christmas editions below can be proposed, and the user must confirm the year.
+const NATIONAL_PRINTED_DATES=Object.freeze({
+ '102:5':Object.freeze({date:'2025-12-22',unitCents:2000}),
+ '102:6':Object.freeze({date:'2026-12-22',unitCents:2000})
+});
+function parseNationalBarcode(raw){
+ const reject=reason=>({status:'unsupported',reason,receipt:null});
+ if(typeof raw!=='string'||!/^5[0-9]{19}$/.test(raw))return reject('unknown_barcode');
+ const drawCode=raw.slice(1,4),yearDigit=raw[4],fraction=Number(raw.slice(5,7)),series=Number(raw.slice(7,10)),number=raw.slice(11,16);
+ if(raw[10]!=='0'||Number(drawCode)<1||fraction<1||fraction>10||series<1)return reject('unsupported_printed_fields');
+ const proposal=NATIONAL_PRINTED_DATES[drawCode+':'+yearDigit];
+ // Scope is explicitly Christmas 2025/26. Other editions require new evidence.
+ if(!proposal||series>(yearDigit==='5'?198:205))return reject('unverified_printed_edition');
+ const r={game:'loteria_nacional',drawDate:proposal.date,drawCode,productId:null,drawCount:1,subscription:0,number,fractionCount:1,series,fractions:[fraction],amountCents:null,estimatedUnitCents:proposal.unitCents,printedYearDigit:yearDigit,printed:true,selections:[],complements:{},evidence:{number:{source:'Code128',state:'review'},series:{source:'Code128',state:'review'},fractions:{source:'Code128',state:'review'},drawDate:{source:'calendar_proposal',state:'review'}}};
+ return validateNational(r).ready?{status:'review',receipt:r,experimental:true}:reject('invalid_fields');
 }
 function parseNationalQR(raw){
  const q=LotoScanSelaeEnvelope.parse(raw),reject=reason=>({status:'unsupported',reason,receipt:null});
@@ -3948,15 +4024,15 @@ function newNational(){return {game:'loteria_nacional',number:'',drawDate:'',dra
 function fillNationalFields(r){nLoaded=null;el('nNumber').value=r.number;el('nDate').value=r.drawDate;el('nSeries').value=r.series??'';el('nCount').value=r.fractionCount;el('nPrice').value=r.amountCents===null?'':String(r.amountCents/100);}
 function nationalDraft(){
  const raw=el('nPrice').value.trim(),date=el('nDate').value,series=el('nSeries').value.trim(),same=date===qrReceipt?.drawDate&&qrReceipt?.game==='loteria_nacional';
- const r={...nState,number:el('nNumber').value.trim(),drawDate:date,drawCode:same?qrReceipt.drawCode:null,productId:same?qrReceipt.productId:null,series:series?/^\d{1,4}$/.test(series)?Number(series):NaN:null,fractionCount:Number(el('nCount').value),amountCents:raw?(F.amount(raw)??NaN):null};return {r,v:validateNational(r)};
+ const r={...nState,number:el('nNumber').value.trim(),drawDate:date,drawCode:nState.printed?nState.drawCode:same?qrReceipt.drawCode:null,productId:same?qrReceipt.productId:null,series:series?/^\d{1,4}$/.test(series)?Number(series):NaN:null,fractionCount:Number(el('nCount').value),amountCents:raw?(F.amount(raw)??NaN):null};return {r,v:validateNational(r)};
 }
 function renderNational(){const picked=nState.fractions??[];el('nFractions').replaceChildren(...Array.from({length:10},(_,i)=>button(String(i+1),()=>{const n=i+1;const list=picked.includes(n)?picked.filter(x=>x!==n):[...picked,n].sort((a,b)=>a-b);nState.fractions=list.length?list:null;clearReview();renderNational();},picked.includes(i+1))));el('nError').textContent='';}
 function nationalTicket(container,r){container.replaceChildren();const group=resultNode('div','summaryBalls');for(const digit of r.number)group.append(resultNode('span','summaryBall',digit));container.append(group);}
-function nationalMeta(container,r,d){container.replaceChildren();const price=r.amountCents!==null?r.amountCents:nationalIdentity(r,d)?Math.round(d.precioDecimo*100)*r.fractionCount:null;
+function nationalMeta(container,r,d){container.replaceChildren();const price=r.amountCents!==null?r.amountCents:nationalIdentity(r,d)?Math.round(d.precioDecimo*100)*r.fractionCount:r.printed&&r.drawDate===qrReceipt?.drawDate&&Number.isInteger(r.estimatedUnitCents)?r.estimatedUnitCents*r.fractionCount:null;
  for(const [k,val] of [['Serie',r.series??'No indicada'],['Décimos',r.fractionCount],['Fracciones',r.fractions?.join(', ')??(r.fractionCount===10?'1 a 10':'No indicadas')],['Importe '+(r.amountCents!==null?'indicado':'calculado'),price===null?'Pendiente de histórico':euro.format(price/100)]]){const row=resultNode('div','row');row.append(resultNode('small','',k),resultNode('strong','',val));container.append(row);}
 }
 function showNationalSummary(){const {r,v}=nationalDraft();if(!v.ready){setPreviewScreen('nationalEditor');el('nError').textContent=v.errors.join(' ');return false;}
- el('summaryOrigin').textContent=qrReceipt?'RESGUARDO RECONOCIDO':'RESGUARDO INTRODUCIDO';el('summaryTitle').textContent='Lotería Nacional.';el('summaryDate').textContent=r.drawDate.split('-').reverse().join('/')+(r.drawCode?' · Sorteo '+r.drawCode:'');nationalTicket(el('summaryBets'),r);nationalMeta(el('summaryMeta'),r,null);el('summaryReviewNote').textContent='Confirma número, fecha, serie y fracciones del resguardo.';el('editReceipt').hidden=false;el('confirmSummary').hidden=false;el('openManual').hidden=true;setPreviewScreen('receiptSummary');const token=revision;loadNational(r.drawDate).then(d=>{if(token===revision&&!el('receiptSummary').hidden){nLoaded=d;nationalMeta(el('summaryMeta'),r,d);}}).catch(()=>{});return true;}
+ el('summaryOrigin').textContent=r.printed?'DÉCIMO · CÓDIGO DE BARRAS':qrReceipt?'RESGUARDO RECONOCIDO':'RESGUARDO INTRODUCIDO';el('summaryTitle').textContent='Lotería Nacional.';el('summaryDate').textContent=r.drawDate.split('-').reverse().join('/')+(r.drawCode?' · Sorteo '+r.drawCode:'');nationalTicket(el('summaryBets'),r);nationalMeta(el('summaryMeta'),r,null);el('summaryReviewNote').textContent=r.printed?'Comprueba especialmente el año impreso: el código solo incluye su última cifra. Confirma también número, serie y fracción.':'Confirma número, fecha, serie y fracciones del resguardo.';el('editReceipt').hidden=false;el('confirmSummary').hidden=false;el('openManual').hidden=true;setPreviewScreen('receiptSummary');const token=revision;loadNational(r.drawDate).then(d=>{if(token===revision&&!el('receiptSummary').hidden){nLoaded=d;nationalMeta(el('summaryMeta'),r,d);}}).catch(()=>{});return true;}
 function renderNationalResult(r,result,loading=false){const p=resultPresentation(result);el('resultHero').dataset.tone=p.tone;el('resultSymbol').textContent=p.symbol;el('resultHeading').textContent=loading?'Comprobando…':p.label;el('resultAmount').hidden=p.amount===null;el('resultAmount').textContent=p.amount===null?'':euro.format(p.amount);el('resultDetail').textContent=loading?'Consultando histórico de Lotería Nacional.':p.detail;el('resultEdit').hidden=false;
  const t=el('resultTicket');t.replaceChildren(resultNode('h2','','Lotería Nacional.'),resultNode('small','',r.drawDate));const b=resultNode('div',''),meta=resultNode('div','summaryMeta');nationalTicket(b,r);nationalMeta(meta,r,result?.draw??nLoaded);t.append(b,meta);
  const d=result?.draw;el('resultWinning').hidden=!d;el('winningBalls').replaceChildren();el('winningMillion').hidden=true;if(d){for(const [label,x] of [['Primer premio',d.primerPremio],['Segundo premio',d.segundoPremio]]){const row=resultNode('div','row');row.append(resultNode('small','',label),resultNode('strong','',x.decimo));el('winningBalls').append(row);}if(d.reintegros?.length)el('winningBalls').append(resultNode('small','','Reintegros: '+d.reintegros.map(x=>x.decimo).join(' · ')));}
