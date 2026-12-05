@@ -70,6 +70,7 @@
   const {r,v}=({quiniela:quinielaDraft,quinigol:quinigolDraft,quintuple:quintupleDraft,loteria_nacional:nationalDraft}[currentGame]||currentDraft)();
   if(r.game==='loteria_nacional'&&r.modality==null)r.modality='simple';
   if(r.drawCode===undefined)r.drawCode=null;
+  if(restored&&r.game==='quintuple'&&r.drawDate!==restored.receipt.drawDate)r.drawCode=null;
   if(restored&&r.evidence){
    // A previous record supplies identity, not a fresh QR observation.
    for(const k of Object.keys(r.evidence))if(r.evidence[k]?.source==='QR'&&restored.origin==='manual')r.evidence[k]={source:'manual',state:'confirmed'};
@@ -198,7 +199,18 @@
     const row=plain('div','','appDrawRow panel'),latest=Object.entries(OFFICIAL_DRAWS_UI[code]||{}).filter(([date,d])=>d?.source?.provider==='SELAE'&&d.draw?.date===date&&d.draw?.game_id===code&&Array.isArray(d.issues)&&!d.issues.length).sort(([a],[b])=>b.localeCompare(a))[0];
     row.append(plain('strong',label(game)),plain('p',latest?latest[0]+' · '+combination(latest[1],game):'Sin resultado completo disponible'));box.append(row);
    }
-   const row=plain('div','','appDrawRow panel');row.append(plain('strong','Lotería Nacional'),plain('p','Consulta el sorteo al comprobar un décimo.'));box.append(row);
+   const row=plain('div','','appDrawRow panel');row.append(plain('strong','Lotería Nacional'),plain('p','Cargando último sorteo archivado…'));box.append(row);
+   try{
+    if(!nManifestPromise)nManifestPromise=fetch('../resultados/lnac/manifest.json',{cache:'no-store',credentials:'omit'}).then(async response=>{if(!response.ok)throw Error('manifiesto');const m=await response.json();if(!Array.isArray(m.draws))throw Error('manifiesto');return m.draws;}).catch(e=>{nManifestPromise=null;throw e;});
+    const rows=await nManifestPromise;
+    const latest=rows.filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&x.date<=keyDate()).sort((a,b)=>b.date.localeCompare(a.date))[0];
+    const d=latest?await getNational(latest.date):null;
+    if(token!==generation||view!=='appDraws')return;
+    if(!d||!nationalIdentity({drawDate:latest.date},d))throw Error('sorteo');
+    NationalEngine.register(d);
+    row.replaceChildren(plain('strong','Lotería Nacional'),plain('p',latest.date+' · Primer premio: '+d.primerPremio.decimo),plain('small','Segundo premio: '+d.segundoPremio.decimo));
+   }catch{if(token===generation)row.replaceChildren(plain('strong','Lotería Nacional'),plain('p','Sin resultado completo disponible'));}
+
   }catch{if(token===generation)box.replaceChildren(plain('p','No se pudo cargar el histórico.'));}
  }
  async function refreshBalance(){
