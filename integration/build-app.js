@@ -1,22 +1,75 @@
 'use strict';
-function build(preview,css,markup,nav){
- const replace=(s,a,b)=>{if(!s.includes(a)||s.indexOf(a)!==s.lastIndexOf(a))throw Error('Missing/ambiguous build marker '+a.slice(0,80));return s.replace(a,b);};
- let h=replace(preview,'<title>LotoScan · Pruebas Euromillones</title>','<title>LotoScan · Integración experimental</title>');
- h=replace(h,'</style></head>',css+'</style></head>');
- h=replace(h,'</header><div id="scanPanel">','</header>'+markup+'<div id="scanPanel" hidden>');
- h=replace(h,'Revisar y comprobar</button>','Guardar y comprobar</button>');
- h=replace(h,'<button id="resultNew" type="button" class="wide primary">Escanear otro boleto</button>','<button id="resultNew" type="button" class="wide primary">Escanear otro boleto</button><button id="appResultWallet" type="button" class="wide">Ver mis boletos</button><button id="appResultDelete" type="button" class="wide secondaryAction" hidden>Eliminar de cartera de pruebas</button>');
- h=replace(h,'Versión experimental: el boleto no se guarda. El resultado no verifica su autenticidad.','Cartera experimental independiente. El resultado no verifica la autenticidad del boleto.');
- h=replace(h,'Sin almacenamiento local. Los datos se pierden al recargar. No se envían los números ni el código a SELAE. Las modalidades avanzadas siguen en investigación.','Cartera de pruebas independiente. No se envían datos del resguardo a SELAE. Las modalidades avanzadas siguen en validación.');
- h=replace(h,'</main><script>','</main>'+nav+'<script>');
- h=replace(h,'if(qrReceipt&&el(\'date\').value!==qrReceipt.drawDate)','if(qrReceipt&&el(\'date\').value!==qrReceipt.drawDate)');
- // A restored record is not a new scan. Keep the identity fields but never falsely mark the provenance QR.
- h=replace(h,"if(!qrReceipt)return;\n const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);","if(!qrReceipt)return;\n const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);");
- h=replace(h,"r.evidence.drawCode={source:'QR',state:'confirmed'};","if(r.drawCode!=null)r.evidence.drawCode={source:'QR',state:'confirmed'};else delete r.evidence.drawCode;");
- h=replace(h,'</script></body></html>','</script><script src="../integration/wallet-v1.js"></script><script src="../integration/prize-engine.js"></script><script src="../integration/wallet-service.js"></script><script src="../integration/app-shell.js"></script></body></html>');
- return h;
+function build(p,v){
+ const once=(s,a,b)=>{if(!s.includes(a)||s.indexOf(a)!==s.lastIndexOf(a))throw Error('Missing/ambiguous '+a.slice(0,100));return s.replace(a,b);};
+ const range=(s,a,b)=>{const i=s.indexOf(a),j=s.indexOf(b,i+a.length);if(i<0||j<0)throw Error('Missing '+a+' / '+b);return s.slice(i,j);};
+ const ids={home:'appHome',tickets:'appWallet',draws:'appDraws',results:'appBalance',gameForms:'appGameForms'};
+ function split(s){let out=[],start=0,depth=0,q='';for(let i=0;i<s.length;i++){const c=s[i];if(q){if(c==='\\')i++;else if(c===q)q='';continue;}if(c==='"'||c==="'")q=c;else if(c==='('||c==='[')depth++;else if(c===')'||c===']')depth--;else if(c===','&&!depth){out.push(s.slice(start,i).trim());start=i+1;}}out.push(s.slice(start).trim());return out;}
+ function scope(css,original){
+  css=css.replace(/\/\*[\s\S]*?\*\//g,'');let i=0,out='';
+  while(i<css.length){let start=css.indexOf('{',i);if(start<0){if(css.slice(i).trim())throw Error('Unparsed CSS');break;}const sel=css.slice(i,start).trim();let depth=1,j=start+1,q='';
+   for(;j<css.length&&depth;j++){const c=css[j];if(q){if(c==='\\')j++;else if(c===q)q='';continue;}if(c==='"'||c==="'")q=c;else if(c==='{')depth++;else if(c==='}')depth--;}
+   if(depth)throw Error('CSS unbalanced '+sel);const body=css.slice(start+1,j-1);i=j;
+   if(sel.startsWith('@media')){out+=sel+'{'+scope(body,original)+'}\n';continue;}
+   if(sel.startsWith('@keyframes')){if(original)out+=sel+'{'+body+'}\n';continue;}
+   if(sel.startsWith('@'))throw Error('Unknown at-rule '+sel);
+   const selectors=split(sel).flatMap(s=>{
+    if(original){s=s.replace(/#(home|tickets|draws|results|gameForms)\b/g,(_,k)=>'#'+ids[k]);if(/^(:root|\*|body|\.app|header|nav|\.brand(?:-home|-copy|mark)?\b|\.subbrand\b)/.test(s))return [s];return [':where(.originalUI) '+s];}
+    if(/^(?:\*|body|main|header|\.brandCopy|\.brandmark)(?:\b|$)/.test(s)||s==='[hidden]')return [];return [':where(.scannerUI) '+s];
+   });
+   if(selectors.length)out+=selectors.join(',')+'{'+body+'}\n';
+  }return out;
+ }
+ const styles=s=>[...s.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)].map(m=>m[1]).join('\n');
+ const css=scope(styles(p),true)+'\n'+scope(styles(v),false)+'\n[hidden]{display:none!important} #appNotice:not(:empty){font-size:12px;line-height:1.5;color:#777b70;margin:12px 0}';
+ const header=range(p,'<header>','</header>')+'</header>';
+ const section=(id,next)=>range(p,'<section id="'+id+'"','<section id="'+next+'"').trim().replace('id="'+id+'" class="screen'+(id==='home'?' active':'')+'"','id="'+ids[id]+'"'+(id==='home'?'':' hidden'));
+ const home=section('home','scan');
+ let wallet=section('tickets','ticketDetail').replace(/<section id="lnacIntegration066"[\s\S]*?<\/section>/,'');
+ wallet=once(wallet,'onclick="exportTicketsBackup084()"','id="appExport"');
+ wallet=once(wallet,'onclick="document.getElementById(\'backupFile084\').click()"','id="appImport"');
+ wallet=once(wallet,'id="backupFile084"','id="appImportFile"');
+ wallet=once(wallet,' onchange="importTicketsBackup084(this)"','');
+ wallet=once(wallet,'Puedes recuperarlos después sin borrar los actuales.','En esta versión de pruebas, importa en una cartera vacía.');
+ wallet=once(wallet,'La importación añade boletos que falten; nunca elimina los que ya tienes.','La cartera original permanece intacta. La mezcla de copias aún no está habilitada.');
+ wallet=once(wallet,'Los décimos iniciales son datos de muestra. Los históricos no oficiales solo permiten cotejos orientativos. Los boletos se guardan solo en este navegador, sin sincronización.','Los boletos de prueba se guardan solo en este navegador, sin sincronización ni modificación de la cartera original.');
+ const draws=section('draws','results'),balance=range(p,'<section id="results"','<p class="notice" style="text-align:center">LotoScan').trim().replace('id="results" class="screen"','id="appBalance" hidden'),chooser=section('gameForms','gameEntry');
+ const navIds={...ids,scan:'scanPanel'},nav=(range(p,'<nav>','</nav>')+'</nav>').replace('<nav>','<nav id="appNav" aria-label="Navegación principal">').replace(/data-tab="([^"]+)"/g,(_,k)=>'data-tab="'+k+'" data-screen="'+navIds[k]+'"');
+ let h=once(v,'<title>LotoScan · Pruebas Euromillones</title>','<meta name="theme-color" content="#f5f3ed"><title>LotoScan · Integración experimental</title>');
+ h=h.replace(/<style>[\s\S]*?<\/style>/,'<style>'+css+'</style>');
+ const oldHeader=range(h,'<header>','</header>')+'</header>';
+ h=once(h,'<main>'+oldHeader,'<main class="app">'+header+'<div class="originalUI">'+[home,wallet,draws,balance,chooser].join('\n')+'</div><div class="scannerUI">');
+ h=once(h,'<div id="scanPanel">','<div id="scanPanel" hidden>');
+ h=once(h,'Revisar y comprobar</button>','Guardar y comprobar</button>');
+ h=once(h,'<button id="resultNew" type="button" class="wide primary">Escanear otro boleto</button>','<button id="resultNew" type="button" class="wide primary">Escanear otro boleto</button><button id="appResultWallet" type="button" class="wide">Ver mis boletos</button><button id="appResultDelete" type="button" class="wide secondaryAction" hidden>Eliminar de cartera de pruebas</button>');
+ h=once(h,'Versión experimental: el boleto no se guarda. El resultado no verifica su autenticidad.','El resultado no verifica la autenticidad del boleto.');
+ h=once(h,'<p class="notice">Sin almacenamiento local. Los datos se pierden al recargar. No se envían los números ni el código a SELAE. Las modalidades avanzadas siguen en investigación.</p></main><script>','</div><p id="appNotice" role="status" aria-live="polite"></p><div class="originalUI"><p class="notice" style="text-align:center">LotoScan · Escáner y entrada manual · Versión de pruebas</p></div></main>'+nav+'<script>');
+ h=once(h,"r.evidence.drawCode={source:'QR',state:'confirmed'};","if(r.drawCode!=null)r.evidence.drawCode={source:'QR',state:'confirmed'};else delete r.evidence.drawCode;");
+ const ui=[range(p,'function gameLabel(g){','\n'),range(p,'function money38(n){','\n'),range(p,'function ticketStatus(t){','\n'),range(p,'function sortedTickets(items,mode=','function ticketCard(t){'),range(p,'function ticketCard(t){','function openTicketByIndex072'),range(p,'const GAME_GLYPHS=','\nwindow.addEventListener(\'error\''),range(p,'const DRAWS_LATEST_GAMES=','\n</script>')].join('\n').replace("const dates=Object.keys(catalog).filter(d=>/^\\d{4}-\\d{2}-\\d{2}$/.test(d)&&catalog[d]?.result)","const dates=Object.keys(catalog).filter(d=>/^\\d{4}-\\d{2}-\\d{2}$/.test(d)&&catalog[d]?.result&&catalog[d]?.source?.provider==='SELAE'&&catalog[d]?.draw?.date===d&&catalog[d]?.draw?.game_id===code&&Array.isArray(catalog[d]?.issues)&&!catalog[d].issues.length)").replace("Number(r.prize)>0?money38(r.prize):'Importe no publicado'","r.periodic?.length?r.periodic.map(p=>money38(p.monthly)+'/mes').join(' · '):Number(r.prize)>0?money38(r.prize):'Importe no publicado'");
+ const balanceRenderer=range(p," const warnings=[];\n if(x.missing)","function openOfficialForCurrentTicket()").trim().replace(/\}\s*$/,'');
+ const renderer=`<script>
+function createOriginalUI({getGames,getNational,open,begin,labels}){
+ let tickets=[],LNAC_DRAWS_066={},OFFICIAL_DRAWS_UI={},officialUiState='';
+ const GAME_DEFS=Object.fromEntries(Object.entries(labels).map(([k,label])=>[k,{label}]));
+ const checkTicket38=t=>t.result;
+ function openTicket(i){const t=tickets.find(t=>t.id===i);if(t)open(t.recordId);}
+ function openGameForm(game){begin(game==='quintuple_plus'?'quintuple':game);}
+ ${ui}
+ function renderBalance(el,x,balancePeriod){const m=n=>money38(n/100);
+ document.querySelectorAll('.balance-filters button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.period===balancePeriod)));
+ ${balanceRenderer}
+ }
+ function setRecords(items){tickets=items;}
+ function renderCards(target,items,empty){const node=document.getElementById(target);node.innerHTML=items.length?items.map(ticketCard).join(''):'<div class="empty">'+esc(empty)+'</div>';for(const btn of node.querySelectorAll('button.ticket')){const i=Number(btn.getAttribute('onclick')?.match(/\\d+/)?.[0]);btn.removeAttribute('onclick');btn.onclick=()=>openTicket(i);}}
+ function renderHome(){renderCards('homeTickets',sortedTickets(tickets,'prizes').slice(0,2),'Tus boletos aparecerán aquí cuando registres el primero.');}
+ function renderWallet(){const filter=document.getElementById('gameFilter').value;const shown=sortedTickets(filter==='all'?tickets:tickets.filter(t=>t.game===filter));renderCards('allTickets',shown,tickets.length?'Todavía no tienes boletos de este sorteo.':'Todavía no tienes boletos. Escanea tu primer boleto o introdúcelo manualmente.');document.getElementById('ticketCount').textContent=tickets.length+' boletos';document.getElementById('portfolioSummary').textContent=shown.length+' boletos · '+shown.filter(t=>['won','lost','candidate'].includes(t.result.state)).length+' con resultado';}
+ function renderDraws(status){OFFICIAL_DRAWS_UI=getGames();LNAC_DRAWS_066=getNational();officialUiState=status;renderLatestDraws();}
+ function renderGames(){renderHomeGames();renderGameChooser();for(const b of document.querySelectorAll('#homeGameGrid button,#gameChooser button')){const match=b.getAttribute('onclick')?.match(/openGameForm\\(['"]([^'"]+)['"]\\)/);b.removeAttribute('onclick');if(match)b.onclick=()=>openGameForm(match[1]);}}
+ return {setRecords,renderHome,renderWallet,renderDraws,renderBalance,renderGames};
+}
+</script>`;
+ return once(h,'</script></body></html>','</script>'+renderer+'<script src="../integration/wallet-v1.js"></script><script src="../integration/prize-engine.js"></script><script src="../integration/wallet-service.js"></script><script src="../integration/app-shell.js"></script></body></html>');
 }
 const fs=require('node:fs');
-const output=build(fs.readFileSync('preview-reconocimiento/index.html','utf8'),"\n/* Independent integration shell, visual language inherited from preview. */\nmain{padding-bottom:calc(106px + env(safe-area-inset-bottom));min-height:100dvh}\n#appNav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,460px);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px;background:#f6f4eff5;border-top:1px solid #e1ded5;z-index:10;padding:8px 8px calc(8px + env(safe-area-inset-bottom));backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}\n#appNav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:7px 1px;min-height:52px;font-size:10px;font-weight:650;border:0;background:transparent;color:#777b70;border-radius:12px}\n#appNav button svg{width:24px;height:24px}#appNav button[aria-current=page]{color:#fff;background:#65715C}\n#appHome .primary,#appWallet .primary,#resultPanel .primary{background:#65715C;color:white}\n.appGames{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}\n.appGames button{padding:14px 8px;min-height:68px;font-weight:650}\n.appTicket{display:block;width:100%;text-align:left;margin:8px 0;padding:16px;background:#fffefa;border:1px solid #e1ded5;border-radius:16px}\n.appTicket strong,.appTicket small{display:block}.appTicket small{margin-top:5px;color:#777b70}\n#appNotice:not(:empty){border:1px solid #d5c7a6;background:#f6efe0;padding:12px;border-radius:12px;line-height:1.5;font-size:13px}\n.appMoney{font-size:28px;font-weight:750;color:#65715C;font-variant-numeric:tabular-nums}\n.appDrawRow{padding:12px 0;border-bottom:1px solid #e7e2d8}.appDrawRow:last-child{border:0}\n","\n<section id=\"appHome\" hidden>\n <div class=\"scanEyebrow\">TU CARTERA DIGITAL</div><h1>Tus boletos, en un solo lugar.</h1>\n <p>Escanea, guarda y consulta tus resultados.</p>\n <button class=\"wide primary\" id=\"appHomeScan\">Escanear boleto</button>\n <button class=\"wide\" id=\"appHomeManual\">Introducir manualmente</button>\n <div class=\"panel\"><div class=\"row\"><strong>Mis boletos</strong><span id=\"appHomeCount\">—</span></div><p id=\"appHomeInfo\">Cartera experimental independiente.</p><button class=\"wide\" id=\"appHomeWallet\">Ver boletos</button></div>\n <h2>Sorteos</h2><div class=\"appGames\" id=\"appHomeGames\"></div>\n <p class=\"previewNote\">Versión de integración · No modifica tu cartera de producción.</p>\n</section>\n<section id=\"appWallet\" hidden>\n <div class=\"scanEyebrow\">CARTERA</div><h1>Mis boletos.</h1>\n <div class=\"row\"><button id=\"appWalletScan\" class=\"primary\">Escanear</button><button id=\"appWalletManual\">Añadir manualmente</button></div>\n <p id=\"appWalletInfo\" role=\"status\"></p><div id=\"appWalletList\"></div>\n <details class=\"panel\"><summary>Copias de seguridad</summary><p>Importa una copia en una cartera de pruebas vacía. No se modifica la cartera original.</p><button class=\"wide\" id=\"appImport\">Importar copia</button><input id=\"appImportFile\" type=\"file\" accept=\".json,application/json\" hidden><button class=\"wide\" id=\"appExport\">Exportar copia experimental</button><p class=\"previewNote\">Los datos se guardan en este navegador. Las copias anteriores pueden contener campos privados: no las compartas.</p></details>\n</section>\n<section id=\"appDraws\" hidden>\n <div class=\"scanEyebrow\">RESULTADOS OFICIALES</div><h1>Sorteos.</h1><p>Últimos sorteos archivados en LotoScan.</p><div id=\"appDrawList\"></div>\n</section>\n<section id=\"appBalance\" hidden>\n <div class=\"scanEyebrow\">TU ACTIVIDAD</div><h1>Balance.</h1><div class=\"tabs\" id=\"appPeriods\"><button data-period=\"all\" class=\"on\">Todo</button><button data-period=\"year\">Año</button><button data-period=\"month\">Mes</button></div>\n <div id=\"appBalanceContent\" class=\"panel\"></div><p class=\"previewNote\">Importes brutos calculados, no cobros confirmados. Periodo según la primera fecha del resguardo.</p>\n</section>\n<p id=\"appNotice\" role=\"status\" aria-live=\"polite\"></p>\n","<nav id=\"appNav\" aria-label=\"Navegación principal\"><button type=\"button\" data-screen=\"appHome\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 11 12 3 21 11V21H15V14H9V21H3Z\"/></svg><span>Inicio</span></button><button type=\"button\" data-screen=\"scanPanel\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 8V4H8M16 4H20V8M20 16V20H16M8 20H4V16M4 12H20\"/></svg><span>Escanear</span></button><button type=\"button\" data-screen=\"appWallet\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 6H21V10C17 10 17 14 21 14V18H3V14C7 14 7 10 3 10Z M12 7V17\"/></svg><span>Boletos</span></button><button type=\"button\" data-screen=\"appDraws\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 5H20V21H4Z M4 10H20 M8 3V7 M16 3V7\"/></svg><span>Sorteos</span></button><button type=\"button\" data-screen=\"appBalance\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 3V21H21 M7 16 12 11 16 14 21 7\"/></svg><span>Balance</span></button></nav>");
+const output=build(fs.readFileSync('index.html','utf8'),fs.readFileSync('preview-reconocimiento/index.html','utf8'));
 const path='integracion-app/index.html';
 if(process.argv.includes('--check')){if(fs.readFileSync(path,'utf8')!==output)throw Error('Regenera la aplicación experimental');}else{fs.mkdirSync('integracion-app',{recursive:true});fs.writeFileSync(path,output);}
