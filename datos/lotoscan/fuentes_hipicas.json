@@ -120,7 +120,73 @@
     "id": 2,
     "heading": "G.H. Andalucía",
     "venue": "Gran Hipódromo de Andalucía",
-    "calendar_source": "https://www.granhipodromodeandalucia.es/?tribe_events=primera-jornada-de-carreras-temporada-2026-2027"
+    "calendar_source": "https://www.granhipodromodeandalucia.es/?tribe_events=primera-jornada-de-carreras-temporada-2026-2027",
+    "programs": {
+      "1": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "2": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "3": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "4": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "5": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    "withdrawals": [
+      {
+        "race": 2,
+        "horse": 5,
+        "announced": "2026-12-04"
+      },
+      {
+        "race": 3,
+        "horse": 3,
+        "announced": "2026-12-01"
+      }
+    ],
+    "sources": [
+      {
+        "kind": "withdrawals",
+        "url": "https://www.loteriasyapuestas.es/f/loterias/documentos/Apuestas_H%C3%ADpicas/Caballos%20retirados/Temporada%202026/Caballos%20Retirados%2075_2%202026.pdf",
+        "published": "2026-12-04"
+      }
+    ]
   },
   "2026-12-13": {
     "kind": "jce",
@@ -142,5 +208,12 @@
     "heading": "G.H. Andalucía",
     "venue": "Gran Hipódromo de Andalucía",
     "calendar_source": "https://www.granhipodromodeandalucia.es/?tribe_events=cuarta-jornada-de-carreras-de-la-temporada-2026-2027"
+  },
+  "2026-11-29": {
+    "kind": "jce",
+    "id": 1,
+    "heading": "La Zarzuela",
+    "venue": "Hipódromo de La Zarzuela",
+    "calendar_source": "https://www.hipodromodelazarzuela.es/carreras/jornada/20261129"
   }
 }
