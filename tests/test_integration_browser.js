@@ -53,6 +53,18 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   await page.locator('#balanceContent .balance-stat').first().getByText('1',{exact:true}).waitFor();
   await page.locator('#appNav button[data-screen="appDraws"]').click();
   await page.locator('#drawsLatestList').getByText('Euromillones',{exact:true}).waitFor();
+  const lotu=page.locator('.draws-card[data-game="LOTU"]');
+  assert.match(await lotu.textContent(),/29\/11\/2026/);
+  assert.deepEqual(await lotu.locator('.draws-ball').allTextContents(),['01','02','04','10','22','29']);
+  assert.match(await lotu.textContent(),/Caballo ganador:\s*05/);
+  assert.match(await lotu.textContent(),/Reintegro:\s*3/);
+  // An unrelated issue or inconsistent raw C/R must still exclude the row.
+  await page.evaluate(()=>{OFFICIAL_DRAWS_UI.LOTU['2026-11-29'].issues.push('test_other_issue');});
+  await page.locator('#appNav button[data-screen="appDraws"]').click();
+  await page.locator('.draws-card[data-game="LOTU"] .draws-date').waitFor();
+  assert.notEqual(await page.locator('.draws-card[data-game="LOTU"] .draws-date').textContent(),'29/11/2026');
+  await page.evaluate(()=>{OFFICIAL_DRAWS_UI.LOTU['2026-11-29'].issues.pop();});
+  console.log('OK Lototurf: resultado publicado, C/R corroborados y otros avisos no ignorados');
   assert.equal(await page.evaluate(()=>localStorage.getItem('lotoscan_tickets_v010')),'[{"id":"sentinel","game":"bonoloto","date":"2026-11-08"}]');
 
   // Synthetic decoded receipts exercise the complete UI bridge after recognition,

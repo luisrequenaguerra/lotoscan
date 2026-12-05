@@ -53,3 +53,6 @@ Código inicial: integration/wallet-v1.js. Pruebas sintéticas: node tests/test_
 
 ## Corrección de interfaz — conservar LotoScan original
 Se genera la vista a partir del HTML y CSS reales de index.html, reutilizando cabecera, navegación, Inicio, Boletos (filtros y orden), selector de juegos, Sorteos y Balance, y sus renderizadores originales. Los datos provienen exclusivamente del nuevo servicio. Los formularios/escáner/resumen de v136 se mantienen en zona de estilos independiente. No se ejecuta la inicialización de producción; no se toca su clave local. Los textos de copia advierten de la limitación experimental. Se prueba el contrato visual básico y las regresiones de flujo en Chromium/WebKit. Falta contraste visual en iPhone y detalle de boleto frente a producción; no se declara paridad completa hasta validar.
+
+## Corrección Lototurf en Sorteos
+El filtro de la vista experimental rechazaba todos los registros LOTU por el marcador histórico `lototurf_C_R_semantics_pending_validation`. Se acepta exclusivamente este aviso conocido si los seis números, caballo y reintegro concuerdan con la combinación original y sus rangos. Otros avisos o incoherencias siguen excluidos. Etiqueta Caballo ganador en lugar de Complementario. Sin cambios en la fuente, automatización ni motor de premios.
