@@ -19,7 +19,7 @@ from coordinador_sondeo_v2 import inventory
 from calendario_variable import load as load_calendar
 from preparar_calendario_inicial import seed
 from pendientes_sondeo_v2 import load,save,merge_legacy
-from planificador_sondeo_v2 import plan,record_attempt,migrate,TZ,VARIABLE
+from planificador_sondeo_v2 import plan,record_attempt,migrate,TZ,VARIABLE,window,draw_day
 from presupuesto_sondeo_v2 import SharedBudget
 from transporte_sondeo_v2 import retry_seconds
 from fuente_sondeo_v2 import url,decode
@@ -46,7 +46,7 @@ def persist_control(root,message,paths=(STATE,LEDGER)):
     git(root,"push","origin","HEAD:main")
 
 def within_window(now):
-    return dt.time(20)<=now.astimezone(TZ).time()<=dt.time(23,15)
+    return window(now)!="closed"
 
 def make_plan(root,now,force=False,limit=9):
     root=Path(root)
@@ -71,9 +71,10 @@ def make_plan(root,now,force=False,limit=9):
     # Preserve same-day coverage of all four variable games with at most
     # two unconfirmed checks (20:00 and 22:30), never speculative past dates.
     # Confirmed or previously observed draws use the normal V2 planner.
-    today=now.date().isoformat()
+    today=draw_day(now).isoformat()
     fallback=[]
-    if within_window(now) and now>=until:
+    # No speculative daily checks during morning recovery or after midnight.
+    if window(now)=="night" and now.time()>=dt.time(20) and now>=until:
         for g in sorted(VARIABLE):
             k=(g,today)
             if k in completed or k in expected:continue
@@ -114,7 +115,7 @@ def run_cycle(root,out,*,force=False,read_only=False,plan_only=False,at=None,
     if not plan_only:fresh(root)
     p,expected,completed=make_plan(root,now,force,limit)
     records=p["records"]
-    report.update(summary_plan(p))
+    report.update(summary_plan(p),window=window(now),draw_day=draw_day(now).isoformat())
     if plan_only:
         report["state"]="plan_only";report_now();return report
     if not (force or within_window(now)):
@@ -125,7 +126,7 @@ def run_cycle(root,out,*,force=False,read_only=False,plan_only=False,at=None,
     stop=None
     for game,day in p["targets"]:
         k=(game,day)
-        if not force and not within_window(dt.datetime.fromtimestamp(clock(),TZ)):
+        if not force and window(dt.datetime.fromtimestamp(clock(),TZ))!=window(now):
             stop="outside_window";break
         fresh(root)
         budget=SharedBudget(root/STATE,clock,sleep)

@@ -20,6 +20,22 @@ def local(now):
         raise ValueError("reloj sin zona")
     return now.astimezone(TZ)
 
+def window(now):
+    """Madrid local windows; midnight belongs to the previous draw day."""
+    now = local(now)
+    t = now.time()
+    if t >= time(20) or t <= time(0,30):
+        return "night"
+    if time(8) <= t <= time(10,30):
+        return "morning"
+    return "closed"
+
+def draw_day(now):
+    now = local(now)
+    if now.time() <= time(0,30):
+        return now.date()-timedelta(days=1)
+    return now.date()
+
 def migrate(legacy):
     """Preserve every legacy date; variable dates alone are not evidence."""
     records = {}
@@ -56,7 +72,7 @@ def plan(now, records, calendar, completed, historical, blocked_until=None,
     # dates never added to the ledger. Rebuild fixed-calendar gaps since
     # the last archived draw (or the oldest tracked date without archives).
     # Existing ledger entries remain intact, including older pending dates.
-    today = now.date()
+    today = draw_day(now)
     floor = today-timedelta(days=lookback)
     for g, weekdays in FIXED.items():
         archived = [date.fromisoformat(d) for game,d in historical
@@ -85,20 +101,26 @@ def plan(now, records, calendar, completed, historical, blocked_until=None,
     attempts = {k: local(datetime.fromisoformat(r["last_attempt"]))
                 for k,r in state.items() if r["last_attempt"]}
     scheduled = {k for k,_ in proposal(calendar,now,completed,attempts,blocked_until)}
-    night = time(20) <= now.time() <= time(23,15)
+    period = window(now)
+    night = period == "night"
+    morning = period == "morning"
     due, held = [], {}
     for k,row in state.items():
         g,d = k
         if row["status"] == "published_complete":
             continue
-        if d > now.date().isoformat():
+        if d > today.isoformat():
             held[k] = "future"
         elif not set(row["evidence"]) - {"legacy","daily_fallback"}:
             held[k] = "existence_unverified"
         elif blocked_until is not None and now < blocked_until:
             held[k] = "circuit_open"
-        elif not (night or force):
+        elif not (night or morning or force):
             held[k] = "outside_window"
+        elif morning and d >= now.date().isoformat():
+            held[k] = "morning_recovery_only"
+        elif morning and k in attempts and attempts[k].date() == now.date() and attempts[k].time() >= time(8):
+            held[k] = "morning_already_attempted"
         elif k in attempts and now.timestamp()-attempts[k].timestamp() < 1800:
             held[k] = "cooldown"
         elif g in VARIABLE and "confirmed_calendar" in row["evidence"] and k not in scheduled:
@@ -119,8 +141,8 @@ def plan(now, records, calendar, completed, historical, blocked_until=None,
                 if not groups[g]:
                     del groups[g]
         return out
-    recent = fair([k for k in due if k[1]==now.date().isoformat()])
-    old = fair([k for k in due if k[1]!=now.date().isoformat()])
+    recent = fair([k for k in due if k[1]==today.isoformat()])
+    old = fair([k for k in due if k[1]!=today.isoformat()])
     ordered = []
     while recent or old:
         if recent: ordered.append(recent.pop(0))

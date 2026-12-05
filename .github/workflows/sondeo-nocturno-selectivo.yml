@@ -1,7 +1,7 @@
 name: LotoScan - Sondeo nocturno V2
 on:
   push:
-    branches: ['integracion/sondeo-v2-produccion-20261202']
+    branches: ['integracion/v2-franja-madrugada-20261205']
     paths:
       - 'scripts/*sondeo_v2*.py'
       - 'scripts/test_control_global_workflows.py'
@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       forzar:
-        description: 'Permitir consulta manual fuera de 20-23 hora española (mantiene límites HTTP)'
+        description: 'Permitir consulta manual fuera de las franjas de Madrid (mantiene límites HTTP)'
         type: boolean
         default: false
       solo_lectura:
@@ -23,6 +23,10 @@ on:
   schedule:
     # UTC amplio para cubrir horario de verano e invierno.
     - cron: '7,37 18-22 * * *'
+    # Midnight winter; summer is covered by the 22 UTC slot above.
+    - cron: '7 23 * * *'
+    # Morning recovery only, Madrid 08:00-10:30; one attempt per draw.
+    - cron: '7 6-9 * * *'
 permissions:
   contents: write
 env:
@@ -33,7 +37,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   validar_integracion:
-    if: github.ref == 'refs/heads/integracion/sondeo-v2-produccion-20261202' && github.event_name == 'push'
+    if: github.ref == 'refs/heads/integracion/v2-franja-madrugada-20261205' && github.event_name == 'push'
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -50,7 +54,7 @@ jobs:
           sudo unshare --net -- /usr/bin/python3 -B -m unittest discover -s scripts -p 'test_sondeo_v2*.py' -v
       - name: Plan against current production archive (no network)
         run: |
-          sudo unshare --net -- /usr/bin/python3 -B scripts/produccion_sondeo_v2.py --output "$RUNNER_TEMP/plan-v2" --solo-plan --at '2026-12-02T20:07:00+01:00'
+          sudo unshare --net -- /usr/bin/python3 -B scripts/produccion_sondeo_v2.py --output "$RUNNER_TEMP/plan-v2" --solo-plan --at '2026-12-05T08:07:00+01:00'
           git diff --exit-code
           test -z "$(git status --porcelain)"
   sondeo:

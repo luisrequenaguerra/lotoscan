@@ -14,7 +14,11 @@ from publicacion_sondeo_v2 import HISTORY,INTERFACE,read
 from transaccion_sondeo_v2 import git
 
 ROOT=Path(__file__).resolve().parents[1]
-NOW=dt.datetime(2026,12,2,20,7,tzinfo=TZ)
+# Use a synthetic next draw relative to the current archived data, not a
+# historical date that may already have been published on main.
+LATEST=max(read(ROOT/INTERFACE)["games"]["BONO"])
+DAY=(dt.date.fromisoformat(LATEST)+dt.timedelta(days=1)).isoformat()
+NOW=dt.datetime.combine(dt.date.fromisoformat(DAY),dt.time(20,7),TZ)
 
 class Response:
     status=200
@@ -31,11 +35,11 @@ class Production(unittest.TestCase):
             guard.start();self.addCleanup(guard.stop)
     def test_planner(self):
         p,expected,done=make_plan(ROOT,NOW)
-        self.assertIn(("BONO","2026-12-02"),p["targets"])
+        self.assertIn(("BONO",DAY),p["targets"])
         self.assertTrue(done.isdisjoint(p["targets"]))
         self.assertLessEqual(len(p["targets"]),9)
-        self.assertFalse(any(g in ("LAQU","QGOL","LOTU","QUPL") and d<"2026-12-02" and (g,d) not in expected for g,d in p["targets"]))
-        p,_,_=make_plan(ROOT,NOW.replace(hour=10))
+        self.assertFalse(any(g in ("LAQU","QGOL","LOTU","QUPL") and d<DAY and (g,d) not in expected for g,d in p["targets"]))
+        p,_,_=make_plan(ROOT,NOW.replace(hour=12))
         self.assertFalse(p["targets"])
     def local_repo(self):
         tmp=tempfile.TemporaryDirectory();self.addCleanup(tmp.cleanup)
@@ -50,22 +54,22 @@ class Production(unittest.TestCase):
     def test_real_path_mocked(self):
         base,remote,work=self.local_repo()
         before=read(work/INTERFACE)
-        item=read(work/HISTORY/"BONO"/before["games"]["BONO"]["2026-12-01"]["draw"]["id_sorteo"]/"actual.json")
-        item["fecha_sorteo"]="2026-12-02 21:30:00";item["id_sorteo"]="9999999900"
+        item=read(work/HISTORY/"BONO"/before["games"]["BONO"][LATEST]["draw"]["id_sorteo"]/"actual.json")
+        item["fecha_sorteo"]=DAY+" 21:30:00";item["id_sorteo"]="9999999900"
         calls=[]
         clock=[NOW.timestamp()]
         def opener(request,timeout):
             calls.append(request.full_url)
             durable=json.loads(git(remote,"show","main:"+str(STATE)))
             self.assertGreater(durable["until"],clock[0])
-            self.assertIn("fecha_sorteo=20261202",request.full_url)
+            self.assertIn("fecha_sorteo="+DAY.replace("-",""),request.full_url)
             return Response(json.dumps([item]).encode())
         def sleep(n):clock[0]+=n
         report=run_cycle(work,base/"out",at=NOW,clock=lambda:clock[0],sleep=sleep,opener=opener,limit=1)
         self.assertEqual(len(calls),1)
         self.assertTrue(report["published"])
         after=read(work/INTERFACE)
-        self.assertIn("2026-12-02",after["games"]["BONO"])
+        self.assertIn(DAY,after["games"]["BONO"])
         for g,days in before["games"].items():
             for d,entry in days.items():self.assertEqual(after["games"][g][d],entry)
         self.assertEqual(git(remote,"rev-parse","main"),git(work,"rev-parse","HEAD"))

@@ -17,7 +17,7 @@ class Planner(unittest.TestCase):
         for name in ("socket.socket","socket.create_connection","socket.getaddrinfo"):
             p=patch(name,side_effect=AssertionError("network forbidden"))
             p.start(); self.addCleanup(p.stop)
-        self.legacy=json.loads((ROOT/"datos/lotoscan/sondeo_pendientes.json").read_text())
+        self.legacy={"BONO":["2026-11-30","2026-12-01"],"EDMS":["2026-11-30"],"EMIL":["2026-12-01"],"LAPR":["2026-11-30"],"LAQU":["2026-11-29","2026-11-30","2026-12-01"]}
         self.rows=seed()["jornadas"]
         self.state=migrate(self.legacy)
     def run_plan(self,**kw):
