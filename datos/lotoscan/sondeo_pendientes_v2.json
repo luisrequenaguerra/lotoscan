@@ -1161,9 +1161,9 @@
       "evidence": [
         "daily_fallback"
       ],
-      "status": "incomplete",
-      "last_attempt": "2026-12-05T20:55:38.439476+01:00",
-      "http_attempts": 1,
+      "status": "temporary_error",
+      "last_attempt": "2026-12-05T22:47:32.917903+01:00",
+      "http_attempts": 2,
       "game": "QUPL",
       "date": "2026-12-05"
     },
