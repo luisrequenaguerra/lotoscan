@@ -70,7 +70,14 @@
   const {r,v}=({quiniela:quinielaDraft,quinigol:quinigolDraft,quintuple:quintupleDraft,loteria_nacional:nationalDraft}[currentGame]||currentDraft)();
   if(r.game==='loteria_nacional'&&r.modality==null)r.modality='simple';
   if(r.drawCode===undefined)r.drawCode=null;
-  if(restored&&r.game==='quintuple'&&r.drawDate!==restored.receipt.drawDate)r.drawCode=null;
+  if(r.game==='quintuple'&&qrReceipt?.game==='quintuple'&&r.drawDate!==qrReceipt.drawDate)r.drawCode=null;
+  if(r.game==='loteria_nacional'&&r.printed&&r.evidence){
+   for(const k of ['number','series','fractions','drawDate']){
+    const old=r.evidence[k];
+    const unchanged=qrReceipt&&JSON.stringify(qrReceipt[k])===JSON.stringify(r[k]);
+    r.evidence[k]={source:unchanged&&old?.source==='Code128'?'Code128':'manual',state:'confirmed'};
+   }
+  }
   if(restored&&r.evidence){
    // A previous record supplies identity, not a fresh QR observation.
    for(const k of Object.keys(r.evidence))if(r.evidence[k]?.source==='QR'&&restored.origin==='manual')r.evidence[k]={source:'manual',state:'confirmed'};
@@ -115,9 +122,10 @@
   try{
    const record=W.read(localStorage).wallet.records.find(x=>x.id===id);if(!record)throw Error('El boleto ya no está en la cartera.');
    await loadFor([record]);if(token!==generation)return;
-   const svc=service(),result=svc.checkRecord(record),a=record.kind==='legacy'?svc.adaptLegacy(record.original):{ready:true,receipt:record.receipt};
+   const svc=service(),result=svc.checkRecord(record),a=record.kind==='legacy'?svc.adaptLegacy(record.original):{ready:E.createPrizeEngine().validate(record.receipt).ready,receipt:record.receipt};
    if(a.ready){renderReceipt(a.receipt,result);if(record.kind==='legacy')el('resultTicket').append(plain('small','Boleto anterior conservado sin cambios.'));}
-   else renderLegacy(record,result);
+   else if(record.kind==='legacy')renderLegacy(record,result);
+   else throw Error('Resguardo guardado incompatible; se conserva sin modificar.');
    detailId=id;editId=null;dirty=false;setPreviewScreen('resultPanel');
    el('resultEdit').hidden=record.kind==='legacy';el('appResultDelete').hidden=record.kind==='legacy';
    message(record.kind==='legacy'?'Registro anterior conservado. La edición de estos boletos aún no está habilitada.':'Boleto guardado en la cartera experimental.');

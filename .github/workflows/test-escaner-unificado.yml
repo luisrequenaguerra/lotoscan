@@ -40,6 +40,10 @@ jobs:
   browser:
     if: github.ref == 'refs/heads/integracion/escaner-unificado'
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -47,6 +51,8 @@ jobs:
       - name: Instalar navegador de pruebas
         run: |
           npm install --no-save --ignore-scripts playwright@1.51.1
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps ${{ matrix.browser }}
       - name: Probar app local con datos sintéticos
+        env:
+          BROWSER: ${{ matrix.browser }}
         run: node tests/test_integration_browser.js

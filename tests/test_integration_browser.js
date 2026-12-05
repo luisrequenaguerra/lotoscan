@@ -1,5 +1,6 @@
 'use strict';
-const {chromium}=require('playwright');
+const {chromium,webkit}=require('playwright');
+const browserType=process.env.BROWSER==='webkit'?webkit:chromium;
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
 (async()=>{
@@ -12,7 +13,7 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  let browser;
  try{
-  browser=await chromium.launch({headless:true});
+  browser=await browserType.launch({headless:true});
   const page=await browser.newPage({viewport:{width:414,height:896},isMobile:true,hasTouch:true,deviceScaleFactor:2});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
   await page.route('**/*',route=>route.request().url().startsWith('http://127.0.0.1:')?route.continue():route.abort());
@@ -48,7 +49,73 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   await page.locator('#appNav button[data-screen="appDraws"]').click();
   await page.locator('#appDrawList').getByText('Euromillones',{exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>localStorage.getItem('lotoscan_tickets_v010')),'[{"id":"sentinel","game":"bonoloto","date":"2026-11-08"}]');
+
+  // Synthetic decoded receipts exercise the complete UI bridge after recognition,
+  // not camera decoding. No real codes or ticket images are used.
+  const games=JSON.parse(fs.readFileSync('resultados/selae-interfaz.json','utf8')).games;
+  const draw=(code,date)=>games[code][date],select=(main,extra=[])=>({main,extra});
+  const base=(game,d)=>({game,drawDate:d.draw.date,drawCode:String(d.draw.id_sorteo).slice(-3),drawCount:1,subscription:0,modality:'simple',amountCents:null,complements:{},evidence:{}});
+  const em=draw('EMIL','2026-11-10'),bo=draw('BONO','2026-11-08'),pr=draw('LAPR','2026-11-09'),go=draw('ELGR','2026-11-08'),ed=draw('EDMS','2026-11-09'),qu=draw('LAQU','2026-11-08'),qg=draw('QGOL','2026-11-08'),lo=draw('LOTU','2026-11-08'),qp=draw('QUPL','2026-11-08');
+  const more=(a,max)=>Array.from({length:max},(_,i)=>i+1).find(n=>!a.includes(n));
+  const qbase={...base('quiniela',qu),modality:'several',columns:[qu.result.quiniela_signs,Array(14).fill('1')],pleno:[...qu.result.pleno_15],elige:null,marked:[],conditions:{},jornada:qu.draw.jornada,season:qu.draw.temporada};
+  const gbase={...base('quinigol',qg),columns:[qg.result.quinigol_scores.map(x=>[x])],jornada:qg.draw.jornada,season:qg.draw.temporada};
+  const fixtures=[
+   {...base('euromillones',em),selections:[select(em.result.numbers,em.result.stars)],complements:{elMillon:em.result.millon.combinacion}},
+   {...base('euromillones',em),modality:'multiple',selections:[select([...em.result.numbers,more(em.result.numbers,50)].sort((a,b)=>a-b),em.result.stars)],complements:{elMillon:Array.from({length:6},(_,i)=>'ZZZ'+String(10000+i))}},
+   {...base('bonoloto',bo),modality:'several',selections:[select(bo.result.numbers),select([1,2,3,4,5,6])],complements:{reintegro:bo.result.reintegro}},
+   {...base('bonoloto',bo),modality:'multiple',multipleSize:7,selections:[select([...bo.result.numbers,more(bo.result.numbers,49)].sort((a,b)=>a-b))],complements:{reintegro:bo.result.reintegro}},
+   {...base('primitiva',pr),subscription:1,drawCount:3,selections:[select(pr.result.numbers)],combinationCount:1,complements:{reintegro:pr.result.reintegro,joker:String(pr.result.joker.combinacion).padStart(7,'0')}},
+   {...base('gordo',go),selections:[select(go.result.numbers,[(go.result.key_number+1)%10])],combinationCount:1},
+   {...base('eurodreams',ed),selections:[select(ed.result.numbers,[ed.result.dream%5+1])],combinationCount:1},
+   qbase,
+   {...qbase,modality:'reduced',columns:[Array.from({length:14},(_,i)=>i<4?'1X2':qu.result.quiniela_signs[i])],marked:[1,2,3,4]},
+   {...qbase,modality:'conditioned',columns:[Array.from({length:14},(_,i)=>i<2?'1X2':qu.result.quiniela_signs[i])],marked:[1,2],conditions:{V:[1,2]}},
+   gbase,
+   {...gbase,modality:'teams',columns:[gbase.columns[0].map((x,i)=>i===0?['00','01','10','11']:x)]},
+   {...gbase,modality:'scores',columns:[gbase.columns[0].map((x,i)=>i===0?['00','11']:x)]},
+   {...base('lototurf',lo),selections:[select(lo.result.numbers,[lo.result.complementary])],combinationCount:1,complements:{reintegro:lo.result.reintegro}},
+   {...base('quintuple',qp),picks:[...qp.result.races,qp.result.second_fifth_race].map(x=>[x])},
+   {game:'loteria_nacional',drawDate:'2026-12-03',drawCode:'097',productId:null,drawCount:1,subscription:0,number:'53683',fractionCount:2,series:null,fractions:[1,2],amountCents:null,selections:[],complements:{},evidence:{}}
+  ];
+  const store=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('lotoscan_integration_wallet_v1')).records);
+  const editButton={quiniela:'qConfirm',quinigol:'gConfirm',quintuple:'pConfirm',loteria_nacional:'nConfirm'};
+  const compareFields=['game','drawDate','drawCode','modality','selections','complements','columns','pleno','elige','marked','conditions','picks','number','series','fractions','fractionCount','drawCount','subscription','combinationCount','multipleSize'];
+  for(const fixture of fixtures){
+   console.log('Testing '+fixture.game+' '+fixture.modality);
+   await page.locator('#appNav button[data-screen="scanPanel"]').click();
+   await page.evaluate(r=>{if(!applyRecognizedQR({status:'review',receipt:r},revision))throw Error('recognition bridge rejected');},fixture);
+   await page.locator('#receiptSummary').waitFor({state:'visible'});
+   const previousCount=(await store()).length;
+   await page.locator('#confirmSummary').click();
+   await page.locator('#resultPanel').waitFor({state:'visible'});
+   let saved=await store();assert.equal(saved.length,previousCount+1,fixture.game);const record=saved.at(-1),first=record.receipt;
+   const displayed=await page.locator('#resultHeading').textContent();
+   assert.equal(first.game,fixture.game);assert.equal(first.drawDate,fixture.drawDate);assert.equal(first.drawCode,fixture.drawCode);
+   assert.equal(record.origin,'qr');assert.equal(record.price.cents>0,true,fixture.game+' price');
+   assert.equal(JSON.stringify(record).includes('qrPayload073'),false);
+   if(fixture.game==='eurodreams')assert.match(await page.locator('#resultAmount').textContent(),/mes/);
+   if(fixture.modality==='reduced'||fixture.modality==='conditioned'){assert.deepEqual(first.marked,fixture.marked);assert.deepEqual(first.conditions,fixture.conditions);}
+   await page.locator('#resultEdit').click();
+   await page.locator('#'+(editButton[fixture.game]||'confirm')).click();
+   await page.locator('#receiptSummary').waitFor({state:'visible'});
+   await page.locator('#confirmSummary').click();
+   await page.locator('#resultPanel').waitFor({state:'visible'});
+   saved=await store();assert.equal(saved.length,previousCount+1);const after=saved.find(x=>x.id===record.id);
+   for(const key of compareFields)assert.deepEqual(after.receipt[key],first[key],fixture.game+' '+fixture.modality+' '+key);
+   assert.deepEqual(after.price,record.price);assert.deepEqual(after.drawDates,record.drawDates);assert.equal(await page.locator('#resultHeading').textContent(),displayed);
+  }
+  // Real parser with a deliberately fabricated identifier; no genuine ticket.
+  await page.locator('#appNav button[data-screen="scanPanel"]').click();
+  const fake='A=123456789;P=2;S=31208NOV26:1;W=0;.1=101314242533.2=010203040506;T=12345-67890;R=2';
+  await page.evaluate(raw=>{const parsed=parseUniversalQR(raw);if(parsed.status!=='review'||!applyRecognizedQR(parsed,revision))throw Error('synthetic parser fixture rejected');},fake);
+  await page.locator('#receiptSummary').waitFor({state:'visible'});
+  await page.locator('#confirmSummary').click();
+  await page.locator('#resultPanel').waitFor({state:'visible'});
+  assert.equal(JSON.stringify(await store()).includes('12345-67890'),false);
+  assert.equal(JSON.stringify(await store()).includes('123456789'),false);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('lotoscan_tickets_v010')),'[{"id":"sentinel","game":"bonoloto","date":"2026-11-08"}]');
   assert.deepEqual(errors,[]);
+  console.log('OK '+browserType.name()+': '+fixtures.length+' recibos decodificados sintéticos, guardado/edición, parser sintético y privacidad');
   console.log('OK navegador: navegación, guardar, reabrir, editar, persistencia, balance, sorteos y aislamiento legado');
  }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(e=>{console.error(e);process.exitCode=1;});
