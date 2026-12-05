@@ -151,11 +151,77 @@
   for(const d of dates)await getNational(d);
  }
  const stateLabel=x=>x?.state==='won'?'Premiado':x?.state==='lost'?'No premiado':x?.state==='matched_unpaid'?'Coincidencia sin premio abonable':'Pendiente de comprobar';
+
+ // Visual comparison only: use a verified engine result, never infer a win from a colour.
+ function highlightReceipt(r,result){
+  if(!['primitiva','bonoloto','euromillones','gordo','eurodreams','lototurf'].includes(r.game))return;
+  const ticket=el('resultTicket'),settled=x=>['won','lost','matched_unpaid'].includes(x?.state)&&!x.partialTotal&&!x.jokerPending&&!x.mainPending;
+  const days=Array.isArray(result?.days)?result.days:null;
+  const mark=(ball,kind,label)=>{
+   if(!ball)return;
+   ball.classList.remove('hit','complement-hit','special-hit');
+   if(kind){ball.classList.add(kind);ball.setAttribute('aria-label',ball.textContent+', '+label);}
+  };
+  const neutralize=container=>{for(const b of container.querySelectorAll('.summaryBall')){b.classList.remove('hit','complement-hit','special-hit');if(b.hasAttribute('aria-label'))b.setAttribute('aria-label',b.textContent);}};
+  function mainBall(ball,n,w){
+   mark(ball,w.numbers.includes(n)?'hit':['primitiva','bonoloto'].includes(r.game)&&n===w.complementary?'complement-hit':null,w.numbers.includes(n)?'acertado':'coincide con el complementario');
+  }
+  function extras(block,s,w){
+   const b=[...block.querySelectorAll('.summaryBall')].slice(s.main.length);
+   if(r.game==='euromillones')b.forEach((ball,i)=>mark(ball,w.stars?.includes(s.extra[i])?'hit':null,'estrella acertada'));
+   if(r.game==='gordo'||r.game==='eurodreams')mark(b[0],s.extra[0]===(r.game==='gordo'?w.key_number:w.dream)?'special-hit':null,r.game==='gordo'?'clave acertada':'sueño acertado');
+   if(r.game==='lototurf')b.forEach((ball,i)=>mark(ball,s.extra[i]===w.complementary?'special-hit':null,'dorsal ganador publicado'));
+  }
+  function paint(container,w){
+   if(!Array.isArray(w?.numbers))return;
+   const rows=container.querySelectorAll('.summaryBet');
+   for(const [i,s] of r.selections.entries()){
+    const block=rows[i];if(!block)continue;
+    const balls=block.querySelectorAll('.summaryBalls:first-of-type .summaryBall');
+    // First group is the original selection, even for multiple bets.
+    const main=block.querySelectorAll('.summaryBall');
+    s.main.forEach((n,j)=>mainBall(main[j],n,w));
+    extras(block,s,w);
+   }
+   for(const row of container.querySelectorAll('.summaryMeta .row')){
+    if(row.querySelector('small')?.textContent==='Reintegro')mark(row.querySelector('.summaryBall'),Number.isInteger(w.reintegro)&&r.complements?.reintegro===w.reintegro?'special-hit':null,'reintegro acertado');
+   }
+  }
+  neutralize(ticket);
+  if(days&&r.drawCount>1){
+   // A global union of hits would mix dates. Keep the receipt neutral; show each original row by date.
+   ticket.insertBefore(plain('small','Los aciertos se indican por separado en cada sorteo del abono.'),ticket.querySelector('.summaryBet'));
+   const blocks=el('resultComponents').querySelectorAll('.passDraw');
+   for(const [i,day] of days.entries()){
+    const block=blocks[i];if(!block)continue;
+    const w=day.draw?.result;
+    if(!settled(day)||!Array.isArray(w?.numbers))continue;
+    const comparison=plain('div','','receipt-day-comparison');
+    comparison.append(plain('small','Tus apuestas en este sorteo'));
+    for(const [j,s] of r.selections.entries()){
+     const row=plain('div','','summaryBet');
+     row.append(plain('small',r.modality==='multiple'?'Selección múltiple':'Apuesta '+(j+1)));
+     const balls=plain('div','','summaryBalls');
+     for(const n of s.main){const b=plain('span',String(n),'summaryBall');mainBall(b,n,w);balls.append(b);}
+     row.append(balls);
+     if(r.game==='gordo'||r.game==='eurodreams'){const extra=specialBall(r.game==='gordo'?'Clave':'Sueño',s.extra[0]);row.append(extra);extras(row,s,w);}
+     comparison.append(row);
+    }
+    if(r.game==='primitiva'){const refund=specialBall('Tu reintegro',r.complements.reintegro);mark(refund.querySelector('.summaryBall'),r.complements.reintegro===w.reintegro?'special-hit':null,'reintegro acertado');comparison.append(refund);}
+    block.append(comparison);
+   }
+   return;
+  }
+  const verified=days?days.length===1&&settled(days[0]):settled(result);
+  const w=days?days[0]?.draw?.result:r.game==='lototurf'?result?.draw?.result:OFFICIAL_DRAWS_UI[codes[r.game]]?.[r.drawDate]?.result;
+  if(verified)paint(ticket,w);
+ }
  function renderReceipt(r,result){
   el('resultWinning').hidden=true;el('winningBalls').replaceChildren();el('winningMillion').hidden=true;
   const renderer={primitiva:renderPrimitivaPassResult,gordo:renderDreamsResult,eurodreams:renderDreamsResult,quiniela:renderQuinielaResult,quinigol:renderQuinigolResult,lototurf:renderLototurfResult,quintuple:renderQuintupleResult,loteria_nacional:renderNationalResult}[r.game];
   if(renderer)renderer(r,result);
   else displayResult(r,result,false,OFFICIAL_DRAWS_UI[codes[r.game]]?.[r.drawDate]);
+  highlightReceipt(r,result);
   if(result?.state==='matched_unpaid'){
    el('resultHeading').textContent='Coincidencia sin premio abonable';el('resultHero').dataset.tone='lost';el('resultSymbol').textContent='×';
   }

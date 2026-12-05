@@ -81,6 +81,7 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
    {...base('euromillones',em),modality:'multiple',selections:[select([...em.result.numbers,more(em.result.numbers,50)].sort((a,b)=>a-b),em.result.stars)],complements:{elMillon:Array.from({length:6},(_,i)=>'ZZZ'+String(10000+i))}},
    {...base('bonoloto',bo),modality:'several',selections:[select(bo.result.numbers),select([1,2,3,4,5,6])],complements:{reintegro:bo.result.reintegro}},
    {...base('bonoloto',bo),modality:'multiple',multipleSize:7,selections:[select([...bo.result.numbers,more(bo.result.numbers,49)].sort((a,b)=>a-b))],complements:{reintegro:bo.result.reintegro}},
+   {...base('primitiva',pr),modality:'several',selections:[select([...pr.result.numbers.slice(0,5),pr.result.complementary].sort((a,b)=>a-b)),select([1,2,3,4,5,6])],combinationCount:2,complements:{reintegro:pr.result.reintegro,joker:null}},
    {...base('primitiva',pr),subscription:1,drawCount:3,selections:[select(pr.result.numbers)],combinationCount:1,complements:{reintegro:pr.result.reintegro,joker:String(pr.result.joker.combinacion).padStart(7,'0')}},
    {...base('gordo',go),selections:[select(go.result.numbers,[(go.result.key_number+1)%10])],combinationCount:1},
    {...base('eurodreams',ed),selections:[select(ed.result.numbers,[ed.result.dream%5+1])],combinationCount:1},
@@ -142,6 +143,24 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
    assert.equal(first.game,fixture.game);assert.equal(first.drawDate,fixture.drawDate);assert.equal(first.drawCode,fixture.drawCode);
    assert.equal(record.origin,'qr');assert.equal(record.price.cents>0,true,fixture.game+' price');
    assert.equal(JSON.stringify(record).includes('qrPayload073'),false);
+   if(['euromillones','bonoloto','primitiva','gordo','eurodreams','lototurf'].includes(fixture.game)){
+    const wins={euromillones:em,bonoloto:bo,primitiva:pr,gordo:go,eurodreams:ed,lototurf:lo};
+    if(fixture.drawCount===1){
+     const rows=page.locator('#resultTicket .summaryBet');
+     for(const [i,s] of first.selections.entries()){
+      const main=rows.nth(i).locator('.summaryBalls').first().locator('.summaryBall');
+      const expected=s.main.filter(n=>wins[fixture.game].result.numbers.includes(n)).map(String);
+      assert.equal(await main.count(),s.main.length);
+      const actual=await rows.nth(i).locator('.summaryBalls').first().locator('.summaryBall.hit').allTextContents();
+      assert.deepEqual(actual,expected,fixture.game+' main hits');
+      if(expected.length){const color=await rows.nth(i).locator('.summaryBalls').first().locator('.summaryBall.hit').first().evaluate(x=>getComputedStyle(x).backgroundColor);assert.equal(color,'rgb(101, 113, 92)');}
+      if(['primitiva','bonoloto'].includes(fixture.game))assert.deepEqual(await rows.nth(i).locator('.summaryBalls').first().locator('.summaryBall.complement-hit').allTextContents(),s.main.filter(n=>n===wins[fixture.game].result.complementary).map(String));
+     }
+    }else{
+     assert.equal(await page.locator('#resultTicket .summaryBall.hit').count(),0);
+     assert.ok(await page.locator('#resultComponents .receipt-day-comparison .summaryBall.hit').count()>0);
+    }
+   }
    if(fixture.game==='eurodreams')assert.match(await page.locator('#resultAmount').textContent(),/mes/);
    if(fixture.modality==='reduced'||fixture.modality==='conditioned'){assert.deepEqual(first.marked,fixture.marked);assert.deepEqual(first.conditions,fixture.conditions);}
    await page.locator('#resultEdit').click();

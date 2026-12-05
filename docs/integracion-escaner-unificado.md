@@ -59,3 +59,6 @@ El filtro de la vista experimental rechazaba todos los registros LOTU por el mar
 
 ## Tarjetas de varios pronósticos
 Máximo dos filas originales; se destacan y ordenan las premiadas únicamente con desglose atribuible y resultado definitivo; el premio de resguardo (Joker, Millón, Elige8, reintegro) se indica aparte. Las múltiples muestran la selección original, no combinaciones generadas; los abonos indican número de sorteos. Se añaden metadatos de atribución por fila al cálculo ya existente de Quiniela, Quinigol y Lototurf, sin cambiar importes. La interfaz mantiene los estilos de producción y se aplica a Inicio y Boletos experimentales.
+
+## Aciertos en el detalle del resguardo
+Los números principales se destacan con el verde oliva existente para resultados comprobados, también en Primitiva, Gordo, EuroDreams y Lototurf; complementario y datos especiales conservan un tratamiento separado. En abonos se muestran las apuestas por cada fecha comprobada, sin mezclar aciertos de diferentes sorteos. No se modifican motores, importes, almacenamiento ni diseño general. Las pruebas incluyen comprobación de clases y color CSS efectivo.
