@@ -908,9 +908,9 @@
       "evidence": [
         "daily_fallback"
       ],
-      "status": "incomplete",
-      "last_attempt": "2026-12-05T20:55:22.439213+01:00",
-      "http_attempts": 1,
+      "status": "temporary_error",
+      "last_attempt": "2026-12-05T22:47:16.917719+01:00",
+      "http_attempts": 2,
       "game": "LOTU",
       "date": "2026-12-05"
     },
