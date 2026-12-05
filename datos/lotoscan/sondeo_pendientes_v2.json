@@ -673,7 +673,7 @@
         "fixed_calendar",
         "observed_response"
       ],
-      "status": "temporary_error",
+      "status": "publication_pending",
       "last_attempt": "2026-12-05T22:47:00.917545+01:00",
       "http_attempts": 3,
       "observed_id": "1330704146",
