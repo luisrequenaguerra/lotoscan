@@ -4,9 +4,9 @@
  const W=LotoScanIntegrationWallet, E=LotoScanPrizeEngine, S=LotoScanWalletService;
  const names={euromillones:'Euromillones',bonoloto:'Bonoloto',primitiva:'La Primitiva',eurodreams:'EuroDreams',gordo:'El Gordo de la Primitiva',quiniela:'La Quiniela',quinigol:'El Quinigol',lototurf:'Lototurf',quintuple:'Quíntuple Plus',quintuple_plus:'Quíntuple Plus',loteria_nacional:'Lotería Nacional'};
  const codes={euromillones:'EMIL',bonoloto:'BONO',primitiva:'LAPR',eurodreams:'EDMS',gordo:'ELGR',quiniela:'LAQU',quinigol:'QGOL',lototurf:'LOTU',quintuple:'QUPL'};
- const screens=['appHome','appWallet','appDraws','appBalance'];
+ const screens=['appHome','appWallet','appDraws','appBalance','appGameForms'];
  const nativeScreen=setPreviewScreen;
- let view='appHome',generation=0,editId=null,detailId=null,dirty=false,restored=null,busy=false,period='all',archive=null,archivePromise=null;
+ let view='appHome',generation=0,editId=null,detailId=null,dirty=false,restored=null,busy=false,period='year',archive=null,archivePromise=null;
  const national={}, nationalRequests=new Map();
  const money=c=>euro.format(c/100),clone=x=>JSON.parse(JSON.stringify(x));
  const message=s=>{el('appNotice').textContent=s||'';};
@@ -15,6 +15,18 @@
  const action=(v,fn)=>{const b=button(v,fn);b.classList.add('appTicket');return b;};
  const keyDate=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
  const service=()=>S.createWalletService(W,E.createPrizeEngine({games:OFFICIAL_DRAWS_UI,hipica:archive,national}));
+ let gameFormsOrigin='appHome';
+ const begin=game=>{if(busy||!canLeave())return;reset();message('');beginManualGame(game);};
+ const ui=createOriginalUI({getGames:()=>OFFICIAL_DRAWS_UI,getNational:()=>national,open:id=>void openRecord(id),begin,labels:names});
+ function presentationRecords(records){
+  const svc=service();
+  return records.map((record,i)=>{
+   const legacy=record.kind==='legacy',r=legacy?record.original:record.receipt,game=r.game==='quintuple'?'quintuple_plus':r.game;
+   let number=legacy?String(r.number??'Apuesta'):r.number;
+   if(number==null){if(r.selections?.length)number=r.selections[0].main.map(n=>String(n).padStart(2,'0')).join(' ');else if(r.columns?.length)number=r.columns[0].map(x=>Array.isArray(x)?x.join('/'):x).join(' ');else if(r.picks?.length)number=r.picks.map(x=>x.join('/')).join(' ');else number='Apuesta';}
+   return {id:i+1,recordId:record.id,game,date:String(r.drawDate??r.date??''),number,entries:legacy?r.entries:r.selections?.length?r.selections:r.columns,series:Number.isInteger(Number(r.series))&&r.series!=null?Number(r.series):null,fraction:legacy&&Number.isInteger(Number(r.fraction))&&r.fraction!=null?Number(r.fraction):!legacy&&r.fractions?.length===1?r.fractions[0]:null,code:String(r.drawCode??r.code??''),result:svc.checkRecord(record)};
+  });
+ }
  async function mutate(fn){
   if(busy)throw Error('Ya hay una operación en curso.');
   busy=true;
@@ -25,16 +37,18 @@
    return perform();
   }finally{busy=false;}
  }
- function refreshHome(){
-  try{const w=W.read(localStorage).wallet;el('appHomeCount').textContent=String(w.records.length);el('appHomeInfo').textContent='Cartera experimental independiente.';}catch{el('appHomeCount').textContent='—';el('appHomeInfo').textContent='No se ha podido abrir la cartera; no se ha modificado.';}
+ async function refreshHome(){
+  const token=++generation;
+  try{const w=W.read(localStorage).wallet;await loadFor(w.records);if(token!==generation||view!=='appHome')return;ui.setRecords(presentationRecords(w.records));ui.renderHome();}
+  catch{if(token===generation)el('homeTickets').textContent='No se ha podido abrir la cartera; no se ha modificado.';}
  }
  function navHighlight(id){
-  const active=screens.includes(id)?id:id==='resultPanel'&&detailId?'appWallet':'scanPanel';
-  for(const b of document.querySelectorAll('#appNav button')){if(b.dataset.screen===active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}
+  const active=id==='appGameForms'?gameFormsOrigin:screens.includes(id)?id:id==='resultPanel'&&detailId?'appWallet':'scanPanel';
+  for(const b of document.querySelectorAll('#appNav button')){b.classList.toggle('active',b.dataset.screen===active);if(b.dataset.screen===active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}
  }
  // Preserve the preview navigation and editors; add shell panes to the same document.
  setPreviewScreen=function(id){
-  if(!['appHome','appWallet','appDraws','appBalance','scanPanel','receiptSummary','manualEditor','quinielaEditor','quinigolEditor','quintupleEditor','nationalEditor','resultPanel'].includes(id))throw Error('Pantalla desconocida');
+  if(!['appHome','appWallet','appDraws','appBalance','appGameForms','scanPanel','receiptSummary','manualEditor','quinielaEditor','quinigolEditor','quintupleEditor','nationalEditor','resultPanel'].includes(id))throw Error('Pantalla desconocida');
   view=id;generation++;
   nativeScreen(id);
   for(const name of screens)el(name).hidden=name!==id;
@@ -50,6 +64,7 @@
  function canLeave(){return !dirty||window.confirm('¿Salir de este boleto sin guardar los cambios?');}
  function navigate(id,manual=false){
   if(busy||!canLeave())return;
+  if(id==='appGameForms'){gameFormsOrigin=view==='appWallet'?'appWallet':'appHome';el('gameFormsBack').textContent=gameFormsOrigin==='appHome'?'← Volver a Inicio':'← Volver a mis boletos';}
   reset();message('');setPreviewScreen(id);
   if(id==='appHome')refreshHome();
   if(id==='appWallet')void refreshWallet();
@@ -178,59 +193,30 @@
   finally{el('confirmSummary').disabled=false;}
  }
  async function refreshWallet(){
-  const token=++generation,box=el('appWalletList');box.replaceChildren();el('appWalletInfo').textContent='Cargando cartera…';
-  try{
-   const w=W.read(localStorage).wallet;await loadFor(w.records);if(token!==generation||view!=='appWallet')return;
-   const svc=service();el('appWalletInfo').textContent=w.records.length?w.records.length+' boletos guardados':'Todavía no tienes boletos en esta cartera de pruebas.';
-   for(const record of w.records.slice().reverse()){
-    const t=record.kind==='legacy'?record.original:record.receipt,result=svc.checkRecord(record),b=action('',()=>void openRecord(record.id));
-    b.replaceChildren(plain('strong',label(t.game)),plain('small',(t.drawDate??t.date)+' · '+stateLabel(result)+(record.kind==='legacy'?' · Anterior':'')));
-    if(result.state==='won'&&Number.isFinite(result.prize)&&result.prize>0)b.append(plain('strong',euro.format(result.prize)));
-    if(result.state==='won'&&result.periodic?.length)b.append(plain('small',result.periodic.map(p=>euro.format(p.monthly)+'/mes').join(' · ')));
-    box.append(b);
-   }
-  }catch(e){if(token===generation)el('appWalletInfo').textContent=e.message||'Cartera no disponible.';}
- }
- function combination(draw,game){
-  const r=draw?.result;if(!r)return 'Resultado pendiente';
-  if(game==='quiniela')return (r.quiniela_signs||[]).join(' · ')+' / '+(r.pleno_15||'—');
-  if(game==='quinigol')return (r.quinigol_scores||[]).join(' · ');
-  if(game==='quintuple')return (r.races||[]).join(' · ')+' / '+(r.second_fifth_race??'—');
-  return (r.numbers||[]).join(' · ')+(r.stars?.length?' ★ '+r.stars.join(' · '):'')+(r.complementary!=null?' · C '+r.complementary:'')+(r.reintegro!=null?' · R '+r.reintegro:'')+(r.key_number!=null?' · Clave '+r.key_number:'')+(r.dream!=null?' · Sueño '+r.dream:'');
+  const token=++generation,box=el('allTickets');box.textContent='Cargando cartera…';
+  try{const w=W.read(localStorage).wallet;await loadFor(w.records);if(token!==generation||view!=='appWallet')return;ui.setRecords(presentationRecords(w.records));ui.renderWallet();}
+  catch(e){if(token===generation)box.textContent=e.message||'Cartera no disponible.';}
  }
  async function refreshDraws(){
-  const token=++generation,box=el('appDrawList');box.replaceChildren(plain('p','Cargando histórico…'));
-  try{
-   await loadHistory();if(token!==generation||view!=='appDraws')return;
-   box.replaceChildren();
-   for(const [game,code] of Object.entries(codes)){
-    const row=plain('div','','appDrawRow panel'),latest=Object.entries(OFFICIAL_DRAWS_UI[code]||{}).filter(([date,d])=>d?.source?.provider==='SELAE'&&d.draw?.date===date&&d.draw?.game_id===code&&Array.isArray(d.issues)&&!d.issues.length).sort(([a],[b])=>b.localeCompare(a))[0];
-    row.append(plain('strong',label(game)),plain('p',latest?latest[0]+' · '+combination(latest[1],game):'Sin resultado completo disponible'));box.append(row);
-   }
-   const row=plain('div','','appDrawRow panel');row.append(plain('strong','Lotería Nacional'),plain('p','Cargando último sorteo archivado…'));box.append(row);
+  const token=++generation,box=el('drawsLatestList');box.textContent='Cargando histórico…';
+  try{await loadHistory();
    try{
-    if(!nManifestPromise)nManifestPromise=fetch('../resultados/lnac/manifest.json',{cache:'no-store',credentials:'omit'}).then(async response=>{if(!response.ok)throw Error('manifiesto');const m=await response.json();if(!Array.isArray(m.draws))throw Error('manifiesto');return m.draws;}).catch(e=>{nManifestPromise=null;throw e;});
-    const rows=await nManifestPromise;
-    const latest=rows.filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&x.date<=keyDate()).sort((a,b)=>b.date.localeCompare(a.date))[0];
-    const d=latest?await getNational(latest.date):null;
-    if(token!==generation||view!=='appDraws')return;
-    if(!d||!nationalIdentity({drawDate:latest.date},d))throw Error('sorteo');
-    NationalEngine.register(d);
-    row.replaceChildren(plain('strong','Lotería Nacional'),plain('p',latest.date+' · Primer premio: '+d.primerPremio.decimo),plain('small','Segundo premio: '+d.segundoPremio.decimo));
-   }catch{if(token===generation)row.replaceChildren(plain('strong','Lotería Nacional'),plain('p','Sin resultado completo disponible'));}
-
-  }catch{if(token===generation)box.replaceChildren(plain('p','No se pudo cargar el histórico.'));}
+    if(!nManifestPromise)nManifestPromise=fetch('../resultados/lnac/manifest.json',{cache:'no-store',credentials:'omit'}).then(async r=>{if(!r.ok)throw Error('manifiesto');const m=await r.json();if(!Array.isArray(m.draws))throw Error('manifiesto');return m.draws;}).catch(e=>{nManifestPromise=null;throw e;});
+    const rows=await nManifestPromise,latest=rows.filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&x.date<=keyDate()).sort((a,b)=>b.date.localeCompare(a.date))[0];if(latest)await getNational(latest.date);
+   }catch{}
+   if(token!==generation||view!=='appDraws')return;ui.renderDraws('Resultados del archivo oficial');
+  }catch{if(token===generation)box.textContent='No se pudo cargar el histórico.';}
  }
  async function refreshBalance(){
-  const token=++generation,box=el('appBalanceContent');box.replaceChildren(plain('p','Calculando…'));
-  try{
-   const w=W.read(localStorage).wallet;await loadFor(w.records);if(token!==generation||view!=='appBalance')return;
-   const x=service().balance(w.records,period,keyDate());
-   box.replaceChildren(plain('small','Importe registrado y estimado'),plain('div',money(x.spentCents),'appMoney'),plain('small','Premios en metálico calculados'),plain('div',money(x.cashPrizesCents),'appMoney'),plain('small','Balance en metálico'+(x.provisional?' · provisional':'')),plain('div',money(x.netCashCents),'appMoney'));
-   box.append(plain('p',x.count+' boletos · '+x.pending+' pendientes · '+x.won+' premiados'),plain('small',x.missingPrice+' sin importe · '+x.estimatedPrice+' con tarifa estimada'));
-   if(x.partialCashCents)box.append(plain('p','Premios parciales excluidos del balance: '+money(x.partialCashCents)));
-   if(x.periodic.length){box.append(plain('h2','Premios periódicos'));for(const p of x.periodic)box.append(plain('p',money(p.monthlyCents)+'/mes · '+p.months+' meses'));}
-  }catch(e){if(token===generation)box.replaceChildren(plain('p',e.message||'No se pudo calcular el balance.'));}
+  const token=++generation,box=el('balanceContent');box.textContent='Calculando…';
+  try{const w=W.read(localStorage).wallet;await loadFor(w.records);if(token!==generation||view!=='appBalance')return;
+   const svc=service(),today=keyDate(),x=svc.balance(w.records,period,today),groups={};
+   for(const g of Object.keys(names).filter(k=>k!=='quintuple')){const list=w.records.filter(r=>{const game=r.kind==='legacy'?r.original.game:r.receipt.game;return (game==='quintuple'?'quintuple_plus':game)===g;});const s=svc.balance(list,period,today);if(s.count)groups[g]={count:s.count,spent:s.spentCents,prizes:s.cashPrizesCents,missing:s.missingPrice,pending:s.pending};}
+   ui.renderBalance(box,{...x,spent:x.spentCents,prizes:x.cashPrizesCents,net:x.netCashCents,missing:x.missingPrice,groups},period);
+   if(x.estimatedPrice)box.append(plain('p',x.estimatedPrice+' boletos con tarifa estimada.','notice'));
+   if(x.partialCashCents)box.append(plain('p','Premios parciales excluidos del balance: '+money(x.partialCashCents),'notice'));
+   if(x.periodic.length){const panel=plain('div','','panel');panel.append(plain('h3','Premios periódicos'));for(const p of x.periodic)panel.append(plain('p',money(p.monthlyCents)+'/mes · '+p.months+' meses'));box.append(panel);}
+  }catch(e){if(token===generation)box.textContent=e.message||'No se pudo calcular el balance.';}
  }
  el('confirmSummary').onclick=save;
  el('resultBack').onclick=()=>navigate('appWallet');
@@ -238,11 +224,14 @@
  el('appResultWallet').onclick=()=>navigate('appWallet');
  el('appResultDelete').onclick=async()=>{if(!detailId||!window.confirm('¿Eliminar este boleto de la cartera de pruebas?'))return;try{const id=detailId;await mutate(w=>({wallet:W.remove(w,id)}));navigate('appWallet');}catch(e){message(e.message);}};
  for(const b of document.querySelectorAll('#appNav button'))b.onclick=()=>navigate(b.dataset.screen);
- for(const id of ['appHomeScan','appWalletScan'])el(id).onclick=()=>navigate('scanPanel');
- for(const id of ['appHomeManual','appWalletManual'])el(id).onclick=()=>navigate('scanPanel',true);
- el('appHomeWallet').onclick=()=>navigate('appWallet');
- for(const g of ['euromillones','primitiva','bonoloto','loteria_nacional'])el('appHomeGames').append(button(label(g),()=>{if(!canLeave())return;reset();beginManualGame(g);}));
- for(const b of document.querySelectorAll('#appPeriods button'))b.onclick=()=>{period=b.dataset.period;for(const x of document.querySelectorAll('#appPeriods button'))x.classList.toggle('on',x===b);void refreshBalance();};
+ const mapping={home:'appHome',scan:'scanPanel',tickets:'appWallet',draws:'appDraws',results:'appBalance',gameForms:'appGameForms'};
+ window.go=id=>navigate(mapping[id]||id);
+ window.openGameForm=game=>begin(game==='quintuple_plus'?'quintuple':game);
+ window.renderTickets=()=>void refreshWallet();
+ window.setBalancePeriod=value=>{period=value;void refreshBalance();};
+ window.loadOfficialUi=()=>{historyPromise=null;nManifestPromise=null;nationalRequests.clear();void refreshDraws();};
+ el('gameFormsBack').onclick=()=>navigate(gameFormsOrigin);
+ ui.renderGames();
  el('appImport').onclick=()=>el('appImportFile').click();
  el('appImportFile').onchange=async()=>{const input=el('appImportFile'),file=input.files?.[0];input.value='';if(!file)return;try{
   if(file.size>10000000)throw Error('Copia demasiado grande.');
@@ -252,5 +241,5 @@
  }catch(e){message(e.message||'No se pudo importar la copia.');}};
  el('appExport').onclick=()=>{try{const w=W.read(localStorage).wallet;if(w.records.some(x=>x.kind==='legacy')&&!window.confirm('La copia conserva todos los campos originales, incluidos posibles códigos privados. Guárdala solo en tu dispositivo. ¿Exportar?'))return;const url=URL.createObjectURL(new Blob([JSON.stringify(service().exportBackup(w))],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='lotoscan-integracion-'+keyDate()+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);}catch(e){message(e.message);}};
  window.addEventListener('storage',e=>{if(e.key===W.KEY){if(view==='appWallet')void refreshWallet();else if(view==='appBalance')void refreshBalance();else if(view==='appHome')refreshHome();else message('La cartera cambió en otra pestaña. Se comprobará antes de guardar.');}});
- setPreviewScreen('appHome');refreshHome();
+ setPreviewScreen('appHome');void refreshHome();
 })();
