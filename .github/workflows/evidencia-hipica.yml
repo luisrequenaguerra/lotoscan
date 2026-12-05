@@ -1,0 +1,76 @@
+name: LotoScan - Evidencia hipica complementaria
+on:
+  push:
+    branches: ['preview/automatizar-evidencia-hipica']
+    paths:
+      - 'scripts/*evidencia_hipica.py'
+      - 'datos/lotoscan/fuentes_hipicas.json'
+      - '.github/workflows/evidencia-hipica.yml'
+  workflow_dispatch:
+    inputs:
+      fecha:
+        description: 'Fecha configurada (AAAA-MM-DD), vacío para jornadas recientes'
+        type: string
+        required: false
+        default: ''
+  schedule:
+    - cron: '55 7 * * *'
+permissions:
+  contents: read
+jobs:
+  validar:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Tests offline
+        run: sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_evidencia_hipica.py' -v
+      - name: Historical JCE source (one request, no repo writes)
+        run: python3 -B scripts/actualizar_evidencia_hipica.py --date 2026-11-29 --require-success
+      - name: Historical FBT source (up to five requests, no repo writes)
+        if: always()
+        run: python3 -B scripts/actualizar_evidencia_hipica.py --date 2026-11-12 --require-success
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: evidencia-hipica-validacion
+          path: resultados/hipica-complementaria.json
+          retention-days: 7
+  publicar:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    concurrency:
+      group: lotoscan-historico-oficial
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - name: Tests offline
+        run: sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_evidencia_hipica.py' -v
+      - name: Collect only configured draws already present in SELAE history
+        env:
+          REQUESTED_DATE: ${{ inputs.fecha || '' }}
+        run: |
+          if [ -n "$REQUESTED_DATE" ]; then
+            python3 -B scripts/actualizar_evidencia_hipica.py --date "$REQUESTED_DATE" --require-success
+          else
+            python3 -B scripts/actualizar_evidencia_hipica.py
+          fi
+      - name: Publish only complementary archive
+        run: |
+          if git diff --quiet -- resultados/hipica-complementaria.json; then
+            echo "No new validated evidence"
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- resultados/hipica-complementaria.json
+          git commit -m 'LotoScan: actualizar evidencia hipica complementaria'
+          git push origin HEAD:main
