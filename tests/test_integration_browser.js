@@ -95,7 +95,7 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
    {game:'loteria_nacional',drawDate:'2026-12-03',drawCode:'097',productId:null,drawCount:1,subscription:0,number:'53683',fractionCount:2,series:null,fractions:[1,2],amountCents:null,selections:[],complements:{},evidence:{}}
   ];
   // Multi-bet preview: a winning second row must be visible first, without changing stored order.
-  const secondBono={...base('bonoloto',bo),modality:'several',selections:[select([1,3,4,5,6,7]),select(bo.result.numbers),select([1,3,4,5,6,8]),select([1,3,4,5,6,9]),select([1,3,4,5,6,11]),select([1,3,4,5,6,12])],complements:{reintegro:(bo.result.reintegro+1)%10}};
+  const secondBono={...base('bonoloto',bo),modality:'several',selections:[select([1,3,4,5,6,7]),select([...bo.result.numbers.slice(0,5),1].sort((a,b)=>a-b)),select([1,3,4,5,6,8]),select([1,3,4,5,6,9]),select([1,3,4,5,6,11]),select([1,3,4,5,6,12])],complements:{reintegro:(bo.result.reintegro+1)%10}};
   await page.locator('#appNav button[data-screen="scanPanel"]').click();
   await page.evaluate(r=>{if(!applyRecognizedQR({status:'review',receipt:r},revision))throw Error('preview fixture rejected');},secondBono);
   await page.locator('#receiptSummary').waitFor({state:'visible'});
