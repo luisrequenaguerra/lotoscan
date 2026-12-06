@@ -149,13 +149,17 @@ function createWalletAPI(){
     return {status:added?'merged':'unchanged',wallet:next,added,unchanged,legacyAdded,conflictCount:0};
   }
   function read(storage){
-    const raw=storage.getItem(KEY);
-    return {raw,wallet:raw===null?empty():validateWallet(jsonCopy(JSON.parse(raw)))};
+    let raw;
+    try{raw=storage.getItem(KEY);}catch{throw Error('El almacenamiento local no está disponible. No se ha modificado la cartera.');}
+    try{return {raw,wallet:raw===null?empty():validateWallet(jsonCopy(JSON.parse(raw))) };}
+    catch{throw Error('La cartera guardada contiene datos incompatibles. Se conservan sin modificar; no se ha creado una cartera vacía.');}
   }
   function write(storage,expectedRaw,wallet){
     const text=JSON.stringify(validateWallet(jsonCopy(wallet)));
-    if(storage.getItem(KEY)!==expectedRaw)throw Error('La cartera cambió; vuelve a leerla');
-    storage.setItem(KEY,text);
+    let actual;
+    try{actual=storage.getItem(KEY);}catch{throw Error('No se puede acceder al almacenamiento local.');}
+    if(actual!==expectedRaw)throw Error('La cartera cambió; vuelve a leerla');
+    try{storage.setItem(KEY,text);}catch{throw Error('No se ha podido escribir en el almacenamiento local. Comprueba el espacio disponible y los permisos del navegador.');}
     return {raw:text,wallet:JSON.parse(text)};
   }
   return Object.freeze({KEY,LEGACY_KEY,empty,makeReceipt,fromLegacyBackup,append,replace,remove,merge,read,write});
