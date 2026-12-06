@@ -906,7 +906,23 @@ function settleQuiniela(r,history){
  if(r.elige!==null){
   const e=draw.prizes.filter(p=>p?.product==='ELIGE8');
   if(String(win.elige8?.activo)!=='1'||e.length!==1||Number(e[0].category_code)!==1||money(e[0])===null||!/^\d+$/.test(String(e[0].winners))||Number(e[0].winners)===0&&money(e[0])>0)return pending('Escrutinio Elige8 pendiente o incoherente.');
-  if(r.elige.every(n=>r.columns[0][n-1].includes(signs[n-1])))components.push({label:'Elige8 · 8 aciertos'+(money(e[0])===0?' · sin premio abonable':''),count:1,amount:money(e[0])/100});
+  // Norma 9ª: the paid category is the highest number of hits published,
+  // not necessarily eight. The additional game uses only block 1.
+  const category=/^([0-8])\s+Acertados\s+8$/i.exec(String(e[0].category_label??'').trim());
+  if(!category)return pending('Categoría de aciertos Elige8 no reconocida.');
+  const target=Number(category[1]),winners=Number(e[0].winners),unit=money(e[0]);
+  if(target===0&&(winners!==0||unit!==0)||target>0&&winners===0&&unit>0||winners>0&&unit===0)return pending('Categoría Elige8 incoherente.');
+  // Expand the eight selected positions only; no Pleno multiplier, no
+  // second block, and no multiplier for unselected matches.
+  let dist=[1];
+  for(const n of r.elige){
+   const choices=r.columns[0][n-1],hit=Number(choices.includes(signs[n-1])),miss=choices.length-hit,next=Array(dist.length+1).fill(0);
+   dist.forEach((v,i)=>{next[i]+=v*miss;next[i+1]+=v*hit;});dist=next;
+  }
+  if(dist.reduce((a,b)=>a+b,0)!==v.eCount)return pending('Desarrollo Elige8 incoherente.');
+  if(target>0&&dist.slice(target+1).some(n=>n>0))return pending('La apuesta supera la categoría Elige8 publicada; se requiere revisión del escrutinio.');
+  if(target>0&&dist[target])components.push({label:'Elige8 · '+target+' acierto'+(target===1?'':'s')+(unit===0?' · sin premio abonable':''),count:dist[target],amount:dist[target]*unit/100});
+  if(target===0&&dist.slice(1).some(n=>n>0))return pending('La apuesta supera la categoría Elige8 publicada; se requiere revisión del escrutinio.');
  }
  const cents=components.reduce((n,c)=>n+Math.round(c.amount*100),0);
  if(!Number.isSafeInteger(cents))return pending('Importe fuera de rango.');

@@ -114,3 +114,18 @@ Referencia independiente por distribución hipergeométrica de aciertos y combin
     "failed": 0
   }
 }
+
+## Auditoría deportiva fase 3 — Quiniela y Quinigol
+Se revisan normas 8, 9, 18–24 de Quiniela y Elige8 (octubre 2019, PDF oficial, pp. 7, 11–25). Elige8 premia el máximo publicado, no necesariamente 8: el motor ahora interpreta la categoría publicada, desarrolla únicamente los ocho partidos seleccionados del bloque 1, paga tantas apuestas como correspondan e impide resultados definitivos si el resguardo supera la categoría publicada. Para múltiples directas, condicionadas y las seis reducciones se contrasta el cálculo optimizado con expansión explícita. Las matrices 1,2,3,5 se revisaron contra las tablas oficiales; 4 y 6 reutilizan la transcripción previamente registrada y se contrasta su cálculo y número de columnas, no constituyen una segunda transcripción completa independiente. Quinigol: sencillas, seis columnas, múltiples por equipos y por partido, jornadas/temporadas erróneas y archivo incompleto. Casos especiales de Elige8 por debajo de ocho son sintéticos, no resultados oficiales nuevos. No se modifican la interfaz ni las automatizaciones ni los históricos. El motor de laboratorio y el frontend de producción antiguos permanecen sin cambios.
+{
+  "LAQU": {
+    "cases": 626,
+    "passed": 626,
+    "failed": 0
+  },
+  "QGOL": {
+    "cases": 288,
+    "passed": 288,
+    "failed": 0
+  }
+}
