@@ -471,9 +471,9 @@
         "fixed_calendar",
         "observed_response"
       ],
-      "status": "incomplete",
-      "last_attempt": "2026-12-06T20:53:52.676472+01:00",
-      "http_attempts": 1,
+      "status": "temporary_error",
+      "last_attempt": "2026-12-06T21:50:04.588718+01:00",
+      "http_attempts": 2,
       "observed_id": "1330805049",
       "game": "ELGR",
       "date": "2026-12-06"
