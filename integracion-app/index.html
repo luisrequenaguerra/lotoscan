@@ -517,7 +517,25 @@ nav button{font-size:.75rem;color:#62675c;min-width:0;flex:1;min-height:44px}
 :where(.scannerUI) #qElige button{min-width:0;font-variant-numeric:tabular-nums}
 
 [hidden]{display:none!important} #appNotice:not(:empty){font-size:12px;line-height:1.5;color:#777b70;margin:12px 0} .originalUI .ticket-preview-row+.ticket-preview-row{margin-top:8px}.originalUI .ticket-preview-row .ticket-number{overflow-wrap:anywhere}.originalUI .ticket-preview-row.is-prized .ticket-number{color:#4b795e}.originalUI .ticket-preview-row .ticketmeta{margin:0 0 3px}.originalUI .ticket-preview-more{margin-top:7px;color:var(--olive);font-weight:650} .scannerUI #resultTicket .summaryBall.complement-hit,.scannerUI .receipt-day-comparison .summaryBall.complement-hit{background:#e8ece3;color:#43513c;border:2px solid #65715c}.scannerUI #resultTicket .summaryBall.special-hit,.scannerUI .receipt-day-comparison .summaryBall.special-hit{background:#e8ece3;color:#43513c;border:2px solid #65715c}.scannerUI .receipt-day-comparison .summaryBall{background:#eeece5;color:#383c33;border:1px solid #deded3;width:clamp(31px,9vw,39px);height:clamp(31px,9vw,39px)}.scannerUI .receipt-day-comparison .summaryBall.hit{background:#65715c;border-color:#65715c;color:#fff}.scannerUI .receipt-day-comparison{margin-top:8px}.scannerUI .receipt-day-comparison .summaryBet{padding-top:8px}
-#appNav button{color:#62675c} #appNav button b{display:grid;place-items:center;min-width:40px;height:26px;border-radius:8px;line-height:1} #appNav button[aria-current="page"]{color:#526148;font-weight:700} #appNav button[aria-current="page"] b{background:#65715c;color:#fff;font-weight:400}</style></head><body><main class="app"><header>
+#appNav button{color:#62675c} #appNav button b{display:grid;place-items:center;min-width:40px;height:26px;border-radius:8px;line-height:1} #appNav button[aria-current="page"]{color:#526148;font-weight:700} #appNav button[aria-current="page"] b{background:#65715c;color:#fff;font-weight:400}
+/* Hípica: seis posiciones compactas, selecciones múltiples sin desplazamiento lateral. */
+.hipicaGrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;align-items:start;margin:12px 0;min-width:0;width:100%}
+.hipicaGrid.is-multiple{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 6px}
+.hipicaSlot{min-width:0;text-align:center}
+.hipicaSlot>small{display:block;font-size:10px;line-height:1.3;white-space:nowrap;color:#777b70;margin-bottom:5px}
+.hipicaSlot .summaryBalls{display:flex;flex-wrap:wrap;justify-content:center;gap:4px!important;margin:0!important;min-width:0}
+#summaryBets .hipicaSlot .summaryBall,#resultTicket .hipicaSlot .summaryBall,#winningBalls .hipicaSlot .summaryBall{width:min(100%,39px);height:auto;aspect-ratio:1;flex:0 0 auto;font-size:clamp(14px,4.4vw,17px)}
+.hipicaGrid.is-multiple .hipicaSlot .summaryBall{width:min(100%,34px)}
+#resultTicket .hipicaSlot .summaryBall.hit{background:#65715c;border-color:#65715c;color:#fff}
+#resultTicket .hipicaSlot .summaryBall.review-dorsal{background:#f3eddd;color:#75613a;border:2px solid #c49b43}
+.hipicaNote{display:block;font-size:11px;line-height:1.45;color:#777b70;margin:4px 0 12px}
+.hipicaWithdrawals{display:grid;gap:5px;margin:12px 0 4px;padding-top:12px;border-top:1px solid #e7e2d8;color:#383c33;font-size:13px;line-height:1.4}
+.hipicaWithdrawals strong{font-size:13px;font-weight:650}
+.hipicaWithdrawals small{font-size:12px;color:#777b70}
+#resultHero[data-tone=review]{color:#8b733e}
+.originalUI .ticket-state-review .status-dot073{background:#a77b32!important}
+.originalUI .ticket-state-review{color:#8b733e}
+</style></head><body><main class="app"><header>
 <button class="brand-home" type="button" onclick="go('home')" aria-label="Volver a la pantalla de inicio">
   <span class="brand-copy">
     <span class="brand">LOTOSCAN</span>
@@ -2282,6 +2300,7 @@ function newPreviewReceipt(){
  setPreviewScreen('scanPanel');
 }
 function resultPresentation(result){
+ if(result?.state==='review')return {tone:'review',label:'Revisar boleto',amount:null,detail:result.message||'Revisa los datos del resguardo.',symbol:'!'};
  const amount=result?.prize;
  const valid=typeof amount==='number'&&Number.isFinite(amount)&&amount>=0;
  if(result?.state==='won'&&valid&&amount>0)return {tone:'won',label:'Premiado',amount,detail:'Premio bruto calculado',symbol:'✓'};
@@ -4109,11 +4128,11 @@ function showLototurfSummary(r){
  lototurfTicket(el('summaryBets'),r);lototurfMeta(el('summaryMeta'),r);el('summaryReviewNote').textContent='Comprueba números, caballos, reintegro y fecha.'+(hipicaRaceRecord(r.drawDate,4)?' Documentación hípica disponible; se contrastará al comprobar.':'');el('editReceipt').hidden=false;el('confirmSummary').hidden=false;el('openManual').hidden=true;setPreviewScreen('receiptSummary');
 }
 function renderLototurfResult(r,result,loading=false){
- const p=resultPresentation(result);el('resultHero').dataset.tone=result?.state==='matched_unpaid'?'lost':p.tone;el('resultSymbol').textContent=result?.state==='matched_unpaid'?'×':p.symbol;el('resultHeading').textContent=loading?'Comprobando…':result?.state==='matched_unpaid'?'Coincidencia sin premio abonable':p.label;el('resultAmount').hidden=p.amount===null;el('resultAmount').textContent=p.amount===null?'':euro.format(p.amount);el('resultDetail').textContent=loading?'Consultando histórico de LotoScan.':p.detail;el('resultEdit').hidden=false;
+ const p=resultPresentation(result);el('resultHero').dataset.tone=result?.state==='matched_unpaid'?'lost':p.tone;el('resultSymbol').textContent=result?.state==='matched_unpaid'?'×':p.symbol;el('resultHeading').textContent=loading?'Comprobando…':result?.state==='matched_unpaid'?'Coincidencia sin premio abonable':result?.state==='pending'?'Pendiente de comprobar':p.label;el('resultAmount').hidden=p.amount===null;el('resultAmount').textContent=p.amount===null?'':euro.format(p.amount);el('resultDetail').textContent=loading?'Consultando histórico de LotoScan.':p.detail;el('resultEdit').hidden=false;
  const t=el('resultTicket');t.replaceChildren(resultNode('h2','','Lototurf.'),resultNode('small','',r.drawDate));const bets=resultNode('div',''),meta=resultNode('div','summaryMeta');lototurfTicket(bets,r);lototurfMeta(meta,r);t.append(bets,meta);
  const w=result?.draw?.result;el('resultWinning').hidden=!w;el('winningBalls').replaceChildren();el('winningMillion').hidden=true;
- if(w){const balls=resultNode('div','summaryBalls');for(const n of w.numbers)balls.append(resultNode('span','summaryBall'+(r.selections.some(x=>x.main.includes(n))?' hit':''),n));el('winningBalls').append(balls,specialBall('Caballo',w.complementary),specialBall('Reintegro',w.reintegro,'secondary'));}
- const detail=el('resultComponents');detail.replaceChildren();if(result?.state==='pending'&&result.components?.length)detail.append(resultNode('small','','Importes parciales · no definitivos'));const doc=hipicaRaceRecord(r.drawDate,4);if(!loading&&doc){const info=resultNode('div','summaryMeta');info.append(resultNode('strong','','Documentación hípica · Jornada '+doc.jornada),resultNode('small','',doc.program?'Dorsales programados: '+doc.program.join(', '):'Programa no archivado'),resultNode('small','',doc.final?'Retirados confirmados: '+(doc.withdrawn.join(', ')||'Ninguno'):doc.withdrawn.length?'Retiradas anunciadas en 4ª carrera: '+doc.withdrawn.join(', '):'Sin aviso de retirada de 4ª carrera archivado (no equivale a ninguna retirada).'),resultNode('small','',doc.final?'Participantes efectivos: '+doc.final.participants.join(', ')+'. Fuente: resultados oficiales del hipódromo.':'Participantes efectivos pendientes de confirmar.'));for(const src of doc.sources.filter(x=>x.kind==='withdrawals'||['program','race_result','race_program'].includes(x.kind)&&x.races?.includes(4))){const a=resultNode('a','',src.kind==='withdrawals'?'Aviso SELAE de retiradas':src.kind==='race_result'?'Resultado oficial de la carrera':'Programa oficial');a.href=src.url;a.target='_blank';a.rel='noopener noreferrer';info.append(a);}detail.append(info);}for(const item of result?.components||[]){const row=resultNode('div','row');row.append(resultNode('span','',item.label),resultNode('strong','',euro.format(item.amount)));detail.append(row);}el('resultBreakdown').hidden=!detail.childNodes.length;el('review').textContent=loading?'':result?.message||'';
+ if(w){const balls=resultNode('div','summaryBalls');for(const n of w.numbers)balls.append(resultNode('span','summaryBall'+(r.selections.some(x=>x.main.includes(n))?' hit':''),n));el('winningBalls').append(balls,specialBall('Caballo ganador',w.complementary),specialBall('Reintegro',w.reintegro,'secondary'));}
+ const detail=el('resultComponents');detail.replaceChildren();if(result?.state==='pending'&&result.components?.length)detail.append(resultNode('small','','Importes parciales · no definitivos'));for(const item of result?.components||[]){const row=resultNode('div','row');row.append(resultNode('span','',item.label),resultNode('strong','',euro.format(item.amount)));detail.append(row);}if(!loading&&result?.draw)appendHipicaWithdrawals(detail,r.drawDate,[4]);el('resultBreakdown').hidden=!detail.childNodes.length;el('review').textContent=loading?'':result?.message||'';
 }
 // Normas 3,4,6,9,10: six rows; fifth-race positions must be distinct.
 function quintupleCount(p){return p.slice(0,4).reduce((n,a)=>n*a.length,1)*(p[4].length*p[5].length-p[4].filter(n=>p[5].includes(n)).length);}
@@ -4130,17 +4149,28 @@ function quintuplePrice(r){const v=validateQuintuple(r);if(!v.ready)return null;
 function quintupleCategory(hits,second){return hits===5?(second?2:3):hits===4?(second?4:5):0;}
 function settleQuintuple(r,history,archive=HIPICA_DOCUMENTS){
  const pending=(message,draw=null,components=[])=>({state:'pending',message,draw,components}),v=validateQuintuple(r);
- if(!v.ready)return pending(v.errors.join(' '));
+ if(!v.ready)return {state:'review',message:v.errors.join(' '),components:[]};
  const draw=history?.[r.drawDate],w=draw?.result,win=w?.races,second=w?.second_fifth_race;
  if(!LotoScanRules.at('quintuple',r.drawDate)||!draw||draw.source?.provider!=='SELAE'||draw.draw?.game_id!=='QUPL'||draw.draw.date!==r.drawDate||!Array.isArray(draw.issues)||draw.issues.length||!Array.isArray(win)||win.length!==5||win.some(n=>!Number.isInteger(n)||n<1||n>20)||!Number.isInteger(second)||second<1||second>20||second===win[4]||!Array.isArray(draw.prizes))return pending('Escrutinio no disponible o incompleto.');
  const raw=/^\s*(\d{1,2}(?:\s*-\s*\d{1,2}){4})\s+C\((\d{1,2})\)\s*$/.exec(w.raw_combination||'');
  if(!raw||raw[1].split('-').map(Number).join(',')!==win.join(',')||Number(raw[2])!==second)return pending('Combinación original incoherente.');
  const money=p=>/^\d+(?:\.\d{1,2})?$/.test(String(p?.amount_eur))&&Number.isSafeInteger(Math.round(Number(p.amount_eur)*100))?Math.round(Number(p.amount_eur)*100):null;
  const rows=draw.prizes.filter(p=>p?.product==='QUPL');
- if(rows.length!==5||rows.some((p,i)=>Number(p.category_code)!==i+1||money(p)===null||!/^\d+$/.test(String(p.winners))||Number(p.winners)===0&&money(p)>0)||Number(rows[0].winners)>1||money(rows[0])>0&&Number(rows[1].winners)===0)return pending('Categorías o importes oficiales incoherentes.',draw);
+ // Normas 6 y 7: verify the official category meaning, not only its number.
+ const labels=[/^Especial\b/i,/^1ª\s*\(5\s+Caballos\s+Gan\s*\+\s*2[º°]\s+de\s+5ª\s*Carrera\)/i,/^2ª\s*\(5\s+Caballos\s+Ganadores\)/i,/^3ª\s*\(4\s+Caballos\s+Gan\s*\+\s*2[º°]\s+de\s+5ª\s*Carrera\)/i,/^4ª\s*\(4\s+Caballos\s+Ganadores\)/i];
+ if(rows.length!==5||rows.some((p,i)=>Number(p.category_code)!==i+1||!labels[i].test(String(p.category_label||'').trim())||money(p)===null||!/^\d+$/.test(String(p.winners))||Number(p.winners)===0&&money(p)>0||i>0&&money(p)>0&&money(p)<150)||Number(rows[0].winners)>1||money(rows[0])>0&&Number(rows[1].winners)===0)return pending('Categorías o importes oficiales incoherentes.',draw);
  const recs=win.map((_,i)=>hipicaRaceRecord(r.drawDate,i+1,archive));
  // Only final official race records may resolve a nonmatching pick. Programs are preliminary.
  for(let i=0;i<5;i++){const f=recs[i]?.final;if(f&&(!f.winners.includes(win[i])||i===4&&(!f.participants.includes(second)||!hipicaDorsals(f.second,20)||!f.second.includes(second)||f.second.some(n=>!f.participants.includes(n)))))return pending('Documentación final de carrera incoherente.',draw);}
+ // Unlike Lototurf (norm 22.2), Quíntuple Plus norm 10.2 refers to
+ // withdrawn programmed horses, not arbitrary dorsals absent from the race.
+ // When the final record is available, don't turn an unverified pick into a winner.
+ const invalidDorsals=[];
+ for(let i=0;i<6;i++){
+  const race=Math.min(i,4)+1,final=recs[race-1]?.final;
+  if(final)for(const dorsal of r.picks[i])if(!final.participants.includes(dorsal)&&!final.withdrawn.includes(dorsal))invalidDorsals.push({race,dorsal,position:i===5?2:1});
+ }
+ if(invalidDorsals.length)return {state:'review',draw,components:[],invalidDorsals,message:'Dorsales no acreditados como participantes o retirados: '+invalidDorsals.map(x=>'carrera '+x.race+(x.race===5?(x.position===2?' (2.º)':' (1.º)'):'')+', dorsal '+x.dorsal).join('; ')+'. Revisa los datos del resguardo.'};
  const counts=Array(6).fill(0);let uncertain=0;
  const visit=(p,i)=>{if(i<6){for(const n of r.picks[i])if(i!==5||p[4]!==n)visit([...p,n],i+1);return;}
   let hits=0,unknown=0;for(let j=0;j<4;j++){const f=recs[j]?.final;if(f){const eff=hipicaPredecessor(p[j],f.participants,20);if(f.winners.includes(eff))hits++;}else if(p[j]===win[j])hits++;else unknown++;}
@@ -4167,10 +4197,51 @@ function renderQuintuple(){
  el('pModes').replaceChildren(button('Sencilla',()=>{if(!multi)return;if(pState.picks.some(a=>a.length>1)&&!window.confirm('¿Conservar solo un dorsal por fila?'))return;change(()=>{pState.modality='simple';pState.picks=pState.picks.map(a=>a.slice(0,1));});},!multi),button('Múltiple',()=>change(()=>{pState.modality='multiple';}),multi));
  const root=el('pRows');root.replaceChildren();pState.picks.forEach((a,i)=>{const block=resultNode('div','pRace'),grid=resultNode('div','pGrid');block.append(resultNode('strong','',pLabels[i]));for(let n=1;n<=20;n++)grid.append(button(String(n),()=>change(()=>{pState.picks[i]=a.includes(n)?a.filter(x=>x!==n):multi?[...a,n].sort((a,b)=>a-b):[n];}),a.includes(n)));block.append(grid);root.append(block);});pRefresh();
 }
-function pTicket(container,picks){container.replaceChildren();picks.forEach((a,i)=>{const row=resultNode('div','summaryBet'),balls=resultNode('div','summaryBalls');row.append(resultNode('small','',pLabels[i]));for(const n of a)balls.append(resultNode('span','summaryBall',n));row.append(balls);container.append(row);});}
+function appendHipicaWithdrawals(container,date,races){
+ const rows=races.map(race=>({race,withdrawn:hipicaRaceRecord(date,race)?.final?.withdrawn||[]})).filter(x=>x.withdrawn.length);
+ if(!rows.length)return;
+ const info=resultNode('div','hipicaWithdrawals');
+ info.append(resultNode('strong','','Dorsales retirados'));
+ for(const x of rows)info.append(resultNode('small','','Carrera '+x.race+': '+x.withdrawn.join(', ')));
+ container.append(info);
+}
+function pMatch(picks,i,n,date,w){
+ const f=hipicaRaceRecord(date,Math.min(i,4)+1)?.final;
+ if(!f)return n===(i===5?w.second_fifth_race:w.races[i]);
+ if(!f.participants.includes(n)&&!f.withdrawn.includes(n))return false;
+ if(i<4)return f.winners.includes(hipicaPredecessor(n,f.participants,20));
+ const other=picks[i===4?5:4];
+ return other.some(m=>{
+  if(m===n||!f.participants.includes(m)&&!f.withdrawn.includes(m))return false;
+  const pair=i===4?hipicaFifthPair(n,m,f.participants):hipicaFifthPair(m,n,f.participants);
+  return !!pair&&(i===4?f.winners.includes(pair[0]):f.second.includes(pair[1]));
+ });
+}
+function pTicket(container,picks,result=null,date=null){
+ container.replaceChildren();
+ const multiple=picks.some(a=>a.length>1),grid=resultNode('div','hipicaGrid'+(multiple?' is-multiple':''));
+ const verified=['won','lost','matched_unpaid'].includes(result?.state),w=result?.draw?.result;
+ let substituted=false;
+ picks.forEach((a,i)=>{
+  const slot=resultNode('div','hipicaSlot'),balls=resultNode('div','summaryBalls');
+  slot.setAttribute('aria-label',pLabels[i]);slot.append(resultNode('small','',i<4?'C. '+(i+1):i===4?'5 · 1.º':'5 · 2.º'));
+  for(const n of a){
+   const bad=result?.invalidDorsals?.some(x=>x.race===Math.min(i,4)+1&&x.position===(i===5?2:1)&&x.dorsal===n);
+   const hit=verified&&w&&pMatch(picks,i,n,date,w);
+   const replaced=hit&&n!==(i===5?w.second_fifth_race:w.races[i]);
+   if(replaced)substituted=true;
+   const ball=resultNode('span','summaryBall'+(bad?' review-dorsal':hit?' hit':''),n);
+   ball.setAttribute('aria-label',String(n)+(bad?', dorsal no acreditado':hit?(replaced?', coincide por sustitución':', acertado'):''));
+   balls.append(ball);
+  }
+  slot.append(balls);grid.append(slot);
+ });
+ container.append(grid);
+ if(substituted)container.append(resultNode('small','hipicaNote','El verde incluye coincidencias por sustitución oficial de dorsales.'));
+}
 function pMeta(container,r){container.replaceChildren();const v=validateQuintuple(r),price=quintuplePrice(r);for(const [k,val] of [['Apuestas',v.count],['Importe '+(price?.source==='manual'?'indicado':'calculado'),price?euro.format(price.cents/100):'Pendiente']]){const row=resultNode('div','row');row.append(resultNode('small','',k),resultNode('strong','',val));container.append(row);}}
 function showQuintupleSummary(){const {r,v}=quintupleDraft();if(!v.ready){setPreviewScreen('quintupleEditor');el('pError').textContent=v.errors.join(' ');return false;}el('summaryOrigin').textContent=qrReceipt?'RESGUARDO RECONOCIDO':'RESGUARDO INTRODUCIDO';el('summaryTitle').textContent='Quíntuple Plus.';el('summaryDate').textContent=r.drawDate.split('-').reverse().join('/');pTicket(el('summaryBets'),r.picks);pMeta(el('summaryMeta'),r);el('summaryReviewNote').textContent='Confirma fecha y dorsales, incluido el segundo de la quinta carrera.';el('editReceipt').hidden=false;el('confirmSummary').hidden=false;el('openManual').hidden=true;setPreviewScreen('receiptSummary');return true;}
-function renderQuintupleResult(r,result,loading=false){const p=resultPresentation(result);el('resultHero').dataset.tone=result?.state==='matched_unpaid'?'lost':p.tone;el('resultSymbol').textContent=result?.state==='matched_unpaid'?'×':p.symbol;el('resultHeading').textContent=loading?'Comprobando…':result?.state==='matched_unpaid'?'Coincidencia sin premio abonable':p.label;el('resultAmount').hidden=p.amount===null;el('resultAmount').textContent=p.amount===null?'':euro.format(p.amount);el('resultDetail').textContent=loading?'Consultando histórico de LotoScan.':p.detail;el('resultEdit').hidden=false;const t=el('resultTicket');t.replaceChildren(resultNode('h2','','Quíntuple Plus.'),resultNode('small','',r.drawDate));const b=resultNode('div',''),m=resultNode('div','summaryMeta');pTicket(b,r.picks);pMeta(m,r);t.append(b,m);const w=result?.draw?.result;el('resultWinning').hidden=!w;el('winningBalls').replaceChildren();el('winningMillion').hidden=true;if(w)pTicket(el('winningBalls'),[...w.races,w.second_fifth_race].map(n=>[n]));const detail=el('resultComponents');detail.replaceChildren();if(result?.state==='pending'&&result.components?.length)detail.append(resultNode('small','','Importes parciales · no definitivos'));for(const item of result?.components||[]){const row=resultNode('div','row');row.append(resultNode('span','',item.label),resultNode('strong','',euro.format(item.amount)));detail.append(row);}if(!loading&&result?.draw){const info=resultNode('div','summaryMeta');const recs=Array.from({length:5},(_,i)=>hipicaRaceRecord(r.drawDate,i+1));info.append(resultNode('strong','','Documentación de carreras'),resultNode('small','',recs.filter(x=>x?.final).length+'/5 carreras con resultados y participantes contrastados.'));recs.forEach((rec,i)=>{if(!rec?.final)return;const a=resultNode('a','', 'Carrera '+(i+1)+' · retirados: '+(rec.final.withdrawn.join(', ')||'ninguno'));a.href=rec.final.source;a.target='_blank';a.rel='noopener noreferrer';info.append(a);});detail.append(info);}el('resultBreakdown').hidden=!detail.childNodes.length;el('review').textContent=loading?'':result?.message||'';}
+function renderQuintupleResult(r,result,loading=false){const p=resultPresentation(result);el('resultHero').dataset.tone=result?.state==='matched_unpaid'?'lost':p.tone;el('resultSymbol').textContent=result?.state==='matched_unpaid'?'×':p.symbol;el('resultHeading').textContent=loading?'Comprobando…':result?.state==='matched_unpaid'?'Coincidencia sin premio abonable':result?.state==='pending'?'Pendiente de comprobar':p.label;el('resultAmount').hidden=p.amount===null;el('resultAmount').textContent=p.amount===null?'':euro.format(p.amount);el('resultDetail').textContent=loading?'Consultando histórico de LotoScan.':p.detail;el('resultEdit').hidden=false;const t=el('resultTicket');t.replaceChildren(resultNode('h2','','Quíntuple Plus.'),resultNode('small','',r.drawDate));const b=resultNode('div',''),m=resultNode('div','summaryMeta');pTicket(b,r.picks,result,r.drawDate);pMeta(m,r);t.append(b,m);const w=result?.draw?.result;el('resultWinning').hidden=!w;el('winningBalls').replaceChildren();el('winningMillion').hidden=true;if(w)pTicket(el('winningBalls'),[...w.races,w.second_fifth_race].map(n=>[n]));const detail=el('resultComponents');detail.replaceChildren();if(result?.state==='pending'&&result.components?.length)detail.append(resultNode('small','','Importes parciales · no definitivos'));for(const item of result?.components||[]){const row=resultNode('div','row');row.append(resultNode('span','',item.label),resultNode('strong','',euro.format(item.amount)));detail.append(row);}if(!loading&&result?.draw)appendHipicaWithdrawals(detail,r.drawDate,[1,2,3,4,5]);el('resultBreakdown').hidden=!detail.childNodes.length;el('review').textContent=loading||result?.state==='review'?'':result?.message||'';}
 async function checkQuintupleUI(){const {r,v}=quintupleDraft();if(!v.ready){openEditor();el('pError').textContent=v.errors.join(' ');return;}const token=++revision;renderQuintupleResult(r,null,true);setPreviewScreen('resultPanel');try{historyPromise=null;await loadHistory();await loadHipica();if(token===revision)renderQuintupleResult(r,settleQuintuple(r,OFFICIAL_DRAWS_UI.QUPL));}catch{if(token===revision)renderQuintupleResult(r,{state:'pending',message:'No se pudo cargar el histórico.'});}}
 for(const id of ['pDate','pPrice'])el(id).addEventListener('input',()=>{clearReview();pRefresh();});el('pConfirm').onclick=showQuintupleSummary;el('pNew').onclick=newPreviewReceipt;
 // Snapshot of the existing production prize engine. Isolated; no fixture initialization.
@@ -4701,8 +4772,8 @@ function createOriginalUI({getGames,getNational,open,begin,labels}){
  function openGameForm(game){begin(game==='quintuple_plus'?'quintuple':game);}
  function gameLabel(g){return ({loteria_nacional:'Lotería Nacional',euromillones:'Euromillones',primitiva:'La Primitiva',bonoloto:'Bonoloto',gordo:'El Gordo de la Primitiva',quiniela:'Quiniela',quinigol:'Quinigol',lototurf:'Lototurf',quintuple_plus:'Quíntuple Plus',eurodreams:'EuroDreams'})[g]||'Lotería Nacional'}
 function money38(n){return Number(n).toLocaleString('es-ES',{style:'currency',currency:'EUR'})}
-function ticketStatus(t){const r=checkTicket38(t);return r.state==='won'?(r.grossEstimate?'¡Premiado! · '+money38(r.prize)+' (estimación bruta)':r.partialTotal?(Number(r.prize)>0?'Premiado · '+money38(r.prize)+' (total parcial)':'Premiado · Importe no publicado'):'Premiado · '+money38(r.prize)):r.state==='lost'?'No premiado':r.state==='matched_unpaid'?'Combinación ganadora sin premio asignado':r.state==='candidate'?'Coincidencias premiadas · verificar resguardo':'Pendiente de comprobar'}
-function sortedTickets(items,mode=document.getElementById('ticketSort')?.value||'prizes'){return [...items].sort((a,b)=>{if(mode==='prizes'){const ar=checkTicket38(a),br=checkTicket38(b);const rank=r=>r.state==='won'?0:r.state==='matched_unpaid'?1:r.state==='candidate'?2:r.state==='pending'?3:4;return rank(ar)-rank(br)||(ar.state==='won'?(Number(br.prize)||0)-(Number(ar.prize)||0):0)||(b.date||'').localeCompare(a.date||'')||b.id-a.id}if(mode==='date_asc')return (a.date||'').localeCompare(b.date||'')||a.id-b.id;if(mode==='added_desc')return b.id-a.id;if(mode==='number')return (a.number||'').localeCompare(b.number||'');return (b.date||'').localeCompare(a.date||'')||b.id-a.id})}
+function ticketStatus(t){const r=checkTicket38(t);return r.state==='won'?(r.grossEstimate?'¡Premiado! · '+money38(r.prize)+' (estimación bruta)':r.partialTotal?(Number(r.prize)>0?'Premiado · '+money38(r.prize)+' (total parcial)':'Premiado · Importe no publicado'):'Premiado · '+money38(r.prize)):r.state==='lost'?'No premiado':r.state==='matched_unpaid'?'Combinación ganadora sin premio asignado':r.state==='candidate'?'Coincidencias premiadas · verificar resguardo':r.state==='review'?'Revisar boleto':'Pendiente de comprobar'}
+function sortedTickets(items,mode=document.getElementById('ticketSort')?.value||'prizes'){return [...items].sort((a,b)=>{if(mode==='prizes'){const ar=checkTicket38(a),br=checkTicket38(b);const rank=r=>r.state==='won'?0:r.state==='matched_unpaid'?1:r.state==='candidate'?2:r.state==='review'?3:r.state==='pending'?4:5;return rank(ar)-rank(br)||(ar.state==='won'?(Number(br.prize)||0)-(Number(ar.prize)||0):0)||(b.date||'').localeCompare(a.date||'')||b.id-a.id}if(mode==='date_asc')return (a.date||'').localeCompare(b.date||'')||a.id-b.id;if(mode==='added_desc')return b.id-a.id;if(mode==='number')return (a.number||'').localeCompare(b.number||'');return (b.date||'').localeCompare(a.date||'')||b.id-a.id})}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function ticketListDate083(value){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value||''));return m?m[3]+'/'+m[2]+'/'+m[1].slice(-2):(value?String(value):'Fecha no indicada')}
 function lnacDrawName(date){
@@ -4786,16 +4857,16 @@ function renderLatestDraws(){
  document.querySelectorAll('.balance-filters button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.period===balancePeriod)));
  const warnings=[];
  if(x.missing)warnings.push(x.missing+' boletos sin coste confirmado. El balance no descuenta esos gastos y no representa el beneficio real.');
- if(x.pending)warnings.push(x.pending+' boletos pendientes o con premio parcial.');
+ if(x.pending)warnings.push(x.pending+' boletos pendientes o con premio parcial.');if(x.review)warnings.push(x.review+' boletos requieren revisión.');
  if(x.undated)warnings.push(x.undated+' boletos sin fecha válida'+(balancePeriod==='all'?'.':', excluidos del periodo.'));
- const states=[['Premiados',x.won,'#758d6c'],['Sin premio asignado',x.unpaid,'#b4b8ac'],['No premiados',x.lost,'#bd8178'],['Pendientes',x.pending,'#c6ad6d']];
+ const states=[['Premiados',x.won,'#758d6c'],['Sin premio asignado',x.unpaid,'#b4b8ac'],['No premiados',x.lost,'#bd8178'],['Pendientes',x.pending,'#c6ad6d'],['Revisar boleto',x.review||0,'#a77b32']];
  const groups=Object.entries(x.groups).sort((a,b)=>b[1].spent-a[1].spent);
  el.innerHTML='<div class="balance-main"><small>'+ (x.provisional?'BALANCE PROVISIONAL':'BALANCE BRUTO')+'</small><div class="balance-value">'+esc((x.net>0?'+':'')+m(x.net))+'</div><div class="balance-pair"><div><small>Gasto registrado</small><strong>'+esc(m(x.spent))+'</strong></div><div><small>Premios calculados</small><strong>'+esc(m(x.prizes))+'</strong></div></div></div>'+
  (warnings.length?'<p class="notice">'+esc(warnings.join(' '))+'</p>':'')+
  '<h3>Mis boletos.</h3><div class="panel"><div class="balance-stat"><span>Registrados</span><strong>'+x.count+'</strong></div>'+
  '<div class="balance-track">'+states.map(([label,n,c])=>'<span style="width:'+(x.count?n/x.count*100:0)+'%;background:'+c+'"></span>').join('')+'</div>'+
  states.map(([label,n,c])=>'<div class="balance-stat"><span style="display:inline-flex;align-items:center;gap:8px"><i aria-hidden="true" style="display:inline-block;width:10px;height:10px;flex-shrink:0;border-radius:50%;background:'+c+'"></i>'+label+'</span><strong>'+n+'</strong></div>').join('')+'</div>'+
- '<h3>Balance por juego.</h3><div class="balance-game-list">'+(groups.length?groups.map(([game,g])=>{const scale=Math.max(1,g.spent,g.prizes),net=g.prizes-g.spent;return '<div class="panel balance-game"><div class="balance-game-heading"><span class="gameicon consistent-gameicon" aria-hidden="true">'+gameIcon(game)+'</span><strong>'+esc(gameLabel(game))+'</strong></div>'+[['Gasto registrado',g.spent,'#b7baaf'],['Premios calculados',g.prizes,'#758d6c']].map(([label,n,c])=>'<div class="balance-game-label"><span>'+label+'</span><span>'+esc(m(n))+'</span></div><div class="balance-bar" style="background:#eeede7"><span style="width:'+n/scale*100+'%;'+(n>0?'min-width:3px;':'')+'background:'+c+'"></span></div>').join('')+'<div class="balance-game-label balance-game-net"><strong>'+(g.provisional?'Balance provisional':'Balance bruto')+'</strong><strong style="color:'+(net>0?'#526c49':net<0?'#a34f49':'inherit')+'">'+esc((net>0?'+':'')+m(net))+'</strong></div>'+(g.missing?'<small>'+g.missing+' boletos sin coste confirmado</small>':'')+(g.pending?'<small>'+g.pending+' boletos pendientes o con premio parcial</small>':'')+'</div>'}).join('')+'<p class="ticketmeta">Escala independiente por juego. Las barras comparan gastos y premios dentro de cada juego.</p>':'<div class="panel"><p class="ticketmeta">No hay boletos en este periodo.</p></div>')+'</div><p class="notice">Importes brutos calculados, no necesariamente cobrados. Solo boletos registrados, agrupados por fecha de sorteo.</p>';
+ '<h3>Balance por juego.</h3><div class="balance-game-list">'+(groups.length?groups.map(([game,g])=>{const scale=Math.max(1,g.spent,g.prizes),net=g.prizes-g.spent;return '<div class="panel balance-game"><div class="balance-game-heading"><span class="gameicon consistent-gameicon" aria-hidden="true">'+gameIcon(game)+'</span><strong>'+esc(gameLabel(game))+'</strong></div>'+[['Gasto registrado',g.spent,'#b7baaf'],['Premios calculados',g.prizes,'#758d6c']].map(([label,n,c])=>'<div class="balance-game-label"><span>'+label+'</span><span>'+esc(m(n))+'</span></div><div class="balance-bar" style="background:#eeede7"><span style="width:'+n/scale*100+'%;'+(n>0?'min-width:3px;':'')+'background:'+c+'"></span></div>').join('')+'<div class="balance-game-label balance-game-net"><strong>'+(g.provisional?'Balance provisional':'Balance bruto')+'</strong><strong style="color:'+(net>0?'#526c49':net<0?'#a34f49':'inherit')+'">'+esc((net>0?'+':'')+m(net))+'</strong></div>'+(g.missing?'<small>'+g.missing+' boletos sin coste confirmado</small>':'')+(g.pending?'<small>'+g.pending+' boletos pendientes o con premio parcial</small>':'')+(g.review?'<small>'+g.review+' boletos requieren revisión</small>':'')+'</div>'}).join('')+'<p class="ticketmeta">Escala independiente por juego. Las barras comparan gastos y premios dentro de cada juego.</p>':'<div class="panel"><p class="ticketmeta">No hay boletos en este periodo.</p></div>')+'</div><p class="notice">Importes brutos calculados, no necesariamente cobrados. Solo boletos registrados, agrupados por fecha de sorteo.</p>';
 
  }
  function setRecords(items){tickets=items;}
