@@ -218,6 +218,43 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   await page.reload();await page.locator('#appNav button[data-screen="appWallet"]').click();
   await page.locator('#allTickets .ticket').first().waitFor();assert.deepEqual(await store(),before);
   console.log('OK copias: mezclar, reimportar, legado opcional, conflicto atómico, archivo inválido y recarga');
+
+  // Fase 6a: cancelación y borrado en la interfaz real, no solo en el servicio.
+  // El handler general acepta diálogos; este bloque lo sustituye temporalmente.
+  page.removeAllListeners('dialog');
+  let dialogAction='dismiss',dialogCount=0;
+  page.on('dialog',d=>{dialogCount++;return dialogAction==='dismiss'?d.dismiss():d.accept();});
+  const firstNew=before.find(x=>x.kind==='receipt');
+  // Select using the displayed ticket list and inspect the opened record.
+  // The initial National ticket has a unique date among the fixture set.
+  const ticket=page.locator('#allTickets .ticket').filter({hasText:'02/01/2027'});
+  await ticket.waitFor({state:'visible'});
+  await ticket.click();
+  await page.locator('#resultPanel').waitFor({state:'visible'});
+  await page.locator('#appResultDelete').click();
+  assert.equal(dialogCount,1);assert.deepEqual(await store(),before);
+  await page.locator('#resultEdit').click();
+  await page.locator('#nPrice').fill('12');
+  await page.locator('#appNav button[data-screen="appWallet"]').click();
+  assert.equal(dialogCount,2);
+  await page.locator('#nationalEditor').waitFor({state:'visible'});
+  assert.deepEqual(await store(),before);
+  dialogAction='accept';
+  await page.locator('#appNav button[data-screen="appWallet"]').click();
+  await ticket.waitFor({state:'visible'});
+  assert.equal(dialogCount,3);assert.deepEqual(await store(),before);
+  await ticket.click();
+  await page.locator('#resultPanel').waitFor({state:'visible'});
+  await page.locator('#appResultDelete').click();
+  await page.locator('#appWallet').waitFor({state:'visible'});
+  assert.equal(dialogCount,4);
+  assert.deepEqual(await store(),before.filter(x=>x.id!==firstNew.id));
+  await page.reload();
+  await page.locator('#appNav button[data-screen="appWallet"]').click();
+  await page.locator('#allTickets .ticket').first().waitFor();
+  assert.deepEqual(await store(),before.filter(x=>x.id!==firstNew.id));
+  assert.equal(await page.evaluate(()=>localStorage.getItem('lotoscan_tickets_v010')),'[{"id":"sentinel","game":"bonoloto","date":"2026-11-08"}]');
+  console.log('OK ciclo UI: cancelar edición, cancelar borrado, borrar y recargar sin alterar producción');
   assert.deepEqual(errors,[]);
   console.log('OK '+browserType.name()+': '+fixtures.length+' recibos decodificados sintéticos, guardado/edición, parser sintético y privacidad');
   console.log('OK navegador: navegación, guardar, reabrir, editar, persistencia, balance, sorteos y aislamiento legado');
