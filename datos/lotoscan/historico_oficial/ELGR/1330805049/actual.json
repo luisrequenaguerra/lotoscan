@@ -1,0 +1,70 @@
+{
+  "anyo": "2026",
+  "apuestas": "2977688",
+  "cdc": "13308",
+  "combinacion": "02 - 07 - 15 - 34 - 42 R(5)",
+  "dia_semana": "domingo",
+  "escrutinio": [
+    {
+      "categoria": 1,
+      "ganadores": "0",
+      "premio": "0",
+      "tipo": "1ª   (5 + 1) "
+    },
+    {
+      "categoria": 2,
+      "ganadores": "1",
+      "premio": "176658,69",
+      "tipo": "2ª   (5 + 0) "
+    },
+    {
+      "categoria": 3,
+      "ganadores": "28",
+      "premio": "1147,13",
+      "tipo": "3ª   (4 + 1) "
+    },
+    {
+      "categoria": 4,
+      "ganadores": "249",
+      "premio": "150,49",
+      "tipo": "4ª   (4 + 0) "
+    },
+    {
+      "categoria": 5,
+      "ganadores": "1358",
+      "premio": "31,54",
+      "tipo": "5ª   (3 + 1) "
+    },
+    {
+      "categoria": 6,
+      "ganadores": "10570",
+      "premio": "13,17",
+      "tipo": "6ª   (3 + 0) "
+    },
+    {
+      "categoria": 7,
+      "ganadores": "22221",
+      "premio": "4,82",
+      "tipo": "7ª   (2 + 1) "
+    },
+    {
+      "categoria": 8,
+      "ganadores": "163991",
+      "premio": "3",
+      "tipo": "8ª   (2 + 0) "
+    },
+    {
+      "categoria": 9,
+      "ganadores": "340226",
+      "premio": "1,5",
+      "tipo": "Reintegro"
+    }
+  ],
+  "fecha_sorteo": "2026-12-06 21:41:00",
+  "fondo_bote": "23679963",
+  "game_id": "ELGR",
+  "id_sorteo": "1330805049",
+  "premio_bote": "24000000",
+  "premios": "2456592",
+  "recaudacion": "4466532"
+}
