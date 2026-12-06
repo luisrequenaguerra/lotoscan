@@ -269,12 +269,51 @@
   const w=days?days[0]?.draw?.result:r.game==='lototurf'?result?.draw?.result:OFFICIAL_DRAWS_UI[codes[r.game]]?.[r.drawDate]?.result;
   if(verified)paint(ticket,w);
  }
+ // Present official winning numbers independently of the monetary breakdown.
+ // Passes retain a separate dated result for each verified draw.
+ function renderPassWinning(r,result){
+  const card=el('resultWinning'),container=el('winningBalls'),meta=el('winningMillion');
+  card.hidden=true;container.replaceChildren();meta.replaceChildren();meta.hidden=true;
+  const days=result?.days||[],multi=r.drawCount>1;
+  const blocks=[...el('resultComponents').querySelectorAll('.passDraw')];
+  for(const [i,day] of days.entries()){
+   const detail=blocks[i],w=day.draw?.result;
+   if(detail)for(const child of [...detail.children]){
+    if(child.classList.contains('summaryBalls')||child.classList.contains('passSpecial')||
+       child.classList.contains('row')&&(child.querySelector('.summaryBall')||child.querySelector('small')?.textContent==='Joker ganador'))child.remove();
+   }
+   if(!['won','lost','matched_unpaid'].includes(day.state)||day.partialTotal||day.jokerPending||day.mainPending||!Array.isArray(w?.numbers))continue;
+   const section=plain('div','','winning-draw');
+   if(multi)section.append(plain('strong',calendarDayFormat.format(new Date(day.date+'T00:00:00Z'))));
+   section.append(plain('small','Números'));
+   const balls=plain('div','','summaryBalls');balls.setAttribute('aria-label','Combinación ganadora · '+day.date);
+   for(const n of w.numbers)balls.append(plain('span',String(n),'summaryBall'));
+   section.append(balls);
+   const extra=plain('div','','summaryMeta');
+   if(r.game==='primitiva'){
+    extra.append(specialBall('Complementario',w.complementary,'secondary'),specialBall('Reintegro',w.reintegro));
+    if(r.complements.joker!==null){
+     const raw=String(w.joker?.combinacion??'');
+     if(/^[0-9]{1,7}$/.test(raw)){const row=plain('div','','row');row.append(plain('small','Joker ganador'),plain('strong',raw.padStart(7,'0')));extra.append(row);}
+    }
+   }else extra.append(specialBall(r.game==='gordo'?'Clave':'Sueño',r.game==='gordo'?w.key_number:w.dream,'secondary'));
+   section.append(extra);
+   if(container.childNodes.length){section.style.borderTop='1px solid #dbe0d3';section.style.paddingTop='16px';section.style.marginTop='16px';}
+   container.append(section);
+  }
+  card.hidden=!container.childNodes.length;
+  const sub=el('resultTicket').querySelector('small');
+  if(sub)sub.textContent=multi?r.drawCount+' sorteos · '+r.combinationCount+(r.combinationCount===1?' combinación':' combinaciones')+' por sorteo':calendarDayFormat.format(new Date(r.drawDate+'T00:00:00Z'))+' · '+r.combinationCount+(r.combinationCount===1?' combinación':' combinaciones');
+ }
  function renderReceipt(r,result){
   el('resultWinning').hidden=true;el('winningBalls').replaceChildren();el('winningMillion').hidden=true;
   const renderer={primitiva:renderPrimitivaPassResult,gordo:renderDreamsResult,eurodreams:renderDreamsResult,quiniela:renderQuinielaResult,quinigol:renderQuinigolResult,lototurf:renderLototurfResult,quintuple:renderQuintupleResult,loteria_nacional:renderNationalResult}[r.game];
   if(renderer)renderer(r,result);
   else displayResult(r,result,false,OFFICIAL_DRAWS_UI[codes[r.game]]?.[r.drawDate]);
   highlightReceipt(r,result);
+  el('winningHeading').textContent=r.game==='loteria_nacional'?'Números premiados':'Combinación ganadora';
+  if(['primitiva','gordo','eurodreams'].includes(r.game))renderPassWinning(r,result);
+  if(r.game==='lototurf')for(const small of el('winningBalls').querySelectorAll('small'))if(small.textContent==='Caballo')small.textContent='Caballo ganador';
   if(result?.state==='matched_unpaid'){
    el('resultHeading').textContent='Coincidencia sin premio abonable';el('resultHero').dataset.tone='lost';el('resultSymbol').textContent='×';
   }
