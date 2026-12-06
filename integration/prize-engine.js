@@ -2195,10 +2195,19 @@ function settleQuintuple(r,history,archive=HIPICA_DOCUMENTS){
  if(!raw||raw[1].split('-').map(Number).join(',')!==win.join(',')||Number(raw[2])!==second)return pending('Combinación original incoherente.');
  const money=p=>/^\d+(?:\.\d{1,2})?$/.test(String(p?.amount_eur))&&Number.isSafeInteger(Math.round(Number(p.amount_eur)*100))?Math.round(Number(p.amount_eur)*100):null;
  const rows=draw.prizes.filter(p=>p?.product==='QUPL');
- if(rows.length!==5||rows.some((p,i)=>Number(p.category_code)!==i+1||money(p)===null||!/^\d+$/.test(String(p.winners))||Number(p.winners)===0&&money(p)>0)||Number(rows[0].winners)>1||money(rows[0])>0&&Number(rows[1].winners)===0)return pending('Categorías o importes oficiales incoherentes.',draw);
+ // Normas 6 y 7: verify the official category meaning, not only its number.
+ const labels=[/^Especial\b/i,/^1ª\s*\(5\s+Caballos\s+Gan\s*\+\s*2[º°]\s+de\s+5ª\s*Carrera\)/i,/^2ª\s*\(5\s+Caballos\s+Ganadores\)/i,/^3ª\s*\(4\s+Caballos\s+Gan\s*\+\s*2[º°]\s+de\s+5ª\s*Carrera\)/i,/^4ª\s*\(4\s+Caballos\s+Ganadores\)/i];
+ if(rows.length!==5||rows.some((p,i)=>Number(p.category_code)!==i+1||!labels[i].test(String(p.category_label||'').trim())||money(p)===null||!/^\d+$/.test(String(p.winners))||Number(p.winners)===0&&money(p)>0||i>0&&money(p)>0&&money(p)<150)||Number(rows[0].winners)>1||money(rows[0])>0&&Number(rows[1].winners)===0)return pending('Categorías o importes oficiales incoherentes.',draw);
  const recs=win.map((_,i)=>hipicaRaceRecord(r.drawDate,i+1,archive));
  // Only final official race records may resolve a nonmatching pick. Programs are preliminary.
  for(let i=0;i<5;i++){const f=recs[i]?.final;if(f&&(!f.winners.includes(win[i])||i===4&&(!f.participants.includes(second)||!hipicaDorsals(f.second,20)||!f.second.includes(second)||f.second.some(n=>!f.participants.includes(n)))))return pending('Documentación final de carrera incoherente.',draw);}
+ // Unlike Lototurf (norm 22.2), Quíntuple Plus norm 10.2 refers to
+ // withdrawn programmed horses, not arbitrary dorsals absent from the race.
+ // When the final record is available, don't turn an unverified pick into a winner.
+ for(let i=0;i<6;i++){
+  const final=recs[Math.min(i,4)]?.final;
+  if(final&&r.picks[i].some(n=>!final.participants.includes(n)&&!final.withdrawn.includes(n)))return pending('Dorsal no acreditado como participante o retirado en la carrera '+(Math.min(i,4)+1)+'. Revisa el resguardo.',draw);
+ }
  const counts=Array(6).fill(0);let uncertain=0;
  const visit=(p,i)=>{if(i<6){for(const n of r.picks[i])if(i!==5||p[4]!==n)visit([...p,n],i+1);return;}
   let hits=0,unknown=0;for(let j=0;j<4;j++){const f=recs[j]?.final;if(f){const eff=hipicaPredecessor(p[j],f.participants,20);if(f.winners.includes(eff))hits++;}else if(p[j]===win[j])hits++;else unknown++;}

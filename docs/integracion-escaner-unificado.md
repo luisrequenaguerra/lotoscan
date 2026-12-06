@@ -129,3 +129,18 @@ Se revisan normas 8, 9, 18–24 de Quiniela y Elige8 (octubre 2019, PDF oficial,
     "failed": 0
   }
 }
+
+## Auditoría hípica fase 4 — Lototurf y Quíntuple Plus
+Normativa de junio 2026: https://www.loteriasyapuestas.es/f/loterias/documentos/normativa/Normativa%20de%20los%20juegos/Normas_de_las_Apuestas_Hi%CC%81picas_junio_2026.pdf (normas 6–10, 17–23). Se contrasta el cálculo de las apuestas con expansión de referencia independiente y listas de participantes y retiradas congeladas del archivo ya documentado (no una nueva certificación de esas listas). Cinco jornadas por juego. Lototurf: siete categorías, reintegro, todos los dorsales 1–12, 19 dimensiones múltiples admitidas y hasta seis apuestas. Quíntuple: pronósticos por carrera, múltiples, parejas de quinta carrera, exclusión del mismo dorsal, sustitución cíclica y categoría especial pendiente de acreditar el derecho del resguardo único. Correcciones: verificar etiquetas de categoría, rechazar importes positivos inferiores al mínimo reglamentario de 1,50 EUR en categorías ordinarias y no aplicar automáticamente la sustitución a dorsales de Quíntuple que no consten ni como participantes ni como retirados. La norma 22.2 de Lototurf sí contempla dorsales fuera de relación de participantes. Pruebas de archivo incompleto, fuente final inválida y fechas futuras sintéticas. Empates y carreras suspendidas siguen requiriendo documentación específica; no se han certificado casos históricos de esas situaciones. No se toca el archivo de resultados, la interfaz ni las automatizaciones.
+{
+  "LOTU": {
+    "cases": 1173,
+    "passed": 1173,
+    "failed": 0
+  },
+  "QUPL": {
+    "cases": 1489,
+    "passed": 1489,
+    "failed": 0
+  }
+}
