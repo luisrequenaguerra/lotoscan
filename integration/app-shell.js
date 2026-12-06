@@ -375,7 +375,7 @@
  function refreshVisible(force=false){
   if(document.visibilityState!=='visible'||dirty||busy||activeReads)return;
   if(!['appHome','appWallet','appDraws','appBalance','resultPanel'].includes(view)||view==='resultPanel'&&!detailId)return;
-  if(!force&&Date.now()-lastAuto<REFRESH_MS)return;
+  if(!force&&(Date.now()-lastAuto<30000||![...sources.values()].some(e=>!e.promise&&Date.now()-e.checkedAt>=REFRESH_MS)))return;
   lastAuto=Date.now();if(force)expireSources();
   if(view==='appHome')void refreshHome();
   else if(view==='appWallet')void refreshWallet(true);
