@@ -45,6 +45,52 @@ function runTests(engine,wallet,service,games,national){
   const r=mk(service.adaptLegacy(legacy[9]).receipt),bad={...r,receipt:{...r.receipt,number:'999999'}},w=wallet.empty();
   let rejected=false;try{service.mergeBackup(w,service.exportBackup({...w,records:[bad]}));}catch{rejected=true;}ok(rejected,'invalid');eq(w.records.length,0);
  });
+
+ // Fase 6a: ciclo de vida de resguardos nuevos normalizados, no cámara física.
+ for(const t of legacy)test('Ciclo transversal '+t.game,()=>{
+  const r={...service.adaptLegacy(t).receipt,amountCents:275};r.evidence.amountCents={source:'manual',state:'confirmed'};
+  const snapshot=clone(r),createdAt='2026-12-05T17:00:00Z';
+  const create=(id,origin,receipt=r)=>service.make({id,receipt,origin,createdAt});
+  const manual=create('cycle:manual','manual'),recognized=create('cycle:recognized',t.game==='loteria_nacional'?'barcode':'qr');
+  eq(r,snapshot);eq(manual.receipt,recognized.receipt);eq(manual.drawDates,recognized.drawDates);
+  eq(manual.price,{cents:275,source:'manual',rateId:null});eq(recognized.price,manual.price);
+  const expected=engine.check(r);
+  // Hípica may remain pending without the complementary race archive.
+  if(!['lototurf','quintuple_plus'].includes(t.game))ok(expected.state!=='pending',t.game+' fixture must be settled');
+  eq(service.checkRecord(manual),expected);eq(service.checkRecord(recognized),expected);
+  const m=new Map([[wallet.LEGACY_KEY,'sentinel']]);
+  const st={getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)};
+  let w=wallet.append(wallet.empty(),manual).wallet;
+  const candidate=wallet.append(w,recognized);eq(candidate.status,'review_duplicate');eq(candidate.wallet,w);
+  w=wallet.append(w,recognized,{allowSimilar:true}).wallet;
+  wallet.write(st,null,w);const loaded=wallet.read(st);eq(loaded.wallet.records,[manual,recognized]);
+  for(const saved of loaded.wallet.records){eq(service.checkRecord(saved),expected);ok(!Object.hasOwn(saved,'result'),'no cached result');}
+  const updated=create(manual.id,manual.origin,{...r,amountCents:375});
+  const edited=wallet.replace(loaded.wallet,manual.id,updated);
+  eq(edited.records,[updated,recognized]);eq(updated.createdAt,manual.createdAt);eq(service.checkRecord(updated),expected);
+  const totals=service.balance(edited.records);
+  eq(totals.count,2);eq(totals.spentCents,650);
+  eq(totals.cashPrizesCents,expected.state==='won'?Math.round(expected.prize*100)*2:0);
+  eq(totals.netCashCents,totals.cashPrizesCents-650);
+  if(expected.state==='pending')eq(totals.pending,2);
+  const before=clone(edited);let rejected=false;
+  try{create(manual.id,manual.origin,{...r,drawDate:'2026-02-30'});}catch{rejected=true;}
+  ok(rejected,'invalid edit must be rejected');eq(edited,before);
+  eq(service.restoreBackup(service.exportBackup(edited)),edited);
+  const remaining=wallet.remove(edited,manual.id);eq(remaining.records,[recognized]);
+  wallet.write(st,loaded.raw,remaining);eq(wallet.read(st).wallet,remaining);eq(st.getItem(wallet.LEGACY_KEY),'sentinel');
+  eq(service.balance(remaining.records).spentCents,275);eq(service.checkRecord(remaining.records[0]),expected);
+ });
+ test('Conflicto y fallo de escritura no sustituyen el snapshot',()=>{
+  const r=mk(service.adaptLegacy(legacy[9]).receipt),w=wallet.append(wallet.empty(),r).wallet;
+  let raw=JSON.stringify(w),writes=0;
+  const st={getItem:()=>raw,setItem:()=>{writes++;throw Error('QuotaExceededError');}};
+  const snapshot=wallet.read(st),next=wallet.remove(w,r.id);
+  let failed=false;try{wallet.write(st,'old snapshot',next);}catch{failed=true;}
+  ok(failed,'stale write');eq(writes,0);eq(raw,snapshot.raw);
+  failed=false;try{wallet.write(st,snapshot.raw,next);}catch{failed=true;}
+  ok(failed,'quota failure');eq(writes,1);eq(raw,snapshot.raw);eq(wallet.read(st).wallet,w);
+ });
  return n;
 }
 const fs=require('node:fs');const read=p=>JSON.parse(fs.readFileSync(p,'utf8'));const games=read('resultados/selae-interfaz.json').games,national=read('resultados/lnac/1330509097.json');const engine=require('../integration/prize-engine.js').createPrizeEngine({games,national:{'2026-12-03':national}});const wallet=require('../integration/wallet-v1.js');const service=require('../integration/wallet-service.js').createWalletService(wallet,engine);console.log('OK: '+runTests(engine,wallet,service,games,national)+' grupos de integración cartera/motor');
