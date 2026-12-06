@@ -267,13 +267,14 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
    const missing=JSON.parse(JSON.stringify(history));delete missing.games.BONO['2026-11-08'];delete missing.games.LOTU['2026-11-08'];
    const manifest=JSON.parse(fs.readFileSync('resultados/lnac/manifest.json','utf8'));
    const missingManifest={...manifest,draws:manifest.draws.filter(x=>x.date!=='2026-12-03')};
-   let published=false,historyReads=0,manifestReads=0,archiveReads=0;
+   let published=false,transportFailure=false,incomplete=false,historyReads=0,manifestReads=0,archiveReads=0;
    await live.route('**/*',async route=>{
     const url=route.request().url();
     if(!url.startsWith('http://127.0.0.1:'))return route.abort();
     const p=new URL(url).pathname;
     const json=data=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(data)});
-    if(p.endsWith('/resultados/selae-interfaz.json')){historyReads++;return json(published?history:missing);}
+    if(transportFailure&&p.includes('/resultados/'))return route.abort();
+    if(p.endsWith('/resultados/selae-interfaz.json')){historyReads++;if(incomplete){const broken=JSON.parse(JSON.stringify(history));broken.games.BONO['2026-11-08'].prizes.pop();return json(broken);}return json(published?history:missing);}
     if(p.endsWith('/resultados/lnac/manifest.json')){manifestReads++;return json(published?manifest:missingManifest);}
     if(p.endsWith('/resultados/hipica-complementaria.json')){archiveReads++;if(!published)return json({});}
     return route.continue();
@@ -318,6 +319,57 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
    assert.match(await nPanel.locator('.balance-game-net').textContent(),/Balance provisional/);
    assert.equal(await live.evaluate(()=>localStorage.getItem('lotoscan_integration_wallet_v1')),snapshot);
    console.log('OK publicación en sesión: Nacional en detalle, Bonoloto premiado/no premiado, Lototurf, Balance y almacenamiento intacto');
+   // Fase 6d: simulate a transport interruption while the page remains loaded.
+   await live.locator('#appNav button[data-screen="appWallet"]').click();
+   await live.locator('#allTickets .ticket-entry.state-won').nth(2).waitFor();
+   transportFailure=true;
+   await live.evaluate(()=>window.dispatchEvent(new Event('online')));
+   await live.locator('#appSourceNotice').getByText(/No se han podido actualizar/).waitFor();
+   await live.locator('#allTickets .ticket-entry.state-won').nth(2).waitFor();
+   assert.equal(await live.locator('#allTickets .ticket-entry.state-lost').count(),1);
+   assert.equal(await live.evaluate(()=>localStorage.getItem('lotoscan_integration_wallet_v1')),snapshot);
+   // Reload the application files but with all result files unavailable.
+   await live.reload();
+   await live.locator('#appNav button[data-screen="appWallet"]').click();
+   await live.locator('#allTickets .ticket-entry.state-pending').nth(3).waitFor();
+   assert.equal(await live.locator('#allTickets .ticket-entry.state-won').count(),0);
+   assert.equal(await live.evaluate(()=>localStorage.getItem('lotoscan_integration_wallet_v1')),snapshot);
+   transportFailure=false;incomplete=true;
+   await live.evaluate(()=>window.dispatchEvent(new Event('online')));
+   await live.locator('#allTickets .ticket-entry.state-won').nth(1).waitFor();
+   assert.equal(await live.locator('#allTickets .ticket-entry.state-pending').count(),2);
+   assert.equal(await live.locator('#allTickets .ticket-entry.state-lost').count(),0);
+   assert.equal(await live.evaluate(()=>localStorage.getItem('lotoscan_integration_wallet_v1')),snapshot);
+   incomplete=false;
+   await live.evaluate(()=>window.dispatchEvent(new Event('online')));
+   await live.locator('#allTickets .ticket-entry.state-won').nth(2).waitFor();
+   assert.equal(await live.locator('#allTickets .ticket-entry.state-lost').count(),1);
+   await live.locator('#appSourceNotice').waitFor({state:'hidden'});
+   assert.equal(await live.evaluate(()=>localStorage.getItem('lotoscan_integration_wallet_v1')),snapshot);
+   console.log('OK interrupción de resultados, recarga sin histórico, categorías incompletas y recuperación');
+
+   // Browser storage failure must leave the reviewed draft open and allow retry.
+   await live.locator('#appNav button[data-screen="scanPanel"]').click();
+   await live.evaluate(r=>{if(!applyRecognizedQR({status:'review',receipt:r},revision))throw Error('fixture rejected');},nationalFixture);
+   await live.locator('#receiptSummary').waitFor({state:'visible'});
+   await live.evaluate(()=>{window.originalSetItem=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k==='lotoscan_integration_wallet_v1')throw new DOMException('Full','QuotaExceededError');return window.originalSetItem.call(this,k,v);};});
+   await live.locator('#confirmSummary').click();
+   await live.locator('#appNotice').getByText(/No se ha guardado el boleto/).waitFor();
+   await live.locator('#receiptSummary').waitFor({state:'visible'});
+   assert.equal(await live.evaluate(()=>localStorage.getItem('lotoscan_integration_wallet_v1')),snapshot);
+   await live.evaluate(()=>{Storage.prototype.setItem=window.originalSetItem;});
+   await live.locator('#confirmSummary').click();
+   await live.locator('#resultPanel').waitFor({state:'visible'});
+   const retried=await live.evaluate(()=>JSON.parse(localStorage.getItem('lotoscan_integration_wallet_v1')));
+   assert.equal(retried.records.length,5);
+   // A damaged wallet is not replaced by an empty one.
+   const corrupt='{invalid JSON';
+   await live.evaluate(raw=>localStorage.setItem('lotoscan_integration_wallet_v1',raw),corrupt);
+   await live.reload();
+   await live.locator('#appNav button[data-screen="appWallet"]').click();
+   await live.locator('#allTickets').getByText(/datos incompatibles/).waitFor();
+   assert.equal(await live.evaluate(()=>localStorage.getItem('lotoscan_integration_wallet_v1')),corrupt);
+   console.log('OK fallo de cuota, reintento sin pérdida y cartera dañada preservada');
   }finally{await live.close();}
   assert.deepEqual(errors,[]);
   console.log('OK '+browserType.name()+': '+fixtures.length+' recibos decodificados sintéticos, guardado/edición, parser sintético y privacidad');
