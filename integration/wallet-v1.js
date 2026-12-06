@@ -113,17 +113,56 @@ function createWalletAPI(){
     if(!next.records.some(x=>x.id===id&&x.kind==='receipt'))throw Error('No eliminar registros anteriores en esta fase');
     return {...next,records:next.records.filter(x=>x.id!==id)};
   }
+
+  // Import is an additive operation. Stable IDs identify modern receipts; equal
+  // selections alone never identify the same physical ticket.
+  function merge(w,incoming,{legacySnapshot=false}={}){
+    const next=validateWallet(jsonCopy(w)),source=validateWallet(jsonCopy(incoming));
+    const byId=new Map(next.records.map(x=>[x.id,x]));
+    let added=0,unchanged=0,legacyAdded=0;
+    const conflicts=[],available=new Map();
+    if(legacySnapshot){
+      if(source.records.some(x=>x.kind!=='legacy'))throw Error('Copia anterior incompatible');
+      // Old backups have no global snapshot IDs: match exact original records
+      // one-to-one, preserving repetitions within a backup.
+      for(const x of next.records)if(x.kind==='legacy'){
+        const k=canonical(x.original);available.set(k,(available.get(k)||0)+1);
+      }
+    }
+    let seq=0;
+    for(const x of source.records){
+      if(legacySnapshot){
+        const k=canonical(x.original),count=available.get(k)||0;
+        if(count){available.set(k,count-1);unchanged++;continue;}
+        let id;do{id='legacy-import:'+(++seq);}while(byId.has(id));
+        const copy={...x,id};next.records.push(copy);byId.set(id,copy);added++;legacyAdded++;continue;
+      }
+      const old=byId.get(x.id);
+      if(old){
+        if(canonical(old)===canonical(x)){unchanged++;continue;}
+        conflicts.push(x.id);continue;
+      }
+      next.records.push(x);byId.set(x.id,x);added++;if(x.kind==='legacy')legacyAdded++;
+    }
+    if(conflicts.length)return {status:'conflict',conflictCount:conflicts.length,added:0,unchanged,legacyAdded:0};
+    validateWallet(next);
+    return {status:added?'merged':'unchanged',wallet:next,added,unchanged,legacyAdded,conflictCount:0};
+  }
   function read(storage){
-    const raw=storage.getItem(KEY);
-    return {raw,wallet:raw===null?empty():validateWallet(jsonCopy(JSON.parse(raw)))};
+    let raw;
+    try{raw=storage.getItem(KEY);}catch{throw Error('El almacenamiento local no está disponible. No se ha modificado la cartera.');}
+    try{return {raw,wallet:raw===null?empty():validateWallet(jsonCopy(JSON.parse(raw))) };}
+    catch{throw Error('La cartera guardada contiene datos incompatibles. Se conservan sin modificar; no se ha creado una cartera vacía.');}
   }
   function write(storage,expectedRaw,wallet){
     const text=JSON.stringify(validateWallet(jsonCopy(wallet)));
-    if(storage.getItem(KEY)!==expectedRaw)throw Error('La cartera cambió; vuelve a leerla');
-    storage.setItem(KEY,text);
+    let actual;
+    try{actual=storage.getItem(KEY);}catch{throw Error('No se puede acceder al almacenamiento local.');}
+    if(actual!==expectedRaw)throw Error('La cartera cambió; vuelve a leerla');
+    try{storage.setItem(KEY,text);}catch{throw Error('No se ha podido escribir en el almacenamiento local. Comprueba el espacio disponible y los permisos del navegador.');}
     return {raw:text,wallet:JSON.parse(text)};
   }
-  return Object.freeze({KEY,LEGACY_KEY,empty,makeReceipt,fromLegacyBackup,append,replace,remove,read,write});
+  return Object.freeze({KEY,LEGACY_KEY,empty,makeReceipt,fromLegacyBackup,append,replace,remove,merge,read,write});
 }
 const api=createWalletAPI();
 if(typeof module==='object'&&module.exports)module.exports=api;

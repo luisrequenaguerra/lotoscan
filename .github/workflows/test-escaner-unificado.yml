@@ -1,0 +1,68 @@
+name: Integración escáner - pruebas aisladas
+on:
+  push:
+    branches: ['integracion/escaner-unificado', 'integracion/regresion-final']
+    paths:
+      - 'integration/**'
+      - 'integracion-app/**'
+      - 'tests/test_integration_browser.js'
+      - 'tests/test_integration_wallet_v1.js'
+      - 'tests/test_integration_prize_engine.js'
+      - 'tests/audit_integration_categories.js'
+      - 'tests/audit_integration_advanced.js'
+      - 'tests/audit_integration_sports.js'
+      - 'tests/audit_integration_racing.js'
+      - 'tests/audit_integration_national.js'
+      - 'tests/test_integration_wallet_service.js'
+      - '.github/workflows/test-escaner-unificado.yml'
+permissions:
+  contents: read
+jobs:
+  wallet:
+    if: github.ref == 'refs/heads/integracion/escaner-unificado' || github.ref == 'refs/heads/integracion/regresion-final'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Validar cartera y sintaxis de ambos frontends
+        run: |
+          node --version
+          node tests/test_integration_wallet_v1.js
+          node tests/test_integration_prize_engine.js
+          node tests/audit_integration_categories.js
+          node tests/audit_integration_advanced.js
+          node tests/audit_integration_sports.js
+          node tests/audit_integration_racing.js
+          node tests/audit_integration_national.js
+          node tests/test_integration_wallet_service.js
+          node integration/build-app.js --check
+          node - <<'JS'
+          const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+          for(const file of ['index.html','preview-reconocimiento/index.html','integracion-app/index.html']){
+            const scripts=[...fs.readFileSync(file,'utf8').matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m=>m[1]);
+            assert(scripts.length,file);
+            scripts.forEach((s,i)=>new vm.Script(s,{filename:file+':'+i}));
+            console.log('Sintaxis OK:',file);
+          }
+          JS
+
+  browser:
+    if: github.ref == 'refs/heads/integracion/escaner-unificado' || github.ref == 'refs/heads/integracion/regresion-final'
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Instalar navegador de pruebas
+        run: |
+          npm install --no-save --ignore-scripts playwright@1.51.1
+          npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Probar app local con datos sintéticos
+        env:
+          BROWSER: ${{ matrix.browser }}
+        run: node tests/test_integration_browser.js
