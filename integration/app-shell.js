@@ -352,11 +352,12 @@
   const token=++generation,box=el('balanceContent');if(!quiet)box.textContent='Calculando…';
   try{const w=W.read(localStorage).wallet;await loadFor(w.records);if(token!==generation||view!=='appBalance')return;
    const svc=service(),today=keyDate(),x=svc.balance(w.records,period,today),groups={};
-   for(const g of Object.keys(names).filter(k=>k!=='quintuple')){const list=w.records.filter(r=>{const game=r.kind==='legacy'?r.original.game:r.receipt.game;return (game==='quintuple'?'quintuple_plus':game)===g;});const s=svc.balance(list,period,today);if(s.count)groups[g]={count:s.count,spent:s.spentCents,prizes:s.cashPrizesCents,missing:s.missingPrice,pending:s.pending};}
+   for(const g of Object.keys(names).filter(k=>k!=='quintuple')){const list=w.records.filter(r=>{const game=r.kind==='legacy'?r.original.game:r.receipt.game;return (game==='quintuple'?'quintuple_plus':game)===g;});const s=svc.balance(list,period,today);if(s.count)groups[g]={count:s.count,spent:s.spentCents,prizes:s.cashPrizesCents,missing:s.missingPrice,pending:s.pending,provisional:s.provisional};}
    ui.renderBalance(box,{...x,spent:x.spentCents,prizes:x.cashPrizesCents,net:x.netCashCents,missing:x.missingPrice,groups},period);
+   box.append(plain('p','Los abonos se contabilizan íntegramente en la fecha del primer sorteo. Los premios periódicos y parciales no forman parte del balance monetario mostrado.','notice'));
    if(x.estimatedPrice)box.append(plain('p',x.estimatedPrice+' boletos con tarifa estimada.','notice'));
    if(x.partialCashCents)box.append(plain('p','Premios parciales excluidos del balance: '+money(x.partialCashCents),'notice'));
-   if(x.periodic.length){const panel=plain('div','','panel');panel.append(plain('h3','Premios periódicos'));for(const p of x.periodic)panel.append(plain('p',money(p.monthlyCents)+'/mes · '+p.months+' meses'));box.append(panel);}
+   for(const [title,items] of [['Premios periódicos',x.periodic],['Premios periódicos de abonos pendientes',x.partialPeriodic]])if(items.length){const panel=plain('div','','panel');panel.append(plain('h3',title));for(const p of items)panel.append(plain('p',money(p.monthlyCents)+'/mes · '+p.months+' meses'));box.append(panel);}
   }catch(e){if(token===generation)box.textContent=e.message||'No se pudo calcular el balance.';}
  }
  el('confirmSummary').onclick=save;
