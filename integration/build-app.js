@@ -21,10 +21,12 @@ function build(p,v){
  }
  const styles=s=>[...s.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)].map(m=>m[1]).join('\n');
  const css=scope(styles(p),true)+'\n'+scope(styles(v),false)+'\n[hidden]{display:none!important} #appNotice:not(:empty){font-size:12px;line-height:1.5;color:#777b70;margin:12px 0} .originalUI .ticket-preview-row+.ticket-preview-row{margin-top:8px}.originalUI .ticket-preview-row .ticket-number{overflow-wrap:anywhere}.originalUI .ticket-preview-row.is-prized .ticket-number{color:#4b795e}.originalUI .ticket-preview-row .ticketmeta{margin:0 0 3px}.originalUI .ticket-preview-more{margin-top:7px;color:var(--olive);font-weight:650} .scannerUI #resultTicket .summaryBall.complement-hit,.scannerUI .receipt-day-comparison .summaryBall.complement-hit{background:#e8ece3;color:#43513c;border:2px solid #65715c}.scannerUI #resultTicket .summaryBall.special-hit,.scannerUI .receipt-day-comparison .summaryBall.special-hit{background:#e8ece3;color:#43513c;border:2px solid #65715c}.scannerUI .receipt-day-comparison .summaryBall{background:#eeece5;color:#383c33;border:1px solid #deded3;width:clamp(31px,9vw,39px);height:clamp(31px,9vw,39px)}.scannerUI .receipt-day-comparison .summaryBall.hit{background:#65715c;border-color:#65715c;color:#fff}.scannerUI .receipt-day-comparison{margin-top:8px}.scannerUI .receipt-day-comparison .summaryBet{padding-top:8px}';
+ const navStyle='\n#appNav button{color:#62675c} #appNav button b{display:grid;place-items:center;min-width:40px;height:26px;border-radius:20px;line-height:1} #appNav button[aria-current="page"]{color:#526148;font-weight:700} #appNav button[aria-current="page"] b{background:#65715c;color:#fff;font-weight:400}';
  const header=range(p,'<header>','</header>')+'</header>';
  const section=(id,next)=>range(p,'<section id="'+id+'"','<section id="'+next+'"').trim().replace('id="'+id+'" class="screen'+(id==='home'?' active':'')+'"','id="'+ids[id]+'"'+(id==='home'?'':' hidden'));
  const home=section('home','scan');
- let wallet=section('tickets','ticketDetail').replace(/<section id="lnacIntegration066"[\s\S]*?<\/section>/,'');
+ const withoutBack=s=>once(s,'<button class="back" onclick="go(\'home\')">← Volver</button>','').replace(/^(<section[^>]*>)\n\n/,'$1\n');
+ let wallet=withoutBack(section('tickets','ticketDetail')).replace(/<section id="lnacIntegration066"[\s\S]*?<\/section>/,'');
  wallet=once(wallet,'onclick="exportTicketsBackup084()"','id="appExport"');
  wallet=once(wallet,'onclick="document.getElementById(\'backupFile084\').click()"','id="appImport"');
  wallet=once(wallet,'id="backupFile084"','id="appImportFile"');
@@ -32,10 +34,10 @@ function build(p,v){
  wallet=once(wallet,'Puedes recuperarlos después sin borrar los actuales.','Puedes recuperar una copia sin borrar tus boletos actuales.');
  wallet=once(wallet,'La importación añade boletos que falten; nunca elimina los que ya tienes.','La importación añade boletos que falten. Si hay versiones incompatibles de un mismo boleto, no modifica nada.');
  wallet=once(wallet,'Los décimos iniciales son datos de muestra. Los históricos no oficiales solo permiten cotejos orientativos. Los boletos se guardan solo en este navegador, sin sincronización.','Los boletos de prueba se guardan solo en este navegador, sin sincronización ni modificación de la cartera original.');
- const draws=section('draws','results'),balance=range(p,'<section id="results"','<p class="notice" style="text-align:center">LotoScan').trim().replace('id="results" class="screen"','id="appBalance" hidden'),chooser=section('gameForms','gameEntry');
- const navIds={...ids,scan:'scanPanel'},nav=(range(p,'<nav>','</nav>')+'</nav>').replace('<nav>','<nav id="appNav" aria-label="Navegación principal">').replace(/data-tab="([^"]+)"/g,(_,k)=>'data-tab="'+k+'" data-screen="'+navIds[k]+'"');
+ const draws=withoutBack(section('draws','results')),balance=withoutBack(range(p,'<section id="results"','<p class="notice" style="text-align:center">LotoScan').trim().replace('id="results" class="screen"','id="appBalance" hidden')),chooser=section('gameForms','gameEntry');
+ const navIds={...ids,scan:'scanPanel'},nav=(range(p,'<nav>','</nav>')+'</nav>').replace('<nav>','<nav id="appNav" aria-label="Navegación principal">').replace('class="active" data-tab="home"','class="active" aria-current="page" data-tab="home"').replace(/data-tab="([^"]+)"/g,(_,k)=>'data-tab="'+k+'" data-screen="'+navIds[k]+'"');
  let h=once(v,'<title>LotoScan · Pruebas Euromillones</title>','<meta name="theme-color" content="#f5f3ed"><title>LotoScan · Integración experimental</title>');
- h=h.replace(/<style>[\s\S]*?<\/style>/,'<style>'+css+'</style>');
+ h=h.replace(/<style>[\s\S]*?<\/style>/,'<style>'+css+navStyle+'</style>');
  const oldHeader=range(h,'<header>','</header>')+'</header>';
  h=once(h,'<main>'+oldHeader,'<main class="app">'+header+'<div class="originalUI">'+[home,wallet,draws,balance,chooser].join('\n')+'</div><div class="scannerUI">');
  h=once(h,'<div id="scanPanel">','<div id="scanPanel" hidden>');

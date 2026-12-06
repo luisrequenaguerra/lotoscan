@@ -23,6 +23,23 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   assert.equal(await page.locator('#appHome .hero h2').textContent(),'¿Tienes un boleto?');
   assert.deepEqual(await page.locator('#appNav button b').allTextContents(),['⌂','⌗','▤','◷','▥']);
   assert.equal(await page.locator('#homeGameGrid .gameicon').count(),4);
+  const verifyTab=async id=>{
+   const active=page.locator('#appNav button[aria-current="page"]');
+   assert.equal(await active.count(),1);
+   assert.equal(await active.getAttribute('data-screen'),id);
+   assert.equal(await active.evaluate(x=>getComputedStyle(x).color),'rgb(82, 97, 72)');
+   assert.equal(await active.locator('b').evaluate(x=>getComputedStyle(x).backgroundColor),'rgb(101, 113, 92)');
+   assert.equal(await page.locator('#appNav button:not([aria-current]) b').evaluateAll(xs=>xs.every(x=>getComputedStyle(x).backgroundColor==='rgba(0, 0, 0, 0)')),true);
+  };
+  await verifyTab('appHome');
+  for(const id of ['appWallet','appDraws','appBalance','scanPanel','appHome']){
+   await page.locator('#appNav button[data-screen="'+id+'"]').click();
+   await page.locator('#'+id).waitFor({state:'visible'});
+   await verifyTab(id);
+   if(['appWallet','appDraws','appBalance'].includes(id))assert.equal(await page.locator('#'+id+' > button.back').count(),0);
+  }
+  assert.equal(await page.locator('#gameFormsBack').count(),1);
+  console.log('OK navegación principal: pestaña activa visible y sin retorno redundante');
   await page.evaluate(()=>localStorage.setItem('lotoscan_tickets_v010','[{"id":"sentinel","game":"bonoloto","date":"2026-11-08"}]'));
   await page.locator('#homeGameGrid button').filter({hasText:'Lotería Nacional'}).click();
   await page.locator('#nNumber').fill('53683');
