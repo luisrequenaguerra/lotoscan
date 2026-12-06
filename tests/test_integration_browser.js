@@ -227,7 +227,7 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   const firstNew=before.find(x=>x.kind==='receipt');
   // Select using the displayed ticket list and inspect the opened record.
   // The initial National ticket has a unique date among the fixture set.
-  const ticket=page.locator('#allTickets .ticket').filter({hasText:'02/01/2027'});
+  const ticket=page.locator('#allTickets .ticket').filter({hasText:'02/01/27'});
   await ticket.waitFor({state:'visible'});
   await ticket.click();
   await page.locator('#resultPanel').waitFor({state:'visible'});
