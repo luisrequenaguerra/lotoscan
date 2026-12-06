@@ -264,7 +264,7 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   try{
    live.on('pageerror',e=>errors.push(e.message));live.on('dialog',d=>d.accept());
    const history=JSON.parse(fs.readFileSync('resultados/selae-interfaz.json','utf8'));
-   const missing=JSON.parse(JSON.stringify(history));delete missing.games.BONO['2026-11-08'];
+   const missing=JSON.parse(JSON.stringify(history));delete missing.games.BONO['2026-11-08'];delete missing.games.LOTU['2026-11-08'];
    const manifest=JSON.parse(fs.readFileSync('resultados/lnac/manifest.json','utf8'));
    const missingManifest={...manifest,draws:manifest.draws.filter(x=>x.date!=='2026-12-03')};
    let published=false,historyReads=0,manifestReads=0,archiveReads=0;
