@@ -1,6 +1,9 @@
 {
-  "version": 1,
   "draws": [
+    {
+      "date": "2026-12-06",
+      "file": "./resultados/lnac/extra82_2026-12-06.json"
+    },
     {
       "date": "2026-12-03",
       "file": "./resultados/lnac/1330509097.json"
@@ -161,5 +164,6 @@
       "date": "2025-12-22",
       "file": "./resultados/lnac/extra108_2025-12-22.json"
     }
-  ]
+  ],
+  "version": 1
 }
