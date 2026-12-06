@@ -311,6 +311,12 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
    await live.locator('#appBalance button[data-period="all"]').click();
    await live.locator('#balanceContent .balance-stat').first().getByText('4',{exact:true}).waitFor();
    assert.equal(historyReads,2);assert.equal(manifestReads,2);assert.equal(archiveReads,2);
+   // Published National price is now derivable although the stored price remains unknown.
+   const nPanel=live.locator('#balanceContent .balance-game').filter({hasText:'Lotería Nacional'});
+   await nPanel.waitFor({state:'visible'});
+   assert.match(await nPanel.locator('.balance-game-label').first().textContent(),/6,00\s*€/);
+   assert.match(await nPanel.locator('.balance-game-net').textContent(),/Balance provisional/);
+   assert.equal(await live.evaluate(()=>localStorage.getItem('lotoscan_integration_wallet_v1')),snapshot);
    console.log('OK publicación en sesión: Nacional en detalle, Bonoloto premiado/no premiado, Lototurf, Balance y almacenamiento intacto');
   }finally{await live.close();}
   assert.deepEqual(errors,[]);
