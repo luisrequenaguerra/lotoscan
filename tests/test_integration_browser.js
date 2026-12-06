@@ -44,6 +44,7 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   await page.locator('#confirmSummary').click();
   await page.locator('#resultPanel').waitFor({state:'visible'});
   assert.match(await page.locator('#resultHeading').textContent(),/pendiente/i);
+  assert.equal(await page.locator('#resultWinning').isVisible(),false);
   records=await page.evaluate(()=>JSON.parse(localStorage.getItem('lotoscan_integration_wallet_v1')).records);
   assert.equal(records.length,1);assert.equal(records[0].id,id);assert.equal(records[0].receipt.drawDate,'2027-01-02');
   await page.reload();await page.locator('#appHome').waitFor({state:'visible'});
@@ -142,6 +143,23 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
    await page.locator('#resultPanel').waitFor({state:'visible'});
    let saved=await store();assert.equal(saved.length,previousCount+1,fixture.game);const record=saved.at(-1),first=record.receipt;
    const displayed=await page.locator('#resultHeading').textContent();
+   // All ten games use the official combination card before the monetary breakdown.
+   const winning=page.locator('#resultWinning');
+   assert.equal(await winning.isVisible(),true,fixture.game+' winning card');
+   assert.equal(await page.locator('#winningHeading').textContent(),fixture.game==='loteria_nacional'?'Números premiados':'Combinación ganadora');
+   assert.equal(await winning.evaluate(x=>getComputedStyle(x).backgroundColor),'rgb(237, 240, 231)');
+   assert.equal(await page.evaluate(()=>!!(document.querySelector('#resultWinning').compareDocumentPosition(document.querySelector('#resultBreakdown'))&Node.DOCUMENT_POSITION_FOLLOWING)),true);
+   if(['primitiva','gordo','eurodreams'].includes(fixture.game)){
+    const code={primitiva:'LAPR',gordo:'ELGR',eurodreams:'EDMS'}[fixture.game];
+    const expected=record.drawDates.map(date=>games[code][date].result.numbers.map(String));
+    const actual=await winning.locator('.winning-draw > .summaryBalls').evaluateAll(rows=>rows.map(row=>[...row.querySelectorAll('.summaryBall')].map(b=>b.textContent)));
+    assert.deepEqual(actual,expected,fixture.game+' official combinations by date');
+    assert.equal(await page.locator('#resultComponents .passDraw > .summaryBalls').count(),0);
+    assert.equal(await page.locator('#resultComponents .passDraw > .passSpecial').count(),0);
+    assert.match(await winning.textContent(),fixture.game==='primitiva'?/Complementario.*Reintegro/s:fixture.game==='gordo'?/Clave/:/Sueño/);
+    if(fixture.drawCount>1)assert.equal(await winning.locator('.winning-draw > strong').count(),fixture.drawCount);
+    else assert.doesNotMatch(await page.locator('#resultTicket > small').first().textContent(),/1 sorteos|1 combinaciones/);
+   }
    assert.equal(first.game,fixture.game);assert.equal(first.drawDate,fixture.drawDate);assert.equal(first.drawCode,fixture.drawCode);
    assert.equal(record.origin,'qr');assert.equal(record.price.cents>0,true,fixture.game+' price');
    assert.equal(JSON.stringify(record).includes('qrPayload073'),false);
