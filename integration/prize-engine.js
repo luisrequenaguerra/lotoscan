@@ -788,7 +788,11 @@ function settleDreams(r,history){
    if(code!==i+1||labelCode!==code||cents===null||eu===null||es===null||es>eu||eu===0&&cents!==0||eu>0&&cents===0)return null;
    let monthly=null,months=null;
    if(eu>0&&code<=2){
-    const limit=code===1?3:12,totals=code===1?[720000000,1080000000]:[12000000];
+    // Norma 8ª.1.bis, septiembre 2025: special monthly awards for 30 years.
+    // 50,000 EUR/month confirmed by SELAE's 03/12/2026 press release
+    // (18,000,000 EUR unit total). All figures here are cents.
+    // Known official rates only; other exceptional terms require verification.
+    const limit=code===1?3:12,totals=code===1?[720000000,1080000000,1800000000]:[12000000];
     if(eu<=limit){if(!totals.includes(cents))return null;months=code===1?360:60;monthly=cents/months;if(!Number.isSafeInteger(monthly))return null;}
     else if(!totals.some(t=>Math.abs(t*limit/eu-cents)<=1))return null;
    }

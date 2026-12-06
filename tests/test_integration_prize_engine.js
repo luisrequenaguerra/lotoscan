@@ -36,6 +36,24 @@ function runTests(create,{games,hipica,nationalDraw}){
  test('Bonoloto reintegro dos apuestas',()=>{const r=receipts[1],x=engine.check(r);eq(x.state,'won','refund');ok(x.components.some(c=>/^Reintegro/.test(c.label)&&c.amount===1),'refund total');});
  test('Gordo segunda categoría',()=>{const x=engine.check(receipts[3]);eq(x.prize,Number(gr.prizes[1].amount_eur),'gordo prize');});
  test('EuroDreams premio periódico',()=>{const x=engine.check(receipts[4]);eq(x.state,'won','periodic state');eq(x.prize,0,'cash');eq(x.periodic.map(p=>[p.monthly,p.months]),[[2000,60]],'monthly');});
+
+ test('EuroDreams especial 03/12: 50.000 mensuales 360 meses, no efectivo',()=>{
+  const d=games.EDMS['2026-12-03'],r={...common('eurodreams',d.draw.date),selections:[select(d.result.numbers,[d.result.dream])],combinationCount:1};
+  const x=engine.check(r);eq(x.state,'won','special state');eq(x.prize,0,'not cash');eq(x.periodic.map(p=>[p.monthly,p.months]),[[50000,360]],'official special prize');
+  eq(engine.check({...r,selections:[select(d.result.numbers,[(d.result.dream%5)+1])]}).state,'matched_unpaid','no second-category winners');
+  const absent=Array.from({length:40},(_,i)=>i+1).filter(n=>!d.result.numbers.includes(n));
+  const lower=engine.check({...r,selections:[select([...d.result.numbers.slice(0,5),absent[0]],[d.result.dream])]});
+  eq(lower.state,'won','lower category');eq(lower.prize,717.91,'official five-number payout');
+  eq(engine.check({...r,selections:[select(absent.slice(0,6),[d.result.dream])]}).state,'lost','no hits');
+  const several=engine.check({...r,modality:'several',combinationCount:2,selections:[r.selections[0],select([...d.result.numbers.slice(0,5),absent[0]],[d.result.dream])]});
+  eq(several.prize,717.91,'cash separately');eq(several.periodic.map(p=>[p.monthly,p.months]),[[50000,360]],'periodic separately');
+ });
+ test('EuroDreams especial: reparto único sobre tres premios y rechazo de importes incoherentes',()=>{
+  const d=games.EDMS['2026-12-03'],r={...common('eurodreams',d.draw.date),selections:[select(d.result.numbers,[d.result.dream])],combinationCount:1};
+  const withFirst=(amount,eu,es=0)=>{const g=clone(games);Object.assign(g.EDMS[d.draw.date].prizes[0],{amount_eur:String(amount),winners_europe:String(eu),winners:String(es)});return create({games:g}).check(r);};
+  const divided=withFirst(13500000,4);eq(divided.state,'won','shared fund');eq(divided.prize,13500000,'54M / 4');eq(divided.periodic,[],'single payout');
+  for(const [a,eu,es] of [[18000000,4,0],[18000001,1,0],[18000000,0,0],[18000000,1,2],[19000000,1,0]])eq(withFirst(a,eu,es).state,'pending','inconsistent '+[a,eu,es]);
+ });
  test('Quiniela pleno acumulado',()=>{const x=engine.check(receipts[5]);eq(x.state,'won','quiniela');eq(x.prize,Number(qr.prizes[0].amount_eur)+Number(qr.prizes[1].amount_eur),'pleno total');});
  test('Atribución Quiniela sin alterar el total',()=>{const x=engine.check(receipts[5]);ok(x.rowPrizes.length===2,'rows');eq(x.rowPrizes.reduce((a,p)=>a+p.cents,0),Math.round(x.prize*100),'row sums');});
  test('Atribución Quinigol sin alterar el total',()=>{const x=engine.check(receipts[6]);eq(x.rowPrizes.reduce((a,p)=>a+p.cents,0),Math.round(x.prize*100),'row sums');});

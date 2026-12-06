@@ -76,7 +76,9 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   const more=(a,max)=>Array.from({length:max},(_,i)=>i+1).find(n=>!a.includes(n));
   const qbase={...base('quiniela',qu),modality:'several',columns:[qu.result.quiniela_signs,Array(14).fill('1')],pleno:[...qu.result.pleno_15],elige:null,marked:[],conditions:{},jornada:qu.draw.jornada,season:qu.draw.temporada};
   const gbase={...base('quinigol',qg),columns:[qg.result.quinigol_scores.map(x=>[x])],jornada:qg.draw.jornada,season:qg.draw.temporada};
+  const specialDream=draw('EDMS','2026-12-03');
   const fixtures=[
+   {...base('eurodreams',specialDream),selections:[select(specialDream.result.numbers,[specialDream.result.dream])],combinationCount:1},
    {...base('euromillones',em),selections:[select(em.result.numbers,em.result.stars)],complements:{elMillon:em.result.millon.combinacion}},
    {...base('euromillones',em),modality:'multiple',selections:[select([...em.result.numbers,more(em.result.numbers,50)].sort((a,b)=>a-b),em.result.stars)],complements:{elMillon:Array.from({length:6},(_,i)=>'ZZZ'+String(10000+i))}},
    {...base('bonoloto',bo),modality:'several',selections:[select(bo.result.numbers),select([1,2,3,4,5,6])],complements:{reintegro:bo.result.reintegro}},
@@ -144,7 +146,7 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
    assert.equal(record.origin,'qr');assert.equal(record.price.cents>0,true,fixture.game+' price');
    assert.equal(JSON.stringify(record).includes('qrPayload073'),false);
    if(['euromillones','bonoloto','primitiva','gordo','eurodreams','lototurf'].includes(fixture.game)){
-    const wins={euromillones:em,bonoloto:bo,primitiva:pr,gordo:go,eurodreams:ed,lototurf:lo};
+    const wins={euromillones:em,bonoloto:bo,primitiva:pr,gordo:go,eurodreams:fixture.drawDate==='2026-12-03'?specialDream:ed,lototurf:lo};
     if(fixture.drawCount===1){
      const rows=page.locator('#resultTicket .summaryBet');
      for(const [i,s] of first.selections.entries()){
@@ -162,6 +164,10 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
     }
    }
    if(fixture.game==='eurodreams')assert.match(await page.locator('#resultAmount').textContent(),/mes/);
+   if(fixture.game==='eurodreams'&&fixture.drawDate==='2026-12-03'){
+    const prize=await page.locator('#resultAmount').textContent();
+    assert.match(prize,/50[.\s]?000,00\s*€\/mes/);assert.match(prize,/30 años/);
+   }
    if(fixture.modality==='reduced'||fixture.modality==='conditioned'){assert.deepEqual(first.marked,fixture.marked);assert.deepEqual(first.conditions,fixture.conditions);}
    await page.locator('#resultEdit').click();
    await page.locator('#'+(editButton[fixture.game]||'confirm')).click();

@@ -13,13 +13,10 @@ function audit(create,games){
  function compare(code,d,kind,r,expected,periodic=[]){
   const stats=report[code];stats.cases++;
   const result=engine.check(r),cash=cent(result.prize),actualPeriodic=(result.periodic||[]).map(p=>[cent(p.monthly),p.months]);
-  // The exceptional top prize has no certified payout reference yet.
-  const unverified=expected===null;
-  const ok=!unverified&&['won','lost','matched_unpaid'].includes(result.state)&&((expected>0||periodic.length)?result.state==='won':result.state!=='won')&&cash===expected&&JSON.stringify(actualPeriodic)===JSON.stringify(periodic);
+  const ok=['won','lost','matched_unpaid'].includes(result.state)&&((expected>0||periodic.length)?result.state==='won':result.state!=='won')&&cash===expected&&JSON.stringify(actualPeriodic)===JSON.stringify(periodic);
   if(ok){stats.passed++;return;}
-  const promotion=code==='EDMS'&&d.draw.date==='2026-12-03'&&d.prizes[0]?.amount_eur==='18000000'&&result.state==='pending';
-  if(promotion)stats.blocked++;else stats.failed++;
-  findings.push({game:code,date:d.draw.date,kind,expectedCents:expected,expectedPeriodic:periodic,state:result.state,actualCents:Number.isFinite(cash)?cash:null,knownBlock:promotion,message:result.days?.[0]?.message||result.message});
+  stats.failed++;
+  findings.push({game:code,date:d.draw.date,kind,expectedCents:expected,expectedPeriodic:periodic,state:result.state,actualCents:Number.isFinite(cash)?cash:null,message:result.days?.[0]?.message||result.message});
  }
  for(const code of ['EMIL','BONO','LAPR','ELGR','EDMS']){
   report[code]={draws:0,cases:0,passed:0,blocked:0,failed:0};
@@ -65,8 +62,7 @@ function audit(create,games){
      let expected=amount(cat)+(gordo&&match?amount(9):0),periodic=[];
      if(!gordo&&cat>0&&cat<=2&&expected>0){
       const count=Number(rows[cat-1].winners_europe),limit=cat===1?3:12;
-      if(cat===1&&d.draw.date==='2026-12-03'&&rows[0].amount_eur==='18000000')expected=null;
-      else if(count<=limit){const months=cat===1?360:60;periodic=[[expected/months,months]];expected=0;}
+      if(count<=limit){const months=cat===1?360:60;periodic=[[expected/months,months]];expected=0;}
      }
      compare(code,d,'hits '+h+' extra '+match,receipt(game,d,{selections:[sel(pick(w.numbers,h,size,max),[match?extra:other])],combinationCount:1}),expected,periodic);
     }
