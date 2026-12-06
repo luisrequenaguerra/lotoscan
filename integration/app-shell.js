@@ -282,6 +282,16 @@
     if(child.classList.contains('summaryBalls')||child.classList.contains('passSpecial')||
        child.classList.contains('row')&&(child.querySelector('.summaryBall')||child.querySelector('small')?.textContent==='Joker ganador'))child.remove();
    }
+   // A single draw already has its date on the ticket and its total in the hero.
+   // Keep the award rows, and keep an explanatory message for pending checks.
+   if(detail&&!multi&&days.length===1){
+    const header=detail.firstElementChild;
+    if(header?.classList.contains('row')&&header.querySelectorAll('strong').length===2)header.remove();
+    if(['won','lost','matched_unpaid'].includes(day.state)){
+     for(const child of [...detail.children])if(child.tagName==='SMALL'&&['Premiado','No premiado','Coincidencia sin premio abonable'].includes(child.textContent))child.remove();
+    }
+    if(!detail.childNodes.length)detail.remove();
+   }
    if(!['won','lost','matched_unpaid'].includes(day.state)||day.partialTotal||day.jokerPending||day.mainPending||!Array.isArray(w?.numbers))continue;
    const section=plain('div','','winning-draw');
    if(multi)section.append(plain('strong',calendarDayFormat.format(new Date(day.date+'T00:00:00Z'))));
@@ -302,6 +312,7 @@
    container.append(section);
   }
   card.hidden=!container.childNodes.length;
+  el('resultBreakdown').hidden=!el('resultComponents').childNodes.length;
   const sub=el('resultTicket').querySelector('small');
   if(sub)sub.textContent=multi?r.drawCount+' sorteos · '+r.combinationCount+(r.combinationCount===1?' combinación':' combinaciones')+' por sorteo':calendarDayFormat.format(new Date(r.drawDate+'T00:00:00Z'))+' · '+r.combinationCount+(r.combinationCount===1?' combinación':' combinaciones');
  }
