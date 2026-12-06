@@ -516,7 +516,8 @@ nav button{font-size:.75rem;color:#62675c;min-width:0;flex:1;min-height:44px}
 :where(.scannerUI) #qPleno button{padding:6px 8px;min-width:0}
 :where(.scannerUI) #qElige button{min-width:0;font-variant-numeric:tabular-nums}
 
-[hidden]{display:none!important} #appNotice:not(:empty){font-size:12px;line-height:1.5;color:#777b70;margin:12px 0} .originalUI .ticket-preview-row+.ticket-preview-row{margin-top:8px}.originalUI .ticket-preview-row .ticket-number{overflow-wrap:anywhere}.originalUI .ticket-preview-row.is-prized .ticket-number{color:#4b795e}.originalUI .ticket-preview-row .ticketmeta{margin:0 0 3px}.originalUI .ticket-preview-more{margin-top:7px;color:var(--olive);font-weight:650} .scannerUI #resultTicket .summaryBall.complement-hit,.scannerUI .receipt-day-comparison .summaryBall.complement-hit{background:#e8ece3;color:#43513c;border:2px solid #65715c}.scannerUI #resultTicket .summaryBall.special-hit,.scannerUI .receipt-day-comparison .summaryBall.special-hit{background:#e8ece3;color:#43513c;border:2px solid #65715c}.scannerUI .receipt-day-comparison .summaryBall{background:#eeece5;color:#383c33;border:1px solid #deded3;width:clamp(31px,9vw,39px);height:clamp(31px,9vw,39px)}.scannerUI .receipt-day-comparison .summaryBall.hit{background:#65715c;border-color:#65715c;color:#fff}.scannerUI .receipt-day-comparison{margin-top:8px}.scannerUI .receipt-day-comparison .summaryBet{padding-top:8px}</style></head><body><main class="app"><header>
+[hidden]{display:none!important} #appNotice:not(:empty){font-size:12px;line-height:1.5;color:#777b70;margin:12px 0} .originalUI .ticket-preview-row+.ticket-preview-row{margin-top:8px}.originalUI .ticket-preview-row .ticket-number{overflow-wrap:anywhere}.originalUI .ticket-preview-row.is-prized .ticket-number{color:#4b795e}.originalUI .ticket-preview-row .ticketmeta{margin:0 0 3px}.originalUI .ticket-preview-more{margin-top:7px;color:var(--olive);font-weight:650} .scannerUI #resultTicket .summaryBall.complement-hit,.scannerUI .receipt-day-comparison .summaryBall.complement-hit{background:#e8ece3;color:#43513c;border:2px solid #65715c}.scannerUI #resultTicket .summaryBall.special-hit,.scannerUI .receipt-day-comparison .summaryBall.special-hit{background:#e8ece3;color:#43513c;border:2px solid #65715c}.scannerUI .receipt-day-comparison .summaryBall{background:#eeece5;color:#383c33;border:1px solid #deded3;width:clamp(31px,9vw,39px);height:clamp(31px,9vw,39px)}.scannerUI .receipt-day-comparison .summaryBall.hit{background:#65715c;border-color:#65715c;color:#fff}.scannerUI .receipt-day-comparison{margin-top:8px}.scannerUI .receipt-day-comparison .summaryBet{padding-top:8px}
+#appNav button{color:#62675c} #appNav button b{display:grid;place-items:center;min-width:40px;height:26px;border-radius:20px;line-height:1} #appNav button[aria-current="page"]{color:#526148;font-weight:700} #appNav button[aria-current="page"] b{background:#65715c;color:#fff;font-weight:400}</style></head><body><main class="app"><header>
 <button class="brand-home" type="button" onclick="go('home')" aria-label="Volver a la pantalla de inicio">
   <span class="brand-copy">
     <span class="brand">LOTOSCAN</span>
@@ -533,7 +534,7 @@ nav button{font-size:.75rem;color:#62675c;min-width:0;flex:1;min-height:44px}
 <div class="gamegrid" id="homeGameGrid"></div>
 </section>
 <section id="appWallet" hidden>
-<button class="back" onclick="go('home')">← Volver</button><div class="eyebrow">TU COLECCIÓN</div><div class="tickets-heading"><h1>Mis boletos.</h1><button type="button" class="add-top" onclick="go('gameForms')" aria-label="Añadir boleto">＋ Añadir</button></div><p class="lead">Todos tus números, organizados y listos para comprobar.</p>
+<div class="eyebrow">TU COLECCIÓN</div><div class="tickets-heading"><h1>Mis boletos.</h1><button type="button" class="add-top" onclick="go('gameForms')" aria-label="Añadir boleto">＋ Añadir</button></div><p class="lead">Todos tus números, organizados y listos para comprobar.</p>
 <div class="row" style="margin:18px 0 4px"><span class="eyebrow">TODOS TUS SORTEOS</span><span class="pill" id="ticketCount">4 boletos</span></div>
 <select id="gameFilter" class="game-filter" onchange="renderTickets()"><option value="all">Todos los juegos</option><option value="loteria_nacional">Lotería Nacional</option><option value="euromillones">Euromillones</option><option value="primitiva">La Primitiva</option><option value="bonoloto">Bonoloto</option><option value="gordo">El Gordo de la Primitiva</option><option value="quiniela">Quiniela</option><option value="quinigol">Quinigol</option><option value="lototurf">Lototurf</option><option value="quintuple_plus">Quíntuple Plus</option><option value="eurodreams">EuroDreams</option></select>
 <div class="portfolio-tools"><label for="ticketSort">Ordenar por</label><select id="ticketSort" class="game-filter" onchange="renderTickets()"><option value="prizes" selected>Premiados primero</option><option value="date_desc">Sorteo más reciente</option><option value="date_asc">Sorteo más antiguo</option><option value="added_desc">Añadidos recientemente</option><option value="number">Número</option></select></div><div class="portfolio-summary" id="portfolioSummary"></div><div id="allTickets"></div>
@@ -552,7 +553,6 @@ nav button{font-size:.75rem;color:#62675c;min-width:0;flex:1;min-height:44px}
 <p class="notice">Los boletos de prueba se guardan solo en este navegador, sin sincronización ni modificación de la cartera original.</p>
 </section>
 <section id="appDraws" hidden>
-<button class="back" onclick="go('home')">← Volver</button>
 <div class="eyebrow">RESULTADOS OFICIALES · SELAE</div><h1>Últimos sorteos.</h1>
 <p class="lead">Los resultados más recientes de cada juego, actualizados desde el mismo histórico oficial que utiliza LotoScan para comprobar tus boletos.</p>
 <div class="draws-toolbar"><span id="drawsStatus" role="status">Consultando resultados…</span><button type="button" class="draws-refresh" onclick="loadOfficialUi()">↻ Actualizar</button></div>
@@ -560,7 +560,7 @@ nav button{font-size:.75rem;color:#62675c;min-width:0;flex:1;min-height:44px}
 <p class="notice">La fecha indicada corresponde al sorteo, no a la última consulta. Los resultados pendientes no se sustituyen por datos inventados. La comprobación de premios debe realizarse en el apartado de boletos.</p>
 </section>
 <section id="appBalance" hidden>
-<button class="back" onclick="go('home')">← Volver</button><h1>Balance.</h1><p class="lead">Consulta los gastos y premios de tus boletos registrados.</p>
+<h1>Balance.</h1><p class="lead">Consulta los gastos y premios de tus boletos registrados.</p>
 <div class="balance-filters" role="group" aria-label="Periodo"><button type="button" data-period="month" onclick="setBalancePeriod('month')">Este mes</button><button type="button" data-period="year" onclick="setBalancePeriod('year')">Este año</button><button type="button" data-period="all" onclick="setBalancePeriod('all')">Todo</button></div>
 <div id="balanceContent" aria-live="polite"></div>
 </section>
@@ -580,7 +580,7 @@ nav button{font-size:.75rem;color:#62675c;min-width:0;flex:1;min-height:44px}
  <button id="resultEdit" type="button" class="wide secondaryAction">Editar datos</button>
  <p class="previewNote">El resultado no verifica la autenticidad del boleto.</p>
  </section></div><p id="appNotice" role="status" aria-live="polite"></p><div class="originalUI"><p class="notice" style="text-align:center">LotoScan · Escáner y entrada manual · Versión de pruebas</p></div></main><nav id="appNav" aria-label="Navegación principal">
-<button class="active" data-tab="home" data-screen="appHome" onclick="go('home')"><b>⌂</b>Inicio</button>
+<button class="active" aria-current="page" data-tab="home" data-screen="appHome" onclick="go('home')"><b>⌂</b>Inicio</button>
 <button data-tab="scan" data-screen="scanPanel" onclick="go('scan')"><b>⌗</b>Escanear</button>
 <button data-tab="tickets" data-screen="appWallet" onclick="go('tickets')"><b>▤</b>Boletos</button>
 <button data-tab="draws" data-screen="appDraws" onclick="go('draws')"><b>◷</b>Sorteos</button>
