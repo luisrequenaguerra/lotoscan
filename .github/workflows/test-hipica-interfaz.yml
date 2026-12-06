@@ -1,0 +1,34 @@
+name: LotoScan - Pruebas de interfaz hipica
+on:
+  push:
+    branches: ['integracion/hipica-interfaz-20261206', 'main']
+    paths:
+      - 'integration/prize-engine.js'
+      - 'integration/wallet-service.js'
+      - 'integration/app-shell.js'
+      - 'integracion-app/index.html'
+      - 'preview-reconocimiento/index.html'
+      - 'scripts/test_hipica_interfaz*.js'
+      - '.github/workflows/test-hipica-interfaz.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Settlement and wallet regression
+        run: |
+          node scripts/test_hipica_sin_espera.js
+          node scripts/test_hipica_interfaz.js
+      - name: Install isolated browser test dependencies
+        run: |
+          npm install --no-save --no-package-lock playwright@1.51.1
+          npx playwright install --with-deps chromium webkit
+      - name: Check mobile layout and editing (local repository only)
+        run: node scripts/test_hipica_interfaz_browser.js
