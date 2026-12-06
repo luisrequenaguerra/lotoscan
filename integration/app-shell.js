@@ -6,11 +6,23 @@
  const codes={euromillones:'EMIL',bonoloto:'BONO',primitiva:'LAPR',eurodreams:'EDMS',gordo:'ELGR',quiniela:'LAQU',quinigol:'QGOL',lototurf:'LOTU',quintuple:'QUPL'};
  const screens=['appHome','appWallet','appDraws','appBalance','appGameForms'];
  const nativeScreen=setPreviewScreen;
- let view='appHome',generation=0,editId=null,detailId=null,dirty=false,restored=null,busy=false,period='year',archive=null,archivePromise=null;
- const national={}, nationalRequests=new Map();
+ let view='appHome',generation=0,editId=null,detailId=null,dirty=false,restored=null,busy=false,period='year',archive=null,activeReads=0;
+ const national={}, sources=new Map();
+ const REFRESH_MS=120000;
+ let lastAuto=Date.now();
  const money=c=>euro.format(c/100),clone=x=>JSON.parse(JSON.stringify(x));
  const message=s=>{el('appNotice').textContent=s||'';};
  const label=g=>names[g]||g;
+ const sourceNotice=document.createElement('p');
+ sourceNotice.id='appSourceNotice';sourceNotice.setAttribute('role','status');
+ sourceNotice.style.cssText='font-size:12px;line-height:1.5;color:#777b70;margin:8px 0 14px';
+ sourceNotice.hidden=true;document.querySelector('main > header').after(sourceNotice);
+ function updateSourceNotice(){
+  const failed=[...sources.values()].filter(e=>e.failed);
+  const offline=navigator.onLine===false;
+  const text=offline||failed.length?'No se han podido actualizar todos los resultados. '+(offline?'Sin conexión. ':'')+(failed.some(e=>e.value)||[...sources.values()].some(e=>e.value)?'Se usan los últimos datos disponibles; las comprobaciones sin resultados siguen pendientes.':'Los boletos sin resultados quedan pendientes.'):'';
+  sourceNotice.textContent=text;sourceNotice.hidden=!text;
+ }
  const plain=(tag,v,cls='')=>resultNode(tag,cls,v);
  const action=(v,fn)=>{const b=button(v,fn);b.classList.add('appTicket');return b;};
  const keyDate=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
@@ -135,20 +147,61 @@
   }
   return {r,v};
  };
+ // Expiring, single-flight cache of our own repository files; never queries SELAE.
+ // Keep the last successfully downloaded snapshot on a transport failure.
+ function readSource(path,valid){
+  let entry=sources.get(path);
+  if(!entry){entry={checkedAt:-Infinity,value:null,promise:null,failed:false};sources.set(path,entry);}
+  if(entry.promise)return entry.promise;
+  if(Date.now()-entry.checkedAt<REFRESH_MS)return Promise.resolve(entry.value);
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+  entry.promise=(async()=>{
+   try{
+    const response=await fetch('../'+path,{cache:'no-store',credentials:'omit',signal:controller.signal});
+    if(!response.ok)throw Error('Archivo no disponible');
+    const data=await response.json();if(!valid(data))throw Error('Archivo incompatible');
+    entry.value=data;entry.failed=false;
+   }catch{entry.failed=true;}finally{clearTimeout(timer);entry.checkedAt=Date.now();entry.promise=null;updateSourceNotice();}
+   return entry.value;
+  })();
+  return entry.promise;
+ }
+ const object=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
+ async function getHistory(){
+  const data=await readSource('resultados/selae-interfaz.json',d=>object(d?.games)&&Object.values(codes).every(code=>object(d.games[code])));
+  if(!data)throw Error('Histórico no disponible');
+  OFFICIAL_DRAWS_UI=data.games;
+ }
  async function getArchive(){
-  if(!archivePromise)archivePromise=fetch('../resultados/hipica-complementaria.json',{cache:'no-store',credentials:'omit'}).then(async r=>{if(!r.ok)throw Error('archivo');archive=await r.json();mergeHipicaArchive(archive,OFFICIAL_DRAWS_UI);}).catch(()=>{archivePromise=null;});
-  return archivePromise;
+  archive=await readSource('resultados/hipica-complementaria.json',object);
+  if(archive)mergeHipicaArchive(archive,OFFICIAL_DRAWS_UI);
  }
- async function getNational(date){
-  if(!nationalRequests.has(date))nationalRequests.set(date,loadNational(date).then(d=>{if(d)national[date]=d;return d;}).catch(()=>{nationalRequests.delete(date);return null;}));
-  return nationalRequests.get(date);
+ async function getManifest(){
+  const data=await readSource('resultados/lnac/manifest.json',d=>Array.isArray(d?.draws)&&d.draws.every(x=>object(x)&&/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&typeof x.file==='string'&&/^\.\/resultados\/lnac\/[a-zA-Z0-9_-]+\.json$/.test(x.file))&&new Set(d.draws.map(x=>x.date)).size===d.draws.length);
+  return data?.draws??null;
  }
+ async function getNational(date,rows){
+  const entries=rows?.filter(x=>x.date===date)??[];
+  const file=entries.length===1?entries[0].file:null;
+  if(typeof file!=='string'||!/^\.\/resultados\/lnac\/[a-zA-Z0-9_-]+\.json$/.test(file)){delete national[date];return null;}
+  const d=await readSource(file.slice(2),object);
+  if(d)national[date]=d;else delete national[date];
+  return d;
+ }
+ // The preview summary also looks up National tariffs. Share the same cache
+ // with the integrated wallet rather than keeping two independent manifests.
+ loadHistory=getHistory;
+ loadHipica=getArchive;
+ loadNational=async date=>getNational(date,await getManifest());
  async function loadFor(records){
-  const list=records.map(x=>x.kind==='legacy'?{game:x.original.game,drawDate:x.original.date}:x.receipt);
-  if(list.some(x=>x.game!=='loteria_nacional'))await loadHistory().catch(()=>{});
-  if(list.some(x=>['lototurf','quintuple','quintuple_plus'].includes(x.game)))await getArchive();
-  const dates=[...new Set(list.filter(x=>x.game==='loteria_nacional'&&/^\d{4}-\d{2}-\d{2}$/.test(x.drawDate)).map(x=>x.drawDate))];
-  for(const d of dates)await getNational(d);
+  activeReads++;
+  try{
+   const list=records.map(x=>x.kind==='legacy'?{game:x.original.game,drawDate:x.original.date}:x.receipt);
+   if(list.some(x=>x.game!=='loteria_nacional'))await getHistory().catch(()=>{});
+   if(list.some(x=>['lototurf','quintuple','quintuple_plus'].includes(x.game)))await getArchive();
+   const dates=[...new Set(list.filter(x=>x.game==='loteria_nacional'&&/^\d{4}-\d{2}-\d{2}$/.test(x.drawDate)).map(x=>x.drawDate))];
+   if(dates.length){const rows=await getManifest();for(let i=0;i<dates.length;i+=4)await Promise.all(dates.slice(i,i+4).map(d=>getNational(d,rows)));}
+  }finally{activeReads--;}
  }
  const stateLabel=x=>x?.state==='won'?'Premiado':x?.state==='lost'?'No premiado':x?.state==='matched_unpaid'?'Coincidencia sin premio abonable':'Pendiente de comprobar';
 
@@ -234,8 +287,8 @@
   for(const [k,v] of [['Datos adicionales',t.extra],['Reintegro',t.reintegro],['Joker',t.joker],['El Millón',t.elMillon],['Serie',t.series],['Fracción',t.fraction],['Elige8',Array.isArray(t.elige8)?t.elige8.map(n=>n+1).join(', '):null],['Importe anterior',t.price==null?null:String(t.price)+' €']])if(v!=null&&v!=='')box.append(plain('p',k+': '+v));
   el('resultWinning').hidden=true;el('resultBreakdown').hidden=true;el('resultComponents').replaceChildren();el('review').textContent=result.message||'';
  }
- async function openRecord(id){
-  const token=++generation;message('Cargando boleto…');
+ async function openRecord(id,automatic=false){
+  const token=++generation;if(!automatic)message('Cargando boleto…');
   try{
    const record=W.read(localStorage).wallet.records.find(x=>x.id===id);if(!record)throw Error('El boleto ya no está en la cartera.');
    await loadFor([record]);if(token!==generation)return;
@@ -243,9 +296,9 @@
    if(a.ready){renderReceipt(a.receipt,result);if(record.kind==='legacy')el('resultTicket').append(plain('small','Boleto anterior conservado sin cambios.'));}
    else if(record.kind==='legacy')renderLegacy(record,result);
    else throw Error('Resguardo guardado incompatible; se conserva sin modificar.');
-   detailId=id;editId=null;dirty=false;setPreviewScreen('resultPanel');
+   detailId=id;editId=null;dirty=false;if(!automatic)setPreviewScreen('resultPanel');
    el('resultEdit').hidden=record.kind==='legacy';el('appResultDelete').hidden=record.kind==='legacy';
-   message(record.kind==='legacy'?'Registro anterior conservado. La edición de estos boletos aún no está habilitada.':'Boleto guardado en la cartera experimental.');
+   if(!automatic)message(record.kind==='legacy'?'Registro anterior conservado. La edición de estos boletos aún no está habilitada.':'Boleto guardado en la cartera experimental.');
   }catch(e){if(token===generation)message(e.message||'No se pudo abrir el boleto.');}
  }
  function restore(record){
@@ -291,33 +344,35 @@
    if(result.status==='cancelled')return;
    dirty=false;detailId=id;editId=null;restored=null;
    await openRecord(id);
-  }catch(e){message(e.message||'No se ha podido guardar el boleto.');}
+  }catch(e){message('No se ha guardado el boleto. '+(e.message||'Revisa el almacenamiento y vuelve a intentarlo.'));}
   finally{el('confirmSummary').disabled=false;}
  }
- async function refreshWallet(){
-  const token=++generation,box=el('allTickets');box.textContent='Cargando cartera…';
+ async function refreshWallet(quiet=false){
+  const token=++generation,box=el('allTickets');if(!quiet)box.textContent='Cargando cartera…';
   try{const w=W.read(localStorage).wallet;await loadFor(w.records);if(token!==generation||view!=='appWallet')return;ui.setRecords(presentationRecords(w.records));ui.renderWallet();}
   catch(e){if(token===generation)box.textContent=e.message||'Cartera no disponible.';}
  }
- async function refreshDraws(){
-  const token=++generation,box=el('drawsLatestList');box.textContent='Cargando histórico…';
-  try{await loadHistory();
-   try{
-    if(!nManifestPromise)nManifestPromise=fetch('../resultados/lnac/manifest.json',{cache:'no-store',credentials:'omit'}).then(async r=>{if(!r.ok)throw Error('manifiesto');const m=await r.json();if(!Array.isArray(m.draws))throw Error('manifiesto');return m.draws;}).catch(e=>{nManifestPromise=null;throw e;});
-    const rows=await nManifestPromise,latest=rows.filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&x.date<=keyDate()).sort((a,b)=>b.date.localeCompare(a.date))[0];if(latest)await getNational(latest.date);
-   }catch{}
+ async function refreshDraws(quiet=false){
+  const token=++generation,box=el('drawsLatestList');if(!quiet)box.textContent='Cargando histórico…';
+  activeReads++;
+  try{
+   await getHistory();
+   const rows=await getManifest(),latest=rows?.filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&x.date<=keyDate()).sort((a,b)=>b.date.localeCompare(a.date))[0];
+   if(latest)await getNational(latest.date,rows);
    if(token!==generation||view!=='appDraws')return;ui.renderDraws('Resultados del archivo oficial');
   }catch{if(token===generation)box.textContent='No se pudo cargar el histórico.';}
+  finally{activeReads--;}
  }
- async function refreshBalance(){
-  const token=++generation,box=el('balanceContent');box.textContent='Calculando…';
+ async function refreshBalance(quiet=false){
+  const token=++generation,box=el('balanceContent');if(!quiet)box.textContent='Calculando…';
   try{const w=W.read(localStorage).wallet;await loadFor(w.records);if(token!==generation||view!=='appBalance')return;
    const svc=service(),today=keyDate(),x=svc.balance(w.records,period,today),groups={};
-   for(const g of Object.keys(names).filter(k=>k!=='quintuple')){const list=w.records.filter(r=>{const game=r.kind==='legacy'?r.original.game:r.receipt.game;return (game==='quintuple'?'quintuple_plus':game)===g;});const s=svc.balance(list,period,today);if(s.count)groups[g]={count:s.count,spent:s.spentCents,prizes:s.cashPrizesCents,missing:s.missingPrice,pending:s.pending};}
+   for(const g of Object.keys(names).filter(k=>k!=='quintuple')){const list=w.records.filter(r=>{const game=r.kind==='legacy'?r.original.game:r.receipt.game;return (game==='quintuple'?'quintuple_plus':game)===g;});const s=svc.balance(list,period,today);if(s.count)groups[g]={count:s.count,spent:s.spentCents,prizes:s.cashPrizesCents,missing:s.missingPrice,pending:s.pending,provisional:s.provisional};}
    ui.renderBalance(box,{...x,spent:x.spentCents,prizes:x.cashPrizesCents,net:x.netCashCents,missing:x.missingPrice,groups},period);
+   box.append(plain('p','Los abonos se contabilizan íntegramente en la fecha del primer sorteo. Los premios periódicos y parciales no forman parte del balance monetario mostrado.','notice'));
    if(x.estimatedPrice)box.append(plain('p',x.estimatedPrice+' boletos con tarifa estimada.','notice'));
    if(x.partialCashCents)box.append(plain('p','Premios parciales excluidos del balance: '+money(x.partialCashCents),'notice'));
-   if(x.periodic.length){const panel=plain('div','','panel');panel.append(plain('h3','Premios periódicos'));for(const p of x.periodic)panel.append(plain('p',money(p.monthlyCents)+'/mes · '+p.months+' meses'));box.append(panel);}
+   for(const [title,items] of [['Premios periódicos',x.periodic],['Premios periódicos de abonos pendientes',x.partialPeriodic]])if(items.length){const panel=plain('div','','panel');panel.append(plain('h3',title));for(const p of items)panel.append(plain('p',money(p.monthlyCents)+'/mes · '+p.months+' meses'));box.append(panel);}
   }catch(e){if(token===generation)box.textContent=e.message||'No se pudo calcular el balance.';}
  }
  el('confirmSummary').onclick=save;
@@ -331,17 +386,43 @@
  window.openGameForm=game=>begin(game==='quintuple_plus'?'quintuple':game);
  window.renderTickets=()=>void refreshWallet();
  window.setBalancePeriod=value=>{period=value;void refreshBalance();};
- window.loadOfficialUi=()=>{historyPromise=null;nManifestPromise=null;nationalRequests.clear();void refreshDraws();};
+ function expireSources(){for(const e of sources.values())if(!e.promise)e.checkedAt=-Infinity;}
+ window.loadOfficialUi=()=>{expireSources();void refreshDraws();};
+ function refreshVisible(force=false){
+  if(document.visibilityState!=='visible'||dirty||busy||activeReads)return;
+  if(!['appHome','appWallet','appDraws','appBalance','resultPanel'].includes(view)||view==='resultPanel'&&!detailId)return;
+  if(!force&&(Date.now()-lastAuto<30000||![...sources.values()].some(e=>!e.promise&&Date.now()-e.checkedAt>=REFRESH_MS)))return;
+  lastAuto=Date.now();if(force)expireSources();
+  if(view==='appHome')void refreshHome();
+  else if(view==='appWallet')void refreshWallet(true);
+  else if(view==='appDraws')void refreshDraws(true);
+  else if(view==='appBalance')void refreshBalance(true);
+  else if(view==='resultPanel')void openRecord(detailId,true);
+ }
+ window.addEventListener('focus',()=>refreshVisible());
+ document.addEventListener('visibilitychange',()=>refreshVisible());
+ window.addEventListener('offline',updateSourceNotice);
+ window.addEventListener('online',()=>{updateSourceNotice();refreshVisible(true);});
+ setInterval(()=>refreshVisible(),30000);
  el('gameFormsBack').onclick=()=>navigate(gameFormsOrigin);
  ui.renderGames();
  el('appImport').onclick=()=>el('appImportFile').click();
  el('appImportFile').onchange=async()=>{const input=el('appImportFile'),file=input.files?.[0];input.value='';if(!file)return;try{
   if(file.size>10000000)throw Error('Copia demasiado grande.');
-  const w=service().restoreBackup(JSON.parse(await file.text()));
-  if(!window.confirm('Importar '+w.records.length+' boletos en la cartera de pruebas vacía?'))return;
-  await mutate(current=>{if(current.records.length)throw Error('La cartera de pruebas ya contiene boletos. La mezcla de copias aún no está habilitada.');return {wallet:w};});await refreshWallet();message('Copia importada sin modificar la cartera de producción.');
+  const raw=JSON.parse(await file.text());
+  const result=await mutate(current=>{
+   const plan=service().mergeBackup(current,raw);
+   if(plan.status==='conflict')throw Error('La copia contiene '+plan.conflictCount+' boletos con el mismo identificador y datos diferentes. No se ha importado nada; conserva ambas copias.');
+   if(plan.status==='unchanged')return {...plan,wallet:undefined};
+   const legacyNotice=plan.legacyAdded?' '+plan.legacyAdded+' son boletos anteriores: se conservan como registros de consulta, sin edición.':'';
+   if(!window.confirm('Añadir '+plan.added+' boletos a tu cartera y conservar los existentes? '+plan.unchanged+' ya estaban guardados.'+legacyNotice))return {status:'cancelled'};
+   return plan;
+  });
+  if(result.status==='cancelled')return;
+  await refreshWallet();
+  message(result.status==='unchanged'?'La copia ya está en tu cartera. No se ha añadido ningún boleto.':'Copia importada: '+result.added+' añadidos y '+result.unchanged+' ya guardados. Se conservan todos los anteriores.');
  }catch(e){message(e.message||'No se pudo importar la copia.');}};
  el('appExport').onclick=()=>{try{const w=W.read(localStorage).wallet;if(w.records.some(x=>x.kind==='legacy')&&!window.confirm('La copia conserva todos los campos originales, incluidos posibles códigos privados. Guárdala solo en tu dispositivo. ¿Exportar?'))return;const url=URL.createObjectURL(new Blob([JSON.stringify(service().exportBackup(w))],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='lotoscan-integracion-'+keyDate()+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);}catch(e){message(e.message);}};
  window.addEventListener('storage',e=>{if(e.key===W.KEY){if(view==='appWallet')void refreshWallet();else if(view==='appBalance')void refreshBalance();else if(view==='appHome')refreshHome();else message('La cartera cambió en otra pestaña. Se comprobará antes de guardar.');}});
- setPreviewScreen('appHome');void refreshHome();
+ setPreviewScreen('appHome');updateSourceNotice();void refreshHome();
 })();

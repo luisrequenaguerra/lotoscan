@@ -788,7 +788,11 @@ function settleDreams(r,history){
    if(code!==i+1||labelCode!==code||cents===null||eu===null||es===null||es>eu||eu===0&&cents!==0||eu>0&&cents===0)return null;
    let monthly=null,months=null;
    if(eu>0&&code<=2){
-    const limit=code===1?3:12,totals=code===1?[720000000,1080000000]:[12000000];
+    // Norma 8ª.1.bis, septiembre 2025: special monthly awards for 30 years.
+    // 50,000 EUR/month confirmed by SELAE's 03/12/2026 press release
+    // (18,000,000 EUR unit total). All figures here are cents.
+    // Known official rates only; other exceptional terms require verification.
+    const limit=code===1?3:12,totals=code===1?[720000000,1080000000,1800000000]:[12000000];
     if(eu<=limit){if(!totals.includes(cents))return null;months=code===1?360:60;monthly=cents/months;if(!Number.isSafeInteger(monthly))return null;}
     else if(!totals.some(t=>Math.abs(t*limit/eu-cents)<=1))return null;
    }
@@ -902,7 +906,23 @@ function settleQuiniela(r,history){
  if(r.elige!==null){
   const e=draw.prizes.filter(p=>p?.product==='ELIGE8');
   if(String(win.elige8?.activo)!=='1'||e.length!==1||Number(e[0].category_code)!==1||money(e[0])===null||!/^\d+$/.test(String(e[0].winners))||Number(e[0].winners)===0&&money(e[0])>0)return pending('Escrutinio Elige8 pendiente o incoherente.');
-  if(r.elige.every(n=>r.columns[0][n-1].includes(signs[n-1])))components.push({label:'Elige8 · 8 aciertos'+(money(e[0])===0?' · sin premio abonable':''),count:1,amount:money(e[0])/100});
+  // Norma 9ª: the paid category is the highest number of hits published,
+  // not necessarily eight. The additional game uses only block 1.
+  const category=/^([0-8])\s+Acertados\s+8$/i.exec(String(e[0].category_label??'').trim());
+  if(!category)return pending('Categoría de aciertos Elige8 no reconocida.');
+  const target=Number(category[1]),winners=Number(e[0].winners),unit=money(e[0]);
+  if(target===0&&(winners!==0||unit!==0)||target>0&&winners===0&&unit>0||winners>0&&unit===0)return pending('Categoría Elige8 incoherente.');
+  // Expand the eight selected positions only; no Pleno multiplier, no
+  // second block, and no multiplier for unselected matches.
+  let dist=[1];
+  for(const n of r.elige){
+   const choices=r.columns[0][n-1],hit=Number(choices.includes(signs[n-1])),miss=choices.length-hit,next=Array(dist.length+1).fill(0);
+   dist.forEach((v,i)=>{next[i]+=v*miss;next[i+1]+=v*hit;});dist=next;
+  }
+  if(dist.reduce((a,b)=>a+b,0)!==v.eCount)return pending('Desarrollo Elige8 incoherente.');
+  if(target>0&&dist.slice(target+1).some(n=>n>0))return pending('La apuesta supera la categoría Elige8 publicada; se requiere revisión del escrutinio.');
+  if(target>0&&dist[target])components.push({label:'Elige8 · '+target+' acierto'+(target===1?'':'s')+(unit===0?' · sin premio abonable':''),count:dist[target],amount:dist[target]*unit/100});
+  if(target===0&&dist.slice(1).some(n=>n>0))return pending('La apuesta supera la categoría Elige8 publicada; se requiere revisión del escrutinio.');
  }
  const cents=components.reduce((n,c)=>n+Math.round(c.amount*100),0);
  if(!Number.isSafeInteger(cents))return pending('Importe fuera de rango.');
@@ -2175,10 +2195,19 @@ function settleQuintuple(r,history,archive=HIPICA_DOCUMENTS){
  if(!raw||raw[1].split('-').map(Number).join(',')!==win.join(',')||Number(raw[2])!==second)return pending('Combinación original incoherente.');
  const money=p=>/^\d+(?:\.\d{1,2})?$/.test(String(p?.amount_eur))&&Number.isSafeInteger(Math.round(Number(p.amount_eur)*100))?Math.round(Number(p.amount_eur)*100):null;
  const rows=draw.prizes.filter(p=>p?.product==='QUPL');
- if(rows.length!==5||rows.some((p,i)=>Number(p.category_code)!==i+1||money(p)===null||!/^\d+$/.test(String(p.winners))||Number(p.winners)===0&&money(p)>0)||Number(rows[0].winners)>1||money(rows[0])>0&&Number(rows[1].winners)===0)return pending('Categorías o importes oficiales incoherentes.',draw);
+ // Normas 6 y 7: verify the official category meaning, not only its number.
+ const labels=[/^Especial\b/i,/^1ª\s*\(5\s+Caballos\s+Gan\s*\+\s*2[º°]\s+de\s+5ª\s*Carrera\)/i,/^2ª\s*\(5\s+Caballos\s+Ganadores\)/i,/^3ª\s*\(4\s+Caballos\s+Gan\s*\+\s*2[º°]\s+de\s+5ª\s*Carrera\)/i,/^4ª\s*\(4\s+Caballos\s+Ganadores\)/i];
+ if(rows.length!==5||rows.some((p,i)=>Number(p.category_code)!==i+1||!labels[i].test(String(p.category_label||'').trim())||money(p)===null||!/^\d+$/.test(String(p.winners))||Number(p.winners)===0&&money(p)>0||i>0&&money(p)>0&&money(p)<150)||Number(rows[0].winners)>1||money(rows[0])>0&&Number(rows[1].winners)===0)return pending('Categorías o importes oficiales incoherentes.',draw);
  const recs=win.map((_,i)=>hipicaRaceRecord(r.drawDate,i+1,archive));
  // Only final official race records may resolve a nonmatching pick. Programs are preliminary.
  for(let i=0;i<5;i++){const f=recs[i]?.final;if(f&&(!f.winners.includes(win[i])||i===4&&(!f.participants.includes(second)||!hipicaDorsals(f.second,20)||!f.second.includes(second)||f.second.some(n=>!f.participants.includes(n)))))return pending('Documentación final de carrera incoherente.',draw);}
+ // Unlike Lototurf (norm 22.2), Quíntuple Plus norm 10.2 refers to
+ // withdrawn programmed horses, not arbitrary dorsals absent from the race.
+ // When the final record is available, don't turn an unverified pick into a winner.
+ for(let i=0;i<6;i++){
+  const final=recs[Math.min(i,4)]?.final;
+  if(final&&r.picks[i].some(n=>!final.participants.includes(n)&&!final.withdrawn.includes(n)))return pending('Dorsal no acreditado como participante o retirado en la carrera '+(Math.min(i,4)+1)+'. Revisa el resguardo.',draw);
+ }
  const counts=Array(6).fill(0);let uncertain=0;
  const visit=(p,i)=>{if(i<6){for(const n of r.picks[i])if(i!==5||p[4]!==n)visit([...p,n],i+1);return;}
   let hits=0,unknown=0;for(let j=0;j<4;j++){const f=recs[j]?.final;if(f){const eff=hipicaPredecessor(p[j],f.participants,20);if(f.winners.includes(eff))hits++;}else if(p[j]===win[j])hits++;else unknown++;}
@@ -2208,7 +2237,7 @@ function calcLNAC82(d,n,serie=null,fraccion=null){
  require(e?.numero===a&&valid(e.serie)&&valid(e.fraccion));
  const groups=[['Cuatro',4,5,37500],['Tres',3,15,7500],['Dos',2,2,3000]];
  for(const [key,k,count,v] of groups){const rows=d['extraccionesDe'+key+'Cifras'];require(Array.isArray(rows)&&rows.length===count&&rows.every(x=>num(x.decimo,k)&&x.prize===v))}
- require(Array.isArray(d.reintegros)&&d.reintegros.length===3&&d.reintegros.every(x=>num(x.decimo,1)&&x.prize===1500)&&d.reintegros.some(x=>x.decimo===a.slice(-1)));
+ require(Array.isArray(d.reintegros)&&d.reintegros.length===3&&new Set(d.reintegros.map(x=>x.decimo)).size===3&&d.reintegros.every(x=>num(x.decimo,1)&&x.prize===1500)&&d.reintegros.some(x=>x.decimo===a.slice(-1)));
  function base(n){
   const hits=[];const add=(label,cents)=>{if(cents>0)hits.push({label,cents})};
   for(const [i,x] of [a,b].entries()){
@@ -2290,7 +2319,7 @@ function prepare101(d){
  for(const k of ['cuartosPremios','quintosPremios','extraccionesDeCincoCifras'])if(!Array.isArray(d[k])||d[k].length)throw Error(k);
  const groups=[['extraccionesDeCuatroCifras',4,5,30000],['extraccionesDeTresCifras',3,11,6000],['extraccionesDeDosCifras',2,9,2400],['reintegros',1,3,1200]];
  for(const [k,w,count,amount] of groups)if(!Array.isArray(d[k])||d[k].length!==count||!d[k].every(x=>valid(x,w)&&x.prize===amount))throw Error(k);
- const nums=p.map(x=>x.decimo), first=nums[0], refunds=d.reintegros.map(x=>x.decimo); const idx=refunds.indexOf(first.slice(-1));if(idx<0)throw Error('Reintegro primero');refunds.splice(idx,1);
+ const nums=p.map(x=>x.decimo), first=nums[0], refunds=d.reintegros.map(x=>x.decimo); const idx=refunds.indexOf(first.slice(-1));if(idx<0||new Set(refunds).size!==3)throw Error('Reintegro primero');refunds.splice(idx,1);
  function calc(n){if(typeof n!=='string'||!/^\d{5}$/.test(n))return null;const hits=[];const add=(label,cents)=>hits.push({label,cents});
  nums.forEach((v,i)=>{if(n===v)add('Premio '+(i+1),[10000000,2500000,500000][i]);else {if(n.slice(0,3)===v.slice(0,3))add('Centena '+(i+1),6000);if(i<2&&[1,99999].includes((Number(n)-Number(v)+100000)%100000))add('Aproximación '+(i+1),[173000,90800][i]);}});
  if(n!==first)for(const [w,a] of [[3,6000],[2,2400],[1,1200]])if(n.slice(-w)===first.slice(-w))add('Terminación primero '+w,a);
@@ -2311,7 +2340,7 @@ function prepare105(d){
  const groups=[['extraccionesDeTresCifras',3,8,10000],['extraccionesDeDosCifras',2,4,4000],['reintegros',1,3,2000]];
  for(const [k,w,count,a] of groups)if(!Array.isArray(d[k])||d[k].length!==count||!d[k].every(x=>valid(x,w)&&x.prize===a))throw Error(k);
  const nums=p.map(x=>x.decimo),first=nums[0],refunds=d.reintegros.map(x=>x.decimo);
- const idx=refunds.indexOf(first.slice(-1));if(idx<0)throw Error('Reintegro primero');refunds.splice(idx,1);
+ const idx=refunds.indexOf(first.slice(-1));if(idx<0||new Set(refunds).size!==3)throw Error('Reintegro primero');refunds.splice(idx,1);
  // SELAE resultados2 special prize: numero, serie, fraccion, premio (total cents).
  const special=d.premioEspecial;
  if(special?.numero!==first||special.premio!==2000000000||!Number.isInteger(special.serie)||special.serie<1||special.serie>10||!Number.isInteger(special.fraccion)||special.fraccion<1||special.fraccion>10)throw Error('Premio especial incompleto');
@@ -2387,7 +2416,8 @@ function calc108Core(prepared,n){
 const cache108=new WeakMap();
 function prepare108(d){
  if(cache108.has(d))return cache108.get(d);
- if(d.modelDraw!==108||d.precioDecimo!==20||d.lotoscan?.complete!==true)throw Error('Navidad pendiente');
+ if(d.modelDraw!==108||d.precioDecimo!==20||d.lotoscan?.complete!==true||d.lotoscan?.pedreaCount!==1794||d.lotoscan?.extractionCount!==1807||d.premioEspecial!==null)throw Error('Navidad pendiente');
+ if(['extraccionesDeCuatroCifras','extraccionesDeTresCifras','extraccionesDeDosCifras'].some(k=>!Array.isArray(d[k])||d[k].length)||!Array.isArray(d.reintegros)||d.reintegros.length!==1||d.reintegros[0].decimo!==d.primerPremio?.decimo?.slice(-1)||d.reintegros[0].prize!==2000)throw Error('Estructura de Navidad incoherente');
  const majors={};
  for(const [key,c] of Object.entries({primerPremio:'primer_premio',segundoPremio:'segundo_premio',tercerosPremios:'tercer_premio',cuartosPremios:'cuarto_premio',quintosPremios:'quinto_premio'})){
   for(const x of (Array.isArray(d[key])?d[key]:[d[key]])){if(!x||Object.hasOwn(majors,x.decimo))throw Error('Premio inválido');majors[x.decimo]=[{categoria:c}];}
@@ -2414,6 +2444,7 @@ function validateOrdinaryLNAC066(d){
  const price=d.tipoSorteoGeneral==='J'?3:6;
  if(d.modelDraw!=null&&d.modelDraw!==(price===3?88:102))throw Error('Modelo ordinario incompatible');
  if(Number(d.precioDecimo)!==price)throw Error('Precio de décimo no compatible');
+ if(['tercerosPremios','cuartosPremios','quintosPremios','extraccionesDeCincoCifras'].some(k=>!Array.isArray(d[k])||d[k].length))throw Error('Categorías no ordinarias');
  const valid=(x,width)=>x&&typeof x.decimo==='string'&&new RegExp('^[0-9]{'+width+'}$').test(x.decimo)&&Number.isSafeInteger(x.prize)&&x.prize>0;
  const groups={extraccionesDeCuatroCifras:[4,4,price*2500],extraccionesDeTresCifras:[3,price===3?7:10,price*500],extraccionesDeDosCifras:[2,9,price*200],reintegros:[1,3,price*100]};
  for(const [key,[width,count,amount]] of Object.entries(groups)){
@@ -2484,7 +2515,9 @@ function calcLNAC066(d,number,series,fraction){
 return {calc:calcLNAC066,register:registerLNAC066};})();
 function validateNational(r){
  const errors=[];
- if(!/^[0-9]{5}$/.test(r?.number||''))errors.push('Introduce las cinco cifras.');
+ if(typeof r?.number!=='string'||!/^[0-9]{5}$/.test(r.number))errors.push('Introduce las cinco cifras.');
+ if(r?.drawCode!=null&&(typeof r.drawCode!=='string'||!/^\d{3}$/.test(r.drawCode)||Number(r.drawCode)<1))errors.push('Código de sorteo inválido.');
+ if(r?.productId!=null&&![5,10].includes(r.productId))errors.push('Producto no reconocido.');
  if(!LotoScanRules.dateOf(r?.drawDate)||r.drawCount!==1||r.subscription!==0)errors.push('Indica la fecha de un sorteo.');
  if(!Number.isInteger(r?.fractionCount)||r.fractionCount<1||r.fractionCount>10)errors.push('Cantidad de décimos inválida.');
  if(r?.printed&&String(r.drawDate||'').slice(3,4)!==r.printedYearDigit)errors.push('El año indicado no coincide con la última cifra codificada.');
@@ -2498,6 +2531,7 @@ function nationalIdentity(r,d){
  if(!d||String(d.fechaSorteo||'').slice(0,10)!==r.drawDate||!/^\d{10}$/.test(String(d.drawIdSorteo||'')))return false;
  if(r.drawCode!==null&&r.drawCode!==undefined&&Number(r.drawCode)!==Number(String(d.drawIdSorteo).slice(-3)))return false;
  if(d.modelDraw===88&&r.productId===5||d.modelDraw===102&&r.productId===10)return false;
+ if(r.printed&&d.modelDraw!==108)return false;
  return [88,102,82,101,105,108,112,113].includes(d.modelDraw);
 }
 function settleNational(r,d){

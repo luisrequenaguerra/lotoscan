@@ -82,30 +82,52 @@ function createWalletService(wallet,engine){
    return pending('Modelo no compatible.');
   }catch{return pending('No se pudo comprobar el boleto.');}
  }
+ // Preserve explicit and previously recorded prices. Resolve only missing modern
+ // National prices against the now-available, identity-checked official draw.
+ function balancePrice(record){
+  if(record.kind==='legacy')return {cents:legacyCost(record.original),source:'legacy'};
+  const price=record.price||{};
+  if(price.source==='unknown'&&price.cents===null&&record.receipt.game==='loteria_nacional'){
+   const current=engine.price(record.receipt);
+   if(current.source==='tariff'&&Number.isSafeInteger(current.cents)&&current.cents>0)return current;
+  }
+  return price;
+ }
+ const settled=result=>['won','lost','matched_unpaid'].includes(result?.state)&&cents(result.prize)!==null&&!result.partialTotal&&!result.jokerPending&&!result.mainPending&&!result.days?.some(d=>d.state==='pending');
+ function addPeriodic(target,record,items){
+  for(const item of items||[]){
+   const monthly=cents(item.monthly);
+   if(monthly!==null&&monthly>0&&Number.isSafeInteger(item.months)&&item.months>0)target.push({recordId:record.id,label:item.label,monthlyCents:monthly,months:item.months});
+  }
+ }
  function balance(records,period='all',now){
   if(!['all','year','month'].includes(period)||period!=='all'&&!validDate(now))throw Error('Periodo inválido');
-  const totals={count:0,spentCents:0,cashPrizesCents:0,netCashCents:0,pending:0,won:0,lost:0,unpaid:0,missingPrice:0,estimatedPrice:0,undated:0,periodic:[],partialCashCents:0,provisional:false};
+  const totals={count:0,spentCents:0,cashPrizesCents:0,netCashCents:0,pending:0,won:0,lost:0,unpaid:0,missingPrice:0,estimatedPrice:0,undated:0,periodic:[],partialPeriodic:[],partialCashCents:0,provisional:false};
   for(const record of records){
    const legacy=record.kind==='legacy',t=legacy?record.original:record.receipt,date=legacy?t.date:t.drawDate;
    if(!validDate(date)){totals.undated++;if(period!=='all')continue;}
    if(period==='year'&&!date.startsWith(now.slice(0,4))||period==='month'&&!date.startsWith(now.slice(0,7)))continue;
    totals.count++;
-   const price=legacy?{cents:legacyCost(t),source:'legacy'}:record.price||{};
-   if(price.cents==null||price.cents===0)totals.missingPrice++;else totals.spentCents+=price.cents;
+   const price=balancePrice(record);
+   if(!Number.isSafeInteger(price.cents)||price.cents<=0)totals.missingPrice++;else totals.spentCents+=price.cents;
    if(price.source==='tariff')totals.estimatedPrice++;
    const result=checkRecord(record),cash=cents(result.prize);
-   const complete=['won','lost','matched_unpaid'].includes(result.state)&&cash!==null&&!result.partialTotal&&!result.jokerPending&&!result.mainPending;
+   const complete=settled(result);
    if(!complete){
     totals.pending++;
-    for(const day of result.days||[])if(day.state==='won'&&cents(day.prize)!==null)totals.partialCashCents+=cents(day.prize);
+    for(const day of result.days||[])if(day.state==='won'&&settled(day)){
+     totals.partialCashCents+=cents(day.prize);
+     addPeriodic(totals.partialPeriodic,record,day.periodic);
+    }
     continue;
    }
    if(result.state==='won'){
     totals.won++;totals.cashPrizesCents+=cash;
-    for(const item of result.periodic||[])if(cents(item.monthly)!==null&&Number.isSafeInteger(item.months)&&item.months>0)totals.periodic.push({recordId:record.id,label:item.label,monthlyCents:cents(item.monthly),months:item.months});
+    addPeriodic(totals.periodic,record,result.periodic);
    }else if(result.state==='lost')totals.lost++;
    else totals.unpaid++;
   }
+  if(![totals.spentCents,totals.cashPrizesCents,totals.partialCashCents].every(Number.isSafeInteger))throw Error('Importes del balance fuera de rango');
   totals.netCashCents=totals.cashPrizesCents-totals.spentCents;
   totals.provisional=!!(totals.pending||totals.missingPrice||totals.estimatedPrice||totals.undated||totals.periodic.length);
   return totals;
@@ -117,7 +139,15 @@ function createWalletService(wallet,engine){
   const snapshot=JSON.stringify(raw.wallet);
   return wallet.read({getItem:key=>key===wallet.KEY?snapshot:null}).wallet;
  }
- return Object.freeze({adaptLegacy,make,checkRecord,balance,exportBackup,restoreBackup});
+ function mergeBackup(current,raw){
+  const incoming=restoreBackup(raw);
+  for(const record of incoming.records)if(record.kind==='receipt'){
+   if(!engine.validate(record.receipt).ready)throw Error('La copia contiene un resguardo nuevo incompatible. No se ha importado nada.');
+   if(record.drawDates!==null&&!same(record.drawDates,engine.dates(record.receipt)))throw Error('La copia contiene un calendario incompatible. No se ha importado nada.');
+  }
+  return wallet.merge(current,incoming,{legacySnapshot:raw.format==='lotoscan-backup'});
+ }
+ return Object.freeze({adaptLegacy,make,checkRecord,balance,exportBackup,restoreBackup,mergeBackup});
 }
 if(typeof module==='object'&&module.exports)module.exports={createWalletService};
 else globalThis.LotoScanWalletService=Object.freeze({createWalletService});
