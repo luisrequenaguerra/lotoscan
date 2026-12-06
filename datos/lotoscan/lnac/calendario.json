@@ -28,14 +28,30 @@
     },
     "1330809098": {
       "attempt_reference": "2026-12-06T21:00:00.000Z",
-      "attempts": {},
+      "attempts": {
+        "90": {
+          "status": "validacion_motor_correcta",
+          "time": "2026-12-06T22:54:00.207352+01:00"
+        }
+      },
       "date": "2026-12-06",
+      "diagnostic": {
+        "publication_allowed": false,
+        "status": "validacion_motor_correcta",
+        "validation": {
+          "model": 82,
+          "totalBaseCents": 90130000
+        }
+      },
       "id": "1330809098",
       "kind": "extraordinario",
       "model": 82,
       "name": "SORTEO EXTRAORDINARIO \"DÍA DE LA CONSTITUCIÓN\"",
       "next_id": "1331209099",
       "price": 15.0,
+      "snapshot_order": [
+        "dccba759c7200946d1d5a3cb4f1443254bf4638b44f539eb80b32a24cf3a5323"
+      ],
       "source_time": "2026-12-06T21:00:00.000Z",
       "status": "programado"
     },

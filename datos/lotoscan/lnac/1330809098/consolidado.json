@@ -1,0 +1,410 @@
+{
+  "cuartosPremios": [],
+  "drawIdSorteo": "1330809098",
+  "drawIdSorteoAnterior": "1330509097",
+  "drawIdSorteoSiguiente": "1331209099",
+  "extraccionesDeCincoCifras": [],
+  "extraccionesDeCuatroCifras": [
+    {
+      "alambre": null,
+      "decimo": "0589",
+      "fila": 0,
+      "literalPremio": null,
+      "orden": 0,
+      "ordenFila": 0,
+      "prize": 37500,
+      "prizeType": "P4",
+      "showFolded": false,
+      "tabla": null
+    },
+    {
+      "alambre": null,
+      "decimo": "2089",
+      "fila": 0,
+      "literalPremio": null,
+      "orden": 0,
+      "ordenFila": 0,
+      "prize": 37500,
+      "prizeType": "P4",
+      "showFolded": false,
+      "tabla": null
+    },
+    {
+      "alambre": null,
+      "decimo": "3813",
+      "fila": 0,
+      "literalPremio": null,
+      "orden": 0,
+      "ordenFila": 0,
+      "prize": 37500,
+      "prizeType": "P4",
+      "showFolded": false,
+      "tabla": null
+    },
+    {
+      "alambre": null,
+      "decimo": "8513",
+      "fila": 0,
+      "literalPremio": null,
+      "orden": 0,
+      "ordenFila": 0,
+      "prize": 37500,
+      "prizeType": "P4",
+      "showFolded": false,
+      "tabla": null
+    },
+    {
+      "alambre": null,
+      "decimo": "9373",
+      "fila": 0,
+      "literalPremio": null,
+      "orden": 0,
+      "ordenFila": 0,
+      "prize": 37500,
+      "prizeType": "P4",
+      "showFolded": false,
+      "tabla": null
+    }
+  ],
+  "extraccionesDeDosCifras": [
+    {
+      "alambre": null,
+      "decimo": "41",
+      "fila": 0,
+      "literalPremio": null,
+      "orden": 0,
+      "ordenFila": 0,
+      "prize": 3000,
+      "prizeType": "P2",
+      "showFolded": false,
+      "tabla": null
+    },
+    {
+      "alambre": null,
+      "decimo": "90",
+      "fila": 0,
+      "literalPremio": null,
+      "orden": 0,
+      "ordenFila": 0,
+      "prize": 3000,
+      "prizeType": "P2",
+      "showFolded": false,
+      "tabla": null
+    }
+  ],
+  "extraccionesDeTresCifras": [
+    {
+      "alambre": null,
+      "decimo": "211",
+      "fila": 0,
+      "literalPremio": null,
+      "orden": 0,
+      "ordenFila": 0,
+      "prize": 7500,
+      "prizeType": "P3",
+      "showFolded": false,
+      "tabla": null
+    },
+    {
+      "alambre": null,
+      "decimo": "299",
+      "fila": 0,
+      "literalPremio": null,
+      "orden": 0,
+      "ordenFila": 0,
+      "prize": 7500,
+      "prizeType": "P3",
+      "showFolded": false,
+      "tabla": null
+    },
+    {
+      "alambre": null,
+      "decimo": "437",
+      "fila": 0,
+      "literalPremio": null,
+      "orden": 0,
+      "ordenFila": 0,
+      "prize": 7500,
+      "prizeType": "P3",
+      "showFolded": false,
+      "tabla": null
+    },
+    {
+      "alambre": null,
+      "decimo": "513",
+      "fila": 0,
+      "literalPremio": null,
+      "orden": 0,
+      "ordenFila": 0,
+      "prize": 7500,
+      "prizeType": "P3",
+      "showFolded": false,
+      "tabla": null
+    },
+    {
+      "alambre": null,
+      "decimo": "527",
+      "fila": 0,
+      "literalPremio": null,
+      "orden": 0,
+      "ordenFila": 0,
+      "prize": 7500,
+      "prizeType": "P3",
+      "showFolded": false,
+      "tabla": null
+    },
+    {
+      "alambre": null,
+      "decimo": "543",
+      "fila": 0,
+      "literalPremio": null,
+      "orden": 0,
+      "ordenFila": 0,
+      "prize": 7500,
+      "prizeType": "P3",
+      "showFolded": false,
+      "tabla": null
+    },
+    {
+      "alambre": null,
+      "decimo": "652",
+      "fila": 0,
+      "literalPremio": null,
+      "orden": 0,
+      "ordenFila": 0,
+      "prize": 7500,
+      "prizeType": "P3",
+      "showFolded": false,
+      "tabla": null
+    },
+    {
+      "alambre": null,
+      "decimo": "704",
+      "fila": 0,
+      "literalPremio": null,
+      "orden": 0,
+      "ordenFila": 0,
+      "prize": 7500,
+      "prizeType": "P3",
+      "showFolded": false,
+      "tabla": null
+    },
+    {
+      "alambre": null,
+      "decimo": "716",
+      "fila": 0,
+      "literalPremio": null,
+      "orden": 0,
+      "ordenFila": 0,
+      "prize": 7500,
+      "prizeType": "P3",
+      "showFolded": false,
+      "tabla": null
+    },
+    {
+      "alambre": null,
+      "decimo": "774",
+      "fila": 0,
+      "literalPremio": null,
+      "orden": 0,
+      "ordenFila": 0,
+      "prize": 7500,
+      "prizeType": "P3",
+      "showFolded": false,
+      "tabla": null
+    },
+    {
+      "alambre": null,
+      "decimo": "822",
+      "fila": 0,
+      "literalPremio": null,
+      "orden": 0,
+      "ordenFila": 0,
+      "prize": 7500,
+      "prizeType": "P3",
+      "showFolded": false,
+      "tabla": null
+    },
+    {
+      "alambre": null,
+      "decimo": "835",
+      "fila": 0,
+      "literalPremio": null,
+      "orden": 0,
+      "ordenFila": 0,
+      "prize": 7500,
+      "prizeType": "P3",
+      "showFolded": false,
+      "tabla": null
+    },
+    {
+      "alambre": null,
+      "decimo": "860",
+      "fila": 0,
+      "literalPremio": null,
+      "orden": 0,
+      "ordenFila": 0,
+      "prize": 7500,
+      "prizeType": "P3",
+      "showFolded": false,
+      "tabla": null
+    },
+    {
+      "alambre": null,
+      "decimo": "896",
+      "fila": 0,
+      "literalPremio": null,
+      "orden": 0,
+      "ordenFila": 0,
+      "prize": 7500,
+      "prizeType": "P3",
+      "showFolded": false,
+      "tabla": null
+    },
+    {
+      "alambre": null,
+      "decimo": "990",
+      "fila": 0,
+      "literalPremio": null,
+      "orden": 0,
+      "ordenFila": 0,
+      "prize": 7500,
+      "prizeType": "P3",
+      "showFolded": false,
+      "tabla": null
+    }
+  ],
+  "fechaSorteo": "2026-12-06T21:00:00.000Z",
+  "literalFechaSorteo": {
+    "ca": "diumenge, 06 / de desembre / 2026",
+    "en": "Sunday, 06 December 2026",
+    "es": "domingo 06 de diciembre de 2026",
+    "eu": "igandea, 2026 abendua 06",
+    "gl": "domingo 06 decembro 2026",
+    "va": "diumenge, 06 / de desembre / 2026"
+  },
+  "modelDraw": 82,
+  "mostrarConsignacion": false,
+  "mostrarVentas": false,
+  "nombreDelSorteo": "SORTEO EXTRAORDINARIO \r\n\"DÍA DE LA CONSTITUCIÓN\"    ",
+  "precioDecimo": 15.0,
+  "premioEspecial": {
+    "fila": 12,
+    "fraccion": 9,
+    "literalPremio": {
+      "ca": "1r Premi",
+      "en": "1st Prize",
+      "es": "1er Premio",
+      "eu": "1&#x00ba; Saria",
+      "gl": "1&#x00ba; Premio",
+      "va": "1r Premi"
+    },
+    "numero": "46448",
+    "orden": 1,
+    "premio": 1500000000,
+    "serie": 3,
+    "showFolded": false
+  },
+  "primerPremio": {
+    "alambre": null,
+    "decimo": "46448",
+    "fila": 1,
+    "literalPremio": {
+      "ca": "1r Premi",
+      "en": "1st Prize",
+      "es": "1er Premio",
+      "eu": "1&#x00ba; Saria",
+      "gl": "1&#x00ba; Premio",
+      "va": "1r Premi"
+    },
+    "orden": 2,
+    "ordenFila": 1,
+    "prize": 13000000,
+    "prizeType": "G",
+    "showFolded": false,
+    "tabla": null
+  },
+  "quintosPremios": [],
+  "reintegros": [
+    {
+      "alambre": null,
+      "decimo": "1",
+      "fila": 12,
+      "literalPremio": {
+        "ca": "Reintegre",
+        "en": "Refund",
+        "es": "Reintegro",
+        "eu": "Itzultzea",
+        "gl": "Reintegro",
+        "va": "Reintegrament"
+      },
+      "orden": 14,
+      "ordenFila": 12,
+      "prize": 1500,
+      "prizeType": "1",
+      "showFolded": false,
+      "tabla": null
+    },
+    {
+      "alambre": null,
+      "decimo": "8",
+      "fila": 12,
+      "literalPremio": {
+        "ca": "Reintegre",
+        "en": "Refund",
+        "es": "Reintegro",
+        "eu": "Itzultzea",
+        "gl": "Reintegro",
+        "va": "Reintegrament"
+      },
+      "orden": 14,
+      "ordenFila": 12,
+      "prize": 1500,
+      "prizeType": "1",
+      "showFolded": false,
+      "tabla": null
+    },
+    {
+      "alambre": null,
+      "decimo": "9",
+      "fila": 12,
+      "literalPremio": {
+        "ca": "Reintegre",
+        "en": "Refund",
+        "es": "Reintegro",
+        "eu": "Itzultzea",
+        "gl": "Reintegro",
+        "va": "Reintegrament"
+      },
+      "orden": 14,
+      "ordenFila": 12,
+      "prize": 1500,
+      "prizeType": "1",
+      "showFolded": false,
+      "tabla": null
+    }
+  ],
+  "segundoPremio": {
+    "alambre": null,
+    "decimo": "02323",
+    "fila": 1,
+    "literalPremio": {
+      "ca": "2n Premi",
+      "en": "2&#x00ba; Prize",
+      "es": "2&#x00ba; Premio",
+      "eu": "2&#x00ba; Saria",
+      "gl": "2&#x00ba; Premio",
+      "va": "2n Premi"
+    },
+    "orden": 3,
+    "ordenFila": 1,
+    "prize": 2500000,
+    "prizeType": "Z",
+    "showFolded": false,
+    "tabla": null
+  },
+  "tercerosPremios": [],
+  "tipoSorteo": "S",
+  "tipoSorteoGeneral": "S",
+  "urlListadoOficial": "/f/loterias/documentos/Lotería Nacional/listas de premios/SM_LISTAOFICIAL.A2026.S098.pdf"
+}
