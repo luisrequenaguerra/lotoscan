@@ -2201,7 +2201,7 @@ function quintuplePrice(r){const v=validateQuintuple(r);if(!v.ready)return null;
 function quintupleCategory(hits,second){return hits===5?(second?2:3):hits===4?(second?4:5):0;}
 function settleQuintuple(r,history,archive=HIPICA_DOCUMENTS){
  const pending=(message,draw=null,components=[])=>({state:'pending',message,draw,components}),v=validateQuintuple(r);
- if(!v.ready)return pending(v.errors.join(' '));
+ if(!v.ready)return {state:'review',message:v.errors.join(' '),components:[]};
  const draw=history?.[r.drawDate],w=draw?.result,win=w?.races,second=w?.second_fifth_race;
  if(!LotoScanRules.at('quintuple',r.drawDate)||!draw||draw.source?.provider!=='SELAE'||draw.draw?.game_id!=='QUPL'||draw.draw.date!==r.drawDate||!Array.isArray(draw.issues)||draw.issues.length||!Array.isArray(win)||win.length!==5||win.some(n=>!Number.isInteger(n)||n<1||n>20)||!Number.isInteger(second)||second<1||second>20||second===win[4]||!Array.isArray(draw.prizes))return pending('Escrutinio no disponible o incompleto.');
  const raw=/^\s*(\d{1,2}(?:\s*-\s*\d{1,2}){4})\s+C\((\d{1,2})\)\s*$/.exec(w.raw_combination||'');
@@ -2217,10 +2217,12 @@ function settleQuintuple(r,history,archive=HIPICA_DOCUMENTS){
  // Unlike Lototurf (norm 22.2), Quíntuple Plus norm 10.2 refers to
  // withdrawn programmed horses, not arbitrary dorsals absent from the race.
  // When the final record is available, don't turn an unverified pick into a winner.
+ const invalidDorsals=[];
  for(let i=0;i<6;i++){
-  const final=recs[Math.min(i,4)]?.final;
-  if(final&&r.picks[i].some(n=>!final.participants.includes(n)&&!final.withdrawn.includes(n)))return pending('Dorsal no acreditado como participante o retirado en la carrera '+(Math.min(i,4)+1)+'. Revisa el resguardo.',draw);
+  const race=Math.min(i,4)+1,final=recs[race-1]?.final;
+  if(final)for(const dorsal of r.picks[i])if(!final.participants.includes(dorsal)&&!final.withdrawn.includes(dorsal))invalidDorsals.push({race,dorsal,position:i===5?2:1});
  }
+ if(invalidDorsals.length)return {state:'review',draw,components:[],invalidDorsals,message:'Dorsales no acreditados como participantes o retirados: '+invalidDorsals.map(x=>'carrera '+x.race+(x.race===5?(x.position===2?' (2.º)':' (1.º)'):'')+', dorsal '+x.dorsal).join('; ')+'. Revisa los datos del resguardo.'};
  const counts=Array(6).fill(0);let uncertain=0;
  const visit=(p,i)=>{if(i<6){for(const n of r.picks[i])if(i!==5||p[4]!==n)visit([...p,n],i+1);return;}
   let hits=0,unknown=0;for(let j=0;j<4;j++){const f=recs[j]?.final;if(f){const eff=hipicaPredecessor(p[j],f.participants,20);if(f.winners.includes(eff))hits++;}else if(p[j]===win[j])hits++;else unknown++;}
@@ -2593,10 +2595,10 @@ function validate(r){
 function check(r){
  try{
   const v=validate(r);
-  if(!v.ready)return pending('Resguardo incompleto o no validado: '+[...(v.errors||[]),...(v.missing||[])].join('; '));
+  if(!v.ready){const result=pending('Resguardo incompleto o no validado: '+[...(v.errors||[]),...(v.missing||[])].join('; '));return r?.game==='quintuple'?{...result,state:'review'}:result;}
   if(r.game==='loteria_nacional')return settleNational(r,national[r.drawDate]);
   const code=codes[r.game],history=OFFICIAL_DRAWS_UI[code],draw=history?.[r.drawDate];
-  if(draw&&r.drawCode!=null&&(!/^\d{1,3}$/.test(String(r.drawCode))||Number(r.drawCode)!==Number(String(draw.draw.id_sorteo??'').slice(-3))))return pending('Identificador de sorteo incompatible.');
+  if(draw&&r.drawCode!=null&&(!/^\d{1,3}$/.test(String(r.drawCode))||Number(r.drawCode)!==Number(String(draw.draw.id_sorteo??'').slice(-3))))return {...pending('Identificador de sorteo incompatible.'),...(r.game==='quintuple'?{state:'review'}:{})};
   switch(r.game){
    case 'euromillones':return LotoScanEuromillonesCheck.check(r,officialUiCheck,draw);
    case 'bonoloto':return LotoScanBonolotoCheck.check(r,officialUiCheck);
