@@ -324,7 +324,7 @@
         "fixed_calendar",
         "observed_response"
       ],
-      "status": "temporary_error",
+      "status": "incomplete",
       "last_attempt": "2026-12-06T21:49:56.588318+01:00",
       "http_attempts": 2,
       "observed_id": "1330801340",
