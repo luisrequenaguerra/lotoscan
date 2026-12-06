@@ -957,9 +957,9 @@
         "confirmed_calendar",
         "observed_response"
       ],
-      "status": "incomplete",
-      "last_attempt": "2026-12-06T20:54:00.676546+01:00",
-      "http_attempts": 1,
+      "status": "temporary_error",
+      "last_attempt": "2026-12-06T21:50:12.588814+01:00",
+      "http_attempts": 2,
       "observed_id": "1330803075",
       "game": "LOTU",
       "date": "2026-12-06"
