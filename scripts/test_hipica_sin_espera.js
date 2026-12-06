@@ -22,3 +22,19 @@ for(const path of ['integration/prize-engine.js','integracion-app/index.html','p
  assert.equal(context.mergeHipicaArchive({[date]:wrong},onlyQ),0,path+' wrong identity');
 }
 console.log('OK: independent horse evidence, safe partial upgrade and conflict rejection across all three engines');
+
+const today='2026-12-06';
+const real=JSON.parse(fs.readFileSync('resultados/hipica-complementaria.json'))[today];
+assert.deepEqual(Object.values(real.final).map(r=>r.winners[0]),[1,4,7,10,3]);
+assert.deepEqual(Object.values(real.final).map(r=>r.withdrawn),[[],[5],[3],[6],[]]);
+const {createPrizeEngine}=require('../integration/prize-engine.js');
+const games={...all,LOTU:{}};
+const engine=createPrizeEngine({games,hipica:{[today]:real}});
+const check=picks=>engine.check({game:'quintuple',drawDate:today,drawCount:1,subscription:0,modality:'simple',amountCents:null,picks:picks.map(n=>[n])});
+assert.equal(check([1,4,7,10,2,1]).prize,14.23);
+assert.equal(check([1,4,7,10,2,6]).prize,5.87);
+assert.equal(check([2,1,1,1,2,4]).state,'lost');
+assert.equal(check([1,5,7,10,2,1]).prize,14.23,'withdrawn race 2 dorsal 5 substitutes to 4');
+assert.equal(check([1,4,7,10,3,1]).state,'matched_unpaid');
+assert.equal(check([1,4,7,10,3,1]).prize,0);
+console.log('OK: real 6 December results, paid categories, withdrawn horse and zero-winner category');

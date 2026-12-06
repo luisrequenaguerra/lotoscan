@@ -1,7 +1,7 @@
 name: LotoScan - Evidencia hipica complementaria
 on:
   push:
-    branches: ['integracion/hipica-sin-espera-20261206', 'main']
+    branches: ['integracion/hipica-sin-espera-20261206', 'integracion/hipica-gha-20261206', 'main']
     paths:
       - 'scripts/*evidencia_hipica.py'
       - 'datos/lotoscan/fuentes_hipicas.json'
