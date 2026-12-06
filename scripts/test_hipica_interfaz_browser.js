@@ -34,8 +34,8 @@ const server=http.createServer((req,res)=>{
      assert.match(await page.locator('#resultTicket .hipicaSlot').nth(1).locator('.hit').getAttribute('aria-label'),/sustitución/);
      assert.deepEqual(await page.locator('#resultComponents .hipicaWithdrawals small').allTextContents(),['Carrera 2: 5','Carrera 3: 3','Carrera 4: 6']);
      assert.equal(await page.locator('#resultComponents a').count(),0);
-     assert.equal(await page.locator('#resultTicket .hipicaSlot').nth(4).locator('small').textContent(),'5.ª · 1.º');
-     assert.equal(await page.locator('#resultTicket .hipicaSlot').nth(5).locator('small').textContent(),'5.ª · 2.º');
+     assert.equal(await page.locator('#resultTicket .hipicaSlot').nth(4).locator('small').textContent(),'C.5-1º');
+     assert.equal(await page.locator('#resultTicket .hipicaSlot').nth(5).locator('small').textContent(),'C.5-2º');
      assert.equal(await page.evaluate(()=>new Set([...document.querySelectorAll('#resultTicket .hipicaSlot')].map(e=>Math.round(e.getBoundingClientRect().top))).size),1);
      for(const width of [414,375,320]){
       await page.setViewportSize({width,height:896});
@@ -45,7 +45,7 @@ const server=http.createServer((req,res)=>{
         return {size:parseFloat(getComputedStyle(first).fontSize),color:getComputedStyle(first).color,secondColor:getComputedStyle(second).backgroundColor,firstColor:getComputedStyle(first).backgroundColor,overflow:slots.some(s=>{const l=s.querySelector('small');return l.scrollWidth>l.clientWidth+1;}),aligned:new Set(slots.map(s=>Math.round(s.querySelector('.summaryBall').getBoundingClientRect().top))).size};
        });
       });
-      for(const row of labels){assert(row.size>=12);assert.equal(row.color,'rgb(68, 77, 63)');assert.notEqual(row.firstColor,row.secondColor);assert.equal(row.overflow,false);assert.equal(row.aligned,1);}
+      for(const row of labels){assert(row.size>=12);assert.equal(row.color,'rgb(68, 77, 63)');assert.equal(row.firstColor,'rgba(0, 0, 0, 0)');assert.equal(row.secondColor,row.firstColor);assert.equal(row.overflow,false);assert.equal(row.aligned,1);}
       assert.equal(await page.locator('#winningBalls .is-fifth-second .summaryBall').evaluate(b=>getComputedStyle(b).backgroundColor),'rgb(243, 237, 221)');
       assert.equal(await page.locator('#resultTicket .hipicaSlot').nth(1).locator('.hit').evaluate(b=>getComputedStyle(b).backgroundColor),'rgb(101, 113, 92)');
      }

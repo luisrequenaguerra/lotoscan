@@ -1,7 +1,7 @@
 name: LotoScan - Pruebas de interfaz hipica
 on:
   push:
-    branches: ['integracion/hipica-interfaz-20261206', 'integracion/hipica-etiquetas-20261206', 'main']
+    branches: ['integracion/hipica-interfaz-20261206', 'integracion/hipica-etiquetas-20261206', 'integracion/hipica-etiquetas-limpias', 'main']
     paths:
       - 'integration/prize-engine.js'
       - 'integration/wallet-service.js'
