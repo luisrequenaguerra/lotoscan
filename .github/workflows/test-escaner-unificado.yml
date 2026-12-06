@@ -12,6 +12,7 @@ on:
       - 'tests/audit_integration_advanced.js'
       - 'tests/audit_integration_sports.js'
       - 'tests/audit_integration_racing.js'
+      - 'tests/audit_integration_national.js'
       - 'tests/test_integration_wallet_service.js'
       - '.github/workflows/test-escaner-unificado.yml'
 permissions:
@@ -33,6 +34,7 @@ jobs:
           node tests/audit_integration_advanced.js
           node tests/audit_integration_sports.js
           node tests/audit_integration_racing.js
+          node tests/audit_integration_national.js
           node tests/test_integration_wallet_service.js
           node integration/build-app.js --check
           node - <<'JS'

@@ -144,3 +144,72 @@ Normativa de junio 2026: https://www.loteriasyapuestas.es/f/loterias/documentos/
     "failed": 0
   }
 }
+
+## Auditoría Nacional fase 5
+Se construye una tabla independiente de importes para los 100.000 números de cada sorteo del manifiesto mediante distribución de premios por centenas, aproximaciones y terminaciones, con reglas de los modelos documentados previamente (88,102,82,101,105,108,112,113). La comparación con el motor común utiliza todos los números de las centenas premiadas, todas las pedreas/extracciones de cinco cifras, extremos de terminaciones, ejemplos de cada cuantía, muestreo determinista, importes oficiales transcritos en las pruebas anteriores, cantidad de décimos y todas las 100 parejas serie/fracción de cada especial. No equivale a contrastar cada número con el listado oficial ni a ejecutar el motor sobre el universo completo. Se verifican fondo Navidad, ausencia de especial ficticio y rechazo de archivos manipulados. Se refuerza el formato de número y código de sorteo, identidad del producto y validación de grupos no admitidos y reintegros. Los modelos desconocidos y el especial sin identidad suficiente quedan pendientes. Se mantienen los archivos históricos intactos. Contraste local de 13 sorteos representativos; Actions ejecutará todo el manifiesto. El código de barras impreso solo está certificado para Navidad 2025/26; no se amplía esa cobertura en esta auditoría.
+{
+  "82": {
+    "draws": 1,
+    "referenceNumbers": 100000,
+    "cases": 910,
+    "passed": 910,
+    "failed": 0,
+    "officialControls": 4
+  },
+  "88": {
+    "draws": 2,
+    "referenceNumbers": 200000,
+    "cases": 1614,
+    "passed": 1614,
+    "failed": 0,
+    "officialControls": 12
+  },
+  "101": {
+    "draws": 1,
+    "referenceNumbers": 100000,
+    "cases": 910,
+    "passed": 910,
+    "failed": 0,
+    "officialControls": 4
+  },
+  "102": {
+    "draws": 3,
+    "referenceNumbers": 300000,
+    "cases": 2426,
+    "passed": 2426,
+    "failed": 0,
+    "officialControls": 24
+  },
+  "105": {
+    "draws": 1,
+    "referenceNumbers": 100000,
+    "cases": 988,
+    "passed": 988,
+    "failed": 0,
+    "officialControls": 0
+  },
+  "108": {
+    "draws": 1,
+    "referenceNumbers": 100000,
+    "cases": 3626,
+    "passed": 3626,
+    "failed": 0,
+    "officialControls": 0
+  },
+  "112": {
+    "draws": 3,
+    "referenceNumbers": 300000,
+    "cases": 2726,
+    "passed": 2726,
+    "failed": 0,
+    "officialControls": 0
+  },
+  "113": {
+    "draws": 1,
+    "referenceNumbers": 100000,
+    "cases": 901,
+    "passed": 901,
+    "failed": 0,
+    "officialControls": 0
+  }
+}
