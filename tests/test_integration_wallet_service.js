@@ -149,6 +149,38 @@ function runTests(engine,wallet,service,games,national){
   const x=service.balance(records,'month','2026-12-06');eq(x.count,2);eq(x.spentCents,550);eq(x.cashPrizesCents,national.primerPremio.prize);eq(x.netCashCents,national.primerPremio.prize-550);eq(x.won,2);eq(x.undated,1);
   const y=service.balance(records);eq(y.count,4);eq(y.pending,2);eq(y.missingPrice,2);eq(y.periodic.length,1);eq(y.count,y.won+y.lost+y.unpaid+y.pending);eq(records,before);
  });
+
+ // Fase 6d: loss of result availability must not destroy valid receipts.
+ test('Diez juegos sin histórico: todos pendientes y cartera íntegra',()=>{
+  const records=legacy.map(t=>record(noData,service.adaptLegacy(t).receipt,'offline:'+t.game));
+  const snapshot=clone(records);
+  for(const r of records)eq(noData.checkRecord(r).state,'pending');
+  const x=noData.balance(records);eq(x.count,10);eq(x.pending,10);eq(x.won,0);eq(x.lost,0);eq(x.cashPrizesCents,0);eq(x.periodic,[]);ok(x.provisional,'offline provisional');
+  let w=wallet.empty();for(const r of records)w=wallet.append(w,r).wallet;
+  const m=new Map(),storage={getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)};
+  wallet.write(storage,null,w);const loaded=wallet.read(storage).wallet;
+  eq(loaded.records,snapshot);
+  for(const r of loaded.records){const actual=service.checkRecord(r);if(!['lototurf','quintuple'].includes(r.receipt.game))ok(actual.state!=='pending',r.receipt.game+' recovery');}
+  eq(wallet.read(storage).wallet.records,snapshot);
+ });
+ test('Escrutinio incompleto recibido después de uno completo: no declarar pérdida',()=>{
+  const r=mk(service.adaptLegacy(legacy[1]).receipt),saved=clone(r),broken=clone(games);
+  broken.BONO['2026-11-08'].prizes.pop();
+  const svc=withData({games:broken}),x=svc.balance([r]);
+  eq(svc.checkRecord(r).state,'pending');eq(x.pending,1);eq(x.lost,0);eq(x.cashPrizesCents,0);
+  eq(service.checkRecord(r).state,'won');eq(r,saved);
+ });
+ test('Almacenamiento inaccesible o dañado: rechazo sin escritura ni reinicialización',()=>{
+  const corrupt='{invalid JSON';let writes=0,raw=corrupt;
+  const storage={getItem:()=>raw,setItem:()=>{writes++;}};
+  let error='';try{wallet.read(storage);}catch(e){error=e.message;}
+  ok(error.includes('datos incompatibles'),'corrupt');eq(writes,0);eq(raw,corrupt);
+  const blocked={...storage,getItem:()=>{throw Error('SecurityError');}};
+  try{wallet.read(blocked);}catch(e){error=e.message;}
+  ok(error.includes('almacenamiento local no está disponible'),'access');eq(writes,0);
+  try{wallet.write(blocked,null,wallet.empty());}catch(e){error=e.message;}
+  ok(error.includes('acceder al almacenamiento local'),'write access');eq(writes,0);eq(raw,corrupt);
+ });
  return n;
 }
 const fs=require('node:fs');const read=p=>JSON.parse(fs.readFileSync(p,'utf8'));const games=read('resultados/selae-interfaz.json').games,national=read('resultados/lnac/1330509097.json');const engine=require('../integration/prize-engine.js').createPrizeEngine({games,national:{'2026-12-03':national}});const wallet=require('../integration/wallet-v1.js');const service=require('../integration/wallet-service.js').createWalletService(wallet,engine);console.log('OK: '+runTests(engine,wallet,service,games,national)+' grupos de integración cartera/motor');
