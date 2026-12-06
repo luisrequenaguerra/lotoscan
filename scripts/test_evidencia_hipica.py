@@ -124,6 +124,25 @@ class HipicaTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             draw_identity(games,"2026-11-29")
 
+    def test_gha_pdf_parsers(self):
+        from evidencia_gha_pdf import parse_program,parse_results,discover
+        date="2026-12-06"
+        cfg=self.cfg[date]
+        program="Gran Hipódromo de Andalucía\nParticipantes definitivos 06/12/2026\n"
+        for i,ns in cfg["programs"].items():
+            program+=f"{i}º CARRERA Premio prueba\nNº CABALLO\n"+"\n".join(f"{n} CABALLO" for n in ns)+"\n"
+        p=parse_program(program,date)
+        orders=[[1,3,4,2],[4,6,1,3,7,2],[7,4,5,1,2,6],[10,2,3,8,4,9,1,7,5,11],[3,1,6,2,5,4]]
+        withdrawn={2:{5},3:{3},4:{6}}
+        pages=[]
+        for i,order in enumerate(orders,1):
+            pages.append(f"JORNADA 06 DE DICIEMBRE DE 2026 - GRAN HIPÓDROMO DE ANDALUCÍA\n{i}ª CARRERA\nORDEN Nº CABALLO\n"+"\n".join(f"{j} {n} CABALLO" for j,n in enumerate(order,1))+"\n"+"\n".join(f"97 {n} RETIRADO" for n in withdrawn.get(i,set()))+"\nTIEMPO:")
+        r=parse_results("\\f".join(pages).replace("\\f","\f"),date,p,withdrawn,cfg["withdrawals"])
+        self.assertEqual([x["winners"][0] for x in r.values()],[1,4,7,10,3])
+        self.assertEqual(r[4]["withdrawn"],[6])
+        with self.assertRaises(ValueError):
+            parse_results("\f".join(pages),date,p,{2:{5},3:{3}},cfg["withdrawals"])
+
     def test_absence_selae(self):
         with self.assertRaises(ValueError):
             draw_identity(self.games,"2027-01-03")

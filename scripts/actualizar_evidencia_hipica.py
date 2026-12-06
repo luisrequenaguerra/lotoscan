@@ -234,7 +234,13 @@ def collect(date, cfg, games, today, fetcher=fetch):
     jornada, winners, second = draw_identity(games, date)
     sources, final = [], {}
     notices = cfg.get("withdrawals", [])
-    if cfg["kind"] == "jce":
+    if cfg["kind"] == "jce" and cfg.get("venue") == "Gran Hipódromo de Andalucía":
+        from evidencia_gha_pdf import collect_gha
+        programs, results, sources, urls = collect_gha(date, cfg)
+        sources.extend(cfg.get("sources", []))
+        if any(programs[int(i)] != v for i,v in cfg.get("programs", {}).items()):
+            raise ValueError("SELAE and GHA program differ; manual review required")
+    elif cfg["kind"] == "jce":
         url = "https://jockey-club.es/datos-de-jornada/?date=" + date.replace("-", "") + "&id=" + str(cfg["id"])
         html, digest = fetcher(url)
         programs, results = parse_jce(html, date, cfg["heading"])
