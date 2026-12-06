@@ -83,3 +83,34 @@ Hallazgo abierto: EuroDreams 03/12/2026, primera categoría publicada 18.000.000
 Fuente oficial: nota de prensa del 03/12/2026, https://www.loteriasyapuestas.es/f/loterias/documentos/EuroDrems/Notas%20de%20prensa/NOTA_DE_PRENSA_EURODREAMS_03_12_26.pdf . Confirma un acertante europeo (Suiza) y 50.000 EUR/mes durante 30 años, total nominal 18.000.000 EUR.
 Normativa septiembre 2025, norma 8ª.1.bis, https://www.loteriasyapuestas.es/f/loterias/documentos/normativa/Normativa%20de%20los%20juegos/Normas_de_Eurodreams_Septiembre_2025.pdf : permite cuantías especiales acordadas a 30 años y reparto único del fondo equivalente a tres primeros premios cuando hay más de tres acertantes.
 Se amplían las cuantías oficiales conocidas en el motor integrado (7,2 / 10,8 / 18 M EUR). El caso de 18 M equivale a 360 mensualidades; no se contabiliza como premio en metálico inmediato. El límite de tres primeros premios también aplica al nuevo importe especial. No se infieren nuevas promociones desconocidas ni se relajan controles de coherencia. Se elimina la excepción de los 14 casos bloqueados y se exige el resultado correcto en el corpus. Pruebas adicionales: seis aciertos sin sueño y sin acertantes, cinco aciertos, pérdida, varias apuestas con premio periódico y en metálico, reparto hipotético entre cuatro acertantes y rechazo de datos incoherentes. Los datos históricos y la automatización no se modifican. El laboratorio original v136 y el frontend de producción antiguo permanecen sin cambios; esta corrección es para el motor común.
+
+## Auditoría fase 2 — múltiples y abonos
+Referencia independiente por distribución hipergeométrica de aciertos y combinaciones, incluido sistema de cinco números fijos y número variable. Se contrastan todas las tallas de múltiples admitidas para los cinco juegos numéricos, múltiples de estrellas, Millón una vez por resguardo, Joker una vez por sorteo, reintegros, premios periódicos, importe teórico y calendario. Abonos completos y con fecha ausente; se comprueba cambio de año mediante históricos desplazados sintéticos (no representan resultados reales futuros). EuroDreams aplica las tres cuantías conocidas sin limitar a fecha concreta, pero cualquier promoción de cuantía desconocida sigue pendiente de certificación. Las tarifas futuras son estimaciones mientras no cambie la normativa.
+
+{
+  "EMIL": {
+    "cases": 92,
+    "passed": 92,
+    "failed": 0
+  },
+  "BONO": {
+    "cases": 72,
+    "passed": 72,
+    "failed": 0
+  },
+  "LAPR": {
+    "cases": 84,
+    "passed": 84,
+    "failed": 0
+  },
+  "ELGR": {
+    "cases": 80,
+    "passed": 80,
+    "failed": 0
+  },
+  "EDMS": {
+    "cases": 72,
+    "passed": 72,
+    "failed": 0
+  }
+}
