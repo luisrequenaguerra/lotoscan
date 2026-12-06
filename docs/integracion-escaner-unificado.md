@@ -213,3 +213,17 @@ Se construye una tabla independiente de importes para los 100.000 números de ca
     "officialControls": 0
   }
 }
+
+### Ampliación del contraste local a todo el manifiesto
+Se ejecutó el mismo script en los 27 sorteos restantes, en dos lotes, sin fallos. Total 40 sorteos y 4.000.000 números en las tablas de referencia; 35721 comparaciones efectivas del motor (incluidos estados pendientes esperados), con 44 controles de listas oficiales previamente transcritos. Desglose:
+
+| Modelo | Sorteos | Casos superados |
+|---|---:|---:|
+| 82 | 1 | 910 |
+| 88 | 18 | 14403 |
+| 101 | 1 | 910 |
+| 102 | 14 | 11257 |
+| 105 | 1 | 988 |
+| 108 | 1 | 3626 |
+| 112 | 3 | 2726 |
+| 113 | 1 | 901 |
