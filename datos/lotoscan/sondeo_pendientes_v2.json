@@ -1099,11 +1099,13 @@
     },
     {
       "evidence": [
-        "daily_fallback"
+        "daily_fallback",
+        "observed_response"
       ],
-      "status": "temporary_error",
+      "status": "incomplete",
       "last_attempt": "2026-12-06T20:54:24.676783+01:00",
       "http_attempts": 1,
+      "observed_id": "1330807082",
       "game": "QGOL",
       "date": "2026-12-06"
     },
