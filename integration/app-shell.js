@@ -203,7 +203,7 @@
    if(dates.length){const rows=await getManifest();for(let i=0;i<dates.length;i+=4)await Promise.all(dates.slice(i,i+4).map(d=>getNational(d,rows)));}
   }finally{activeReads--;}
  }
- const stateLabel=x=>x?.state==='won'?'Premiado':x?.state==='lost'?'No premiado':x?.state==='matched_unpaid'?'Coincidencia sin premio abonable':'Pendiente de comprobar';
+ const stateLabel=x=>x?.state==='won'?'Premiado':x?.state==='lost'?'No premiado':x?.state==='matched_unpaid'?'Coincidencia sin premio abonable':x?.state==='review'?'Revisar boleto':'Pendiente de comprobar';
 
  // Visual comparison only: use a verified engine result, never infer a win from a colour.
  function highlightReceipt(r,result){
@@ -417,7 +417,7 @@
   const token=++generation,box=el('balanceContent');if(!quiet)box.textContent='Calculando…';
   try{const w=W.read(localStorage).wallet;await loadFor(w.records);if(token!==generation||view!=='appBalance')return;
    const svc=service(),today=keyDate(),x=svc.balance(w.records,period,today),groups={};
-   for(const g of Object.keys(names).filter(k=>k!=='quintuple')){const list=w.records.filter(r=>{const game=r.kind==='legacy'?r.original.game:r.receipt.game;return (game==='quintuple'?'quintuple_plus':game)===g;});const s=svc.balance(list,period,today);if(s.count)groups[g]={count:s.count,spent:s.spentCents,prizes:s.cashPrizesCents,missing:s.missingPrice,pending:s.pending,provisional:s.provisional};}
+   for(const g of Object.keys(names).filter(k=>k!=='quintuple')){const list=w.records.filter(r=>{const game=r.kind==='legacy'?r.original.game:r.receipt.game;return (game==='quintuple'?'quintuple_plus':game)===g;});const s=svc.balance(list,period,today);if(s.count)groups[g]={count:s.count,spent:s.spentCents,prizes:s.cashPrizesCents,missing:s.missingPrice,pending:s.pending,review:s.review,provisional:s.provisional};}
    ui.renderBalance(box,{...x,spent:x.spentCents,prizes:x.cashPrizesCents,net:x.netCashCents,missing:x.missingPrice,groups},period);
    box.append(plain('p','Los abonos se contabilizan íntegramente en la fecha del primer sorteo. Los premios periódicos y parciales no forman parte del balance monetario mostrado.','notice'));
    if(x.estimatedPrice)box.append(plain('p',x.estimatedPrice+' boletos con tarifa estimada.','notice'));
