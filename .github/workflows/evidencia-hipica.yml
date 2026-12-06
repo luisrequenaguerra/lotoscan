@@ -1,11 +1,12 @@
 name: LotoScan - Evidencia hipica complementaria
 on:
   push:
-    branches: ['integracion/hipica-sin-espera-20261206', 'integracion/hipica-gha-20261206', 'main']
+    branches: ['integracion/hipica-sin-espera-20261206', 'integracion/hipica-gha-20261206', 'integracion/hipica-gha-fallback-20261206', 'main']
     paths:
       - 'scripts/*evidencia_hipica.py'
       - 'datos/lotoscan/fuentes_hipicas.json'
       - 'scripts/test_hipica_sin_espera.js'
+      - 'scripts/evidencia_gha_pdf.py'
       - '.github/workflows/evidencia-hipica.yml'
   workflow_run:
     workflows: ['LotoScan - Sondeo nocturno V2']
@@ -35,6 +36,24 @@ jobs:
         run: sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_evidencia_hipica.py' -v
       - name: Test independent evidence in three browser engines
         run: node scripts/test_hipica_sin_espera.js
+      - name: Live official venue PDF comparison (no SELAE, no repo writes)
+        if: github.ref == 'refs/heads/integracion/hipica-gha-fallback-20261206'
+        run: |
+          command -v pdftotext || (sudo apt-get update -qq && sudo apt-get install -y poppler-utils)
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          import json
+          from actualizar_evidencia_hipica import ROOT,CONFIG,HISTORY,OUT,collect
+          date='2026-12-06'
+          cfg=json.loads(CONFIG.read_text())[date]
+          games=json.loads(HISTORY.read_text())['games']
+          manual=json.loads(OUT.read_text())[date]
+          actual=collect(date,cfg,games,date)
+          assert actual['programs']=={int(k):v for k,v in manual['programs'].items()}
+          for i in range(1,6):
+              for k in ('order','participants','withdrawn','winners','second'):
+                  assert actual['final'][i][k]==manual['final'][str(i)][k],(i,k)
+          print('GHA official PDF: five races exactly match manually certified results')
+          PY
   publicar:
     if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
@@ -52,6 +71,8 @@ jobs:
         run: sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_evidencia_hipica.py' -v
       - name: Test independent evidence in three browser engines
         run: node scripts/test_hipica_sin_espera.js
+      - name: Ensure PDF text extractor
+        run: command -v pdftotext || (sudo apt-get update -qq && sudo apt-get install -y poppler-utils)
       - name: Collect only configured draws with official results for either game
         env:
           REQUESTED_DATE: ${{ inputs.fecha || '' }}
