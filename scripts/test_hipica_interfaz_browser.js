@@ -34,9 +34,22 @@ const server=http.createServer((req,res)=>{
      assert.match(await page.locator('#resultTicket .hipicaSlot').nth(1).locator('.hit').getAttribute('aria-label'),/sustitución/);
      assert.deepEqual(await page.locator('#resultComponents .hipicaWithdrawals small').allTextContents(),['Carrera 2: 5','Carrera 3: 3','Carrera 4: 6']);
      assert.equal(await page.locator('#resultComponents a').count(),0);
-     assert.equal(await page.locator('#resultTicket .hipicaSlot').nth(4).locator('small').textContent(),'5 · 1.º');
-     assert.equal(await page.locator('#resultTicket .hipicaSlot').nth(5).locator('small').textContent(),'5 · 2.º');
+     assert.equal(await page.locator('#resultTicket .hipicaSlot').nth(4).locator('small').textContent(),'5.ª · 1.º');
+     assert.equal(await page.locator('#resultTicket .hipicaSlot').nth(5).locator('small').textContent(),'5.ª · 2.º');
      assert.equal(await page.evaluate(()=>new Set([...document.querySelectorAll('#resultTicket .hipicaSlot')].map(e=>Math.round(e.getBoundingClientRect().top))).size),1);
+     for(const width of [414,375,320]){
+      await page.setViewportSize({width,height:896});
+      const labels=await page.evaluate(()=>{
+       return ['#resultTicket','#winningBalls'].map(sel=>{
+        const slots=[...document.querySelectorAll(sel+' .hipicaSlot')],first=slots[0].querySelector('small'),second=slots[5].querySelector('small');
+        return {size:parseFloat(getComputedStyle(first).fontSize),color:getComputedStyle(first).color,secondColor:getComputedStyle(second).backgroundColor,firstColor:getComputedStyle(first).backgroundColor,overflow:slots.some(s=>{const l=s.querySelector('small');return l.scrollWidth>l.clientWidth+1;}),aligned:new Set(slots.map(s=>Math.round(s.querySelector('.summaryBall').getBoundingClientRect().top))).size};
+       });
+      });
+      for(const row of labels){assert(row.size>=12);assert.equal(row.color,'rgb(68, 77, 63)');assert.notEqual(row.firstColor,row.secondColor);assert.equal(row.overflow,false);assert.equal(row.aligned,1);}
+      assert.equal(await page.locator('#winningBalls .is-fifth-second .summaryBall').evaluate(b=>getComputedStyle(b).backgroundColor),'rgb(243, 237, 221)');
+      assert.equal(await page.locator('#resultTicket .hipicaSlot').nth(1).locator('.hit').evaluate(b=>getComputedStyle(b).backgroundColor),'rgb(101, 113, 92)');
+     }
+     await page.setViewportSize({width:414,height:896});
      const bad=mk([20,4,7,10,3,19]);await render(bad,engine.check(bad));
      assert.equal(await page.locator('#resultHeading').textContent(),'Revisar boleto');
      assert.match(await page.locator('#resultDetail').textContent(),/carrera 1, dorsal 20/);
