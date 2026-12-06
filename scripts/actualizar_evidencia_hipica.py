@@ -187,26 +187,48 @@ def fetch(url):
     return html, hashlib.sha256(raw).hexdigest()
 
 def draw_identity(games, date):
+    """Either official game can certify its own race evidence; cross-check both when present."""
     q, l = games["QUPL"].get(date), games["LOTU"].get(date)
-    if not q or not l:
-        raise ValueError("both SELAE results required")
+    if not q and not l:
+        raise ValueError("awaiting SELAE history")
+    ids = []
     for g, d in (("QUPL", q), ("LOTU", l)):
+        if not d:
+            continue
         if d["draw"]["date"] != date or d["draw"]["game_id"] != g or d["source"] != {
             "provider": "SELAE", "endpoint": "fechav3"}:
             raise ValueError("SELAE identity mismatch")
-    if q["issues"] or any(x != "lototurf_C_R_semantics_pending_validation" for x in l["issues"]):
-        raise ValueError("SELAE integrity issue")
-    ids = [str(x["draw"]["id_sorteo"]) for x in (q,l)]
-    if any(not re.fullmatch(r"[0-9]{10}", x) for x in ids) or ids[0][-3:] != ids[1][-3:]:
+        if any(g != "LOTU" or x != "lototurf_C_R_semantics_pending_validation" for x in d["issues"]):
+            raise ValueError("SELAE integrity issue")
+        ident = str(d["draw"]["id_sorteo"])
+        if not re.fullmatch(r"[0-9]{10}", ident):
+            raise ValueError("invalid draw identifier")
+        ids.append(ident[-3:])
+    if len(set(ids)) != 1:
         raise ValueError("draw code mismatch")
-    winners = q["result"]["races"]
-    second = q["result"]["second_fifth_race"]
-    horse = l["result"]["complementary"]
-    if len(winners) != 5 or horse != winners[3] or second == winners[4]:
-        raise ValueError("inconsistent SELAE race results")
-    if any(type(n) is not int or not 1 <= n <= 20 for n in winners+[second]) or not 1 <= horse <= 12:
-        raise ValueError("invalid winners")
-    return int(ids[0][-3:]), winners, second
+    horse = l["result"]["complementary"] if l else None
+    if l and (type(horse) is not int or not 1 <= horse <= 12):
+        raise ValueError("invalid Lototurf winner")
+    if q:
+        winners, second = q["result"]["races"], q["result"]["second_fifth_race"]
+        if len(winners) != 5 or any(type(n) is not int or not 1 <= n <= 20 for n in winners+[second]) or second == winners[4]:
+            raise ValueError("invalid Quintuple winners")
+        if l and winners[3] != horse:
+            raise ValueError("inconsistent SELAE race results")
+    else:
+        winners, second = [None, None, None, horse, None], None
+    return int(ids[0]), winners, second
+
+def wanted_races(games, date):
+    return set(range(1,6)) if date in games["QUPL"] else {4} if date in games["LOTU"] else set()
+
+def preserve_final(old, new):
+    """A later full record must not silently revise previously certified races."""
+    for k, before in old.get("final", {}).items():
+        after = new.get("final", {}).get(k) or new.get("final", {}).get(int(k))
+        if not after or any(before.get(f) != after.get(f) for f in
+                            ("order","participants","withdrawn","unclassified","winners","second")):
+            raise ValueError("previously certified race differs; review required")
 
 def collect(date, cfg, games, today, fetcher=fetch):
     jornada, winners, second = draw_identity(games, date)
@@ -236,7 +258,7 @@ def collect(date, cfg, games, today, fetcher=fetch):
     else:
         raise ValueError("unknown source")
     for i, r in results.items():
-        if r["winners"] != [winners[i-1]] or i == 5 and r["second"] != [second]:
+        if winners[i-1] is not None and r["winners"] != [winners[i-1]] or i == 5 and second is not None and r["second"] != [second]:
             raise ValueError("race and SELAE winning dorsals differ")
         if i == 4 and any(n>12 for n in r["participants"]):
             # Lototurf uses 1–12; the federation can have more actual starters.
@@ -244,7 +266,8 @@ def collect(date, cfg, games, today, fetcher=fetch):
             raise ValueError("Lototurf field exceeds supported 12 dorsals")
         if any(x["race"]==i and x["horse"] not in r["withdrawn"] for x in notices):
             raise ValueError("SELAE withdrawal conflict")
-        final[i] = dict(r, status="final", method="race", source=urls[i], confirmed=today)
+        if winners[i-1] is not None:
+            final[i] = dict(r, status="final", method="race", source=urls[i], confirmed=today)
     # Program from JCE is part of the same official race-results page.
     sources.extend(dict(kind="race_program", url=url, races=list(range(1,6)))
                    for url in {x["url"] for x in sources if x["kind"]=="race_result"} if cfg["kind"]=="jce")
@@ -269,18 +292,20 @@ def main():
         dates=[d for d in sorted(cfg) if 0 <= (today-dt.date.fromisoformat(d)).days <= 2]
     ok = set()
     for date in dates:
-        if date in archive and len(archive[date].get("final", {})) == 5:
-            print(date, "already archived"); ok.add(date); continue
-        if date not in games["QUPL"] or date not in games["LOTU"]:
+        needed = wanted_races(games, date)
+        if not needed:
             print(date, "awaiting SELAE history; no network"); continue
+        if needed <= {int(k) for k in archive.get(date, {}).get("final", {})}:
+            print(date, "already archived"); ok.add(date); continue
         try:
             record=collect(date,cfg[date],games,today.isoformat())
+            preserve_final(archive.get(date, {}), record)
         except Exception as e:
             print(date, "PENDING:",str(e))
             continue
         archive[date]=record
         ok.add(date)
-        print(date,"validated five races")
+        print(date,"validated races",sorted(record["final"]))
     if not args.dry_run:
         out=json.dumps(archive,ensure_ascii=False,indent=2,sort_keys=True)+"\n"
         if not OUT.exists() or OUT.read_text()!=out:

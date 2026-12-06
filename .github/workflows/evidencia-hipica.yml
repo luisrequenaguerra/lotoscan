@@ -1,11 +1,16 @@
 name: LotoScan - Evidencia hipica complementaria
 on:
   push:
-    branches: ['preview/automatizar-evidencia-hipica']
+    branches: ['integracion/hipica-sin-espera-20261206', 'main']
     paths:
       - 'scripts/*evidencia_hipica.py'
       - 'datos/lotoscan/fuentes_hipicas.json'
+      - 'scripts/test_hipica_sin_espera.js'
       - '.github/workflows/evidencia-hipica.yml'
+  workflow_run:
+    workflows: ['LotoScan - Sondeo nocturno V2']
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       fecha:
@@ -19,7 +24,7 @@ permissions:
   contents: read
 jobs:
   validar:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -28,19 +33,10 @@ jobs:
           persist-credentials: false
       - name: Tests offline
         run: sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_evidencia_hipica.py' -v
-      - name: Historical JCE source (one request, no repo writes)
-        run: python3 -B scripts/actualizar_evidencia_hipica.py --date 2026-11-29 --require-success
-      - name: Historical FBT source (up to five requests, no repo writes)
-        if: always()
-        run: python3 -B scripts/actualizar_evidencia_hipica.py --date 2026-11-12 --require-success
-      - uses: actions/upload-artifact@v6
-        if: always()
-        with:
-          name: evidencia-hipica-validacion
-          path: resultados/hipica-complementaria.json
-          retention-days: 7
+      - name: Test independent evidence in three browser engines
+        run: node scripts/test_hipica_sin_espera.js
   publicar:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'push'
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
@@ -54,7 +50,9 @@ jobs:
           ref: main
       - name: Tests offline
         run: sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_evidencia_hipica.py' -v
-      - name: Collect only configured draws already present in SELAE history
+      - name: Test independent evidence in three browser engines
+        run: node scripts/test_hipica_sin_espera.js
+      - name: Collect only configured draws with official results for either game
         env:
           REQUESTED_DATE: ${{ inputs.fecha || '' }}
         run: |

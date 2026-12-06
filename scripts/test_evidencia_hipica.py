@@ -94,6 +94,36 @@ class HipicaTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             collect("2026-11-29",self.cfg["2026-11-29"],self.games,"2026-12-05",lambda url:(html,"a"*64))
 
+    def test_quintuple_without_lototurf(self):
+        games={**self.games,"LOTU":{}}
+        day="2026-11-29"
+        j,w,s=draw_identity(games,day)
+        self.assertEqual((j,w,s),(74,[2,4,5,5,8],2))
+        doc=collect(day,self.cfg[day],games,"2026-12-06",lambda u:(jce_fixture(w,s),"a"*64))
+        self.assertEqual(set(doc["final"]),set(range(1,6)))
+
+    def test_lototurf_without_quintuple(self):
+        day="2026-11-29"
+        games={**self.games,"QUPL":{}}
+        j,w,s=draw_identity(games,day)
+        self.assertEqual((j,w,s),(74,[None,None,None,5,None],None))
+        html=jce_fixture([2,4,5,5,8],2)
+        doc=collect(day,self.cfg[day],games,"2026-12-06",lambda u:(html,"a"*64))
+        self.assertEqual(set(doc["final"]),{4})
+        full=collect(day,self.cfg[day],self.games,"2026-12-06",lambda u:(html,"a"*64))
+        from actualizar_evidencia_hipica import preserve_final
+        preserve_final(json.loads(json.dumps(doc)),full)
+        full["final"][4]["winners"]=[9]
+        with self.assertRaises(ValueError):
+            preserve_final(json.loads(json.dumps(doc)),full)
+
+    def test_disagreeing_games(self):
+        from copy import deepcopy
+        games=deepcopy(self.games)
+        games["LOTU"]["2026-11-29"]["result"]["complementary"]=6
+        with self.assertRaises(ValueError):
+            draw_identity(games,"2026-11-29")
+
     def test_absence_selae(self):
         with self.assertRaises(ValueError):
             draw_identity(self.games,"2027-01-03")

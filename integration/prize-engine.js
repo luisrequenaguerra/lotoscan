@@ -2101,16 +2101,23 @@ function mergeHipicaArchive(incoming,games){
  for(const [date,doc] of Object.entries(incoming)){
   if(!LotoScanRules.dateOf(date)||!doc||doc.date!==date)continue;
   const q=games?.QUPL?.[date],l=games?.LOTU?.[date];
-  const wins=q?.result?.races,second=q?.result?.second_fifth_race;
-  if(q?.source?.provider!=='SELAE'||l?.source?.provider!=='SELAE'||q.draw?.game_id!=='QUPL'||l.draw?.game_id!=='LOTU'||q.draw?.date!==date||l.draw?.date!==date||!Array.isArray(q.issues)||q.issues.length||!Array.isArray(l.issues)||l.issues.some(x=>x!=='lototurf_C_R_semantics_pending_validation')||!Array.isArray(wins)||wins.length!==5||wins[3]!==l.result?.complementary)continue;
-  if(String(q.draw.id_sorteo).slice(-3)!==String(l.draw.id_sorteo).slice(-3)||Number(String(q.draw.id_sorteo).slice(-3))!==doc.jornada)continue;
-  const old=HIPICA_DOCUMENTS[date];
-  if(old&&Object.keys(old.final??{}).length)continue;
-  const records=Array.from({length:5},(_,i)=>hipicaRaceRecord(date,i+1,{[date]:doc}));
-  if(records.some((rec,i)=>!rec?.final||!rec.final.winners.includes(wins[i])||i===4&&!rec.final.second.includes(second)||i===3&&rec.final.participants.some(n=>n>12)))continue;
-  if(old?.withdrawals?.some(x=>!records[x.race-1]?.final.withdrawn.includes(x.horse)))continue;
-  if(old?.programs&&Object.entries(old.programs).some(([i,p])=>{const f=records[Number(i)-1]?.final;return !f||p.some(n=>!f.participants.includes(n)&&!f.withdrawn.includes(n))||[...f.participants,...f.withdrawn].some(n=>!p.includes(n));}))continue;
-  HIPICA_DOCUMENTS[date]=doc;accepted++;
+  const valid=(d,g)=>d?.source?.provider==='SELAE'&&d.source.endpoint==='fechav3'&&d.draw?.game_id===g&&d.draw?.date===date&&/^\d{10}$/.test(String(d.draw.id_sorteo))&&Number(String(d.draw.id_sorteo).slice(-3))===doc.jornada&&Array.isArray(d.issues)&&d.issues.every(x=>g==='LOTU'&&x==='lototurf_C_R_semantics_pending_validation');
+  const wins=q?.result?.races,second=q?.result?.second_fifth_race,horse=l?.result?.complementary;
+  if(!q&&!l||q&&(!valid(q,'QUPL')||!Array.isArray(wins)||wins.length!==5||wins.some(n=>!Number.isInteger(n)||n<1||n>20)||!Number.isInteger(second)||second<1||second>20||second===wins[4])||l&&(!valid(l,'LOTU')||!Number.isInteger(horse)||horse<1||horse>12)||q&&l&&wins[3]!==horse)continue;
+  const finalKeys=Object.keys(doc.final??{}).map(Number);
+  if(!finalKeys.length||finalKeys.some(i=>!Number.isInteger(i)||i<1||i>5))continue;
+  const use=finalKeys.filter(i=>q||i===4&&l);
+  if(!use.length)continue;
+  const candidate={...doc,final:Object.fromEntries(use.map(i=>[i,doc.final[i]]))};
+  const records=Array.from({length:5},(_,i)=>hipicaRaceRecord(date,i+1,{[date]:candidate}));
+  if(use.some(i=>{const f=records[i-1]?.final;return !f||q&&!f.winners.includes(wins[i-1])||q&&i===5&&!f.second.includes(second)||i===4&&(l&&!f.winners.includes(horse)||f.participants.some(n=>n>12));}))continue;
+  const old=HIPICA_DOCUMENTS[date],oldKeys=Object.keys(old?.final??{}).map(Number);
+  if(oldKeys.some(i=>!use.includes(i))||oldKeys.length>=use.length)continue;
+  const same=(x,y)=>JSON.stringify(x)===JSON.stringify(y);
+  if(oldKeys.some(i=>['order','participants','withdrawn','winners','second','unclassified'].some(k=>!same(old.final[i][k]??[],candidate.final[i][k]??[]))))continue;
+  if(old?.withdrawals?.some(x=>use.includes(x.race)&&!records[x.race-1]?.final.withdrawn.includes(x.horse)))continue;
+  if(old?.programs&&Object.entries(old.programs).some(([i,p])=>{if(!use.includes(Number(i)))return false;const f=records[Number(i)-1]?.final;return !f||p.some(n=>!f.participants.includes(n)&&!f.withdrawn.includes(n))||[...f.participants,...f.withdrawn].some(n=>!p.includes(n));}))continue;
+  HIPICA_DOCUMENTS[date]=candidate;accepted++;
  }
  return accepted;
 }
