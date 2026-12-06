@@ -5,6 +5,7 @@ on:
     paths:
       - 'integration/**'
       - 'integracion-app/**'
+      - 'resultados/**'
       - 'tests/test_integration_browser.js'
       - 'tests/test_integration_wallet_v1.js'
       - 'tests/test_integration_prize_engine.js'
