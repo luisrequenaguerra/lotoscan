@@ -91,6 +91,64 @@ function runTests(engine,wallet,service,games,national){
   failed=false;try{wallet.write(st,snapshot.raw,next);}catch{failed=true;}
   ok(failed,'quota failure');eq(writes,1);eq(raw,snapshot.raw);eq(wallet.read(st).wallet,w);
  });
+
+ // Fase 6c: accounting expectations independent of the balance implementation.
+ const createEngine=require('../integration/prize-engine.js').createPrizeEngine;
+ const createService=require('../integration/wallet-service.js').createWalletService;
+ const withData=(data)=>createService(wallet,createEngine(data));
+ const money=n=>Math.round(Number(n)*100);
+ const ed=games.EDMS['2026-12-03'];
+ const dreamReceipt={game:'eurodreams',drawDate:'2026-12-03',drawCode:null,drawCount:1,subscription:0,modality:'simple',selections:[{main:ed.result.numbers,extra:[ed.result.dream]}],combinationCount:1,complements:{},amountCents:null,evidence:{}};
+ const nationalReceipt={...service.adaptLegacy({...legacy[9],price:null}).receipt,number:national.primerPremio.decimo};
+ const noData=withData({games:{}}),record=(svc,r,id)=>svc.make({id,receipt:r,origin:'manual',createdAt:'2026-12-05T17:00:00Z'});
+ test('Nacional: precio desconocido antes del sorteo y recuperado sin modificar registro',()=>{
+  const r=record(noData,nationalReceipt,'late:national'),before=clone(r);
+  eq(r.price.source,'unknown');eq(noData.balance([r]).missingPrice,1);
+  const x=service.balance([r]);eq(x.spentCents,300);eq(x.estimatedPrice,1);eq(x.missingPrice,0);eq(x.cashPrizesCents,national.primerPremio.prize);eq(r,before);
+ });
+ test('Nacional: importe manual y tarifa previamente registrada conservados',()=>{
+  const r=record(noData,{...nationalReceipt,amountCents:700},'manual:national');
+  eq(service.balance([r]).spentCents,700);eq(service.balance([r]).estimatedPrice,0);
+  const saved=record(service,nationalReceipt,'tariff:national');eq(noData.balance([saved]).spentCents,300);eq(noData.balance([saved]).pending,1);
+  eq(service.balance([wrap({...legacy[9],price:null})]).missingPrice,1);
+ });
+ test('EuroDreams especial de 50.000 euros mensuales excluido del saldo monetario',()=>{
+  const r=mk(dreamReceipt,'dream:special'),x=service.balance([r]);eq(x.spentCents,250);eq(x.cashPrizesCents,0);eq(x.netCashCents,-250);
+  eq(x.periodic.map(p=>[p.monthlyCents,p.months]),[[5000000,360]]);eq(x.partialPeriodic,[]);eq(x.won,1);
+ });
+ test('EuroDreams abono: mensualidad parcial visible sin computarla dos veces',()=>{
+  const first=games.EDMS['2026-11-09'],r={...dreamReceipt,drawDate:'2026-11-09',subscription:1,drawCount:2,selections:[{main:first.result.numbers,extra:[first.result.dream%5+1]}]};
+  const complete=clone(games),missing=clone(games);delete missing.EDMS['2026-11-12'];
+  const svc=withData({games:missing}),saved=record(svc,r,'pass:periodic'),x=svc.balance([saved]);
+  eq(saved.drawDates,['2026-11-09','2026-11-12']);eq(x.spentCents,500);eq(x.pending,1);eq(x.cashPrizesCents,0);eq(x.periodic,[]);
+  eq(x.partialPeriodic.map(p=>[p.monthlyCents,p.months]),[[200000,60]]);eq(x.partialCashCents,0);
+  const y=withData({games:complete}).balance([saved]);eq(y.pending,0);eq(y.partialPeriodic,[]);eq(y.partialCashCents,0);eq(y.periodic[0].monthlyCents,200000);eq(y.spentCents,500);
+ });
+ test('Primitiva abono: premio de Joker y reintegro parcial excluidos hasta liquidación',()=>{
+  const first=games.LAPR['2026-11-09'],wrong=Array.from({length:49},(_,i)=>i+1).filter(n=>!first.result.numbers.includes(n)).slice(0,6);
+  const r={...service.adaptLegacy(legacy[2]).receipt,amountCents:null,subscription:1,drawCount:3,selections:[{main:wrong,extra:[]}],complements:{reintegro:first.result.reintegro,joker:String(first.result.joker.combinacion).padStart(7,'0')}};
+  const missing=clone(games);delete missing.LAPR['2026-11-12'];delete missing.LAPR['2026-11-14'];
+  const svc=withData({games:missing}),saved=record(svc,r,'pass:cash'),x=svc.balance([saved]);
+  eq(x.pending,1);eq(x.spentCents,600);eq(x.cashPrizesCents,0);eq(x.partialCashCents,100000100);eq(x.netCashCents,-600);
+  const y=service.balance([saved]);eq(y.pending,0);eq(y.partialCashCents,0);ok(y.cashPrizesCents>=100000100,'complete award');eq(y.spentCents,600);
+ });
+ test('Múltiple Bonoloto: siete combinaciones, reintegros por apuesta y gasto único',()=>{
+  const w=b.result,main=[...w.numbers.slice(0,3),...Array.from({length:49},(_,i)=>i+1).filter(n=>!w.numbers.includes(n)).slice(0,4)];
+  const r={...service.adaptLegacy(legacy[1]).receipt,modality:'multiple',multipleSize:7,selections:[{main,extra:[]}],amountCents:null};
+  const x=service.balance([mk(r,'multiple:bono')]);eq(x.spentCents,350);eq(x.cashPrizesCents,4*money(b.prizes[4].amount_eur)+350);eq(x.count,1);eq(x.won,1);
+ });
+ test('Abono entre años: todo el coste se asigna a la primera fecha',()=>{
+  const r={...dreamReceipt,drawDate:'2026-12-31',subscription:2,drawCount:3};
+  const saved=mk(r,'pass:year');eq(saved.drawDates,['2026-12-31','2027-01-04','2027-01-07']);
+  const a=service.balance([saved],'year','2026-12-31'),b=service.balance([saved],'year','2027-01-01');
+  eq(a.count,1);eq(a.spentCents,750);eq(a.pending,1);eq(b.count,0);eq(b.spentCents,0);
+ });
+ test('Cartera mixta: neto, estados, filtros, no alteración y ausencia de doble cómputo',()=>{
+  const a=mk(nationalReceipt,'mix:n'),b=mk(dreamReceipt,'mix:e'),c=mk({...nationalReceipt,drawDate:'2027-01-02'},'mix:future');
+  const records=[a,b,c,wrap({...legacy[9],date:'invalid',price:null})],before=clone(records);
+  const x=service.balance(records,'month','2026-12-06');eq(x.count,2);eq(x.spentCents,550);eq(x.cashPrizesCents,national.primerPremio.prize);eq(x.netCashCents,national.primerPremio.prize-550);eq(x.won,2);eq(x.undated,1);
+  const y=service.balance(records);eq(y.count,4);eq(y.pending,2);eq(y.missingPrice,2);eq(y.periodic.length,1);eq(y.count,y.won+y.lost+y.unpaid+y.pending);eq(records,before);
+ });
  return n;
 }
 const fs=require('node:fs');const read=p=>JSON.parse(fs.readFileSync(p,'utf8'));const games=read('resultados/selae-interfaz.json').games,national=read('resultados/lnac/1330509097.json');const engine=require('../integration/prize-engine.js').createPrizeEngine({games,national:{'2026-12-03':national}});const wallet=require('../integration/wallet-v1.js');const service=require('../integration/wallet-service.js').createWalletService(wallet,engine);console.log('OK: '+runTests(engine,wallet,service,games,national)+' grupos de integración cartera/motor');
