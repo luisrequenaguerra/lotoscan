@@ -29,8 +29,8 @@ function build(p,v){
  wallet=once(wallet,'onclick="document.getElementById(\'backupFile084\').click()"','id="appImport"');
  wallet=once(wallet,'id="backupFile084"','id="appImportFile"');
  wallet=once(wallet,' onchange="importTicketsBackup084(this)"','');
- wallet=once(wallet,'Puedes recuperarlos después sin borrar los actuales.','En esta versión de pruebas, importa en una cartera vacía.');
- wallet=once(wallet,'La importación añade boletos que falten; nunca elimina los que ya tienes.','La cartera original permanece intacta. La mezcla de copias aún no está habilitada.');
+ wallet=once(wallet,'Puedes recuperarlos después sin borrar los actuales.','Puedes recuperar una copia sin borrar tus boletos actuales.');
+ wallet=once(wallet,'La importación añade boletos que falten; nunca elimina los que ya tienes.','La importación añade boletos que falten. Si hay versiones incompatibles de un mismo boleto, no modifica nada.');
  wallet=once(wallet,'Los décimos iniciales son datos de muestra. Los históricos no oficiales solo permiten cotejos orientativos. Los boletos se guardan solo en este navegador, sin sincronización.','Los boletos de prueba se guardan solo en este navegador, sin sincronización ni modificación de la cartera original.');
  const draws=section('draws','results'),balance=range(p,'<section id="results"','<p class="notice" style="text-align:center">LotoScan').trim().replace('id="results" class="screen"','id="appBalance" hidden'),chooser=section('gameForms','gameEntry');
  const navIds={...ids,scan:'scanPanel'},nav=(range(p,'<nav>','</nav>')+'</nav>').replace('<nav>','<nav id="appNav" aria-label="Navegación principal">').replace(/data-tab="([^"]+)"/g,(_,k)=>'data-tab="'+k+'" data-screen="'+navIds[k]+'"');

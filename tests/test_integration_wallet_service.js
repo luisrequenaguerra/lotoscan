@@ -31,6 +31,20 @@ function runTests(engine,wallet,service,games,national){
  test('Persistencia y restauración',()=>{const backup={format:'lotoscan-backup',version:1,storageKey:wallet.LEGACY_KEY,tickets:[legacy[0],legacy[0]]};let w=service.restoreBackup(backup);eq(w.records.map(x=>x.original),backup.tickets);const r=mk(service.adaptLegacy(legacy[9]).receipt);w=wallet.append(w,r).wallet;const m=new Map();const st={getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)};wallet.write(st,null,w);eq(service.restoreBackup(service.exportBackup(wallet.read(st).wallet)),w);eq(service.checkRecord(wallet.read(st).wallet.records[2]),service.checkRecord(r));});
  test('Edición sin arrastrar veredicto anterior',()=>{let r=mk(service.adaptLegacy(legacy[9]).receipt);const before=service.checkRecord(r);let w=wallet.append(wallet.empty(),r).wallet;const next=mk({...r.receipt,drawDate:'2027-01-02'});w=wallet.replace(w,r.id,next);eq(service.checkRecord(w.records[0]).state,'pending');ok(before.state==='won','old');});
  test('Calendario guardado incompatible queda pendiente',()=>{const r=mk(service.adaptLegacy(legacy[2]).receipt);r.drawDates=['2027-01-02'];eq(service.checkRecord(r).state,'pending');});
+ test('Mezcla segura de copias modernas',()=>{
+  const r=mk(service.adaptLegacy(legacy[9]).receipt),w=wallet.append(wallet.empty(),r).wallet,other={...r,id:'another'};
+  const incoming=wallet.append(w,other,{allowSimilar:true}).wallet,backup=service.exportBackup(incoming),a=service.mergeBackup(w,backup);
+  eq(a.added,1);eq(a.unchanged,1);eq(a.wallet.records,[r,other]);eq(service.mergeBackup(a.wallet,backup).status,'unchanged');
+  const edited=mk({...r.receipt,drawDate:'2027-01-02'});const conflict=service.mergeBackup(w,service.exportBackup(wallet.replace(w,r.id,edited)));eq(conflict.status,'conflict');eq(w.records,[r]);
+ });
+ test('Importación anterior opcional junto a boletos actuales',()=>{
+  const r=mk(service.adaptLegacy(legacy[9]).receipt),w=wallet.append(wallet.empty(),r).wallet,b={format:'lotoscan-backup',version:1,storageKey:wallet.LEGACY_KEY,tickets:[legacy[0],legacy[0]]};
+  const a=service.mergeBackup(w,b);eq(a.added,2);eq(a.wallet.records[0],r);eq(service.mergeBackup(a.wallet,b).added,0);
+ });
+ test('Copia nueva estructuralmente válida pero con apuestas inválidas no se incorpora',()=>{
+  const r=mk(service.adaptLegacy(legacy[9]).receipt),bad={...r,receipt:{...r.receipt,number:'999999'}},w=wallet.empty();
+  let rejected=false;try{service.mergeBackup(w,service.exportBackup({...w,records:[bad]}));}catch{rejected=true;}ok(rejected,'invalid');eq(w.records.length,0);
+ });
  return n;
 }
 const fs=require('node:fs');const read=p=>JSON.parse(fs.readFileSync(p,'utf8'));const games=read('resultados/selae-interfaz.json').games,national=read('resultados/lnac/1330509097.json');const engine=require('../integration/prize-engine.js').createPrizeEngine({games,national:{'2026-12-03':national}});const wallet=require('../integration/wallet-v1.js');const service=require('../integration/wallet-service.js').createWalletService(wallet,engine);console.log('OK: '+runTests(engine,wallet,service,games,national)+' grupos de integración cartera/motor');

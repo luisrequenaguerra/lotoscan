@@ -539,13 +539,13 @@ nav button{font-size:.75rem;color:#62675c;min-width:0;flex:1;min-height:44px}
 <div class="portfolio-tools"><label for="ticketSort">Ordenar por</label><select id="ticketSort" class="game-filter" onchange="renderTickets()"><option value="prizes" selected>Premiados primero</option><option value="date_desc">Sorteo más reciente</option><option value="date_asc">Sorteo más antiguo</option><option value="added_desc">Añadidos recientemente</option><option value="number">Número</option></select></div><div class="portfolio-summary" id="portfolioSummary"></div><div id="allTickets"></div>
 <div class="panel" style="padding:16px;margin:18px 0;background:#faf9f5">
  <div class="eyebrow">COPIA DE SEGURIDAD</div>
- <p class="ticketmeta" style="margin:8px 0 14px">Guarda tus boletos en un archivo JSON en Archivos del iPhone. En esta versión de pruebas, importa en una cartera vacía.</p>
+ <p class="ticketmeta" style="margin:8px 0 14px">Guarda tus boletos en un archivo JSON en Archivos del iPhone. Puedes recuperar una copia sin borrar tus boletos actuales.</p>
  <div style="display:flex;gap:10px;flex-wrap:wrap">
   <button class="secondary" type="button" style="flex:1;min-width:140px" id="appExport">Exportar copia</button>
   <button class="secondary" type="button" style="flex:1;min-width:140px" id="appImport">Importar copia</button>
  </div>
  <input id="appImportFile" type="file" accept=".json,application/json" style="display:none">
- <p class="notice" style="margin:10px 0 0">La cartera original permanece intacta. La mezcla de copias aún no está habilitada.</p>
+ <p class="notice" style="margin:10px 0 0">La importación añade boletos que falten. Si hay versiones incompatibles de un mismo boleto, no modifica nada.</p>
 </div>
 
 

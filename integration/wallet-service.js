@@ -117,7 +117,15 @@ function createWalletService(wallet,engine){
   const snapshot=JSON.stringify(raw.wallet);
   return wallet.read({getItem:key=>key===wallet.KEY?snapshot:null}).wallet;
  }
- return Object.freeze({adaptLegacy,make,checkRecord,balance,exportBackup,restoreBackup});
+ function mergeBackup(current,raw){
+  const incoming=restoreBackup(raw);
+  for(const record of incoming.records)if(record.kind==='receipt'){
+   if(!engine.validate(record.receipt).ready)throw Error('La copia contiene un resguardo nuevo incompatible. No se ha importado nada.');
+   if(record.drawDates!==null&&!same(record.drawDates,engine.dates(record.receipt)))throw Error('La copia contiene un calendario incompatible. No se ha importado nada.');
+  }
+  return wallet.merge(current,incoming,{legacySnapshot:raw.format==='lotoscan-backup'});
+ }
+ return Object.freeze({adaptLegacy,make,checkRecord,balance,exportBackup,restoreBackup,mergeBackup});
 }
 if(typeof module==='object'&&module.exports)module.exports={createWalletService};
 else globalThis.LotoScanWalletService=Object.freeze({createWalletService});

@@ -337,9 +337,18 @@
  el('appImport').onclick=()=>el('appImportFile').click();
  el('appImportFile').onchange=async()=>{const input=el('appImportFile'),file=input.files?.[0];input.value='';if(!file)return;try{
   if(file.size>10000000)throw Error('Copia demasiado grande.');
-  const w=service().restoreBackup(JSON.parse(await file.text()));
-  if(!window.confirm('Importar '+w.records.length+' boletos en la cartera de pruebas vacía?'))return;
-  await mutate(current=>{if(current.records.length)throw Error('La cartera de pruebas ya contiene boletos. La mezcla de copias aún no está habilitada.');return {wallet:w};});await refreshWallet();message('Copia importada sin modificar la cartera de producción.');
+  const raw=JSON.parse(await file.text());
+  const result=await mutate(current=>{
+   const plan=service().mergeBackup(current,raw);
+   if(plan.status==='conflict')throw Error('La copia contiene '+plan.conflictCount+' boletos con el mismo identificador y datos diferentes. No se ha importado nada; conserva ambas copias.');
+   if(plan.status==='unchanged')return {...plan,wallet:undefined};
+   const legacyNotice=plan.legacyAdded?' '+plan.legacyAdded+' son boletos anteriores: se conservan como registros de consulta, sin edición.':'';
+   if(!window.confirm('Añadir '+plan.added+' boletos a tu cartera y conservar los existentes? '+plan.unchanged+' ya estaban guardados.'+legacyNotice))return {status:'cancelled'};
+   return plan;
+  });
+  if(result.status==='cancelled')return;
+  await refreshWallet();
+  message(result.status==='unchanged'?'La copia ya está en tu cartera. No se ha añadido ningún boleto.':'Copia importada: '+result.added+' añadidos y '+result.unchanged+' ya guardados. Se conservan todos los anteriores.');
  }catch(e){message(e.message||'No se pudo importar la copia.');}};
  el('appExport').onclick=()=>{try{const w=W.read(localStorage).wallet;if(w.records.some(x=>x.kind==='legacy')&&!window.confirm('La copia conserva todos los campos originales, incluidos posibles códigos privados. Guárdala solo en tu dispositivo. ¿Exportar?'))return;const url=URL.createObjectURL(new Blob([JSON.stringify(service().exportBackup(w))],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='lotoscan-integracion-'+keyDate()+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);}catch(e){message(e.message);}};
  window.addEventListener('storage',e=>{if(e.key===W.KEY){if(view==='appWallet')void refreshWallet();else if(view==='appBalance')void refreshBalance();else if(view==='appHome')refreshHome();else message('La cartera cambió en otra pestaña. Se comprobará antes de guardar.');}});

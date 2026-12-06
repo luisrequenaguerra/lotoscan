@@ -31,6 +31,25 @@ function runTests(api){
   test('duplicados avisados, resguardos legítimos permitidos',()=>{let w=api.append(api.empty(),make()).wallet;eq(api.append(w,make()).status,'already_saved');let x=make(base,'r2');eq(api.append(w,x).status,'review_duplicate');w=api.append(w,x,{allowSimilar:true}).wallet;eq(w.records.length,2);throws(()=>api.append(w,make({...base,amountCents:1700})));});
   test('edición y eliminación conservan la colección de origen',()=>{const w=api.append(api.empty(),make()).wallet;const r=make({...base,amountCents:1700});const edited=api.replace(w,'r1',r);eq(edited.records[0].price.cents,1700);eq(w.records[0].price.cents,1600);eq(api.remove(edited,'r1').records.length,0);});
   test('persistencia aislada y fallo de almacenamiento',()=>{const m=new Map([[api.LEGACY_KEY,'original']]);const s={getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)};let a=api.read(s),w=api.append(a.wallet,make()).wallet;api.write(s,a.raw,w);eq(api.read(s).wallet,w);eq(m.get(api.LEGACY_KEY),'original');throws(()=>api.write(s,a.raw,w));const bad={...s,setItem(){throw Error('quota')}};throws(()=>api.write(bad,api.read(s).raw,api.empty()));eq(api.read(s).wallet,w);m.set(api.KEY,'bad');throws(()=>api.read(s));eq(m.get(api.KEY),'bad');});
+  test('combina carteras con ID estable y conserva apuestas iguales con IDs distintos',()=>{
+    const r=make(),other=make(base,'r2'),w=api.append(api.empty(),r).wallet,inc=api.append(api.append(api.empty(),r).wallet,other,{allowSimilar:true}).wallet;
+    const result=api.merge(w,inc);eq([result.status,result.added,result.unchanged],['merged',1,1]);eq(result.wallet.records,[r,other]);eq(w.records,[r]);
+    const repeated=api.merge(result.wallet,inc);eq([repeated.status,repeated.added,repeated.unchanged],['unchanged',0,2]);
+  });
+  test('un conflicto cancela toda la importación, aunque haya registros nuevos',()=>{
+    const original=make(),changed=make({...base,amountCents:1700}),other=make(base,'r2');
+    const w=api.append(api.empty(),original).wallet,inc=api.append(api.append(api.empty(),other).wallet,changed,{allowSimilar:true}).wallet;
+    const result=api.merge(w,inc);eq([result.status,result.added,result.conflictCount],['conflict',0,1]);ok(!result.wallet,'No entregar una cartera parcialmente combinada');eq(w.records,[original]);
+  });
+  test('copia anterior opcional: conserva repeticiones y no duplica la misma copia',()=>{
+    const t={id:1,game:'loteria_nacional',date:'2025-12-22',number:'00001'},u={...t,id:2,number:'00002'};
+    const backup=tickets=>api.fromLegacyBackup({format:'lotoscan-backup',version:1,storageKey:api.LEGACY_KEY,tickets});
+    const w=api.append(api.empty(),make()).wallet;
+    const a=api.merge(w,backup([t,t]),{legacySnapshot:true});eq([a.added,a.legacyAdded], [2,2]);eq(a.wallet.records.slice(1).map(x=>x.original),[t,t]);
+    const b=api.merge(a.wallet,backup([t,t,u]),{legacySnapshot:true});eq([b.added,b.unchanged], [1,2]);eq(b.wallet.records.slice(1).map(x=>x.original),[t,t,u]);
+    eq(api.merge(b.wallet,backup([t,t,u]),{legacySnapshot:true}).status,'unchanged');eq(w.records.length,1);
+  });
+  test('rechaza copia dañada y no transforma la cartera actual',()=>{const w=api.append(api.empty(),make()).wallet;throws(()=>api.merge(w,{...api.empty(),records:[make(),make()]}));eq(w.records.length,1);});
   return n;
 }
 console.log('OK: '+runTests(require('../integration/wallet-v1.js'))+' grupos de pruebas de cartera');
