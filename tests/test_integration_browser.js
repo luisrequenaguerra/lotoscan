@@ -224,10 +224,11 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   page.removeAllListeners('dialog');
   let dialogAction='dismiss',dialogCount=0;
   page.on('dialog',d=>{dialogCount++;return dialogAction==='dismiss'?d.dismiss():d.accept();});
-  const firstNew=before.find(x=>x.kind==='receipt');
-  // Select using the displayed ticket list and inspect the opened record.
-  // The initial National ticket has a unique date among the fixture set.
-  const ticket=page.locator('#allTickets .ticket').filter({hasText:'02/01/27'});
+  // The imported backup deliberately contains a second identical receipt.
+  // Either physical receipt may be selected; only one of those two may disappear.
+  const candidates=before.filter(x=>x.kind==='receipt'&&x.receipt.game==='loteria_nacional'&&x.receipt.drawDate==='2027-01-02');
+  assert.equal(candidates.length,2);
+  const ticket=page.locator('#allTickets .ticket').filter({hasText:'02/01/27'}).first();
   await ticket.waitFor({state:'visible'});
   await ticket.click();
   await page.locator('#resultPanel').waitFor({state:'visible'});
@@ -248,13 +249,70 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   await page.locator('#appResultDelete').click();
   await page.locator('#appWallet').waitFor({state:'visible'});
   assert.equal(dialogCount,4);
-  assert.deepEqual(await store(),before.filter(x=>x.id!==firstNew.id));
+  const afterDelete=await store(),removed=before.filter(x=>!afterDelete.some(y=>y.id===x.id));
+  assert.equal(removed.length,1);assert.ok(candidates.some(x=>x.id===removed[0].id));
+  assert.deepEqual(afterDelete,before.filter(x=>x.id!==removed[0].id));
   await page.reload();
   await page.locator('#appNav button[data-screen="appWallet"]').click();
   await page.locator('#allTickets .ticket').first().waitFor();
-  assert.deepEqual(await store(),before.filter(x=>x.id!==firstNew.id));
+  assert.deepEqual(await store(),afterDelete);
   assert.equal(await page.evaluate(()=>localStorage.getItem('lotoscan_tickets_v010')),'[{"id":"sentinel","game":"bonoloto","date":"2026-11-08"}]');
   console.log('OK ciclo UI: cancelar edición, cancelar borrado, borrar y recargar sin alterar producción');
+
+  // Fase 6b: new publication during an already-open session, with local fixtures.
+  const live=await browser.newPage({viewport:{width:414,height:896},isMobile:true,hasTouch:true,deviceScaleFactor:2});
+  try{
+   live.on('pageerror',e=>errors.push(e.message));live.on('dialog',d=>d.accept());
+   const history=JSON.parse(fs.readFileSync('resultados/selae-interfaz.json','utf8'));
+   const missing=JSON.parse(JSON.stringify(history));delete missing.games.BONO['2026-11-08'];
+   const manifest=JSON.parse(fs.readFileSync('resultados/lnac/manifest.json','utf8'));
+   const missingManifest={...manifest,draws:manifest.draws.filter(x=>x.date!=='2026-12-03')};
+   let published=false,historyReads=0,manifestReads=0,archiveReads=0;
+   await live.route('**/*',async route=>{
+    const url=route.request().url();
+    if(!url.startsWith('http://127.0.0.1:'))return route.abort();
+    const p=new URL(url).pathname;
+    const json=data=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(data)});
+    if(p.endsWith('/resultados/selae-interfaz.json')){historyReads++;return json(published?history:missing);}
+    if(p.endsWith('/resultados/lnac/manifest.json')){manifestReads++;return json(published?manifest:missingManifest);}
+    if(p.endsWith('/resultados/hipica-complementaria.json')){archiveReads++;if(!published)return json({});}
+    return route.continue();
+   });
+   await live.goto('http://127.0.0.1:'+server.address().port+'/integracion-app/index.html');
+   await live.locator('#appHome').waitFor({state:'visible'});
+   const lostBono={...refundOnly,complements:{reintegro:(bo.result.reintegro+1)%10}};
+   const horse=fixtures.find(x=>x.game==='lototurf');
+   const nationalFixture=fixtures.find(x=>x.game==='loteria_nacional');
+   for(const receipt of [secondBono,lostBono,horse,nationalFixture]){
+    await live.locator('#appNav button[data-screen="scanPanel"]').click();
+    await live.evaluate(r=>{if(!applyRecognizedQR({status:'review',receipt:r},revision))throw Error('fixture rejected');},receipt);
+    await live.locator('#receiptSummary').waitFor({state:'visible'});
+    await live.locator('#confirmSummary').click();
+    await live.locator('#resultPanel').waitFor({state:'visible'});
+    assert.match(await live.locator('#resultHeading').textContent(),/pendiente/i,receipt.game);
+   }
+   const snapshot=await live.evaluate(()=>localStorage.getItem('lotoscan_integration_wallet_v1'));
+   assert.equal(historyReads,1);assert.equal(manifestReads,1);assert.equal(archiveReads,1);
+   published=true;
+   // Focus within the freshness window must not create another request.
+   await live.evaluate(()=>window.dispatchEvent(new Event('focus')));
+   assert.equal(manifestReads,1);assert.match(await live.locator('#resultHeading').textContent(),/pendiente/i);
+   // Advance only Date.now; the actual document, storage and browser remain live.
+   await live.evaluate(()=>{const now=Date.now.bind(Date);Date.now=()=>now()+121000;window.dispatchEvent(new Event('focus'));});
+   await live.locator('#resultHeading').getByText('Premiado',{exact:true}).waitFor();
+   assert.equal(manifestReads,2);
+   await live.locator('#appResultWallet').click();
+   await live.locator('#allTickets .ticket-entry.state-won').nth(2).waitFor();
+   assert.equal(await live.locator('#allTickets .ticket-entry.state-won').count(),3);
+   assert.equal(await live.locator('#allTickets .ticket-entry.state-lost').count(),1);
+   assert.equal(historyReads,2);assert.equal(archiveReads,2);
+   assert.equal(await live.evaluate(()=>localStorage.getItem('lotoscan_integration_wallet_v1')),snapshot);
+   await live.locator('#appNav button[data-screen="appBalance"]').click();
+   await live.locator('#appBalance button[data-period="all"]').click();
+   await live.locator('#balanceContent .balance-stat').first().getByText('4',{exact:true}).waitFor();
+   assert.equal(historyReads,2);assert.equal(manifestReads,2);assert.equal(archiveReads,2);
+   console.log('OK publicación en sesión: Nacional en detalle, Bonoloto premiado/no premiado, Lototurf, Balance y almacenamiento intacto');
+  }finally{await live.close();}
   assert.deepEqual(errors,[]);
   console.log('OK '+browserType.name()+': '+fixtures.length+' recibos decodificados sintéticos, guardado/edición, parser sintético y privacidad');
   console.log('OK navegador: navegación, guardar, reabrir, editar, persistencia, balance, sorteos y aislamiento legado');
