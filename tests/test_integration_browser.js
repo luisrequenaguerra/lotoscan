@@ -157,8 +157,14 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
     assert.equal(await page.locator('#resultComponents .passDraw > .summaryBalls').count(),0);
     assert.equal(await page.locator('#resultComponents .passDraw > .passSpecial').count(),0);
     assert.match(await winning.textContent(),fixture.game==='primitiva'?/Complementario.*Reintegro/s:fixture.game==='gordo'?/Clave/:/Sueño/);
-    if(fixture.drawCount>1)assert.equal(await winning.locator('.winning-draw > strong').count(),fixture.drawCount);
-    else assert.doesNotMatch(await page.locator('#resultTicket > small').first().textContent(),/1 sorteos|1 combinaciones/);
+    if(fixture.drawCount>1){
+     assert.equal(await winning.locator('.winning-draw > strong').count(),fixture.drawCount);
+     assert.equal(await page.locator('#resultComponents .passDraw > .row').evaluateAll(rows=>rows.filter(row=>row.querySelectorAll('strong').length===2).length),fixture.drawCount);
+    }else{
+     assert.doesNotMatch(await page.locator('#resultTicket > small').first().textContent(),/1 sorteos|1 combinaciones/);
+     assert.equal(await page.locator('#resultComponents .passDraw > .row').evaluateAll(rows=>rows.filter(row=>row.querySelectorAll('strong').length===2).length),0,fixture.game+' redundant date and subtotal');
+     assert.equal(await page.locator('#resultComponents .passDraw > .row').count()>0,true,fixture.game+' award rows retained');
+    }
    }
    assert.equal(first.game,fixture.game);assert.equal(first.drawDate,fixture.drawDate);assert.equal(first.drawCode,fixture.drawCode);
    assert.equal(record.origin,'qr');assert.equal(record.price.cents>0,true,fixture.game+' price');
