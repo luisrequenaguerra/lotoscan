@@ -227,3 +227,9 @@ Se ejecutó el mismo script en los 27 sorteos restantes, en dos lotes, sin fallo
 | 108 | 1 | 3626 |
 | 112 | 3 | 2726 |
 | 113 | 1 | 901 |
+
+
+## Auditoría transversal fase 6a — ciclo de vida (06/12/2026)
+Se amplía `tests/test_integration_wallet_service.js` de 23 a 34 grupos, ejecutados con el código y los archivos históricos de la rama en un entorno JavaScript aislado. Los diez casos nuevos construyen resguardos normalizados de cada juego, comprueban paridad de datos e importes entre orígenes manual y reconocido, guardado, aviso de duplicado y aceptación de un resguardo distinto, reapertura, edición de importe sin cambiar identidad ni resultado, rechazo de fecha imposible, balance en céntimos, copia/restauración, eliminación y aislamiento de la clave de producción. El undécimo grupo comprueba conflicto de snapshot y fallo de escritura (cuota de almacenamiento simulada). La referencia para esta fase es el motor común, no una nueva auditoría matemática independiente. Las muestras hípicas pueden quedar pendientes al no inyectar el archivo complementario: se exige conservar ese estado, no convertirlo en pérdida.
+Se añaden pruebas de navegador para cancelar la eliminación, cancelar una salida con cambios sin guardar, descartar cambios, eliminar y recargar sin alterar la clave original. Pendientes de confirmar en Chromium/WebKit; las pruebas de JavaScript no acreditan el funcionamiento de cámara ni Safari físico.
+Hallazgo para la siguiente fase: `loadHistory`, `archivePromise`, `nManifestPromise` y `nationalRequests` mantienen promesas en memoria. Una sesión prolongada puede conservar el histórico anterior; incluso una fecha de Nacional ausente del manifiesto se cachea como null. Verificar y corregir actualización de boletos pendientes sin recarga completa y sin peticiones directas a SELAE. No se modifican motores, interfaz, datos históricos, producción ni automatizaciones en 6a.
