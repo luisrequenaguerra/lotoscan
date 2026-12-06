@@ -13,6 +13,16 @@
  const money=c=>euro.format(c/100),clone=x=>JSON.parse(JSON.stringify(x));
  const message=s=>{el('appNotice').textContent=s||'';};
  const label=g=>names[g]||g;
+ const sourceNotice=document.createElement('p');
+ sourceNotice.id='appSourceNotice';sourceNotice.setAttribute('role','status');
+ sourceNotice.style.cssText='font-size:12px;line-height:1.5;color:#777b70;margin:8px 0 14px';
+ sourceNotice.hidden=true;document.querySelector('main > header').after(sourceNotice);
+ function updateSourceNotice(){
+  const failed=[...sources.values()].filter(e=>e.failed);
+  const offline=navigator.onLine===false;
+  const text=offline||failed.length?'No se han podido actualizar todos los resultados. '+(offline?'Sin conexión. ':'')+(failed.some(e=>e.value)||[...sources.values()].some(e=>e.value)?'Se usan los últimos datos disponibles; las comprobaciones sin resultados siguen pendientes.':'Los boletos sin resultados quedan pendientes.'):'';
+  sourceNotice.textContent=text;sourceNotice.hidden=!text;
+ }
  const plain=(tag,v,cls='')=>resultNode(tag,cls,v);
  const action=(v,fn)=>{const b=button(v,fn);b.classList.add('appTicket');return b;};
  const keyDate=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
@@ -141,7 +151,7 @@
  // Keep the last successfully downloaded snapshot on a transport failure.
  function readSource(path,valid){
   let entry=sources.get(path);
-  if(!entry){entry={checkedAt:-Infinity,value:null,promise:null};sources.set(path,entry);}
+  if(!entry){entry={checkedAt:-Infinity,value:null,promise:null,failed:false};sources.set(path,entry);}
   if(entry.promise)return entry.promise;
   if(Date.now()-entry.checkedAt<REFRESH_MS)return Promise.resolve(entry.value);
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
@@ -150,15 +160,15 @@
     const response=await fetch('../'+path,{cache:'no-store',credentials:'omit',signal:controller.signal});
     if(!response.ok)throw Error('Archivo no disponible');
     const data=await response.json();if(!valid(data))throw Error('Archivo incompatible');
-    entry.value=data;
-   }catch{}finally{clearTimeout(timer);entry.checkedAt=Date.now();entry.promise=null;}
+    entry.value=data;entry.failed=false;
+   }catch{entry.failed=true;}finally{clearTimeout(timer);entry.checkedAt=Date.now();entry.promise=null;updateSourceNotice();}
    return entry.value;
   })();
   return entry.promise;
  }
  const object=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
  async function getHistory(){
-  const data=await readSource('resultados/selae-interfaz.json',d=>object(d?.games?.EMIL));
+  const data=await readSource('resultados/selae-interfaz.json',d=>object(d?.games)&&Object.values(codes).every(code=>object(d.games[code])));
   if(!data)throw Error('Histórico no disponible');
   OFFICIAL_DRAWS_UI=data.games;
  }
@@ -167,7 +177,7 @@
   if(archive)mergeHipicaArchive(archive,OFFICIAL_DRAWS_UI);
  }
  async function getManifest(){
-  const data=await readSource('resultados/lnac/manifest.json',d=>Array.isArray(d?.draws));
+  const data=await readSource('resultados/lnac/manifest.json',d=>Array.isArray(d?.draws)&&d.draws.every(x=>object(x)&&/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&typeof x.file==='string'&&/^\.\/resultados\/lnac\/[a-zA-Z0-9_-]+\.json$/.test(x.file))&&new Set(d.draws.map(x=>x.date)).size===d.draws.length);
   return data?.draws??null;
  }
  async function getNational(date,rows){
@@ -178,6 +188,11 @@
   if(d)national[date]=d;else delete national[date];
   return d;
  }
+ // The preview summary also looks up National tariffs. Share the same cache
+ // with the integrated wallet rather than keeping two independent manifests.
+ loadHistory=getHistory;
+ loadHipica=getArchive;
+ loadNational=async date=>getNational(date,await getManifest());
  async function loadFor(records){
   activeReads++;
   try{
@@ -329,7 +344,7 @@
    if(result.status==='cancelled')return;
    dirty=false;detailId=id;editId=null;restored=null;
    await openRecord(id);
-  }catch(e){message(e.message||'No se ha podido guardar el boleto.');}
+  }catch(e){message('No se ha guardado el boleto. '+(e.message||'Revisa el almacenamiento y vuelve a intentarlo.'));}
   finally{el('confirmSummary').disabled=false;}
  }
  async function refreshWallet(quiet=false){
@@ -386,7 +401,8 @@
  }
  window.addEventListener('focus',()=>refreshVisible());
  document.addEventListener('visibilitychange',()=>refreshVisible());
- window.addEventListener('online',()=>refreshVisible(true));
+ window.addEventListener('offline',updateSourceNotice);
+ window.addEventListener('online',()=>{updateSourceNotice();refreshVisible(true);});
  setInterval(()=>refreshVisible(),30000);
  el('gameFormsBack').onclick=()=>navigate(gameFormsOrigin);
  ui.renderGames();
@@ -408,5 +424,5 @@
  }catch(e){message(e.message||'No se pudo importar la copia.');}};
  el('appExport').onclick=()=>{try{const w=W.read(localStorage).wallet;if(w.records.some(x=>x.kind==='legacy')&&!window.confirm('La copia conserva todos los campos originales, incluidos posibles códigos privados. Guárdala solo en tu dispositivo. ¿Exportar?'))return;const url=URL.createObjectURL(new Blob([JSON.stringify(service().exportBackup(w))],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='lotoscan-integracion-'+keyDate()+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);}catch(e){message(e.message);}};
  window.addEventListener('storage',e=>{if(e.key===W.KEY){if(view==='appWallet')void refreshWallet();else if(view==='appBalance')void refreshBalance();else if(view==='appHome')refreshHome();else message('La cartera cambió en otra pestaña. Se comprobará antes de guardar.');}});
- setPreviewScreen('appHome');void refreshHome();
+ setPreviewScreen('appHome');updateSourceNotice();void refreshHome();
 })();
