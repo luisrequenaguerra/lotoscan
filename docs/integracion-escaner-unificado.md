@@ -65,3 +65,16 @@ Los números principales se destacan con el verde oliva existente para resultado
 
 ## Copias y transición no destructiva
 Por indicación del usuario, no se prioriza editar los resguardos antiguos de pruebas. La clave actual del escáner integrado se conserva sin cambios y no se lee ni se migra automáticamente la cartera antigua. Se permiten importaciones explícitas aditivas con confirmación, sin sustituir el contenido actual: IDs modernos iguales e idénticos se omiten, IDs diferentes se conservan incluso si sus combinaciones coinciden; un ID igual con datos diferentes cancela toda la operación. Las copias anteriores se importan como registros de consulta, con correspondencia exacta por multiplicidad para no repetir la misma copia, sin poder distinguir registros idénticos de copias antiguas independientes. El legado original queda intacto. No se habilita edición avanzada de legado; la migración de la app principal y la comprobación Safari real siguen pendientes. Los códigos privados históricos pueden estar presentes en copias anteriores y no se deben compartir. Se mantienen los Web Locks y el fallback no atómico entre pestañas.
+
+## Auditoría de categorías, fase 1 (06/12/2026)
+Se priorizan resguardos nuevos; no se desarrolla edición del legado ni migración automática. `tests/audit_integration_categories.js` construye recibos sintéticos a partir de 58 sorteos archivados y contrasta las categorías, complementos, Joker, El Millón, reintegros y determinadas múltiples contra importes del escrutinio y reglas documentadas. No utiliza el motor antiguo como oráculo ni consulta SELAE.
+
+| Juego | Sorteos | Casos | Superados | Bloqueados | Fallos inesperados |
+|---|---:|---:|---:|---:|---:|
+| EMIL | 8 | 120 | 120 | 0 | 0 |
+| BONO | 27 | 405 | 405 | 0 | 0 |
+| LAPR | 11 | 484 | 484 | 0 | 0 |
+| ELGR | 4 | 48 | 48 | 0 | 0 |
+| EDMS | 8 | 112 | 98 | 14 | 0 |
+
+Hallazgo abierto: EuroDreams 03/12/2026, primera categoría publicada 18.000.000 € y un acertante europeo; el validador solo contempla totales de 7.200.000 y 10.800.000 € en categoría 1. Bloquea el sorteo entero, incluso apuestas perdedoras o de categorías inferiores. No se asigna periodicidad ni importe de categoría excepcional sin norma oficial aplicable; los 14 casos pendientes se informan como bloqueados, no superados. Joker: importes fijos publicados pueden ser positivos con cero acertantes, no confundir con categorías de reparto sin importe. Pendiente completar abonos, todas las múltiples, promociones, deporte, hípica, Nacional, robustez ante datos alterados, y paridad con los casos históricos certificados. No se declara auditoría integral cerrada.

@@ -8,6 +8,7 @@ on:
       - 'tests/test_integration_browser.js'
       - 'tests/test_integration_wallet_v1.js'
       - 'tests/test_integration_prize_engine.js'
+      - 'tests/audit_integration_categories.js'
       - 'tests/test_integration_wallet_service.js'
       - '.github/workflows/test-escaner-unificado.yml'
 permissions:
@@ -25,6 +26,7 @@ jobs:
           node --version
           node tests/test_integration_wallet_v1.js
           node tests/test_integration_prize_engine.js
+          node tests/audit_integration_categories.js
           node tests/test_integration_wallet_service.js
           node integration/build-app.js --check
           node - <<'JS'
