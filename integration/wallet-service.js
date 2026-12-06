@@ -102,7 +102,7 @@ function createWalletService(wallet,engine){
  }
  function balance(records,period='all',now){
   if(!['all','year','month'].includes(period)||period!=='all'&&!validDate(now))throw Error('Periodo inválido');
-  const totals={count:0,spentCents:0,cashPrizesCents:0,netCashCents:0,pending:0,won:0,lost:0,unpaid:0,missingPrice:0,estimatedPrice:0,undated:0,periodic:[],partialPeriodic:[],partialCashCents:0,provisional:false};
+  const totals={count:0,spentCents:0,cashPrizesCents:0,netCashCents:0,pending:0,review:0,won:0,lost:0,unpaid:0,missingPrice:0,estimatedPrice:0,undated:0,periodic:[],partialPeriodic:[],partialCashCents:0,provisional:false};
   for(const record of records){
    const legacy=record.kind==='legacy',t=legacy?record.original:record.receipt,date=legacy?t.date:t.drawDate;
    if(!validDate(date)){totals.undated++;if(period!=='all')continue;}
@@ -114,7 +114,7 @@ function createWalletService(wallet,engine){
    const result=checkRecord(record),cash=cents(result.prize);
    const complete=settled(result);
    if(!complete){
-    totals.pending++;
+    if(result.state==='review')totals.review++;else totals.pending++;
     for(const day of result.days||[])if(day.state==='won'&&settled(day)){
      totals.partialCashCents+=cents(day.prize);
      addPeriodic(totals.partialPeriodic,record,day.periodic);
@@ -129,7 +129,7 @@ function createWalletService(wallet,engine){
   }
   if(![totals.spentCents,totals.cashPrizesCents,totals.partialCashCents].every(Number.isSafeInteger))throw Error('Importes del balance fuera de rango');
   totals.netCashCents=totals.cashPrizesCents-totals.spentCents;
-  totals.provisional=!!(totals.pending||totals.missingPrice||totals.estimatedPrice||totals.undated||totals.periodic.length);
+  totals.provisional=!!(totals.pending||totals.review||totals.missingPrice||totals.estimatedPrice||totals.undated||totals.periodic.length);
   return totals;
  }
  function exportBackup(w){return {format:'lotoscan-integration-backup',version:1,wallet:JSON.parse(JSON.stringify(w))};}
