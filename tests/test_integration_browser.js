@@ -29,6 +29,7 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
    assert.equal(await active.getAttribute('data-screen'),id);
    assert.equal(await active.evaluate(x=>getComputedStyle(x).color),'rgb(82, 97, 72)');
    assert.equal(await active.locator('b').evaluate(x=>getComputedStyle(x).backgroundColor),'rgb(101, 113, 92)');
+   assert.equal(await active.locator('b').evaluate(x=>getComputedStyle(x).borderRadius),'8px');
    assert.equal(await page.locator('#appNav button:not([aria-current]) b').evaluateAll(xs=>xs.every(x=>getComputedStyle(x).backgroundColor==='rgba(0, 0, 0, 0)')),true);
   };
   await verifyTab('appHome');
