@@ -1217,11 +1217,13 @@
     },
     {
       "evidence": [
-        "confirmed_calendar"
+        "confirmed_calendar",
+        "observed_response"
       ],
-      "status": "temporary_error",
+      "status": "publication_pending",
       "last_attempt": "2026-12-06T20:54:08.676620+01:00",
       "http_attempts": 1,
+      "observed_id": "1330808075",
       "game": "QUPL",
       "date": "2026-12-06"
     }
