@@ -1,10 +1,12 @@
 name: LotoScan - Sondeo nocturno V2
 on:
   push:
-    branches: ['integracion/v2-franja-madrugada-20261205']
+    branches: ['integracion/calendario-deportivo-v2-20261207']
     paths:
       - 'scripts/*sondeo_v2*.py'
       - 'scripts/test_control_global_workflows.py'
+      - 'scripts/calendario_deportivo_v2.py'
+      - '.github/workflows/calendario-deportivo-v2.yml'
       - '.github/workflows/sondeo-nocturno-selectivo.yml'
   workflow_dispatch:
     inputs:
@@ -27,6 +29,8 @@ on:
     - cron: '7 23 * * *'
     # Morning recovery only, Madrid 08:00-10:30; one attempt per draw.
     - cron: '7 6-9 * * *'
+    # Only confirmed sports slots outside general windows; Madrid filters in planner.
+    - cron: '17,47 10-17,0-2 * * *'
 permissions:
   contents: write
 env:
@@ -37,7 +41,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   validar_integracion:
-    if: github.ref == 'refs/heads/integracion/v2-franja-madrugada-20261205' && github.event_name == 'push'
+    if: github.ref == 'refs/heads/integracion/calendario-deportivo-v2-20261207' && github.event_name == 'push'
     permissions:
       contents: read
     runs-on: ubuntu-latest

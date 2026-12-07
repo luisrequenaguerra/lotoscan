@@ -18,6 +18,7 @@ from exportar_resultados_interfaz import build
 from coordinador_sondeo_v2 import inventory
 from calendario_variable import load as load_calendar
 from preparar_calendario_inicial import seed
+from calendario_deportivo_v2 import load_registry,suppress_fallback
 from pendientes_sondeo_v2 import load,save,merge_legacy
 from planificador_sondeo_v2 import plan,record_attempt,migrate,TZ,VARIABLE,window,draw_day
 from presupuesto_sondeo_v2 import SharedBudget
@@ -54,7 +55,8 @@ def make_plan(root,now,force=False,limit=9):
     legacy=read(root/LEGACY)
     records=merge_legacy(load(root/LEDGER) if (root/LEDGER).exists() else {},legacy)
     historical,completed=inventory(root)
-    rows=load_calendar(root/CALENDAR) if (root/CALENDAR).exists() else seed()["jornadas"]
+    registry=load_registry(root)
+    rows=registry["jornadas"]
     expected=dict(historical)
     def remember(k,ident):
         if k in expected and expected[k]!=ident:raise ValueError("conflicting official draw identity")
@@ -78,6 +80,7 @@ def make_plan(root,now,force=False,limit=9):
         for g in sorted(VARIABLE):
             k=(g,today)
             if k in completed or k in expected:continue
+            if suppress_fallback(registry,g,today):continue
             row=p["records"].get(k)
             if row:
                 if set(row["evidence"])-{"legacy","daily_fallback"}:continue
@@ -118,7 +121,7 @@ def run_cycle(root,out,*,force=False,read_only=False,plan_only=False,at=None,
     report.update(summary_plan(p),window=window(now),draw_day=draw_day(now).isoformat())
     if plan_only:
         report["state"]="plan_only";report_now();return report
-    if not (force or within_window(now)):
+    if not (force or within_window(now) or p["targets"]):
         report["state"]="outside_window";report_now();return report
     if audit(root/HISTORY)["errores"] or build(root)!=read(root/INTERFACE):
         raise RuntimeError("baseline audit/export mismatch")
@@ -126,7 +129,7 @@ def run_cycle(root,out,*,force=False,read_only=False,plan_only=False,at=None,
     stop=None
     for game,day in p["targets"]:
         k=(game,day)
-        if not force and window(dt.datetime.fromtimestamp(clock(),TZ))!=window(now):
+        if not force and (window(dt.datetime.fromtimestamp(clock(),TZ))!=window(now) or window(now)=="closed" and (game not in ("LAQU","QGOL") or "confirmed_calendar" not in records[k]["evidence"])):
             stop="outside_window";break
         fresh(root)
         budget=SharedBudget(root/STATE,clock,sleep)

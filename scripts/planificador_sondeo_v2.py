@@ -8,6 +8,7 @@ TZ = ZoneInfo("Europe/Madrid")
 FIXED = {"BONO": set(range(7)), "LAPR": {0,3,5}, "EMIL": {1,4},
          "EDMS": {0,3}, "ELGR": {6}}
 VARIABLE = {"LAQU","QGOL","LOTU","QUPL"}
+SPORTS = {"LAQU","QGOL"}
 GAMES = set(FIXED) | VARIABLE
 
 def key(game, day):
@@ -105,6 +106,7 @@ def plan(now, records, calendar, completed, historical, blocked_until=None,
     night = period == "night"
     morning = period == "morning"
     due, held = [], {}
+    sport_confirmed = {(r["game_id"],r["fecha_sorteo"]) for r in calendar if r["game_id"] in SPORTS and r["estado"]=="horarios_confirmados"}
     for k,row in state.items():
         g,d = k
         if row["status"] == "published_complete":
@@ -115,9 +117,9 @@ def plan(now, records, calendar, completed, historical, blocked_until=None,
             held[k] = "existence_unverified"
         elif blocked_until is not None and now < blocked_until:
             held[k] = "circuit_open"
-        elif not (night or morning or force):
+        elif not (night or morning or force or k in sport_confirmed and k in scheduled):
             held[k] = "outside_window"
-        elif morning and d >= now.date().isoformat():
+        elif morning and d >= now.date().isoformat() and k not in sport_confirmed:
             held[k] = "morning_recovery_only"
         elif morning and k in attempts and attempts[k].date() == now.date() and attempts[k].time() >= time(8):
             held[k] = "morning_already_attempted"

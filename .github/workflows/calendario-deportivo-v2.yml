@@ -1,0 +1,35 @@
+name: LotoScan - Calendario deportivo V2
+on:
+  schedule:
+    # Madrid 11:00–13:30, both offsets; local guard and daily per-draw cap.
+    - cron: '27 9-12 * * *'
+permissions:
+  contents: write
+env:
+  LOTOSCAN_HTTP_STATE: datos/lotoscan/control_http/estado.json
+concurrency:
+  group: lotoscan-historico-oficial
+  cancel-in-progress: false
+jobs:
+  mantener:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - name: Require native Python 3.14.4
+        run: /usr/bin/python3 -c 'import sys; print(sys.version); assert sys.version_info[:3] == (3, 14, 4)'
+      - name: Prepare OCR dependencies
+        run: |
+          command -v tesseract || (sudo apt-get update -qq && sudo apt-get install -y tesseract-ocr tesseract-ocr-eng)
+          /usr/bin/python3 -m venv "$RUNNER_TEMP/ocr"
+          "$RUNNER_TEMP/ocr/bin/python" -m pip install pymupdf numpy pillow
+      - name: Git configuration
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+      - name: Maintain calendar using V2 protected budget
+        run: |
+          "$RUNNER_TEMP/ocr/bin/python" -B scripts/calendario_deportivo_v2.py
