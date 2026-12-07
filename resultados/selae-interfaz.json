@@ -4775,6 +4775,135 @@
           "endpoint": "fechav3",
           "provider": "SELAE"
         }
+      },
+      "2026-12-07": {
+        "draw": {
+          "date": "2026-12-07",
+          "game_id": "EDMS",
+          "id_sorteo": "1330914098",
+          "jornada": null,
+          "temporada": null
+        },
+        "issues": [],
+        "prizes": [
+          {
+            "amount_eur": "0",
+            "category_code": null,
+            "category_label": "1ª       6      +      1",
+            "product": "EDMS",
+            "raw": {
+              "ganadores": "0",
+              "ganadores_eu": "0",
+              "premio": "0",
+              "tipo": "1ª       6      +      1"
+            },
+            "raw_amount": "0",
+            "winners": "0",
+            "winners_europe": "0"
+          },
+          {
+            "amount_eur": "120000",
+            "category_code": null,
+            "category_label": "2ª       6      +      0",
+            "product": "EDMS",
+            "raw": {
+              "ganadores": "1",
+              "ganadores_eu": "1",
+              "premio": "120000",
+              "tipo": "2ª       6      +      0"
+            },
+            "raw_amount": "120000",
+            "winners": "1",
+            "winners_europe": "1"
+          },
+          {
+            "amount_eur": "727.02",
+            "category_code": null,
+            "category_label": "3ª       5      +     0/1",
+            "product": "EDMS",
+            "raw": {
+              "ganadores": "24",
+              "ganadores_eu": "100",
+              "premio": "727,02",
+              "tipo": "3ª       5      +     0/1"
+            },
+            "raw_amount": "727,02",
+            "winners": "24",
+            "winners_europe": "100"
+          },
+          {
+            "amount_eur": "55.9",
+            "category_code": null,
+            "category_label": "4ª       4      +     0/1",
+            "product": "EDMS",
+            "raw": {
+              "ganadores": "852",
+              "ganadores_eu": "3646",
+              "premio": "55,9",
+              "tipo": "4ª       4      +     0/1"
+            },
+            "raw_amount": "55,9",
+            "winners": "852",
+            "winners_europe": "3646"
+          },
+          {
+            "amount_eur": "7.97",
+            "category_code": null,
+            "category_label": "5ª       3      +     0/1",
+            "product": "EDMS",
+            "raw": {
+              "ganadores": "12367",
+              "ganadores_eu": "53724",
+              "premio": "7,97",
+              "tipo": "5ª       3      +     0/1"
+            },
+            "raw_amount": "7,97",
+            "winners": "12367",
+            "winners_europe": "53724"
+          },
+          {
+            "amount_eur": "2.5",
+            "category_code": null,
+            "category_label": "6ª       2      +     0/1",
+            "product": "EDMS",
+            "raw": {
+              "ganadores": "77554",
+              "ganadores_eu": "341257",
+              "premio": "2,5",
+              "tipo": "6ª       2      +     0/1"
+            },
+            "raw_amount": "2,5",
+            "winners": "77554",
+            "winners_europe": "341257"
+          }
+        ],
+        "result": {
+          "complementary": null,
+          "dream": 1,
+          "elige8": null,
+          "joker": null,
+          "key_number": null,
+          "millon": null,
+          "numbers": [
+            6,
+            32,
+            34,
+            36,
+            37,
+            38
+          ],
+          "pleno_15": null,
+          "quiniela_signs": [],
+          "quinigol_scores": [],
+          "races": [],
+          "raw_combination": "06 - 32 - 34 - 36 - 37 - 38 C(1)",
+          "reintegro": null,
+          "stars": []
+        },
+        "source": {
+          "endpoint": "fechav3",
+          "provider": "SELAE"
+        }
       }
     },
     "ELGR": {
