@@ -11,6 +11,17 @@ on:
       - 'preview-reconocimiento/index.html'
       - 'scripts/test_hipica_interfaz*.js'
       - '.github/workflows/test-hipica-interfaz.yml'
+  pull_request:
+    branches: ['main']
+    paths:
+      - 'integration/prize-engine.js'
+      - 'integration/wallet-service.js'
+      - 'integration/app-shell.js'
+      - 'integration/game-selector-colors.css'
+      - 'integracion-app/index.html'
+      - 'preview-reconocimiento/index.html'
+      - 'scripts/test_hipica_interfaz*.js'
+      - '.github/workflows/test-hipica-interfaz.yml'
   workflow_dispatch:
 permissions:
   contents: read
