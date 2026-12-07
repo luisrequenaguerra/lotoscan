@@ -97,12 +97,20 @@
     },
     {
       "apto_para_restringir_sondeo": false,
-      "estado": "por_confirmar",
+      "confirmado_en": "2026-12-07T12:30:50.000963+01:00",
+      "consulta_desde": "2026-12-10T21:15:00+01:00",
+      "estado": "horarios_confirmados",
+      "fecha_sorteo": "2026-12-09",
       "fin": "2026-12-10",
       "fuente": "avance_pdf",
+      "fuente_confirmacion": "fechav3",
       "game_id": "QGOL",
+      "id_sorteo": "1331107083",
       "inicio": "2026-12-09",
-      "jornada": 30
+      "jornada": 30,
+      "partidos": 6,
+      "temporada": "2026-2027",
+      "ultimo_inicio": "2026-12-10T18:45:00+01:00"
     },
     {
       "apto_para_restringir_sondeo": false,
