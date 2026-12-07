@@ -65,7 +65,8 @@ jobs:
           /usr/bin/python3 -m venv "$RUNNER_TEMP/ocr"
           "$RUNNER_TEMP/ocr/bin/python" -m pip install pymupdf numpy pillow
           "$RUNNER_TEMP/ocr/bin/python" -c 'import fitz,numpy,PIL; print("OCR dependencies OK")'
-          command -v tesseract && tesseract --list-langs
+          command -v tesseract || (sudo apt-get update -qq && sudo apt-get install -y tesseract-ocr tesseract-ocr-eng)
+          tesseract --list-langs | grep -Fx eng
   sondeo:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest

@@ -24,6 +24,7 @@ jobs:
       - name: Prepare OCR dependencies
         run: |
           command -v tesseract || (sudo apt-get update -qq && sudo apt-get install -y tesseract-ocr tesseract-ocr-eng)
+          tesseract --list-langs | grep -Fx eng
           /usr/bin/python3 -m venv "$RUNNER_TEMP/ocr"
           "$RUNNER_TEMP/ocr/bin/python" -m pip install pymupdf numpy pillow
       - name: Git configuration
