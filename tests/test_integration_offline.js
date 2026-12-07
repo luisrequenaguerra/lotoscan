@@ -1,0 +1,349 @@
+'use strict';
+const {chromium,webkit}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
+(async()=>{
+ const root=process.cwd();
+ const history=JSON.parse(fs.readFileSync('resultados/selae-interfaz.json','utf8'));
+ const games=history.games,draw=games.BONO['2026-11-08'],later=games.BONO['2026-11-09'];
+ assert.ok(draw&&later);
+ const incomplete=JSON.parse(JSON.stringify(history));delete incomplete.games.BONO[later.draw.date];
+ let down=false,published=false,upgrade=false;
+ const shellVersion=fs.readFileSync('integracion-app/sw.js','utf8').match(/const RELEASE='([^']+)'/)[1];
+ const nextVersion=shellVersion+'-ci-update';
+ const reads=new Map();
+ const server=http.createServer((req,res)=>{
+  const u=new URL(req.url,'http://127.0.0.1');
+  reads.set(u.pathname,(reads.get(u.pathname)||0)+1);
+  if(down){req.socket.destroy();return;}
+  if(u.pathname==='/resultados/selae-interfaz.json'){
+   res.setHeader('content-type','application/json');res.setHeader('cache-control','no-store');
+   return res.end(JSON.stringify(published?history:incomplete));
+  }
+  const name=u.pathname==='/integracion-app/'?'/integracion-app/index.html':u.pathname;
+  if(name==='/outside-test.html'){res.setHeader('content-type','text/html');return res.end('<!doctype html><title>Outside</title>');}
+  const p=path.resolve(root,'.'+name);
+  if(!p.startsWith(root+path.sep)){res.writeHead(403);return res.end();}
+  fs.readFile(p,(err,data)=>{
+   if(err){res.writeHead(404);return res.end();}
+   res.setHeader('content-type',p.endsWith('.html')?'text/html':p.endsWith('.js')?'text/javascript':p.endsWith('.json')?'application/json':p.endsWith('.css')?'text/css':'application/octet-stream');
+   // Do not let the HTTP cache substitute an old fixture version for the SW cache.
+   if(name.startsWith('/integracion-app/')||name.startsWith('/integration/'))res.setHeader('cache-control','no-store');
+   if(upgrade&&name==='/integracion-app/sw.js')data=String(data).replace("const RELEASE='"+shellVersion+"'","const RELEASE='"+nextVersion+"'");
+   if(upgrade&&name==='/integracion-app/index.html')data=String(data).replace('</head>','<meta name="lotoscan-ci-release" content="next"></head>');
+   if(upgrade&&name==='/integration/app-shell.js')data=String(data)+'\n;globalThis.__lotoscanCiRelease="next";\n';
+   res.end(data);
+  });
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ let browser;
+ try{
+  browser=await (process.env.BROWSER==='webkit'?webkit:chromium).launch({headless:true});
+  const context=await browser.newContext({viewport:{width:414,height:896},isMobile:true,hasTouch:true,deviceScaleFactor:2});
+  const page=await context.newPage(),errors=[];
+  let stage='initial online session';
+  const recordError=(e)=>{errors.push(e.message);console.error('Uncaught browser error at '+stage,e.stack||e.message);};
+  page.on('pageerror',recordError);page.on('dialog',d=>d.accept());
+  const base='http://127.0.0.1:'+server.address().port,app=base+'/integracion-app/';
+  await page.goto(app);
+  await page.locator('#appHome').waitFor({state:'visible'});
+  await page.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:20000});
+  const info=await page.evaluate(async()=>({scope:(await navigator.serviceWorker.ready).scope,cache:await caches.keys()}));
+  assert.equal(info.scope,app);assert.ok(info.cache.some(k=>k.startsWith('lotoscan-preview-shell-')));
+  // Exact approved vector set rendered in all three game selectors.
+  const paths=fs.readFileSync('index.html','utf8').match(/const GAME_ICON_PATHS=Object.freeze\([\s\S]*?\n\}\);/)[0];
+  const expected=new Function(paths+';return GAME_ICON_PATHS;')();
+  assert.equal(await page.locator('#homeGameGrid svg.lotoscan-game-icon').count(),4);
+  await page.locator('#appNav button[data-screen="appWallet"]').click();
+  await page.locator('#appWallet .add-top').click();
+  assert.equal(await page.locator('#gameChooser svg.lotoscan-game-icon').count(),10);
+  await page.locator('#appNav button[data-screen="scanPanel"]').click();
+  await page.locator('#openManual').click();
+  assert.equal(await page.locator('#manualGames svg.lotoscan-game-icon').count(),10);
+  const iconCodes={LNAC:'loteria_nacional',BONO:'bonoloto',LAPR:'primitiva',EMIL:'euromillones',ELGR:'gordo',EDMS:'eurodreams',LAQU:'quiniela',QGOL:'quinigol',LOTU:'lototurf',QUPL:'quintuple_plus'};
+  const compareIcons=(tiles,expected)=>tiles.every(tile=>{
+   const g=document.createElementNS('http://www.w3.org/2000/svg','g');g.innerHTML=expected[tile.dataset.gameColor];
+   return tile.querySelector('svg.lotoscan-game-icon > g')?.innerHTML===g.innerHTML;
+  });
+  const vectors=Object.fromEntries(Object.entries(iconCodes).map(([code,key])=>[code,expected[key]]));
+  assert.equal(await page.locator('#manualGames [data-game-color]').evaluateAll(compareIcons,vectors),true);
+  assert.equal(await page.locator('#gameChooser [data-game-color]').evaluateAll(compareIcons,vectors),true);
+  // Warm the public data by opening draws and saving a synthetic, known winner.
+  await page.locator('#appNav button[data-screen="appDraws"]').click();
+  await page.locator('#drawsLatestList').getByText('Euromillones',{exact:true}).waitFor();
+  assert.equal(await page.locator('#drawsLatestList .draws-name svg.lotoscan-game-icon').count(),10);
+  const receipt={game:'bonoloto',drawDate:draw.draw.date,drawCode:String(draw.draw.id_sorteo).slice(-3),drawCount:1,subscription:0,modality:'several',selections:[{main:draw.result.numbers,extra:[]},{main:[1,2,3,4,5,6],extra:[]}],complements:{reintegro:draw.result.reintegro},amountCents:null,evidence:{}};
+  const save=async r=>{
+   await page.locator('#appNav button[data-screen="scanPanel"]').click();
+   await page.evaluate(r=>{if(!applyRecognizedQR({status:'review',receipt:r},revision))throw Error('fixture rejected');},r);
+   await page.locator('#receiptSummary').waitFor({state:'visible'});
+   await page.locator('#confirmSummary').click();
+   await page.locator('#resultPanel').waitFor({state:'visible'});
+  };
+  await save(receipt);assert.equal(await page.locator('#resultHeading').textContent(),'Premiado');
+  const storageKey='lotoscan_integration_wallet_v1';
+  const snapshot=await page.evaluate(k=>localStorage.getItem(k),storageKey);
+  const publicKeys=await page.evaluate(async()=> (await (await caches.open('lotoscan-preview-public-results-v1')).keys()).map(x=>x.url));
+  assert.ok(publicKeys.some(x=>x.endsWith('/resultados/selae-interfaz.json')));
+  assert.ok(publicKeys.every(x=>x.includes('/resultados/')||x.endsWith('/datos/lotoscan/calendario_variable.json')||x.endsWith('/datos/lotoscan/lnac/calendario.json')));
+  const dbRows=await page.evaluate(()=>new Promise((resolve,reject)=>{
+   const req=indexedDB.open('lotoscan-preview-public-results-db-v1',1);
+   req.onerror=()=>reject(req.error);
+   req.onsuccess=()=>{const db=req.result,tx=db.transaction('files','readonly'),r=tx.objectStore('files').getAll();
+    r.onsuccess=()=>resolve(r.result.map(x=>({url:x.url,chars:x.body.length})));
+    tx.oncomplete=()=>db.close();r.onerror=()=>reject(r.error);
+   };
+  }));
+  assert.ok(dbRows.some(x=>x.url.endsWith('/resultados/selae-interfaz.json')));
+  assert.ok(dbRows.every(x=>x.chars<=5000000&&(x.url.includes('/resultados/')||x.url.endsWith('/datos/lotoscan/calendario_variable.json')||x.url.endsWith('/datos/lotoscan/lnac/calendario.json'))));
+  assert.ok(dbRows.length<=64);
+  // Reproduce WebKit losing its public cache, in both engines, without
+  // removing the service worker shell or the separately stored wallet.
+  assert.equal(await page.evaluate(()=>caches.delete('lotoscan-preview-public-results-v1')),true);
+  // Close the original document and create a fresh one without any server.
+  // WebKit's offline emulation returned an internal navigation error in CI.
+  // For both engines, first simulate an actual unavailable origin by dropping
+  // every incoming connection. Chromium additionally disables network access.
+  const emulateOffline=process.env.BROWSER!=='webkit';
+  stage='first offline cold start';
+  down=true;
+  const before=reads.get('/integracion-app/')||0;
+  if(emulateOffline)await context.setOffline(true);
+  await page.close();
+  console.log('Origin disconnected; cold start: '+process.env.BROWSER);
+  const cold=await context.newPage();cold.on('pageerror',recordError);cold.on('dialog',d=>d.accept());
+  await cold.goto(app);
+  await cold.locator('#appHome').waitFor({state:'visible'});
+  assert.equal(await cold.evaluate(()=>!!navigator.serviceWorker.controller),true);
+  assert.equal(reads.get('/integracion-app/')||0,before,'navigation must come from the cached shell');
+  console.log('OK cold start from service worker with origin disconnected');
+  await cold.locator('#appNav button[data-screen="appWallet"]').click();
+  try{
+   await cold.locator('#allTickets .ticket-entry.state-won').waitFor();
+  }catch(e){
+   // Diagnostic metadata only; never dump ticket contents or result files.
+   const diagnostics=await cold.evaluate(async k=>{
+    const cache=await caches.open('lotoscan-preview-public-results-v1');
+    const keys=await cache.keys();
+    const response=await cache.match(new URL('../resultados/selae-interfaz.json',location.href).href);
+    return {online:navigator.onLine,hasWallet:!!localStorage.getItem(k),
+     cachedFiles:keys.length,hasHistory:!!response,
+     walletStates:[...document.querySelectorAll('#allTickets .ticket-entry')].map(e=>[...e.classList].filter(c=>c.startsWith('state-'))),
+     sourceNotice:document.querySelector('#appSourceNotice')?.textContent};
+   },storageKey).catch(error=>({diagnosticError:String(error)}));
+   console.error('Cold wallet diagnostics',JSON.stringify(diagnostics),'page errors',errors);
+   throw e;
+  }
+  assert.equal(await cold.evaluate(k=>localStorage.getItem(k),storageKey),snapshot);
+  await cold.locator('#appSourceNotice').getByText(/últimos datos disponibles/).waitFor();
+  await cold.locator('#appNav button[data-screen="appDraws"]').click();
+  await cold.locator('#drawsLatestList').getByText('Euromillones',{exact:true}).waitFor();
+  await cold.locator('#appNav button[data-screen="appBalance"]').click();
+  await cold.locator('#appBalance button[data-period="all"]').click();
+  try{
+   await cold.locator('#balanceContent .balance-stat').first().getByText('1',{exact:true}).waitFor();
+  }catch(e){
+   console.error('Offline balance diagnostics',await cold.evaluate(()=>({screenVisible:!document.querySelector('#appBalance').hidden,period:document.querySelector('.balance-filters [aria-pressed="true"]')?.dataset.period,statCount:document.querySelectorAll('#balanceContent .balance-stat').length,firstValue:document.querySelector('#balanceContent .balance-stat strong')?.textContent,loading:document.querySelector('#balanceContent').textContent==='Calculando…'})),errors);
+   throw e;
+  }
+  // Save a future ticket offline, keeping it pending rather than guessing a result.
+  await cold.locator('#appNav button[data-screen="scanPanel"]').click();
+  await cold.evaluate(r=>{if(!applyRecognizedQR({status:'review',receipt:r},revision))throw Error('fixture rejected');},{...receipt,drawDate:'2027-01-03',drawCode:null});
+  await cold.locator('#receiptSummary').waitFor({state:'visible'});
+  await cold.locator('#confirmSummary').click();
+  await cold.locator('#resultPanel').waitFor({state:'visible'});
+  assert.match(await cold.locator('#resultHeading').textContent(),/pendiente/i);
+  // A known historical winner whose result was not downloaded yet must
+  // also remain pending until the server publishes the missing draw.
+  await cold.locator('#appNav button[data-screen="scanPanel"]').click();
+  const lateReceipt={...receipt,drawDate:later.draw.date,drawCode:String(later.draw.id_sorteo).slice(-3),selections:[{main:later.result.numbers,extra:[]},{main:[1,2,3,4,5,6],extra:[]}],complements:{reintegro:later.result.reintegro}};
+  await cold.evaluate(r=>{if(!applyRecognizedQR({status:'review',receipt:r},revision))throw Error('fixture rejected');},lateReceipt);
+  await cold.locator('#receiptSummary').waitFor({state:'visible'});
+  await cold.locator('#confirmSummary').click();
+  await cold.locator('#resultPanel').waitFor({state:'visible'});
+  assert.match(await cold.locator('#resultHeading').textContent(),/pendiente/i);
+  const updated=await cold.evaluate(k=>localStorage.getItem(k),storageKey);
+  assert.equal(JSON.parse(updated).records.length,3);
+  assert.deepEqual(JSON.parse(updated).records[0],JSON.parse(snapshot).records[0]);
+  stage='reconnect pending receipt';
+  published=true;down=false;
+  if(emulateOffline)await context.setOffline(false);
+  else await cold.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await cold.locator('#appNav button[data-screen="appWallet"]').click();
+  await cold.waitForFunction(()=>document.querySelectorAll('#allTickets .ticket-entry.state-won').length===2,{},{timeout:20000});
+  assert.equal(await cold.locator('#allTickets .ticket-entry.state-pending').count(),1);
+  await cold.waitForFunction(()=>document.querySelector('#appSourceNotice').hidden,{},{timeout:20000});
+  assert.equal(await cold.evaluate(k=>localStorage.getItem(k),storageKey),updated);
+  console.log('OK new public result resolved the existing pending receipt without rewriting tickets');
+  const outside=await context.newPage();await outside.goto(base+'/outside-test.html');
+  assert.equal(await outside.evaluate(()=>!!navigator.serviceWorker.controller),false);
+  stage='manual forms offline';
+  // Test actual manual form controls for all ten games, not injected QR data.
+  down=true;
+  if(emulateOffline)await context.setOffline(true);
+  const clickNumber=(selector,n)=>cold.locator(selector).getByRole('button',{name:String(n),exact:true}).click();
+  const selectDate=async(prefix,weekday=null)=>{
+   const trigger=prefix?prefix+'DateTrigger':'dateTrigger',calendar=prefix?prefix+'DrawCalendar':'drawCalendar';
+   await cold.locator('#'+trigger).click();
+   await cold.locator('#'+calendar).getByRole('button',{name:'Mes siguiente'}).click();
+   const day=await cold.locator('#'+calendar+' button[data-date]:not([disabled])').evaluateAll((buttons,weekday)=>buttons.find(b=>weekday===null||new Date(b.dataset.date+'T00:00:00Z').getUTCDay()===weekday)?.dataset.date,weekday);
+   assert.ok(day,'no selectable date for '+prefix);
+   await cold.locator('#'+calendar+' button[data-date="'+day+'"]').click();
+   return day;
+  };
+  const rows=async(numbers)=>{for(const n of numbers)await clickNumber('#mainGrid',n);};
+  const scenarios=[
+   {id:'manualBono',game:'bonoloto',fill:async()=>{await rows([1,2,3,4,5,6]);await cold.locator('#bets').getByRole('button',{name:'Apuesta 2',exact:true}).click();await rows([7,8,9,10,11,12]);await clickNumber('#refundGrid',3);}},
+   {id:'manualPrimitiva',game:'primitiva',fill:async()=>{await rows([1,2,3,4,5,6]);await clickNumber('#refundGrid',3);}},
+   {id:'manualEmil',game:'euromillones',fill:async()=>{await rows([1,2,3,4,5]);await clickNumber('#extraGrid',1);await clickNumber('#extraGrid',2);await cold.locator('#million').fill('ABC12345');}},
+   {id:'manualDreams',game:'eurodreams',fill:async()=>{await rows([1,2,3,4,5,6]);await clickNumber('#extraGrid',1);}},
+   {id:'manualGordo',game:'gordo',fill:async()=>{await rows([1,2,3,4,5]);await clickNumber('#extraGrid',0);}},
+   {id:'manualLototurf',game:'lototurf',fill:async()=>{await rows([1,2,3,4,5,6]);await clickNumber('#extraGrid',2);await clickNumber('#refundGrid',3);}},
+   {id:'manualQuiniela',game:'quiniela',prefix:'q',fill:async()=>{
+    for(let i=0;i<14;i++)await cold.locator('#qMatches > .row').nth(i).getByRole('button',{name:'1',exact:true}).click();
+    await cold.locator('#qTabs').getByRole('button',{name:'Apuesta 2',exact:true}).click();
+    for(let i=0;i<14;i++)await cold.locator('#qMatches > .row').nth(i).getByRole('button',{name:'X',exact:true}).click();
+    for(let i=0;i<2;i++)await cold.locator('#qPleno > .row').nth(i).getByRole('button',{name:'0',exact:true}).click();
+   }},
+   {id:'manualQuinigol',game:'quinigol',prefix:'g',fill:async()=>{
+    for(let i=0;i<6;i++)for(let j=0;j<2;j++)await cold.locator('#gMatches > .gMatch').nth(i).locator('.gGrid').nth(j).getByRole('button',{name:'0',exact:true}).click();
+   }},
+   {id:'manualQuintuple',game:'quintuple',prefix:'p',fill:async()=>{
+    for(let i=0;i<6;i++)await cold.locator('#pRows > .pRace').nth(i).getByRole('button',{name:String(i+1),exact:true}).click();
+   }},
+   {id:'manualNational',game:'loteria_nacional',prefix:'n',weekday:4,fill:async()=>{
+    await cold.locator('#nNumber').fill('01234');await cold.locator('#nSeries').fill('1');await clickNumber('#nFractions',1);
+   }}
+  ];
+  const manualDates={};
+  for(const s of scenarios){
+   console.log('Manual offline form: '+s.game);
+   await cold.locator('#appNav button[data-screen="scanPanel"]').click();
+   await cold.locator('#openManual').click();
+   await cold.locator('#'+s.id).click();
+   await s.fill();
+   manualDates[s.game]=await selectDate(s.prefix||'',s.weekday??null);
+   await cold.locator('#'+(s.prefix?s.prefix+'Confirm':'confirm')).click();
+   await cold.locator('#receiptSummary').waitFor({state:'visible'});
+   assert.equal(await cold.locator('#summaryOrigin').textContent(),'RESGUARDO INTRODUCIDO');
+   await cold.locator('#confirmSummary').click();
+   await cold.locator('#resultPanel').waitFor({state:'visible'});
+   assert.match(await cold.locator('#resultHeading').textContent(),/pendiente/i,s.game);
+  }
+  const manualSnapshot=await cold.evaluate(k=>localStorage.getItem(k),storageKey);
+  const manualWallet=JSON.parse(manualSnapshot),priorWallet=JSON.parse(updated);
+  assert.equal(manualWallet.records.length,priorWallet.records.length+10);
+  assert.deepEqual(manualWallet.records.slice(0,priorWallet.records.length),priorWallet.records);
+  const added=manualWallet.records.slice(priorWallet.records.length);
+  assert.equal(new Set(added.map(x=>x.receipt.game)).size,10);
+  for(const record of added){assert.equal(record.receipt.drawDate,manualDates[record.receipt.game]);}
+  await cold.close();
+  const manualCold=await context.newPage();manualCold.on('pageerror',recordError);
+  await manualCold.goto(app);
+  await manualCold.locator('#appHome').waitFor({state:'visible'});
+  assert.equal(await manualCold.evaluate(k=>localStorage.getItem(k),storageKey),manualSnapshot);
+  console.log('OK all ten manual forms saved offline and survived reopening');
+  stage='backup export and import';
+  // Export using the real button. Transfer the downloaded file to a clean
+  // browser context (a different device), with no pre-existing wallet.
+  down=false;if(emulateOffline)await context.setOffline(false);
+  await manualCold.locator('#appNav button[data-screen="appWallet"]').click();
+  const downloadEvent=manualCold.waitForEvent('download');
+  await manualCold.locator('#appExport').click();
+  const download=await downloadEvent,downloadPath=await download.path();
+  const backup=JSON.parse(fs.readFileSync(downloadPath,'utf8'));
+  assert.equal(backup.format,'lotoscan-integration-backup');
+  assert.deepEqual(backup.wallet,manualWallet);
+  const target=await browser.newContext({viewport:{width:414,height:896},isMobile:true,hasTouch:true,deviceScaleFactor:2});
+  try{
+   const restored=await target.newPage();restored.on('pageerror',recordError);restored.on('dialog',d=>d.accept());
+   await restored.goto(app);await restored.locator('#appHome').waitFor({state:'visible'});
+   await restored.waitForFunction(()=>!!navigator.serviceWorker.controller);
+   assert.equal(await restored.evaluate(k=>localStorage.getItem(k),storageKey),null);
+   await restored.locator('#appNav button[data-screen="appWallet"]').click();
+   // Seed a subset via the same import UI, then merge the full backup offline.
+   const put=async(raw)=>restored.locator('#appImportFile').setInputFiles({name:'lotoscan-prueba.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(raw))});
+   await put({...backup,wallet:{...backup.wallet,records:backup.wallet.records.slice(0,1)}});
+   await restored.locator('#appNotice').getByText(/Copia importada: 1 añadidos/).waitFor();
+   down=true;if(emulateOffline)await target.setOffline(true);
+   await put(backup);
+   await restored.locator('#appNotice').getByText(/Copia importada: 12 añadidos/).waitFor({timeout:90000});
+   const restoredRaw=await restored.evaluate(k=>localStorage.getItem(k),storageKey);
+   assert.deepEqual(JSON.parse(restoredRaw),manualWallet);
+   await put(backup);
+   await restored.locator('#appNotice').getByText(/La copia ya está en tu cartera/).waitFor({timeout:90000});
+   assert.equal(await restored.evaluate(k=>localStorage.getItem(k),storageKey),restoredRaw);
+   // A valid but conflicting version of the same ID must be rejected.
+   const conflict=JSON.parse(JSON.stringify(backup));
+   conflict.wallet.records[0].createdAt='2020-01-01T00:00:00.000Z';
+   await put(conflict);
+   await restored.locator('#appNotice').getByText(/mismo identificador y datos diferentes/).waitFor();
+   assert.equal(await restored.evaluate(k=>localStorage.getItem(k),storageKey),restoredRaw);
+   await put({format:'lotoscan-integration-backup',version:999});
+   await restored.locator('#appNotice').getByText(/Copia no compatible/).waitFor();
+   assert.equal(await restored.evaluate(k=>localStorage.getItem(k),storageKey),restoredRaw);
+   await restored.reload();await restored.locator('#appHome').waitFor({state:'visible'});
+   assert.equal(await restored.evaluate(k=>localStorage.getItem(k),storageKey),restoredRaw);
+   console.log('OK backup download, independent-device offline merge, duplicate and conflict protection');
+  }finally{await target.close();down=false;}
+  stage='service worker update';
+  // Simulate publishing a new version while an old document is open.
+  // The actual worker installs the new shell atomically, without skipWaiting.
+  down=false;if(emulateOffline)await context.setOffline(false);
+  await manualCold.waitForFunction(()=>!!navigator.serviceWorker.controller);
+  assert.equal(await manualCold.locator('meta[name="lotoscan-ci-release"]').count(),0);
+  upgrade=true;
+  await manualCold.evaluate(async()=>{const r=await navigator.serviceWorker.ready;await r.update();});
+  await manualCold.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration())?.waiting,{},{timeout:30000});
+  const old=await manualCold.evaluate(async()=>({
+   html:(await (await fetch('./index.html')).text()).includes('name="lotoscan-ci-release"'),
+   script:(await (await fetch('../integration/app-shell.js')).text()).includes('__lotoscanCiRelease'),
+   keys:await caches.keys()
+  }));
+  assert.equal(old.html,false);assert.equal(old.script,false);
+  assert.ok(old.keys.includes('lotoscan-preview-shell-'+shellVersion));
+  assert.ok(old.keys.includes('lotoscan-preview-shell-'+nextVersion));
+  assert.equal(await manualCold.evaluate(k=>localStorage.getItem(k),storageKey),manualSnapshot);
+  await manualCold.close();
+  // Wait from the existing *uncontrolled* outside page, so opening the
+  // next app document cannot race the activation or keep the old worker alive.
+  await outside.waitForFunction(async ({app,version})=>{
+   const r=await navigator.serviceWorker.getRegistration(app);
+   const keys=await caches.keys();
+   return r?.active?.state==='activated'&&!r.waiting&&!r.installing&&keys.includes('lotoscan-preview-shell-'+version)&&keys.filter(k=>k.startsWith('lotoscan-preview-shell-')).length===1;
+  },{app,version:nextVersion},{timeout:30000});
+  const newCache=await outside.evaluate(async ({app,version})=>{
+   const c=await caches.open('lotoscan-preview-shell-'+version);
+   return {
+    html:(await (await c.match(new URL('index.html',app).href)).text()).includes('name="lotoscan-ci-release"'),
+    script:(await (await c.match(new URL('../integration/app-shell.js',app).href)).text()).includes('__lotoscanCiRelease')
+   };
+  },{app,version:nextVersion});
+  assert.deepEqual(newCache,{html:true,script:true},'new cache must contain the newly published files');
+  const upgraded=await context.newPage();upgraded.on('pageerror',recordError);
+  await upgraded.goto(app);
+  await upgraded.locator('#appHome').waitFor({state:'visible'});
+  assert.equal(await upgraded.locator('meta[name="lotoscan-ci-release"]').getAttribute('content'),'next');
+  assert.equal(await upgraded.evaluate(()=>globalThis.__lotoscanCiRelease),'next');
+  assert.equal(await upgraded.evaluate(k=>localStorage.getItem(k),storageKey),manualSnapshot);
+  await upgraded.locator('#appNav button[data-screen="appWallet"]').click();
+  await upgraded.locator('#allTickets .ticket-entry.state-won').first().waitFor({timeout:60000});
+  assert.equal(await upgraded.locator('#allTickets .ticket-entry.state-won').count(),2);
+  stage='final offline reopen';
+  // A fresh start without internet after the upgrade must also retain all tickets and results.
+  down=true;if(emulateOffline)await context.setOffline(true);
+  await upgraded.close();
+  const finalPage=await context.newPage();finalPage.on('pageerror',recordError);
+  await finalPage.goto(app);
+  await finalPage.locator('#appHome').waitFor({state:'visible'});
+  assert.equal(await finalPage.evaluate(()=>globalThis.__lotoscanCiRelease),'next');
+  assert.equal(await finalPage.evaluate(k=>localStorage.getItem(k),storageKey),manualSnapshot);
+  await finalPage.locator('#appNav button[data-screen="appWallet"]').click();
+  await finalPage.locator('#allTickets .ticket-entry.state-won').first().waitFor({timeout:60000});
+  assert.equal(await finalPage.locator('#allTickets .ticket-entry.state-won').count(),2);
+  assert.equal(await finalPage.locator('#allTickets .ticket-entry').count(),manualWallet.records.length);
+  console.log('OK atomic shell update, wallet unchanged, official results retained after offline reopening');
+  assert.deepEqual(errors,[]);
+  console.log('OK '+process.env.BROWSER+': shell offline, exact icons, results retained, pending save, reconnection and scope isolation');
+ }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
+})().catch(e=>{console.error(e);process.exitCode=1;});

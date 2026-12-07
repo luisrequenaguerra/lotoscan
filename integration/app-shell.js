@@ -8,7 +8,92 @@
  const nativeScreen=setPreviewScreen;
  let view='appHome',generation=0,editId=null,detailId=null,dirty=false,restored=null,busy=false,period='year',archive=null,activeReads=0;
  const national={}, sources=new Map();
- const REFRESH_MS=120000;
+ const REFRESH_MS=120000,TRANSPORT_COOLDOWN_MS=10000;
+ let transportRetryAt=0,leavingPage=false;
+ window.addEventListener('pagehide',()=>{leavingPage=true;});
+ window.addEventListener('pageshow',()=>{leavingPage=false;});
+ // Only public results are persisted, never ticket contents, images or QR data.
+ const PUBLIC_CACHE='lotoscan-preview-public-results-v1',MAX_PUBLIC_FILES=64,MAX_PUBLIC_CHARS=5000000;
+ const publicPath=p=>p==='datos/lotoscan/calendario_variable.json'||p==='datos/lotoscan/lnac/calendario.json'||p==='resultados/selae-interfaz.json'||p==='resultados/hipica-complementaria.json'||/^resultados\/lnac\/[A-Za-z0-9_-]+\.json$/.test(p);
+ const resultUrl=p=>new URL('../'+p,location.href).href;
+ // WebKit can evict window Cache Storage between documents. Keep an
+ // independent, bounded copy of validated public files in IndexedDB.
+ const PUBLIC_DB='lotoscan-preview-public-results-db-v1',PUBLIC_STORE='files';
+ // A stalled browser storage operation must not hold up the other copy.
+ function boundedStorage(work,ms=3000){
+  let timer;
+  return Promise.race([Promise.resolve().then(work).catch(()=>null),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),ms);})]).finally(()=>clearTimeout(timer));
+ }
+ function publicDb(mode,work){
+  return new Promise(resolve=>{
+   let db,done=false,value=null;
+   const finish=v=>{if(done)return;done=true;clearTimeout(timer);if(db)db.close();resolve(v);};
+   const timer=setTimeout(()=>finish(null),3000);
+   try{
+    if(!window.indexedDB){finish(null);return;}
+    const req=indexedDB.open(PUBLIC_DB,1);
+    req.onupgradeneeded=()=>{
+     const store=req.result.createObjectStore(PUBLIC_STORE,{keyPath:'url'});
+     store.createIndex('savedAt','savedAt');
+    };
+    req.onerror=()=>finish(null);req.onblocked=()=>finish(null);
+    req.onsuccess=()=>{
+     db=req.result;if(done){db.close();return;}
+     try{
+      const tx=db.transaction(PUBLIC_STORE,mode);
+      tx.oncomplete=()=>finish(value);tx.onabort=()=>finish(null);tx.onerror=()=>finish(null);
+      work(tx.objectStore(PUBLIC_STORE),v=>{value=v;});
+     }catch{finish(null);}
+    };
+   }catch{finish(null);}
+  });
+ }
+ function decodePublic(row,valid){
+  try{
+   if(typeof row?.body!=='string'||row.body.length>MAX_PUBLIC_CHARS)return null;
+   const data=JSON.parse(row.body);return valid(data)?{data,savedAt:Number(row.savedAt)||0}:null;
+  }catch{return null;}
+ }
+ async function cachedPublic(path,valid){
+  if(!publicPath(path))return null;
+  const url=resultUrl(path);
+  const fromDb=publicDb('readonly',(store,set)=>{const r=store.get(url);r.onsuccess=()=>set(r.result||null);});
+  const fromCache=boundedStorage(async()=>{
+   try{
+    if(!window.caches)return null;
+    const cache=await caches.open(PUBLIC_CACHE),response=await cache.match(url);
+    if(!response)return null;
+    return {body:await response.text(),savedAt:Date.parse(response.headers.get('X-LotoScan-Cached-At'))||0};
+   }catch{return null;}
+  });
+  const candidates=(await Promise.all([fromDb,fromCache])).map(row=>decodePublic(row,valid)).filter(Boolean);
+  candidates.sort((a,b)=>b.savedAt-a.savedAt);
+  return candidates[0]?.data??null;
+ }
+ async function persistPublic(path,data){
+  if(!publicPath(path))return;
+  try{
+   const body=JSON.stringify(data);if(body.length>MAX_PUBLIC_CHARS)return;
+   const url=resultUrl(path),savedAt=Date.now();
+   const toDb=publicDb('readwrite',(store,set)=>{
+    store.put({url,body,savedAt});
+    // Evict the oldest entries within the same transaction, never ticket data.
+    let count=0;const cursor=store.index('savedAt').openCursor(null,'prev');
+    cursor.onsuccess=()=>{const c=cursor.result;if(!c){set(true);return;}if(++count>MAX_PUBLIC_FILES)c.delete();c.continue();};
+   });
+   const toCache=boundedStorage(async()=>{
+    try{
+     if(!window.caches)return;
+     const cache=await caches.open(PUBLIC_CACHE);
+     await cache.put(url,new Response(body,{headers:{'Content-Type':'application/json','X-LotoScan-Cached-At':new Date(savedAt).toISOString()}}));
+     const keys=await cache.keys();
+     const excess=keys.length-MAX_PUBLIC_FILES;
+     if(excess>0)for(const key of keys.filter(k=>k.url!==url).slice(0,excess))await cache.delete(key);
+    }catch{/* An unavailable cache must not invalidate an official result. */}
+   });
+   await Promise.all([toDb,toCache]);
+  }catch{/* Storage denial or quota must never prevent using a valid result. */}
+ }
  let lastAuto=Date.now();
  const money=c=>euro.format(c/100),clone=x=>JSON.parse(JSON.stringify(x));
  const message=s=>{el('appNotice').textContent=s||'';};
@@ -151,19 +236,32 @@
  // Keep the last successfully downloaded snapshot on a transport failure.
  function readSource(path,valid){
   let entry=sources.get(path);
-  if(!entry){entry={checkedAt:-Infinity,value:null,promise:null,failed:false};sources.set(path,entry);}
+  if(!entry){entry={checkedAt:-Infinity,value:null,promise:null,failed:false,valid};sources.set(path,entry);}
   if(entry.promise)return entry.promise;
   if(Date.now()-entry.checkedAt<REFRESH_MS)return Promise.resolve(entry.value);
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
-  entry.promise=(async()=>{
+  entry.promise=Promise.resolve().then(async()=>{
+   let timer;
    try{
-    const response=await fetch('../'+path,{cache:'no-store',credentials:'omit',signal:controller.signal});
-    if(!response.ok)throw Error('Archivo no disponible');
-    const data=await response.json();if(!valid(data))throw Error('Archivo incompatible');
-    entry.value=data;entry.failed=false;
-   }catch{entry.failed=true;}finally{clearTimeout(timer);entry.checkedAt=Date.now();entry.promise=null;updateSourceNotice();}
+    if(navigator.onLine===false||Date.now()<transportRetryAt||leavingPage){entry.failed=true;}
+    else{
+     // Resolve transport failures as data immediately, rather than allowing
+     // rejected fetch promises to cross async boundaries during page teardown.
+     const controller=new AbortController();
+     const failed=()=>{transportRetryAt=Date.now()+TRANSPORT_COOLDOWN_MS;return null;};
+     const request=fetch('../'+path,{cache:'no-cache',credentials:'omit',signal:controller.signal}).then(response=>{
+      if(!response.ok)return null;
+      return response.json().then(data=>valid(data)?data:null,()=>null);
+     },failed).catch(()=>null);
+     const deadline=new Promise(resolve=>{timer=setTimeout(()=>{resolve(failed());controller.abort();},8000);});
+     const data=await Promise.race([request,deadline]);
+     entry.failed=data===null;
+     if(!entry.failed){entry.value=data;await persistPublic(path,data);}
+    }
+    if(entry.failed&&entry.value===null)entry.value=await cachedPublic(path,valid);
+   }catch{entry.failed=true;if(entry.value===null)entry.value=await cachedPublic(path,valid);}
+   finally{clearTimeout(timer);entry.checkedAt=Date.now();entry.promise=null;updateSourceNotice();}
    return entry.value;
-  })();
+  });
   return entry.promise;
  }
  const object=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
@@ -445,12 +543,12 @@
  window.renderTickets=()=>void refreshWallet();
  window.setBalancePeriod=value=>{period=value;void refreshBalance();};
  function expireSources(){for(const e of sources.values())if(!e.promise)e.checkedAt=-Infinity;}
- window.loadOfficialUi=()=>{expireSources();void refreshDraws();};
- function refreshVisible(force=false){
+ window.loadOfficialUi=()=>{transportRetryAt=0;expireSources();void refreshDraws();};
+ function refreshVisible(force=false,expire=force){
   if(document.visibilityState!=='visible'||dirty||busy||activeReads)return;
   if(!['appHome','appWallet','appDraws','appBalance','resultPanel'].includes(view)||view==='resultPanel'&&!detailId)return;
   if(!force&&(Date.now()-lastAuto<30000||![...sources.values()].some(e=>!e.promise&&Date.now()-e.checkedAt>=REFRESH_MS)))return;
-  lastAuto=Date.now();if(force)expireSources();
+  lastAuto=Date.now();if(expire)expireSources();
   if(view==='appHome')void refreshHome();
   else if(view==='appWallet')void refreshWallet(true);
   else if(view==='appDraws')void refreshDraws(true);
@@ -460,7 +558,22 @@
  window.addEventListener('focus',()=>refreshVisible());
  document.addEventListener('visibilitychange',()=>refreshVisible());
  window.addEventListener('offline',updateSourceNotice);
- window.addEventListener('online',()=>{updateSourceNotice();refreshVisible(true);});
+ let reconnecting=null;
+ window.addEventListener('online',()=>{
+  transportRetryAt=0;updateSourceNotice();if(reconnecting)return;
+  // Revalidate all public files previously consulted, even if the user
+  // is currently viewing only one game or is in the middle of a draft.
+  expireSources();
+  const prior=[...sources.entries()];
+  reconnecting=(async()=>{
+   for(let i=0;i<prior.length;i+=4)await Promise.all(prior.slice(i,i+4).map(async([path,entry])=>{
+    if(entry.promise){await entry.promise;if(entry.failed)entry.checkedAt=-Infinity;}
+    return readSource(path,entry.valid);
+   }));
+  })().catch(()=>{}).finally(()=>{
+   reconnecting=null;updateSourceNotice();refreshVisible(true,false);
+  });
+ });
  setInterval(()=>refreshVisible(),30000);
  el('gameFormsBack').onclick=()=>navigate(gameFormsOrigin);
  ui.renderGames();
@@ -483,4 +596,8 @@
  el('appExport').onclick=()=>{try{const w=W.read(localStorage).wallet;if(w.records.some(x=>x.kind==='legacy')&&!window.confirm('La copia conserva todos los campos originales, incluidos posibles códigos privados. Guárdala solo en tu dispositivo. ¿Exportar?'))return;const url=URL.createObjectURL(new Blob([JSON.stringify(service().exportBackup(w))],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='lotoscan-integracion-'+keyDate()+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);}catch(e){message(e.message);}};
  window.addEventListener('storage',e=>{if(e.key===W.KEY){if(view==='appWallet')void refreshWallet();else if(view==='appBalance')void refreshBalance();else if(view==='appHome')refreshHome();else message('La cartera cambió en otra pestaña. Se comprobará antes de guardar.');}});
  setPreviewScreen('appHome');updateSourceNotice();void refreshHome();
+ // Scope is strictly the experimental application, not the production root.
+ if('serviceWorker' in navigator&&location.pathname.includes('/integracion-app/')){
+  navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}).catch(()=>{/* Optional offline capability. */});
+ }
 })();

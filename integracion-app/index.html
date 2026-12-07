@@ -1852,7 +1852,7 @@ let scanSequence=0,qrLibraryPromise=null,qrReceipt=null;
 function loadPreviewQR(){
  if(typeof window.jsQR==='function')return Promise.resolve(window.jsQR);
  if(!qrLibraryPromise)qrLibraryPromise=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';script.referrerPolicy='no-referrer';
+  const script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';script.crossOrigin='anonymous';script.referrerPolicy='no-referrer';
   const timer=setTimeout(()=>{script.remove();reject(Error('Tiempo de carga del lector agotado'));},12000);
   script.onload=()=>{clearTimeout(timer);if(typeof window.jsQR==='function')resolve(window.jsQR);else reject(Error('Lector no disponible'));};
   script.onerror=()=>{clearTimeout(timer);script.remove();reject(Error('No se pudo cargar el lector'));};document.head.appendChild(script);
@@ -1863,7 +1863,7 @@ let barcodeLibraryPromise=null;
 function loadPreviewBarcode(){
  if(window.ZXing?.MultiFormatReader)return Promise.resolve(window.ZXing);
  if(!barcodeLibraryPromise)barcodeLibraryPromise=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';script.referrerPolicy='no-referrer';
+  const script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';script.crossOrigin='anonymous';script.referrerPolicy='no-referrer';
   const timer=setTimeout(()=>{script.remove();reject(Error('Lector de barras no disponible'));},12000);
   script.onload=()=>{clearTimeout(timer);if(window.ZXing?.MultiFormatReader)resolve(window.ZXing);else reject(Error('Lector de barras no disponible'));};
   script.onerror=()=>{clearTimeout(timer);script.remove();reject(Error('No se pudo cargar el lector de barras'));};document.head.appendChild(script);
