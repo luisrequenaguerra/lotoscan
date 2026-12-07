@@ -11,7 +11,7 @@
  const REFRESH_MS=120000;
  // Only public results are persisted, never ticket contents, images or QR data.
  const PUBLIC_CACHE='lotoscan-preview-public-results-v1',MAX_PUBLIC_FILES=64,MAX_PUBLIC_CHARS=5000000;
- const publicPath=p=>p==='resultados/selae-interfaz.json'||p==='resultados/hipica-complementaria.json'||/^resultados\/lnac\/[A-Za-z0-9_-]+\.json$/.test(p);
+ const publicPath=p=>p==='datos/lotoscan/calendario_variable.json'||p==='datos/lotoscan/lnac/calendario.json'||p==='resultados/selae-interfaz.json'||p==='resultados/hipica-complementaria.json'||/^resultados\/lnac\/[A-Za-z0-9_-]+\.json$/.test(p);
  const resultUrl=p=>new URL('../'+p,location.href).href;
  async function cachedPublic(path,valid){
   if(!publicPath(path)||!window.caches)return null;
@@ -219,6 +219,14 @@
  }
  // The preview summary also looks up National tariffs. Share the same cache
  // with the integrated wallet rather than keeping two independent manifests.
+ window.loadCalendarSources=async game=>{
+  if(game==='loteria_nacional'){
+   const [manifest,national]=await Promise.all([getManifest(),readSource('datos/lotoscan/lnac/calendario.json',d=>object(d?.draws)&&Object.values(d.draws).every(x=>object(x)&&LotoScanRules.dateOf(x.date)))]);
+   return {manifest,national};
+  }
+  const [,variable]=await Promise.all([getHistory().catch(()=>{}),readSource('datos/lotoscan/calendario_variable.json',d=>Array.isArray(d?.jornadas)&&d.jornadas.every(x=>object(x)&&typeof x.game_id==='string'))]);
+  return {variable};
+ };
  loadHistory=getHistory;
  loadHipica=getArchive;
  loadNational=async date=>getNational(date,await getManifest());
