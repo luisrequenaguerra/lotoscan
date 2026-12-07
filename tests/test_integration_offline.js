@@ -310,19 +310,27 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   await manualCold.close();
   // Wait from the existing *uncontrolled* outside page, so opening the
   // next app document cannot race the activation or keep the old worker alive.
-  await outside.waitForFunction(async ({app,version,shellPrefix})=>{
+  const checkActivatedShell=async ({app,version,shellPrefix,production})=>{
    const r=await navigator.serviceWorker.getRegistration(app);
-   const keys=await caches.keys();
-   return r?.active?.state==='activated'&&!r.waiting&&!r.installing&&keys.includes(shellPrefix+version)&&keys.filter(k=>k.startsWith(shellPrefix)).length===1;
-  },{app,version:nextVersion,shellPrefix},{timeout:30000});
-  const newCache=await outside.evaluate(async ({app,version,shellPrefix,production})=>{
-   const c=await caches.open(shellPrefix+version);
-   return {
-    html:(await (await c.match(new URL('index.html',app).href)).text()).includes('name="lotoscan-ci-release"'),
-    script:(await (await c.match(new URL((production?'./':'../')+'integration/app-shell.js',app).href)).text()).includes('__lotoscanCiRelease')
-   };
-  },{app,version:nextVersion,shellPrefix,production});
-  assert.deepEqual(newCache,{html:true,script:true},'new cache must contain the newly published files');
+   const keys=await caches.keys(),name=shellPrefix+version;
+   if(r?.active?.state!=='activated'||r.waiting||r.installing||!keys.includes(name)||keys.filter(k=>k.startsWith(shellPrefix)).length!==1)return false;
+   const c=await caches.open(name);
+   const html=await c.match(new URL('index.html',app).href);
+   const script=await c.match(new URL((production?'./':'../')+'integration/app-shell.js',app).href);
+   if(!html||!script)return false;
+   return (await html.text()).includes('name="lotoscan-ci-release"')&&(await script.text()).includes('__lotoscanCiRelease');
+  };
+  try{
+   await outside.waitForFunction(checkActivatedShell,{app,version:nextVersion,shellPrefix,production},{timeout:30000,polling:250});
+  }catch(e){
+   console.error('Activated shell diagnostics',await outside.evaluate(async ({app,shellPrefix})=>{
+    const r=await navigator.serviceWorker.getRegistration(app),keys=await caches.keys();
+    return {active:r?.active?.state,waiting:r?.waiting?.state,installing:r?.installing?.state,caches:await Promise.all(keys.filter(k=>k.startsWith(shellPrefix)).map(async k=>({name:k,files:(await (await caches.open(k)).keys()).map(q=>q.url)})))};
+   },{app,shellPrefix}).catch(e=>({error:String(e)})));
+   throw e;
+  }
+  // This is a strict content assertion, not a retry of the entire test.
+  assert.equal(await outside.evaluate(checkActivatedShell,{app,version:nextVersion,shellPrefix,production}),true,'Activated cache must contain both new assets');
   const upgraded=await context.newPage();upgraded.on('pageerror',recordError);
   await upgraded.goto(app);
   await upgraded.locator('#appHome').waitFor({state:'visible'});
