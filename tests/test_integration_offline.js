@@ -136,7 +136,12 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   await cold.locator('#drawsLatestList').getByText('Euromillones',{exact:true}).waitFor();
   await cold.locator('#appNav button[data-screen="appBalance"]').click();
   await cold.locator('#appBalance button[data-period="all"]').click();
-  await cold.locator('#balanceContent .balance-stat').first().getByText('1',{exact:true}).waitFor();
+  try{
+   await cold.locator('#balanceContent .balance-stat').first().getByText('1',{exact:true}).waitFor();
+  }catch(e){
+   console.error('Offline balance diagnostics',await cold.evaluate(()=>({screenVisible:!document.querySelector('#appBalance').hidden,period:document.querySelector('.balance-filters [aria-pressed="true"]')?.dataset.period,statCount:document.querySelectorAll('#balanceContent .balance-stat').length,firstValue:document.querySelector('#balanceContent .balance-stat strong')?.textContent,loading:document.querySelector('#balanceContent').textContent==='Calculando…'})),errors);
+   throw e;
+  }
   // Save a future ticket offline, keeping it pending rather than guessing a result.
   await cold.locator('#appNav button[data-screen="scanPanel"]').click();
   await cold.evaluate(r=>{if(!applyRecognizedQR({status:'review',receipt:r},revision))throw Error('fixture rejected');},{...receipt,drawDate:'2027-01-03',drawCode:null});
@@ -232,6 +237,48 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   await manualCold.locator('#appHome').waitFor({state:'visible'});
   assert.equal(await manualCold.evaluate(k=>localStorage.getItem(k),storageKey),manualSnapshot);
   console.log('OK all ten manual forms saved offline and survived reopening');
+  // Export using the real button. Transfer the downloaded file to a clean
+  // browser context (a different device), with no pre-existing wallet.
+  down=false;if(emulateOffline)await context.setOffline(false);
+  await manualCold.locator('#appNav button[data-screen="appWallet"]').click();
+  const downloadEvent=manualCold.waitForEvent('download');
+  await manualCold.locator('#appExport').click();
+  const download=await downloadEvent,downloadPath=await download.path();
+  const backup=JSON.parse(fs.readFileSync(downloadPath,'utf8'));
+  assert.equal(backup.format,'lotoscan-integration-backup');
+  assert.deepEqual(backup.wallet,manualWallet);
+  const target=await browser.newContext({viewport:{width:414,height:896},isMobile:true,hasTouch:true,deviceScaleFactor:2});
+  try{
+   const restored=await target.newPage();restored.on('pageerror',e=>errors.push(e.message));restored.on('dialog',d=>d.accept());
+   await restored.goto(app);await restored.locator('#appHome').waitFor({state:'visible'});
+   await restored.waitForFunction(()=>!!navigator.serviceWorker.controller);
+   assert.equal(await restored.evaluate(k=>localStorage.getItem(k),storageKey),null);
+   await restored.locator('#appNav button[data-screen="appWallet"]').click();
+   // Seed a subset via the same import UI, then merge the full backup offline.
+   const put=async(raw)=>restored.locator('#appImportFile').setInputFiles({name:'lotoscan-prueba.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(raw))});
+   await put({...backup,wallet:{...backup.wallet,records:backup.wallet.records.slice(0,1)}});
+   await restored.locator('#appNotice').getByText(/Copia importada: 1 añadidos/).waitFor();
+   down=true;if(emulateOffline)await target.setOffline(true);
+   await put(backup);
+   await restored.locator('#appNotice').getByText(/Copia importada: 12 añadidos/).waitFor({timeout:90000});
+   const restoredRaw=await restored.evaluate(k=>localStorage.getItem(k),storageKey);
+   assert.deepEqual(JSON.parse(restoredRaw),manualWallet);
+   await put(backup);
+   await restored.locator('#appNotice').getByText(/La copia ya está en tu cartera/).waitFor({timeout:90000});
+   assert.equal(await restored.evaluate(k=>localStorage.getItem(k),storageKey),restoredRaw);
+   // A valid but conflicting version of the same ID must be rejected.
+   const conflict=JSON.parse(JSON.stringify(backup));
+   conflict.wallet.records[0].createdAt='2020-01-01T00:00:00.000Z';
+   await put(conflict);
+   await restored.locator('#appNotice').getByText(/mismo identificador y datos diferentes/).waitFor();
+   assert.equal(await restored.evaluate(k=>localStorage.getItem(k),storageKey),restoredRaw);
+   await put({format:'lotoscan-integration-backup',version:999});
+   await restored.locator('#appNotice').getByText(/Copia no compatible/).waitFor();
+   assert.equal(await restored.evaluate(k=>localStorage.getItem(k),storageKey),restoredRaw);
+   await restored.reload();await restored.locator('#appHome').waitFor({state:'visible'});
+   assert.equal(await restored.evaluate(k=>localStorage.getItem(k),storageKey),restoredRaw);
+   console.log('OK backup download, independent-device offline merge, duplicate and conflict protection');
+  }finally{await target.close();down=false;}
   // Simulate publishing a new version while an old document is open.
   // The actual worker installs the new shell atomically, without skipWaiting.
   down=false;if(emulateOffline)await context.setOffline(false);
