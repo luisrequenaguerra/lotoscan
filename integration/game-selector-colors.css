@@ -1,0 +1,18 @@
+/* Identidad cromática de los selectores: mismos tonos que Sorteos.
+   Los nombres permanecen oscuros; los colores nunca sustituyen al texto. */
+[data-game-color="LAQU"]{--game-accent:#a95755;--game-tint:#f5e9e5;--game-border:#dbb7b4;--game-pressed:#ebd7d3}
+[data-game-color="QUPL"]{--game-accent:#c6a23f;--game-tint:#f8f2e3;--game-border:#e7d7ab;--game-pressed:#f2e8ce}
+[data-game-color="EMIL"]{--game-accent:#172c65;--game-tint:#e3e4e7;--game-border:#9ea5bb;--game-pressed:#cacdd7}
+[data-game-color="LAPR"]{--game-accent:#368058;--game-tint:#e7eee6;--game-border:#abc9b5;--game-pressed:#d1e0d4}
+[data-game-color="BONO"]{--game-accent:#7a853f;--game-tint:#efefe3;--game-border:#c7cbab;--game-pressed:#e0e1ce}
+[data-game-color="ELGR"]{--game-accent:#bd5652;--game-tint:#f7e9e5;--game-border:#e3b7b3;--game-pressed:#f0d7d3}
+[data-game-color="EDMS"]{--game-accent:#71509a;--game-tint:#eee8ee;--game-border:#c3b4d1;--game-pressed:#ded5e3}
+[data-game-color="LOTU"]{--game-accent:#bb7c4b;--game-tint:#f7eee4;--game-border:#e2c7b0;--game-pressed:#efdfd1}
+[data-game-color="LNAC"]{--game-accent:#326b9e;--game-tint:#e6ebee;--game-border:#a9c0d3;--game-pressed:#d0dbe4}
+[data-game-color="QGOL"]{--game-accent:#75836a;--game-tint:#eeeee8;--game-border:#c5cabd;--game-pressed:#dfe1d8}
+:is(#manualGames,#gameChooser) .scan-manual-tile[data-game-color]{background:var(--game-tint);border-color:var(--game-border);color:#343b31}
+:is(#manualGames,#gameChooser) .scan-manual-tile[data-game-color] .scan-manual-icon{color:var(--game-accent);flex-shrink:0}
+:is(#manualGames,#gameChooser) .scan-manual-tile[data-game-color] strong{color:#343b31}
+:is(#manualGames,#gameChooser) .scan-manual-tile[data-game-color]:active:not(:disabled){background:var(--game-pressed)}
+:is(#manualGames,#gameChooser) .scan-manual-tile[data-game-color]:focus-visible{outline:2px solid #343b31;outline-offset:2px}
+:is(#manualGames,#gameChooser) [data-game-color="LAQU"] .scan-manual-icon{width:auto;max-width:100%;font-size:20px;letter-spacing:-.06em;white-space:nowrap}

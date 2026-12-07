@@ -24,6 +24,25 @@ const server=http.createServer((req,res)=>{
      await page.goto(origin+'/'+dir+'/index.html',{waitUntil:'domcontentloaded'});
      await page.waitForFunction(()=>typeof renderQuintupleResult==='function');
      await page.evaluate(({games,hipica})=>{OFFICIAL_DRAWS_UI=games;mergeHipicaArchive(hipica,games);},{games,hipica});
+     // Shared palette: verify all ten tiles in both entry paths, at mobile widths.
+     const expected={LNAC:'#326b9e',BONO:'#7a853f',LAPR:'#368058',EMIL:'#172c65',ELGR:'#bd5652',EDMS:'#71509a',LAQU:'#a95755',QGOL:'#75836a',LOTU:'#bb7c4b',QUPL:'#c6a23f'};
+     for(const selector of dir==='integracion-app'?['#manualGames','#gameChooser']:['#manualGames']){
+      await page.evaluate(sel=>{if(sel==='#manualGames'){setPreviewScreen('scanPanel');el('manualGames').hidden=false;}else setPreviewScreen('appGameForms');},selector);
+      for(const width of [414,375,320]){
+       await page.setViewportSize({width,height:896});
+       const result=await page.evaluate(sel=>Array.from(document.querySelectorAll(sel+' .scan-manual-tile'),b=>{
+        const icon=b.querySelector('.scan-manual-icon'),r=b.getBoundingClientRect(),i=icon.getBoundingClientRect(),s=getComputedStyle(b),t=getComputedStyle(b.querySelector('strong'));
+        return {code:b.dataset.gameColor,accent:s.getPropertyValue('--game-accent').trim(),icon:getComputedStyle(icon).color,background:s.backgroundColor,border:s.borderTopColor,text:t.color,overflow:i.left<r.left-1||i.right>r.right+1||b.scrollWidth>b.clientWidth+2,wrap:getComputedStyle(icon).whiteSpace,visible:r.width>0&&r.height>0};
+       }),selector);
+       const rgb=hex=>'rgb('+[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)).join(', ')+')';
+       assert.equal(result.length,10);
+       assert.equal(new Set(result.map(x=>x.code)).size,10);
+       for(const row of result){assert.equal(row.accent,expected[row.code]);assert.equal(row.icon,rgb(expected[row.code]));assert.equal(row.text,'rgb(52, 59, 49)');assert.notEqual(row.background,'rgb(255, 253, 249)');assert.notEqual(row.background,row.border);assert.equal(row.overflow,false);assert.equal(row.visible,true);if(row.code==='LAQU')assert.equal(row.wrap,'nowrap');}
+       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+      }
+      console.log(name+' '+dir+' '+selector+': ten colors match Sorteos at 414/375/320 px');
+     }
+     await page.setViewportSize({width:414,height:896});
      const render=async(r,result)=>page.evaluate(({r,result})=>{renderQuintupleResult(r,result);setPreviewScreen('resultPanel');},{r,result});
      const receipt=mk([1,5,7,10,2,1]);
      await render(receipt,engine.check(receipt));
