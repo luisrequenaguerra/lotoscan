@@ -75,7 +75,10 @@ def maintenance(root,now,fetch,extractor=extract_bytes):
     if changed:save()
     events=[]
     last=state.get("pdf_intento")
-    if not last or (today-dt.date.fromisoformat(last)).days>=7:
+    # Retry a failed weekly refresh no earlier than the next local day;
+    # after a successful refresh, wait seven days. Preserve old confirmed rows.
+    wait_days=7 if state.get("pdf_estado")=="candidatos" else 1
+    if not last or (today-dt.date.fromisoformat(last)).days>=wait_days:
         # fetch returns no actual attempt when budget/circuit prevents dispatch.
         def intent():
             state["pdf_intento"]=str(today);state["pdf_estado"]="pendiente";save()
@@ -92,6 +95,12 @@ def maintenance(root,now,fetch,extractor=extract_bytes):
                 for game in sorted(SPORTS):
                     listed=[r for r in fresh_rows if r["game_id"]==game]
                     if not listed:raise ValueError("missing sports coverage")
+                    listed=sorted(listed,key=lambda r:r["inicio"])
+                    # A clean OCR parse alone does not establish a continuous
+                    # list: an omitted page/jornada must leave fallback active.
+                    if any(b["jornada"]!=a["jornada"]+1 or b["inicio"]<=a["inicio"]
+                           for a,b in zip(listed,listed[1:])):
+                        raise ValueError("non-contiguous sports calendar")
                     coverage[game]={"inicio":min(r["inicio"] for r in listed),"fin":max(r["fin"] for r in listed)}
                 rows=revised
                 state.update(pdf_valido=str(today),cobertura=coverage,pdf_sha256=meta.get("sha256"))

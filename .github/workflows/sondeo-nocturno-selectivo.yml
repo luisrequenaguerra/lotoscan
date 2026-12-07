@@ -7,6 +7,7 @@ on:
       - 'scripts/test_control_global_workflows.py'
       - 'scripts/calendario_deportivo_v2.py'
       - '.github/workflows/calendario-deportivo-v2.yml'
+      - '.github/workflows/resultados-deportivos-v2.yml'
       - '.github/workflows/sondeo-nocturno-selectivo.yml'
   workflow_dispatch:
     inputs:
@@ -29,8 +30,6 @@ on:
     - cron: '7 23 * * *'
     # Morning recovery only, Madrid 08:00-10:30; one attempt per draw.
     - cron: '7 6-9 * * *'
-    # Only confirmed sports slots outside general windows; Madrid filters in planner.
-    - cron: '17,47 10-17,0-2 * * *'
 permissions:
   contents: write
 env:
@@ -61,6 +60,12 @@ jobs:
           sudo unshare --net -- /usr/bin/python3 -B scripts/produccion_sondeo_v2.py --output "$RUNNER_TEMP/plan-v2" --solo-plan --at '2026-12-05T08:07:00+01:00'
           git diff --exit-code
           test -z "$(git status --porcelain)"
+      - name: Verify native Python OCR dependencies (no SELAE)
+        run: |
+          /usr/bin/python3 -m venv "$RUNNER_TEMP/ocr"
+          "$RUNNER_TEMP/ocr/bin/python" -m pip install pymupdf numpy pillow
+          "$RUNNER_TEMP/ocr/bin/python" -c 'import fitz,numpy,PIL; print("OCR dependencies OK")'
+          command -v tesseract && tesseract --list-langs
   sondeo:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest

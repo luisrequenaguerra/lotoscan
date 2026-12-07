@@ -2,10 +2,16 @@
 import datetime as dt
 import json
 import unittest
+import tempfile
+from unittest.mock import patch
+from urllib.error import HTTPError
+import io
 from pathlib import Path
 from planificador_sondeo_v2 import plan,TZ,migrate
 from preparar_calendario_inicial import seed
-from calendario_deportivo_v2 import suppress_fallback,protected_fetch
+from calendario_deportivo_v2 import suppress_fallback,protected_fetch,maintenance,CALENDAR,load_registry
+from mantener_calendario_variable import PDF
+from produccion_sondeo_v2 import make_plan,STATE
 from calendario_deportivo import confirm
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -39,5 +45,54 @@ class SportsCalendar(unittest.TestCase):
         row=next(r for r in seed()["jornadas"] if r["game_id"]=="LAQU" and r["inicio"]=="2026-12-02")
         confirmed=confirm(row,raw["responses"]["LAQU"],"2026-12-02",dt.datetime.fromisoformat(raw["observed_at"]))
         self.assertEqual(confirmed["consulta_desde"],"2026-12-03T23:30:00+01:00")
+
+    def test_supplemental_does_not_duplicate_general(self):
+        for hour in (8,20):
+            now=dt.datetime(2026,12,7,hour,7,tzinfo=TZ)
+            p,_,_=make_plan(ROOT,now,sports_only=True)
+            self.assertEqual(p["targets"],[])
+            self.assertEqual(p["fallback"],[])
+    def test_persistent_maintenance_and_no_repeat(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);now=dt.datetime(2026,12,7,11,30,tzinfo=TZ)
+            seen=[]
+            def fake_fetch(endpoint,intent):
+                intent()
+                persisted=json.loads((root/CALENDAR).read_text())
+                seen.append(endpoint)
+                if endpoint==PDF:
+                    self.assertEqual(persisted["mantenimiento"]["pdf_intento"],"2026-12-07")
+                    return b"%PDF-1.0",{"http":200,"attempts":1,"sha256":"a"*64}
+                return b"[]",{"http":200,"attempts":1}
+            extracted={"incidencias":[],"jornadas":[
+                {"game_id":r["game_id"],"jornada":r["jornada"],"inicio":r["inicio"],"fin":r["fin"]}
+                for r in seed()["jornadas"] if r["game_id"] in ("LAQU","QGOL")]}
+            with patch("produccion_sondeo_v2.persist_control"):
+                events=maintenance(root,now,fake_fetch,lambda raw:extracted)
+                self.assertEqual(len(events),3)
+                self.assertEqual(load_registry(root)["mantenimiento"]["pdf_estado"],"candidatos")
+                again=maintenance(root,now+dt.timedelta(hours=1),fake_fetch,lambda raw:extracted)
+                self.assertEqual(again,[])
+                self.assertEqual(len(seen),3)
+    def test_protected_fetch_persists_block(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);(root/STATE).parent.mkdir(parents=True)
+            (root/STATE).write_text(json.dumps({"last":0,"until":0,"reservations_v2":[]}))
+            events=[];now=1796639400
+            def opener(request,timeout):
+                self.assertGreater(json.loads((root/STATE).read_text())["until"],now)
+                self.assertEqual(events,["reserved","intent"])
+                raise HTTPError(request.full_url,403,"Forbidden",{"Retry-After":"7200"},io.BytesIO(b""))
+            def persist(root,msg,paths):
+                events.append("reserved" if "reserve" in msg else "settled")
+            with patch("produccion_sondeo_v2.fresh"),patch("produccion_sondeo_v2.persist_control",side_effect=persist):
+                fetch=protected_fetch(root,lambda:now,lambda n:None,opener)
+                raw,meta=fetch(PDF,lambda:events.append("intent"))
+                self.assertIsNone(raw);self.assertEqual(meta["http"],403)
+                self.assertEqual(events,["reserved","intent","settled"])
+                self.assertGreaterEqual(json.loads((root/STATE).read_text())["until"],now+7200)
+                raw,meta=fetch(PDF,lambda:self.fail("blocked intent"))
+                self.assertEqual(meta["state"],"circuit_open")
+                self.assertEqual(meta["attempts"],0)
 
 if __name__=="__main__":unittest.main()

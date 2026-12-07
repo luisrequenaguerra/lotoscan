@@ -1,0 +1,39 @@
+name: LotoScan - Resultados deportivos V2
+on:
+  schedule:
+    # Afternoon and late night, including summer and winter offsets.
+    # The same V2 planner excludes the general morning/night windows.
+    - cron: '17 10-17 * * *'
+    - cron: '17,47 0-2 * * *'
+permissions:
+  contents: write
+env:
+  LOTOSCAN_HTTP_STATE: datos/lotoscan/control_http/estado.json
+  LOTOSCAN_PENDING_STATE: datos/lotoscan/sondeo_pendientes.json
+concurrency:
+  group: lotoscan-historico-oficial
+  cancel-in-progress: false
+jobs:
+  deportivos:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - name: Require native Python 3.14.4
+        run: /usr/bin/python3 -c 'import sys; print(sys.version); assert sys.version_info[:3] == (3, 14, 4)'
+      - name: Configure Git
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+      - name: Run existing V2 only for confirmed sports slots
+        run: /usr/bin/python3 -B scripts/produccion_sondeo_v2.py --solo-deportivos --output "$RUNNER_TEMP/deportivos"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: lotoscan-deportivos-v2
+          path: ${{ runner.temp }}/deportivos/
+          if-no-files-found: warn
+          retention-days: 14

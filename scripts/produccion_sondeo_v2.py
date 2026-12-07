@@ -49,7 +49,7 @@ def persist_control(root,message,paths=(STATE,LEDGER)):
 def within_window(now):
     return window(now)!="closed"
 
-def make_plan(root,now,force=False,limit=9):
+def make_plan(root,now,force=False,limit=9,sports_only=False):
     root=Path(root)
     now=now.astimezone(TZ)
     legacy=read(root/LEGACY)
@@ -69,6 +69,14 @@ def make_plan(root,now,force=False,limit=9):
     control=read(root/STATE)
     until=dt.datetime.fromtimestamp(control["until"],TZ)
     p=plan(now,records,rows,completed,historical,until,limit,force=force)
+    if sports_only:
+        # Supplemental runner never duplicates the general window and
+        # only acts on confirmed sports schedules; use the same ledger.
+        confirmed={(r["game_id"],r["fecha_sorteo"]) for r in rows
+                   if r["game_id"] in ("LAQU","QGOL") and r["estado"]=="horarios_confirmados"}
+        eligible=[k for k in p["targets"]+p["deferred"] if k in confirmed] if window(now)=="closed" else []
+        p["targets"]=eligible[:limit];p["deferred"]=eligible[limit:];p["fallback"]=[]
+        return p,expected,completed
     # Calendar confirmations are not yet a complete rolling calendar.
     # Preserve same-day coverage of all four variable games with at most
     # two unconfirmed checks (20:00 and 22:30), never speculative past dates.
@@ -105,7 +113,7 @@ def summary_plan(p):
             "held":[{"game":g,"date":day,"reason":v} for (g,day),v in sorted(p["held"].items())]}
 
 def run_cycle(root,out,*,force=False,read_only=False,plan_only=False,at=None,
-              clock=time.time,sleep=time.sleep,opener=open_once,limit=9):
+              clock=time.time,sleep=time.sleep,opener=open_once,limit=9,sports_only=False):
     root=Path(root).resolve();out=Path(out).resolve()
     if out==root or root in out.parents:raise ValueError("output must be outside checkout")
     out.mkdir(parents=True,exist_ok=True)
@@ -116,12 +124,12 @@ def run_cycle(root,out,*,force=False,read_only=False,plan_only=False,at=None,
     def report_now():write_json(out/"informe.json",report)
     report_now()
     if not plan_only:fresh(root)
-    p,expected,completed=make_plan(root,now,force,limit)
+    p,expected,completed=make_plan(root,now,force,limit,sports_only=sports_only)
     records=p["records"]
     report.update(summary_plan(p),window=window(now),draw_day=draw_day(now).isoformat())
     if plan_only:
         report["state"]="plan_only";report_now();return report
-    if not (force or within_window(now) or p["targets"]):
+    if not (force or within_window(now) or p["targets"]) or sports_only and window(now)!="closed":
         report["state"]="outside_window";report_now();return report
     if audit(root/HISTORY)["errores"] or build(root)!=read(root/INTERFACE):
         raise RuntimeError("baseline audit/export mismatch")
@@ -245,11 +253,13 @@ def main():
     parser.add_argument("--forzar",action="store_true")
     parser.add_argument("--solo-lectura",action="store_true")
     parser.add_argument("--solo-plan",action="store_true")
+    parser.add_argument("--solo-deportivos",action="store_true",help="Only confirmed sports slots outside general windows")
     parser.add_argument("--at",help="ISO timestamp, only with --solo-plan")
     a=parser.parse_args()
     if a.at and not a.solo_plan:parser.error("--at is plan-only")
     report=run_cycle(a.root,a.output,force=a.forzar,read_only=a.solo_lectura,
-                     plan_only=a.solo_plan,at=dt.datetime.fromisoformat(a.at) if a.at else None)
+                     plan_only=a.solo_plan,at=dt.datetime.fromisoformat(a.at) if a.at else None,
+                     sports_only=a.solo_deportivos)
     print("V2_SUMMARY",json.dumps(report,ensure_ascii=False),flush=True)
     if report["state"] in ("access_denied","transport_error"):raise SystemExit(2)
 
