@@ -37,6 +37,24 @@ const confirm=(r,...extra)=>{for(const k of ['game','drawDate','modality','selec
 const replace=(win,hits,max,excluded=[])=>win.slice(0,hits).concat(Array.from({length:max},(_,i)=>i+1).filter(n=>!win.includes(n)&&!excluded.includes(n)).slice(0,win.length-hits));
 const join=a=>a.join(' '),row=(d,n)=>d.prizes.filter(p=>p.product===d.draw.game_id)[n-1];
 const other=(x,min,max)=>x===max?min:x+1;
+// Official SELAE notes independently confirm accumulation and zero-payment
+// rules. Never infer a zero award from a missing or invalid amount.
+// Quiniela 02/12/26: 13,286.41 + 3,657.33 = 16,943.74 EUR.
+// https://www.loteriasyapuestas.es/f/loterias/documentos/Quiniela/Notas%20de%20prensa/NOTA_DE_PRENSA_LA_QUINIELA_02_12_26.pdf
+// Quinigol 25/11/26: 49,598 two-hit entries, no payment under rule 7.6.
+// https://www.loteriasyapuestas.es/f/loterias/documentos/El%20Quinigol/Notas%20de%20prensa/NOTA_DE_PRENSA_EL_QUINIGOL_25_11_26.pdf
+function publishedCents(d,n){
+ const p=row(d,n);assert(p&&/^\d+(?:\.\d{1,2})?$/.test(String(p.amount_eur))&&/^\d+$/.test(String(p.winners)),'Missing official prize row');
+ return cents(Number(p.amount_eur));
+}
+function sportsExpected(d,categories){
+ if(!categories.length)return definitive(0,false);
+ return definitive(categories.reduce((sum,n)=>sum+publishedCents(d,n),0)/100);
+}
+assert.equal(sportsExpected(games.LAQU['2026-12-02'],[1,2]).prize,16943.74);
+assert.equal(sportsExpected(games.LAQU['2026-12-02'],[5]).prize,0);
+assert.equal(sportsExpected(games.LAQU['2026-12-02'],[6]).prize,0);
+assert.equal(sportsExpected(games.QGOL['2026-11-25'],[5]).prize,0);
 for(const [code,game] of Object.entries(names)){
  const draws=Object.entries(games[code]).filter(([date,d])=>date.startsWith('2026-')&&d.source?.provider==='SELAE'&&Array.isArray(d.issues)&&d.issues.every(i=>code==='LOTU'&&i==='lototurf_C_R_semantics_pending_validation')).sort(([a],[b])=>b.localeCompare(a));
  // Use the latest twelve validated snapshots per game, including all ordinary
@@ -96,14 +114,25 @@ for(const [code,game] of Object.entries(names)){
    for(let h=0;h<=14;h++){
     const col=signs.map((v,i)=>i<h?v:losing[i]);
     const r={...b,modality:'several',columns:[col,losing],pleno,elige:null,marked:[],conditions:{},jornada:'',season:''};
-    check(code,r,old(r,[col.join(''),losing.join('')],pleno.join('-')),'legacy');
+    const previous=old(r,[col.join(''),losing.join('')],pleno.join('-'));
+    const categories=h===14?[1,2]:h>=10?[16-h]:[];
+    const expected=sportsExpected(d,categories);
+    // Norm 7.5/7.6: 11/10-hit categories may explicitly pay zero;
+    // Pleno al 15 adds to (rather than replaces) the 14-hit category.
+    const zeroWithWinners=categories.some(n=>[5,6].includes(n)&&publishedCents(d,n)===0&&Number(row(d,n).winners)>0);
+    if(h===14||zeroWithWinners)check(code,r,expected,h===14?'Pleno al 15 + 14 hits':'official nonpayable category');
+    else{assert.equal(previous.state,expected.state);assert.equal(cents(previous.prize),cents(expected.prize));check(code,r,previous,'legacy');}
    }
   }else if(code==='QGOL'){
    const win=w.quinigol_scores.map(x=>String(x).replace(/-/g,''));
    for(let h=0;h<=6;h++){
     const col=win.map((v,i)=>[i<h?v:v==='00'?'11':'00']);
     const r={...b,columns:[col],jornada:'',season:''};
-    check(code,r,old(r,[col.map(x=>x[0].split('').join('-')).join(', ')],''),'legacy');
+    const previous=old(r,[col.map(x=>x[0].split('').join('-')).join(', ')],'');
+    const categories=h>=2?[7-h]:[];
+    const expected=sportsExpected(d,categories);
+    if(h===2&&publishedCents(d,5)===0&&Number(row(d,5).winners)>0)check(code,r,expected,'official nonpayable category');
+    else{assert.equal(previous.state,expected.state);assert.equal(cents(previous.prize),cents(expected.prize));check(code,r,previous,'legacy');}
    }
   }else if(code==='QUPL'){
    const picks=[...w.races,w.second_fifth_race],r={...b,picks:picks.map(n=>[n])};
