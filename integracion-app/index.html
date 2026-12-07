@@ -1726,7 +1726,12 @@ async function loadPickerSources(game){
  }
 }
 // Calendar hints only: an absent date is not evidence that a variable draw does not exist.
-function pickerDateStatus(game,iso,history,data){
+function pickerToday(){
+ const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+ const get=type=>parts.find(p=>p.type===type)?.value;
+ return get('year')+'-'+get('month')+'-'+get('day');
+}
+function pickerDateStatus(game,iso,history,data,today=pickerToday()){
  if(!LotoScanRules.dateOf(iso))return 'blocked';
  const code=variablePickerCodes[game];
  if(!code)return drawDayAllowed(game,iso)?'regular':'blocked';
@@ -1735,11 +1740,24 @@ function pickerDateStatus(game,iso,history,data){
   if(Object.values(data.national?.draws||{}).some(x=>x.date===iso&&['programado','pendiente','publicado'].includes(x.status)))return 'confirmed';
   return 'unknown';
  }
- const h=history?.[code]?.[iso];
- if(h?.source?.provider==='SELAE'&&h?.draw?.date===iso&&h.draw.game_id===code)return 'confirmed';
+ const draws=history?.[code]||{};
+ const official=(date,x)=>x?.source?.provider==='SELAE'&&x?.draw?.date===date&&x.draw.game_id===code&&!!LotoScanRules.dateOf(date);
+ if(official(iso,draws[iso]))return 'confirmed';
+ // An archived official date supersedes the earlier date of the same jornada.
+ // If season is unknown, require the published date to fall within its advance range.
+ const superseded=row=>Object.entries(draws).some(([date,x])=>{
+  if(!official(date,x)||date===iso)return false;
+  const d=x.draw;
+  if(row.id_sorteo!=null&&d.id_sorteo!=null&&String(row.id_sorteo)===String(d.id_sorteo))return true;
+  if(row.jornada==null||d.jornada==null||String(row.jornada)!==String(d.jornada))return false;
+  if(row.temporada&&d.temporada)return row.temporada===d.temporada;
+  return !!LotoScanRules.dateOf(row.inicio)&&!!LotoScanRules.dateOf(row.fin)&&date>=row.inicio&&date<=row.fin;
+ });
  const rows=(data.variable?.jornadas||[]).filter(x=>x.game_id===code);
- if(rows.some(x=>x.fecha_sorteo===iso&&x.fuente_confirmacion==='fechav3'&&['fecha_confirmada','horarios_confirmados'].includes(x.estado)))return 'confirmed';
- if(rows.some(x=>x.estado==='por_confirmar'&&x.inicio===iso))return 'provisional';
+ if(rows.some(x=>x.fecha_sorteo===iso&&x.fuente_confirmacion==='fechav3'&&['fecha_confirmada','horarios_confirmados'].includes(x.estado)&&!superseded(x)))return 'confirmed';
+ // An advance is only a provisional highlight while its jornada is still current or future.
+ // Missing results on an expired jornada are unknown, not a second scheduled draw.
+ if(rows.some(x=>x.estado==='por_confirmar'&&x.inicio===iso&&LotoScanRules.dateOf(x.fin)&&x.fin>=today&&!superseded(x)))return 'provisional';
  return 'unknown';
 }
 function pickerGame(id){return datePickers[id].game||currentGame;}
