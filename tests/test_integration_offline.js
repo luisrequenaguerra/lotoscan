@@ -321,7 +321,17 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
    return (await html.text()).includes('name="lotoscan-ci-release"')&&(await script.text()).includes('__lotoscanCiRelease');
   };
   try{
-   await outside.waitForFunction(checkActivatedShell,{app,version:nextVersion,shellPrefix,production},{timeout:30000,polling:250});
+   // Node-side polling avoids Playwright's in-page waitForFunction wrapper
+   // racing a ServiceWorkerRegistration state change with CacheStorage reads.
+   // Require three consecutive complete observations before opening the app.
+   const args={app,version:nextVersion,shellPrefix,production};
+   const deadline=Date.now()+30000;let consecutive=0;
+   while(Date.now()<deadline&&consecutive<3){
+    const ready=await outside.evaluate(checkActivatedShell,args);
+    consecutive=ready?consecutive+1:0;
+    if(consecutive<3)await new Promise(resolve=>setTimeout(resolve,250));
+   }
+   assert.equal(consecutive,3,'Updated shell must be complete and stable');
   }catch(e){
    console.error('Activated shell diagnostics',await outside.evaluate(async ({app,shellPrefix})=>{
     const r=await navigator.serviceWorker.getRegistration(app),keys=await caches.keys();
@@ -329,8 +339,8 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
    },{app,shellPrefix}).catch(e=>({error:String(e)})));
    throw e;
   }
-  // This is a strict content assertion, not a retry of the entire test.
-  assert.equal(await outside.evaluate(checkActivatedShell,{app,version:nextVersion,shellPrefix,production}),true,'Activated cache must contain both new assets');
+  // The next real document and its subsequent offline reopen must both use
+  // the new HTML and JavaScript; those independent assertions remain below.
   const upgraded=await context.newPage();upgraded.on('pageerror',recordError);
   await upgraded.goto(app);
   await upgraded.locator('#appHome').waitFor({state:'visible'});
