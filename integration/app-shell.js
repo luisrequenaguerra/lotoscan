@@ -9,6 +9,33 @@
  let view='appHome',generation=0,editId=null,detailId=null,dirty=false,restored=null,busy=false,period='year',archive=null,activeReads=0;
  const national={}, sources=new Map();
  const REFRESH_MS=120000;
+ // Only public results are persisted, never ticket contents, images or QR data.
+ const PUBLIC_CACHE='lotoscan-preview-public-results-v1',MAX_PUBLIC_FILES=64,MAX_PUBLIC_CHARS=5000000;
+ const publicPath=p=>p==='resultados/selae-interfaz.json'||p==='resultados/hipica-complementaria.json'||/^resultados\/lnac\/[A-Za-z0-9_-]+\.json$/.test(p);
+ const resultUrl=p=>new URL('../'+p,location.href).href;
+ async function cachedPublic(path,valid){
+  if(!publicPath(path)||!window.caches)return null;
+  try{
+   const cache=await caches.open(PUBLIC_CACHE),url=resultUrl(path),response=await cache.match(url);
+   if(!response)return null;
+   const body=await response.text();
+   if(body.length>MAX_PUBLIC_CHARS)throw Error('Archivo demasiado grande');
+   const data=JSON.parse(body);
+   if(!valid(data))throw Error('Archivo incompatible');
+   return data;
+  }catch{return null;}
+ }
+ async function persistPublic(path,data){
+  if(!publicPath(path)||!window.caches)return;
+  try{
+   const body=JSON.stringify(data);if(body.length>MAX_PUBLIC_CHARS)return;
+   const cache=await caches.open(PUBLIC_CACHE),url=resultUrl(path);
+   await cache.put(url,new Response(body,{headers:{'Content-Type':'application/json','X-LotoScan-Cached-At':new Date().toISOString()}}));
+   const keys=await cache.keys();
+   const excess=keys.length-MAX_PUBLIC_FILES;
+   if(excess>0)for(const key of keys.filter(k=>k.url!==url).slice(0,excess))await cache.delete(key);
+  }catch{/* Storage denial or quota must never prevent using a valid result. */}
+ }
  let lastAuto=Date.now();
  const money=c=>euro.format(c/100),clone=x=>JSON.parse(JSON.stringify(x));
  const message=s=>{el('appNotice').textContent=s||'';};
@@ -157,11 +184,13 @@
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
   entry.promise=(async()=>{
    try{
-    const response=await fetch('../'+path,{cache:'no-store',credentials:'omit',signal:controller.signal});
+    if(navigator.onLine===false)throw Error('Sin conexión');
+    const response=await fetch('../'+path,{cache:'no-cache',credentials:'omit',signal:controller.signal});
     if(!response.ok)throw Error('Archivo no disponible');
     const data=await response.json();if(!valid(data))throw Error('Archivo incompatible');
     entry.value=data;entry.failed=false;
-   }catch{entry.failed=true;}finally{clearTimeout(timer);entry.checkedAt=Date.now();entry.promise=null;updateSourceNotice();}
+    await persistPublic(path,data);
+   }catch{entry.failed=true;if(entry.value===null)entry.value=await cachedPublic(path,valid);}finally{clearTimeout(timer);entry.checkedAt=Date.now();entry.promise=null;updateSourceNotice();}
    return entry.value;
   })();
   return entry.promise;
@@ -475,4 +504,8 @@
  el('appExport').onclick=()=>{try{const w=W.read(localStorage).wallet;if(w.records.some(x=>x.kind==='legacy')&&!window.confirm('La copia conserva todos los campos originales, incluidos posibles códigos privados. Guárdala solo en tu dispositivo. ¿Exportar?'))return;const url=URL.createObjectURL(new Blob([JSON.stringify(service().exportBackup(w))],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='lotoscan-integracion-'+keyDate()+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);}catch(e){message(e.message);}};
  window.addEventListener('storage',e=>{if(e.key===W.KEY){if(view==='appWallet')void refreshWallet();else if(view==='appBalance')void refreshBalance();else if(view==='appHome')refreshHome();else message('La cartera cambió en otra pestaña. Se comprobará antes de guardar.');}});
  setPreviewScreen('appHome');updateSourceNotice();void refreshHome();
+ // Scope is strictly the experimental application, not the production root.
+ if('serviceWorker' in navigator&&location.pathname.includes('/integracion-app/')){
+  navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}).catch(()=>{/* Optional offline capability. */});
+ }
 })();

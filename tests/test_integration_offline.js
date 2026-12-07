@@ -1,0 +1,105 @@
+'use strict';
+const {chromium,webkit}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
+(async()=>{
+ const root=process.cwd();
+ const games=JSON.parse(fs.readFileSync('resultados/selae-interfaz.json','utf8')).games;
+ const draw=games.BONO['2026-11-08'];
+ let down=false;
+ const reads=new Map();
+ const server=http.createServer((req,res)=>{
+  const u=new URL(req.url,'http://127.0.0.1');
+  reads.set(u.pathname,(reads.get(u.pathname)||0)+1);
+  if(down){res.writeHead(503);return res.end('Offline simulation');}
+  const name=u.pathname==='/integracion-app/'?'/integracion-app/index.html':u.pathname;
+  if(name==='/outside-test.html'){res.setHeader('content-type','text/html');return res.end('<!doctype html><title>Outside</title>');}
+  const p=path.resolve(root,'.'+name);
+  if(!p.startsWith(root+path.sep)){res.writeHead(403);return res.end();}
+  fs.readFile(p,(err,data)=>{
+   if(err){res.writeHead(404);return res.end();}
+   res.setHeader('content-type',p.endsWith('.html')?'text/html':p.endsWith('.js')?'text/javascript':p.endsWith('.json')?'application/json':p.endsWith('.css')?'text/css':'application/octet-stream');
+   res.end(data);
+  });
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ let browser;
+ try{
+  browser=await (process.env.BROWSER==='webkit'?webkit:chromium).launch({headless:true});
+  const context=await browser.newContext({viewport:{width:414,height:896},isMobile:true,hasTouch:true,deviceScaleFactor:2});
+  const page=await context.newPage(),errors=[];
+  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+  const base='http://127.0.0.1:'+server.address().port,app=base+'/integracion-app/';
+  await page.goto(app);
+  await page.locator('#appHome').waitFor({state:'visible'});
+  await page.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:20000});
+  const info=await page.evaluate(async()=>({scope:(await navigator.serviceWorker.ready).scope,cache:await caches.keys()}));
+  assert.equal(info.scope,app);assert.ok(info.cache.some(k=>k.startsWith('lotoscan-preview-shell-')));
+  // Exact approved vector set rendered in all three game selectors.
+  const paths=fs.readFileSync('index.html','utf8').match(/const GAME_ICON_PATHS=Object.freeze\([\s\S]*?\n\}\);/)[0];
+  const expected=new Function(paths+';return GAME_ICON_PATHS;')();
+  assert.equal(await page.locator('#homeGameGrid svg.lotoscan-game-icon').count(),4);
+  await page.locator('#appNav button[data-screen="appWallet"]').click();
+  await page.locator('#appWallet .add-top').click();
+  assert.equal(await page.locator('#gameChooser svg.lotoscan-game-icon').count(),10);
+  await page.locator('#appNav button[data-screen="scanPanel"]').click();
+  await page.locator('#openManual').click();
+  assert.equal(await page.locator('#manualGames svg.lotoscan-game-icon').count(),10);
+  const vectors=await page.locator('#manualGames svg.lotoscan-game-icon > g').evaluateAll(nodes=>nodes.map(n=>n.innerHTML));
+  assert.equal(vectors.length,Object.keys(expected).length);
+  assert.match(vectors[7],/#78bfd0/);
+  assert.match(vectors[8],/#bb7c4b/);
+  // Warm the public data by opening draws and saving a synthetic, known winner.
+  await page.locator('#appNav button[data-screen="appDraws"]').click();
+  await page.locator('#drawsLatestList').getByText('Euromillones',{exact:true}).waitFor();
+  assert.equal(await page.locator('#drawsLatestList .draws-name svg.lotoscan-game-icon').count(),10);
+  const receipt={game:'bonoloto',drawDate:draw.draw.date,drawCode:String(draw.draw.id_sorteo).slice(-3),drawCount:1,subscription:0,modality:'several',selections:[{main:draw.result.numbers,extra:[]},{main:[1,2,3,4,5,6],extra:[]}],complements:{reintegro:draw.result.reintegro},amountCents:null,evidence:{}};
+  const save=async r=>{
+   await page.locator('#appNav button[data-screen="scanPanel"]').click();
+   await page.evaluate(r=>{if(!applyRecognizedQR({status:'review',receipt:r},revision))throw Error('fixture rejected');},r);
+   await page.locator('#receiptSummary').waitFor({state:'visible'});
+   await page.locator('#confirmSummary').click();
+   await page.locator('#resultPanel').waitFor({state:'visible'});
+  };
+  await save(receipt);assert.equal(await page.locator('#resultHeading').textContent(),'Premiado');
+  const storageKey='lotoscan_integration_wallet_v1';
+  const snapshot=await page.evaluate(k=>localStorage.getItem(k),storageKey);
+  const publicKeys=await page.evaluate(async()=> (await (await caches.open('lotoscan-preview-public-results-v1')).keys()).map(x=>x.url));
+  assert.ok(publicKeys.some(x=>x.endsWith('/resultados/selae-interfaz.json')));
+  assert.ok(publicKeys.every(x=>x.includes('/resultados/')));
+  // Close the original document and create a fresh one without any server.
+  down=true;await context.setOffline(true);await page.close();
+  const cold=await context.newPage();cold.on('pageerror',e=>errors.push(e.message));cold.on('dialog',d=>d.accept());
+  await cold.goto(app);
+  await cold.locator('#appHome').waitFor({state:'visible'});
+  await cold.locator('#appNav button[data-screen="appWallet"]').click();
+  await cold.locator('#allTickets .ticket-entry.state-won').waitFor();
+  assert.equal(await cold.evaluate(k=>localStorage.getItem(k),storageKey),snapshot);
+  await cold.locator('#appSourceNotice').getByText(/últimos datos disponibles/).waitFor();
+  await cold.locator('#appNav button[data-screen="appDraws"]').click();
+  await cold.locator('#drawsLatestList').getByText('Euromillones',{exact:true}).waitFor();
+  await cold.locator('#appNav button[data-screen="appBalance"]').click();
+  await cold.locator('#appBalance button[data-period="all"]').click();
+  await cold.locator('#balanceContent .balance-stat').first().getByText('1',{exact:true}).waitFor();
+  // Save a future ticket offline, keeping it pending rather than guessing a result.
+  await cold.locator('#appNav button[data-screen="scanPanel"]').click();
+  await cold.evaluate(r=>{if(!applyRecognizedQR({status:'review',receipt:r},revision))throw Error('fixture rejected');},{...receipt,drawDate:'2027-01-03',drawCode:null});
+  await cold.locator('#receiptSummary').waitFor({state:'visible'});
+  await cold.locator('#confirmSummary').click();
+  await cold.locator('#resultPanel').waitFor({state:'visible'});
+  assert.match(await cold.locator('#resultHeading').textContent(),/pendiente/i);
+  const updated=await cold.evaluate(k=>localStorage.getItem(k),storageKey);
+  assert.equal(JSON.parse(updated).records.length,2);
+  assert.deepEqual(JSON.parse(updated).records[0],JSON.parse(snapshot).records[0]);
+  down=false;await context.setOffline(false);
+  await cold.locator('#appNav button[data-screen="appWallet"]').click();
+  await cold.locator('#allTickets .ticket-entry.state-won').waitFor();
+  await cold.locator('#allTickets .ticket-entry.state-pending').waitFor();
+  await cold.waitForFunction(()=>document.querySelector('#appSourceNotice').hidden,{},{timeout:20000});
+  assert.equal(await cold.evaluate(k=>localStorage.getItem(k),storageKey),updated);
+  const outside=await context.newPage();await outside.goto(base+'/outside-test.html');
+  assert.equal(await outside.evaluate(()=>!!navigator.serviceWorker.controller),false);
+  assert.deepEqual(errors,[]);
+  console.log('OK '+process.env.BROWSER+': shell offline, exact icons, results retained, pending save, reconnection and scope isolation');
+ }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
+})().catch(e=>{console.error(e);process.exitCode=1;});

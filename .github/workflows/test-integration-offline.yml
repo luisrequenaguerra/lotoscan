@@ -1,0 +1,29 @@
+name: LotoScan experimental - offline e iconos
+on:
+  push:
+    branches: ['integracion/offline']
+    paths:
+      - 'integracion-app/**'
+      - 'integration/**'
+      - 'tests/test_integration_offline.js'
+      - '.github/workflows/test-integration-offline.yml'
+permissions:
+  contents: read
+jobs:
+  browser:
+    if: github.ref == 'refs/heads/integracion/offline'
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          npm install --no-save --ignore-scripts playwright@1.51.1
+          npx playwright install --with-deps ${{ matrix.browser }}
+      - run: node tests/test_integration_offline.js
+        env:
+          BROWSER: ${{ matrix.browser }}
