@@ -160,6 +160,12 @@ function createWalletAPI(){
     try{actual=storage.getItem(KEY);}catch{throw Error('No se puede acceder al almacenamiento local.');}
     if(actual!==expectedRaw)throw Error('La cartera cambió; vuelve a leerla');
     try{storage.setItem(KEY,text);}catch{throw Error('No se ha podido escribir en el almacenamiento local. Comprueba el espacio disponible y los permisos del navegador.');}
+    // A successful setItem call alone is not proof of persistence.
+    // In particular, never report a successful recovery if the browser
+    // returns no data or a different snapshot immediately afterwards.
+    let verified;
+    try{verified=storage.getItem(KEY);}catch{throw Error('No se pudo verificar el guardado. Conserva tu copia de seguridad.');}
+    if(verified!==text)throw Error('No se pudo verificar el guardado de los boletos. No borres los datos ni la copia original.');
     return {raw:text,wallet:JSON.parse(text)};
   }
   return Object.freeze({KEY,LEGACY_KEY,empty,makeReceipt,fromLegacyBackup,append,replace,remove,merge,read,write});
