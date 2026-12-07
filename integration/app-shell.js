@@ -16,6 +16,11 @@
  // WebKit can evict window Cache Storage between documents. Keep an
  // independent, bounded copy of validated public files in IndexedDB.
  const PUBLIC_DB='lotoscan-preview-public-results-db-v1',PUBLIC_STORE='files';
+ // A stalled browser storage operation must not hold up the other copy.
+ function boundedStorage(work,ms=3000){
+  let timer;
+  return Promise.race([Promise.resolve().then(work).catch(()=>null),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),ms);})]).finally(()=>clearTimeout(timer));
+ }
  function publicDb(mode,work){
   return new Promise(resolve=>{
    let db,done=false,value=null;
@@ -50,14 +55,14 @@
   if(!publicPath(path))return null;
   const url=resultUrl(path);
   const fromDb=publicDb('readonly',(store,set)=>{const r=store.get(url);r.onsuccess=()=>set(r.result||null);});
-  const fromCache=(async()=>{
+  const fromCache=boundedStorage(async()=>{
    try{
     if(!window.caches)return null;
     const cache=await caches.open(PUBLIC_CACHE),response=await cache.match(url);
     if(!response)return null;
     return {body:await response.text(),savedAt:Date.parse(response.headers.get('X-LotoScan-Cached-At'))||0};
    }catch{return null;}
-  })();
+  });
   const candidates=(await Promise.all([fromDb,fromCache])).map(row=>decodePublic(row,valid)).filter(Boolean);
   candidates.sort((a,b)=>b.savedAt-a.savedAt);
   return candidates[0]?.data??null;
@@ -73,7 +78,7 @@
     let count=0;const cursor=store.index('savedAt').openCursor(null,'prev');
     cursor.onsuccess=()=>{const c=cursor.result;if(!c){set(true);return;}if(++count>MAX_PUBLIC_FILES)c.delete();c.continue();};
    });
-   const toCache=(async()=>{
+   const toCache=boundedStorage(async()=>{
     try{
      if(!window.caches)return;
      const cache=await caches.open(PUBLIC_CACHE);
@@ -82,7 +87,7 @@
      const excess=keys.length-MAX_PUBLIC_FILES;
      if(excess>0)for(const key of keys.filter(k=>k.url!==url).slice(0,excess))await cache.delete(key);
     }catch{/* An unavailable cache must not invalidate an official result. */}
-   })();
+   });
    await Promise.all([toDb,toCache]);
   }catch{/* Storage denial or quota must never prevent using a valid result. */}
  }
