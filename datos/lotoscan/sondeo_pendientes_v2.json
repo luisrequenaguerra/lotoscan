@@ -1017,9 +1017,9 @@
       "evidence": [
         "daily_fallback"
       ],
-      "status": "unverified",
-      "last_attempt": null,
-      "http_attempts": 0,
+      "status": "temporary_error",
+      "last_attempt": "2026-12-07T20:08:59.486300+01:00",
+      "http_attempts": 1,
       "game": "LOTU",
       "date": "2026-12-07"
     },
