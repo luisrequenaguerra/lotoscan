@@ -873,7 +873,7 @@
         "daily_fallback",
         "observed_response"
       ],
-      "status": "temporary_error",
+      "status": "incomplete",
       "last_attempt": "2026-12-07T21:43:11.365123+01:00",
       "http_attempts": 5,
       "observed_id": "1330806072",
