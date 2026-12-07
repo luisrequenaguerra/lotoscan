@@ -13,27 +13,77 @@
  const PUBLIC_CACHE='lotoscan-preview-public-results-v1',MAX_PUBLIC_FILES=64,MAX_PUBLIC_CHARS=5000000;
  const publicPath=p=>p==='datos/lotoscan/calendario_variable.json'||p==='datos/lotoscan/lnac/calendario.json'||p==='resultados/selae-interfaz.json'||p==='resultados/hipica-complementaria.json'||/^resultados\/lnac\/[A-Za-z0-9_-]+\.json$/.test(p);
  const resultUrl=p=>new URL('../'+p,location.href).href;
- async function cachedPublic(path,valid){
-  if(!publicPath(path)||!window.caches)return null;
+ // WebKit can evict window Cache Storage between documents. Keep an
+ // independent, bounded copy of validated public files in IndexedDB.
+ const PUBLIC_DB='lotoscan-preview-public-results-db-v1',PUBLIC_STORE='files';
+ function publicDb(mode,work){
+  return new Promise(resolve=>{
+   let db,done=false,value=null;
+   const finish=v=>{if(done)return;done=true;clearTimeout(timer);if(db)db.close();resolve(v);};
+   const timer=setTimeout(()=>finish(null),3000);
+   try{
+    if(!window.indexedDB){finish(null);return;}
+    const req=indexedDB.open(PUBLIC_DB,1);
+    req.onupgradeneeded=()=>{
+     const store=req.result.createObjectStore(PUBLIC_STORE,{keyPath:'url'});
+     store.createIndex('savedAt','savedAt');
+    };
+    req.onerror=()=>finish(null);req.onblocked=()=>finish(null);
+    req.onsuccess=()=>{
+     db=req.result;if(done){db.close();return;}
+     try{
+      const tx=db.transaction(PUBLIC_STORE,mode);
+      tx.oncomplete=()=>finish(value);tx.onabort=()=>finish(null);tx.onerror=()=>finish(null);
+      work(tx.objectStore(PUBLIC_STORE),v=>{value=v;});
+     }catch{finish(null);}
+    };
+   }catch{finish(null);}
+  });
+ }
+ function decodePublic(row,valid){
   try{
-   const cache=await caches.open(PUBLIC_CACHE),url=resultUrl(path),response=await cache.match(url);
-   if(!response)return null;
-   const body=await response.text();
-   if(body.length>MAX_PUBLIC_CHARS)throw Error('Archivo demasiado grande');
-   const data=JSON.parse(body);
-   if(!valid(data))throw Error('Archivo incompatible');
-   return data;
+   if(typeof row?.body!=='string'||row.body.length>MAX_PUBLIC_CHARS)return null;
+   const data=JSON.parse(row.body);return valid(data)?{data,savedAt:Number(row.savedAt)||0}:null;
   }catch{return null;}
  }
+ async function cachedPublic(path,valid){
+  if(!publicPath(path))return null;
+  const url=resultUrl(path);
+  const fromDb=publicDb('readonly',(store,set)=>{const r=store.get(url);r.onsuccess=()=>set(r.result||null);});
+  const fromCache=(async()=>{
+   try{
+    if(!window.caches)return null;
+    const cache=await caches.open(PUBLIC_CACHE),response=await cache.match(url);
+    if(!response)return null;
+    return {body:await response.text(),savedAt:Date.parse(response.headers.get('X-LotoScan-Cached-At'))||0};
+   }catch{return null;}
+  })();
+  const candidates=(await Promise.all([fromDb,fromCache])).map(row=>decodePublic(row,valid)).filter(Boolean);
+  candidates.sort((a,b)=>b.savedAt-a.savedAt);
+  return candidates[0]?.data??null;
+ }
  async function persistPublic(path,data){
-  if(!publicPath(path)||!window.caches)return;
+  if(!publicPath(path))return;
   try{
    const body=JSON.stringify(data);if(body.length>MAX_PUBLIC_CHARS)return;
-   const cache=await caches.open(PUBLIC_CACHE),url=resultUrl(path);
-   await cache.put(url,new Response(body,{headers:{'Content-Type':'application/json','X-LotoScan-Cached-At':new Date().toISOString()}}));
-   const keys=await cache.keys();
-   const excess=keys.length-MAX_PUBLIC_FILES;
-   if(excess>0)for(const key of keys.filter(k=>k.url!==url).slice(0,excess))await cache.delete(key);
+   const url=resultUrl(path),savedAt=Date.now();
+   const toDb=publicDb('readwrite',(store,set)=>{
+    store.put({url,body,savedAt});
+    // Evict the oldest entries within the same transaction, never ticket data.
+    let count=0;const cursor=store.index('savedAt').openCursor(null,'prev');
+    cursor.onsuccess=()=>{const c=cursor.result;if(!c){set(true);return;}if(++count>MAX_PUBLIC_FILES)c.delete();c.continue();};
+   });
+   const toCache=(async()=>{
+    try{
+     if(!window.caches)return;
+     const cache=await caches.open(PUBLIC_CACHE);
+     await cache.put(url,new Response(body,{headers:{'Content-Type':'application/json','X-LotoScan-Cached-At':new Date(savedAt).toISOString()}}));
+     const keys=await cache.keys();
+     const excess=keys.length-MAX_PUBLIC_FILES;
+     if(excess>0)for(const key of keys.filter(k=>k.url!==url).slice(0,excess))await cache.delete(key);
+    }catch{/* An unavailable cache must not invalidate an official result. */}
+   })();
+   await Promise.all([toDb,toCache]);
   }catch{/* Storage denial or quota must never prevent using a valid result. */}
  }
  let lastAuto=Date.now();
@@ -181,7 +231,7 @@
   if(!entry){entry={checkedAt:-Infinity,value:null,promise:null,failed:false,valid};sources.set(path,entry);}
   if(entry.promise)return entry.promise;
   if(Date.now()-entry.checkedAt<REFRESH_MS)return Promise.resolve(entry.value);
-  entry.promise=(async()=>{
+  entry.promise=Promise.resolve().then(async()=>{
    const controller=new AbortController();let timer;
    try{
     if(navigator.onLine===false)throw Error('Sin conexión');
@@ -199,7 +249,7 @@
     await persistPublic(path,data);
    }catch{entry.failed=true;if(entry.value===null)entry.value=await cachedPublic(path,valid);}finally{clearTimeout(timer);entry.checkedAt=Date.now();entry.promise=null;updateSourceNotice();}
    return entry.value;
-  })();
+  });
   return entry.promise;
  }
  const object=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
