@@ -3,24 +3,27 @@ const {chromium,webkit}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
 (async()=>{
- const root=process.cwd();
+ const root=process.cwd(),production=process.env.APP_ROOT==='1';
+ const prefix=production?'/lotoscan':'',entry=production?'/':'/integracion-app/',index=entry+'index.html',worker=entry+'sw.js';
+ const shellPrefix=production?'lotoscan-public-shell-':'lotoscan-preview-shell-';
  const history=JSON.parse(fs.readFileSync('resultados/selae-interfaz.json','utf8'));
  const games=history.games,draw=games.BONO['2026-11-08'],later=games.BONO['2026-11-09'];
  assert.ok(draw&&later);
  const incomplete=JSON.parse(JSON.stringify(history));delete incomplete.games.BONO[later.draw.date];
  let down=false,published=false,upgrade=false;
- const shellVersion=fs.readFileSync('integracion-app/sw.js','utf8').match(/const RELEASE='([^']+)'/)[1];
+ const shellVersion=fs.readFileSync('.'+worker,'utf8').match(/const RELEASE='([^']+)'/)[1];
  const nextVersion=shellVersion+'-ci-update';
  const reads=new Map();
  const server=http.createServer((req,res)=>{
   const u=new URL(req.url,'http://127.0.0.1');
   reads.set(u.pathname,(reads.get(u.pathname)||0)+1);
   if(down){req.socket.destroy();return;}
-  if(u.pathname==='/resultados/selae-interfaz.json'){
+  const local=prefix&&u.pathname.startsWith(prefix+'/')?u.pathname.slice(prefix.length):u.pathname;
+  if(local==='/resultados/selae-interfaz.json'){
    res.setHeader('content-type','application/json');res.setHeader('cache-control','no-store');
    return res.end(JSON.stringify(published?history:incomplete));
   }
-  const name=u.pathname==='/integracion-app/'?'/integracion-app/index.html':u.pathname;
+  const name=local===entry?index:local;
   if(name==='/outside-test.html'){res.setHeader('content-type','text/html');return res.end('<!doctype html><title>Outside</title>');}
   const p=path.resolve(root,'.'+name);
   if(!p.startsWith(root+path.sep)){res.writeHead(403);return res.end();}
@@ -28,9 +31,9 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
    if(err){res.writeHead(404);return res.end();}
    res.setHeader('content-type',p.endsWith('.html')?'text/html':p.endsWith('.js')?'text/javascript':p.endsWith('.json')?'application/json':p.endsWith('.css')?'text/css':'application/octet-stream');
    // Do not let the HTTP cache substitute an old fixture version for the SW cache.
-   if(name.startsWith('/integracion-app/')||name.startsWith('/integration/'))res.setHeader('cache-control','no-store');
-   if(upgrade&&name==='/integracion-app/sw.js')data=String(data).replace("const RELEASE='"+shellVersion+"'","const RELEASE='"+nextVersion+"'");
-   if(upgrade&&name==='/integracion-app/index.html')data=String(data).replace('</head>','<meta name="lotoscan-ci-release" content="next"></head>');
+   if(name===index||name===worker||name.startsWith('/integracion-app/')||name.startsWith('/integration/'))res.setHeader('cache-control','no-store');
+   if(upgrade&&name===worker)data=String(data).replace("const RELEASE='"+shellVersion+"'","const RELEASE='"+nextVersion+"'");
+   if(upgrade&&name===index)data=String(data).replace('</head>','<meta name="lotoscan-ci-release" content="next"></head>');
    if(upgrade&&name==='/integration/app-shell.js')data=String(data)+'\n;globalThis.__lotoscanCiRelease="next";\n';
    res.end(data);
   });
@@ -44,14 +47,14 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   let stage='initial online session';
   const recordError=(e)=>{errors.push(e.message);console.error('Uncaught browser error at '+stage,e.stack||e.message);};
   page.on('pageerror',recordError);page.on('dialog',d=>d.accept());
-  const base='http://127.0.0.1:'+server.address().port,app=base+'/integracion-app/';
+  const base='http://127.0.0.1:'+server.address().port,app=base+prefix+entry;
   await page.goto(app);
   await page.locator('#appHome').waitFor({state:'visible'});
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:20000});
   const info=await page.evaluate(async()=>({scope:(await navigator.serviceWorker.ready).scope,cache:await caches.keys()}));
-  assert.equal(info.scope,app);assert.ok(info.cache.some(k=>k.startsWith('lotoscan-preview-shell-')));
+  assert.equal(info.scope,app);assert.ok(info.cache.some(k=>k.startsWith(shellPrefix)));
   // Exact approved vector set rendered in all three game selectors.
-  const paths=fs.readFileSync('index.html','utf8').match(/const GAME_ICON_PATHS=Object.freeze\([\s\S]*?\n\}\);/)[0];
+  const paths=fs.readFileSync('tests/fixtures/legacy-production-index.txt','utf8').match(/const GAME_ICON_PATHS=Object.freeze\([\s\S]*?\n\}\);/)[0];
   const expected=new Function(paths+';return GAME_ICON_PATHS;')();
   assert.equal(await page.locator('#homeGameGrid svg.lotoscan-game-icon').count(),4);
   await page.locator('#appNav button[data-screen="appWallet"]').click();
@@ -107,7 +110,7 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   const emulateOffline=process.env.BROWSER!=='webkit';
   stage='first offline cold start';
   down=true;
-  const before=reads.get('/integracion-app/')||0;
+  const before=reads.get(prefix+entry)||0;
   if(emulateOffline)await context.setOffline(true);
   await page.close();
   console.log('Origin disconnected; cold start: '+process.env.BROWSER);
@@ -115,7 +118,7 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   await cold.goto(app);
   await cold.locator('#appHome').waitFor({state:'visible'});
   assert.equal(await cold.evaluate(()=>!!navigator.serviceWorker.controller),true);
-  assert.equal(reads.get('/integracion-app/')||0,before,'navigation must come from the cached shell');
+  assert.equal(reads.get(prefix+entry)||0,before,'navigation must come from the cached shell');
   console.log('OK cold start from service worker with origin disconnected');
   await cold.locator('#appNav button[data-screen="appWallet"]').click();
   try{
@@ -125,7 +128,7 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
    const diagnostics=await cold.evaluate(async k=>{
     const cache=await caches.open('lotoscan-preview-public-results-v1');
     const keys=await cache.keys();
-    const response=await cache.match(new URL('../resultados/selae-interfaz.json',location.href).href);
+    const response=await cache.match(new URL((document.documentElement.dataset.lotoscanRelease==='production'?'./':'../')+'resultados/selae-interfaz.json',location.href).href);
     return {online:navigator.onLine,hasWallet:!!localStorage.getItem(k),
      cachedFiles:keys.length,hasHistory:!!response,
      walletStates:[...document.querySelectorAll('#allTickets .ticket-entry')].map(e=>[...e.classList].filter(c=>c.startsWith('state-'))),
@@ -297,28 +300,28 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   await manualCold.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration())?.waiting,{},{timeout:30000});
   const old=await manualCold.evaluate(async()=>({
    html:(await (await fetch('./index.html')).text()).includes('name="lotoscan-ci-release"'),
-   script:(await (await fetch('../integration/app-shell.js')).text()).includes('__lotoscanCiRelease'),
+   script:(await (await fetch((document.documentElement.dataset.lotoscanRelease==='production'?'./':'../')+'integration/app-shell.js')).text()).includes('__lotoscanCiRelease'),
    keys:await caches.keys()
   }));
   assert.equal(old.html,false);assert.equal(old.script,false);
-  assert.ok(old.keys.includes('lotoscan-preview-shell-'+shellVersion));
-  assert.ok(old.keys.includes('lotoscan-preview-shell-'+nextVersion));
+  assert.ok(old.keys.includes(shellPrefix+shellVersion));
+  assert.ok(old.keys.includes(shellPrefix+nextVersion));
   assert.equal(await manualCold.evaluate(k=>localStorage.getItem(k),storageKey),manualSnapshot);
   await manualCold.close();
   // Wait from the existing *uncontrolled* outside page, so opening the
   // next app document cannot race the activation or keep the old worker alive.
-  await outside.waitForFunction(async ({app,version})=>{
+  await outside.waitForFunction(async ({app,version,shellPrefix})=>{
    const r=await navigator.serviceWorker.getRegistration(app);
    const keys=await caches.keys();
-   return r?.active?.state==='activated'&&!r.waiting&&!r.installing&&keys.includes('lotoscan-preview-shell-'+version)&&keys.filter(k=>k.startsWith('lotoscan-preview-shell-')).length===1;
-  },{app,version:nextVersion},{timeout:30000});
-  const newCache=await outside.evaluate(async ({app,version})=>{
-   const c=await caches.open('lotoscan-preview-shell-'+version);
+   return r?.active?.state==='activated'&&!r.waiting&&!r.installing&&keys.includes(shellPrefix+version)&&keys.filter(k=>k.startsWith(shellPrefix)).length===1;
+  },{app,version:nextVersion,shellPrefix},{timeout:30000});
+  const newCache=await outside.evaluate(async ({app,version,shellPrefix,production})=>{
+   const c=await caches.open(shellPrefix+version);
    return {
     html:(await (await c.match(new URL('index.html',app).href)).text()).includes('name="lotoscan-ci-release"'),
-    script:(await (await c.match(new URL('../integration/app-shell.js',app).href)).text()).includes('__lotoscanCiRelease')
+    script:(await (await c.match(new URL((production?'./':'../')+'integration/app-shell.js',app).href)).text()).includes('__lotoscanCiRelease')
    };
-  },{app,version:nextVersion});
+  },{app,version:nextVersion,shellPrefix,production});
   assert.deepEqual(newCache,{html:true,script:true},'new cache must contain the newly published files');
   const upgraded=await context.newPage();upgraded.on('pageerror',recordError);
   await upgraded.goto(app);
