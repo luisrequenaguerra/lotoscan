@@ -181,13 +181,20 @@
   if(!entry){entry={checkedAt:-Infinity,value:null,promise:null,failed:false,valid};sources.set(path,entry);}
   if(entry.promise)return entry.promise;
   if(Date.now()-entry.checkedAt<REFRESH_MS)return Promise.resolve(entry.value);
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
   entry.promise=(async()=>{
+   const controller=new AbortController();let timer;
    try{
     if(navigator.onLine===false)throw Error('Sin conexión');
-    const response=await fetch('../'+path,{cache:'no-cache',credentials:'omit',signal:controller.signal});
-    if(!response.ok)throw Error('Archivo no disponible');
-    const data=await response.json();if(!valid(data))throw Error('Archivo incompatible');
+    // Abort alone may not settle a stalled fetch on WebKit. Bound the entire
+    // fetch and JSON decode; a late response cannot overwrite the fallback.
+    const request=(async()=>{
+     const response=await fetch('../'+path,{cache:'no-cache',credentials:'omit',signal:controller.signal});
+     if(!response.ok)throw Error('Archivo no disponible');
+     const data=await response.json();if(!valid(data))throw Error('Archivo incompatible');
+     return data;
+    })();
+    const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{reject(Error('Tiempo de conexión agotado'));controller.abort();},8000);});
+    const data=await Promise.race([request,deadline]);
     entry.value=data;entry.failed=false;
     await persistPublic(path,data);
    }catch{entry.failed=true;if(entry.value===null)entry.value=await cachedPublic(path,valid);}finally{clearTimeout(timer);entry.checkedAt=Date.now();entry.promise=null;updateSourceNotice();}
