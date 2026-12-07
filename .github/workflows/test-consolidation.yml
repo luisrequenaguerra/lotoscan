@@ -1,0 +1,22 @@
+name: LotoScan - Paridad antes de consolidar
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'integracion-app/**'
+      - 'integration/**'
+      - 'tests/test_consolidation_lnac_parity.js'
+      - '.github/workflows/test-consolidation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lnac:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: node tests/test_consolidation_lnac_parity.js
