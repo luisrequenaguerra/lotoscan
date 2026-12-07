@@ -40,7 +40,9 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   browser=await (process.env.BROWSER==='webkit'?webkit:chromium).launch({headless:true});
   const context=await browser.newContext({viewport:{width:414,height:896},isMobile:true,hasTouch:true,deviceScaleFactor:2});
   const page=await context.newPage(),errors=[];
-  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+  let stage='initial online session';
+  const recordError=(e)=>{errors.push(e.message);console.error('Uncaught browser error at '+stage,e.stack||e.message);};
+  page.on('pageerror',recordError);page.on('dialog',d=>d.accept());
   const base='http://127.0.0.1:'+server.address().port,app=base+'/integracion-app/';
   await page.goto(app);
   await page.locator('#appHome').waitFor({state:'visible'});
@@ -102,12 +104,13 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   // For both engines, first simulate an actual unavailable origin by dropping
   // every incoming connection. Chromium additionally disables network access.
   const emulateOffline=process.env.BROWSER!=='webkit';
+  stage='first offline cold start';
   down=true;
   const before=reads.get('/integracion-app/')||0;
   if(emulateOffline)await context.setOffline(true);
   await page.close();
   console.log('Origin disconnected; cold start: '+process.env.BROWSER);
-  const cold=await context.newPage();cold.on('pageerror',e=>errors.push(e.message));cold.on('dialog',d=>d.accept());
+  const cold=await context.newPage();cold.on('pageerror',recordError);cold.on('dialog',d=>d.accept());
   await cold.goto(app);
   await cold.locator('#appHome').waitFor({state:'visible'});
   assert.equal(await cold.evaluate(()=>!!navigator.serviceWorker.controller),true);
@@ -161,6 +164,7 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   const updated=await cold.evaluate(k=>localStorage.getItem(k),storageKey);
   assert.equal(JSON.parse(updated).records.length,3);
   assert.deepEqual(JSON.parse(updated).records[0],JSON.parse(snapshot).records[0]);
+  stage='reconnect pending receipt';
   published=true;down=false;
   if(emulateOffline)await context.setOffline(false);
   else await cold.evaluate(()=>window.dispatchEvent(new Event('online')));
@@ -172,6 +176,7 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   console.log('OK new public result resolved the existing pending receipt without rewriting tickets');
   const outside=await context.newPage();await outside.goto(base+'/outside-test.html');
   assert.equal(await outside.evaluate(()=>!!navigator.serviceWorker.controller),false);
+  stage='manual forms offline';
   // Test actual manual form controls for all ten games, not injected QR data.
   down=true;
   if(emulateOffline)await context.setOffline(true);
@@ -232,11 +237,12 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   assert.equal(new Set(added.map(x=>x.receipt.game)).size,10);
   for(const record of added){assert.equal(record.receipt.drawDate,manualDates[record.receipt.game]);}
   await cold.close();
-  const manualCold=await context.newPage();manualCold.on('pageerror',e=>errors.push(e.message));
+  const manualCold=await context.newPage();manualCold.on('pageerror',recordError);
   await manualCold.goto(app);
   await manualCold.locator('#appHome').waitFor({state:'visible'});
   assert.equal(await manualCold.evaluate(k=>localStorage.getItem(k),storageKey),manualSnapshot);
   console.log('OK all ten manual forms saved offline and survived reopening');
+  stage='backup export and import';
   // Export using the real button. Transfer the downloaded file to a clean
   // browser context (a different device), with no pre-existing wallet.
   down=false;if(emulateOffline)await context.setOffline(false);
@@ -249,7 +255,7 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   assert.deepEqual(backup.wallet,manualWallet);
   const target=await browser.newContext({viewport:{width:414,height:896},isMobile:true,hasTouch:true,deviceScaleFactor:2});
   try{
-   const restored=await target.newPage();restored.on('pageerror',e=>errors.push(e.message));restored.on('dialog',d=>d.accept());
+   const restored=await target.newPage();restored.on('pageerror',recordError);restored.on('dialog',d=>d.accept());
    await restored.goto(app);await restored.locator('#appHome').waitFor({state:'visible'});
    await restored.waitForFunction(()=>!!navigator.serviceWorker.controller);
    assert.equal(await restored.evaluate(k=>localStorage.getItem(k),storageKey),null);
@@ -279,6 +285,7 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
    assert.equal(await restored.evaluate(k=>localStorage.getItem(k),storageKey),restoredRaw);
    console.log('OK backup download, independent-device offline merge, duplicate and conflict protection');
   }finally{await target.close();down=false;}
+  stage='service worker update';
   // Simulate publishing a new version while an old document is open.
   // The actual worker installs the new shell atomically, without skipWaiting.
   down=false;if(emulateOffline)await context.setOffline(false);
@@ -297,7 +304,7 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   assert.ok(old.keys.includes('lotoscan-preview-shell-'+nextVersion));
   assert.equal(await manualCold.evaluate(k=>localStorage.getItem(k),storageKey),manualSnapshot);
   await manualCold.close();
-  const upgraded=await context.newPage();upgraded.on('pageerror',e=>errors.push(e.message));
+  const upgraded=await context.newPage();upgraded.on('pageerror',recordError);
   await upgraded.goto(app);
   await upgraded.waitForFunction(async version=>{
    const keys=await caches.keys();
@@ -312,10 +319,11 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   await upgraded.locator('#appNav button[data-screen="appWallet"]').click();
   await upgraded.locator('#allTickets .ticket-entry.state-won').first().waitFor({timeout:60000});
   assert.equal(await upgraded.locator('#allTickets .ticket-entry.state-won').count(),2);
+  stage='final offline reopen';
   // A fresh start without internet after the upgrade must also retain all tickets and results.
   down=true;if(emulateOffline)await context.setOffline(true);
   await upgraded.close();
-  const finalPage=await context.newPage();finalPage.on('pageerror',e=>errors.push(e.message));
+  const finalPage=await context.newPage();finalPage.on('pageerror',recordError);
   await finalPage.goto(app);
   await finalPage.locator('#appHome').waitFor({state:'visible'});
   assert.equal(await finalPage.evaluate(()=>globalThis.__lotoscanCiRelease),'next');
