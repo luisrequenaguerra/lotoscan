@@ -337,9 +337,9 @@
         "fixed_calendar",
         "observed_response"
       ],
-      "status": "incomplete",
-      "last_attempt": "2026-12-07T20:08:27.485603+01:00",
-      "http_attempts": 1,
+      "status": "temporary_error",
+      "last_attempt": "2026-12-07T21:43:03.364721+01:00",
+      "http_attempts": 2,
       "observed_id": "1330901341",
       "game": "BONO",
       "date": "2026-12-07"
