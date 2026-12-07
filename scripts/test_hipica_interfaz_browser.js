@@ -32,12 +32,12 @@ const server=http.createServer((req,res)=>{
        await page.setViewportSize({width,height:896});
        const result=await page.evaluate(sel=>Array.from(document.querySelectorAll(sel+' .scan-manual-tile'),b=>{
         const icon=b.querySelector('.scan-manual-icon'),r=b.getBoundingClientRect(),i=icon.getBoundingClientRect(),s=getComputedStyle(b),t=getComputedStyle(b.querySelector('strong'));
-        return {code:b.dataset.gameColor,accent:s.getPropertyValue('--game-accent').trim(),icon:getComputedStyle(icon).color,background:s.backgroundColor,border:s.borderTopColor,svg:!!icon.querySelector('svg.lotoscan-game-icon'),text:t.color,overflow:i.left<r.left-1||i.right>r.right+1||b.scrollWidth>b.clientWidth+2,wrap:getComputedStyle(icon).whiteSpace,visible:r.width>0&&r.height>0};
+        return {code:b.dataset.gameColor,accent:s.getPropertyValue('--game-accent').trim(),icon:getComputedStyle(icon).color,background:s.backgroundColor,border:s.borderTopColor,svg:!!icon.querySelector('svg.lotoscan-game-icon'),text:t.color,overflow:i.left<r.left-1||i.right>r.right+1||b.scrollWidth>b.clientWidth+2,svgFits:(()=>{const v=icon.querySelector('svg.lotoscan-game-icon')?.getBoundingClientRect();return !!v&&v.width>0&&v.height>0&&v.left>=i.left-1&&v.right<=i.right+1&&v.top>=i.top-1&&v.bottom<=i.bottom+1;})(),visible:r.width>0&&r.height>0};
        }),selector);
        const rgb=hex=>'rgb('+[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)).join(', ')+')';
        assert.equal(result.length,10);
        assert.equal(new Set(result.map(x=>x.code)).size,10);
-       for(const row of result){assert.equal(row.accent,expected[row.code]);assert.equal(row.icon,rgb(expected[row.code]));assert.equal(row.text,'rgb(52, 59, 49)');assert.equal(row.background,'rgb(255, 253, 249)');assert.equal(row.border,'rgb(226, 222, 212)');assert.equal(row.svg,true);assert.equal(row.overflow,false);assert.equal(row.visible,true);if(row.code==='LAQU')assert.equal(row.wrap,'nowrap');}
+       for(const row of result){assert.equal(row.accent,expected[row.code]);assert.equal(row.icon,rgb(expected[row.code]));assert.equal(row.text,'rgb(52, 59, 49)');assert.equal(row.background,'rgb(255, 253, 249)');assert.equal(row.border,'rgb(226, 222, 212)');assert.equal(row.svg,true);assert.equal(row.overflow,false);assert.equal(row.visible,true);assert.equal(row.svgFits,true,'SVG must fit its icon box: '+row.code);}
        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
       }
       console.log(name+' '+dir+' '+selector+': ten neutral tiles with vector icons and game accents at 414/375/320 px');
