@@ -7,11 +7,18 @@ on:
       - 'integration/**'
       - 'tests/test_integration_offline.js'
       - '.github/workflows/test-integration-offline.yml'
+  pull_request:
+    branches: ['main']
+    paths:
+      - 'integracion-app/**'
+      - 'integration/**'
+      - 'tests/test_integration_offline.js'
+      - '.github/workflows/test-integration-offline.yml'
 permissions:
   contents: read
 jobs:
   browser:
-    if: github.ref == 'refs/heads/integracion/offline'
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/integracion/offline'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
