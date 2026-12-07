@@ -1,16 +1,22 @@
-name: LotoScan experimental - offline e iconos
+name: LotoScan - Offline e iconos
 on:
   push:
     branches: ['integracion/offline']
     paths:
+      - 'index.html'
+      - 'sw.js'
       - 'integracion-app/**'
+      - 'tests/fixtures/legacy-production-index.txt'
       - 'integration/**'
       - 'tests/test_integration_offline.js'
       - '.github/workflows/test-integration-offline.yml'
   pull_request:
     branches: ['main']
     paths:
+      - 'index.html'
+      - 'sw.js'
       - 'integracion-app/**'
+      - 'tests/fixtures/legacy-production-index.txt'
       - 'integration/**'
       - 'tests/test_integration_offline.js'
       - '.github/workflows/test-integration-offline.yml'
@@ -24,6 +30,7 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium, webkit]
+        app_root: ['0','1']
     steps:
       - uses: actions/checkout@v5
         with:
@@ -34,3 +41,4 @@ jobs:
       - run: node tests/test_integration_offline.js
         env:
           BROWSER: ${{ matrix.browser }}
+          APP_ROOT: ${{ matrix.app_root }}
