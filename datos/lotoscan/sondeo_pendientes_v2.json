@@ -437,11 +437,13 @@
     },
     {
       "evidence": [
-        "fixed_calendar"
+        "fixed_calendar",
+        "observed_response"
       ],
-      "status": "temporary_error",
+      "status": "incomplete",
       "last_attempt": "2026-12-07T20:08:43.486006+01:00",
       "http_attempts": 1,
+      "observed_id": "1330914098",
       "game": "EDMS",
       "date": "2026-12-07"
     },
