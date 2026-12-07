@@ -8,7 +8,9 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
  const games=history.games,draw=games.BONO['2026-11-08'],later=games.BONO['2026-11-09'];
  assert.ok(draw&&later);
  const incomplete=JSON.parse(JSON.stringify(history));delete incomplete.games.BONO[later.draw.date];
- let down=false,published=false;
+ let down=false,published=false,upgrade=false;
+ const shellVersion=fs.readFileSync('integracion-app/sw.js','utf8').match(/const RELEASE='([^']+)'/)[1];
+ const nextVersion=shellVersion+'-ci-update';
  const reads=new Map();
  const server=http.createServer((req,res)=>{
   const u=new URL(req.url,'http://127.0.0.1');
@@ -25,6 +27,10 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   fs.readFile(p,(err,data)=>{
    if(err){res.writeHead(404);return res.end();}
    res.setHeader('content-type',p.endsWith('.html')?'text/html':p.endsWith('.js')?'text/javascript':p.endsWith('.json')?'application/json':p.endsWith('.css')?'text/css':'application/octet-stream');
+   if(name==='/integracion-app/sw.js')res.setHeader('cache-control','no-store');
+   if(upgrade&&name==='/integracion-app/sw.js')data=String(data).replace("const RELEASE='"+shellVersion+"'","const RELEASE='"+nextVersion+"'");
+   if(upgrade&&name==='/integracion-app/index.html')data=String(data).replace('</head>','<meta name="lotoscan-ci-release" content="next"></head>');
+   if(upgrade&&name==='/integration/app-shell.js')data=String(data)+'\n;globalThis.__lotoscanCiRelease="next";\n';
    res.end(data);
   });
  });
@@ -226,6 +232,52 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   await manualCold.locator('#appHome').waitFor({state:'visible'});
   assert.equal(await manualCold.evaluate(k=>localStorage.getItem(k),storageKey),manualSnapshot);
   console.log('OK all ten manual forms saved offline and survived reopening');
+  // Simulate publishing a new version while an old document is open.
+  // The actual worker installs the new shell atomically, without skipWaiting.
+  down=false;if(emulateOffline)await context.setOffline(false);
+  await manualCold.waitForFunction(()=>!!navigator.serviceWorker.controller);
+  assert.equal(await manualCold.locator('meta[name="lotoscan-ci-release"]').count(),0);
+  upgrade=true;
+  await manualCold.evaluate(async()=>{const r=await navigator.serviceWorker.ready;await r.update();});
+  await manualCold.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration())?.waiting,{},{timeout:30000});
+  const old=await manualCold.evaluate(async()=>({
+   html:(await (await fetch('./index.html')).text()).includes('name="lotoscan-ci-release"'),
+   script:(await (await fetch('../integration/app-shell.js')).text()).includes('__lotoscanCiRelease'),
+   keys:await caches.keys()
+  }));
+  assert.equal(old.html,false);assert.equal(old.script,false);
+  assert.ok(old.keys.includes('lotoscan-preview-shell-'+shellVersion));
+  assert.ok(old.keys.includes('lotoscan-preview-shell-'+nextVersion));
+  assert.equal(await manualCold.evaluate(k=>localStorage.getItem(k),storageKey),manualSnapshot);
+  await manualCold.close();
+  const upgraded=await context.newPage();upgraded.on('pageerror',e=>errors.push(e.message));
+  await upgraded.goto(app);
+  await upgraded.waitForFunction(async version=>{
+   const keys=await caches.keys();
+   return !!navigator.serviceWorker.controller&&keys.includes('lotoscan-preview-shell-'+version)&&keys.filter(k=>k.startsWith('lotoscan-preview-shell-')).length===1;
+  },nextVersion,{timeout:30000});
+  // Reload after activation to ensure the actual document uses the new shell.
+  await upgraded.reload();
+  await upgraded.locator('#appHome').waitFor({state:'visible'});
+  assert.equal(await upgraded.locator('meta[name="lotoscan-ci-release"]').getAttribute('content'),'next');
+  assert.equal(await upgraded.evaluate(()=>globalThis.__lotoscanCiRelease),'next');
+  assert.equal(await upgraded.evaluate(k=>localStorage.getItem(k),storageKey),manualSnapshot);
+  await upgraded.locator('#appNav button[data-screen="appWallet"]').click();
+  await upgraded.locator('#allTickets .ticket-entry.state-won').first().waitFor({timeout:60000});
+  assert.equal(await upgraded.locator('#allTickets .ticket-entry.state-won').count(),2);
+  // A fresh start without internet after the upgrade must also retain all tickets and results.
+  down=true;if(emulateOffline)await context.setOffline(true);
+  await upgraded.close();
+  const finalPage=await context.newPage();finalPage.on('pageerror',e=>errors.push(e.message));
+  await finalPage.goto(app);
+  await finalPage.locator('#appHome').waitFor({state:'visible'});
+  assert.equal(await finalPage.evaluate(()=>globalThis.__lotoscanCiRelease),'next');
+  assert.equal(await finalPage.evaluate(k=>localStorage.getItem(k),storageKey),manualSnapshot);
+  await finalPage.locator('#appNav button[data-screen="appWallet"]').click();
+  await finalPage.locator('#allTickets .ticket-entry.state-won').first().waitFor({timeout:60000});
+  assert.equal(await finalPage.locator('#allTickets .ticket-entry.state-won').count(),2);
+  assert.equal(await finalPage.locator('#allTickets .ticket-entry').count(),manualWallet.records.length);
+  console.log('OK atomic shell update, wallet unchanged, official results retained after offline reopening');
   assert.deepEqual(errors,[]);
   console.log('OK '+process.env.BROWSER+': shell offline, exact icons, results retained, pending save, reconnection and scope isolation');
  }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
