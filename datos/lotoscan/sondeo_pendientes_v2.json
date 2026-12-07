@@ -1135,7 +1135,7 @@
         "daily_fallback",
         "observed_response"
       ],
-      "status": "temporary_error",
+      "status": "publication_pending",
       "last_attempt": "2026-12-07T08:37:19.402426+01:00",
       "http_attempts": 3,
       "observed_id": "1330807082",
