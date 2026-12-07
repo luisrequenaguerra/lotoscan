@@ -440,7 +440,7 @@
         "fixed_calendar",
         "observed_response"
       ],
-      "status": "temporary_error",
+      "status": "publication_pending",
       "last_attempt": "2026-12-07T21:43:19.366422+01:00",
       "http_attempts": 2,
       "observed_id": "1330914098",
