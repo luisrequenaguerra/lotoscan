@@ -1,5 +1,5 @@
-/* Identidad cromática de los selectores: mismos tonos que Sorteos.
-   Los nombres permanecen oscuros; los colores nunca sustituyen al texto. */
+/* Selectores de juegos: tarjetas neutras como en el diseño original.
+   La identidad cromática queda en los nuevos iconos vectoriales. */
 [data-game-color="LAQU"]{--game-accent:#a95755;--game-tint:#f5e9e5;--game-border:#dbb7b4;--game-pressed:#ebd7d3}
 [data-game-color="QUPL"]{--game-accent:#c6a23f;--game-tint:#f8f2e3;--game-border:#e7d7ab;--game-pressed:#f2e8ce}
 [data-game-color="EMIL"]{--game-accent:#172c65;--game-tint:#e3e4e7;--game-border:#9ea5bb;--game-pressed:#cacdd7}
@@ -10,9 +10,9 @@
 [data-game-color="LOTU"]{--game-accent:#bb7c4b;--game-tint:#f7eee4;--game-border:#e2c7b0;--game-pressed:#efdfd1}
 [data-game-color="LNAC"]{--game-accent:#326b9e;--game-tint:#e6ebee;--game-border:#a9c0d3;--game-pressed:#d0dbe4}
 [data-game-color="QGOL"]{--game-accent:#75836a;--game-tint:#eeeee8;--game-border:#c5cabd;--game-pressed:#dfe1d8}
-:is(#manualGames,#gameChooser) .scan-manual-tile[data-game-color]{background:var(--game-tint);border-color:var(--game-border);color:#343b31}
-:is(#manualGames,#gameChooser) .scan-manual-tile[data-game-color] .scan-manual-icon{color:var(--game-accent);flex-shrink:0}
+:is(#manualGames,#gameChooser) .scan-manual-tile[data-game-color]{background:#fffdf9;border-color:#e2ded4;color:#343b31}
+:is(#manualGames,#gameChooser) .scan-manual-tile[data-game-color] .scan-manual-icon{color:var(--game-accent);flex-shrink:0;background:transparent}
 :is(#manualGames,#gameChooser) .scan-manual-tile[data-game-color] strong{color:#343b31}
-:is(#manualGames,#gameChooser) .scan-manual-tile[data-game-color]:active:not(:disabled){background:var(--game-pressed)}
+:is(#manualGames,#gameChooser) .scan-manual-tile[data-game-color]:active:not(:disabled){background:#eeece5}
 :is(#manualGames,#gameChooser) .scan-manual-tile[data-game-color]:focus-visible{outline:2px solid #343b31;outline-offset:2px}
-:is(#manualGames,#gameChooser) [data-game-color="LAQU"] .scan-manual-icon{width:auto;max-width:100%;font-size:20px;letter-spacing:-.06em;white-space:nowrap}
+:is(#manualGames,#gameChooser) .scan-manual-tile[data-game-color] .scan-manual-icon{width:38px;max-width:100%;height:38px}
