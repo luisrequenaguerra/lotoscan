@@ -7,6 +7,7 @@ on:
       - 'integracion-app/**'
       - 'integration/**'
       - 'tests/test_consolidation_lnac_parity.js'
+      - 'tests/test_consolidation_nine_games.js'
       - '.github/workflows/test-consolidation.yml'
   workflow_dispatch:
 permissions:
@@ -20,3 +21,11 @@ jobs:
         with:
           persist-credentials: false
       - run: node tests/test_consolidation_lnac_parity.js
+  nine-games:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: node tests/test_consolidation_nine_games.js
