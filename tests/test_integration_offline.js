@@ -161,6 +161,71 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   console.log('OK new public result resolved the existing pending receipt without rewriting tickets');
   const outside=await context.newPage();await outside.goto(base+'/outside-test.html');
   assert.equal(await outside.evaluate(()=>!!navigator.serviceWorker.controller),false);
+  // Test actual manual form controls for all ten games, not injected QR data.
+  down=true;
+  if(emulateOffline)await context.setOffline(true);
+  const clickNumber=(selector,n)=>cold.locator(selector).getByRole('button',{name:String(n),exact:true}).click();
+  const selectDate=async(prefix,weekday=null)=>{
+   const trigger=prefix?prefix+'DateTrigger':'dateTrigger',calendar=prefix?prefix+'DrawCalendar':'drawCalendar';
+   await cold.locator('#'+trigger).click();
+   await cold.locator('#'+calendar).getByRole('button',{name:'Mes siguiente'}).click();
+   const day=await cold.locator('#'+calendar+' button[data-date]:not([disabled])').evaluateAll((buttons,weekday)=>buttons.find(b=>weekday===null||new Date(b.dataset.date+'T00:00:00Z').getUTCDay()===weekday)?.dataset.date,weekday);
+   assert.ok(day,'no selectable date for '+prefix);
+   await cold.locator('#'+calendar+' button[data-date="'+day+'"]').click();
+   return day;
+  };
+  const rows=async(numbers)=>{for(const n of numbers)await clickNumber('#mainGrid',n);};
+  const scenarios=[
+   {id:'manualBono',game:'bonoloto',fill:async()=>{await rows([1,2,3,4,5,6]);await cold.locator('#bets').getByRole('button',{name:'Apuesta 2',exact:true}).click();await rows([7,8,9,10,11,12]);await clickNumber('#refundGrid',3);}},
+   {id:'manualPrimitiva',game:'primitiva',fill:async()=>{await rows([1,2,3,4,5,6]);await clickNumber('#refundGrid',3);}},
+   {id:'manualEmil',game:'euromillones',fill:async()=>{await rows([1,2,3,4,5]);await clickNumber('#extraGrid',1);await clickNumber('#extraGrid',2);await cold.locator('#million').fill('ABC12345');}},
+   {id:'manualDreams',game:'eurodreams',fill:async()=>{await rows([1,2,3,4,5,6]);await clickNumber('#extraGrid',1);}},
+   {id:'manualGordo',game:'gordo',fill:async()=>{await rows([1,2,3,4,5]);await clickNumber('#extraGrid',0);}},
+   {id:'manualLototurf',game:'lototurf',fill:async()=>{await rows([1,2,3,4,5,6]);await clickNumber('#extraGrid',2);await clickNumber('#refundGrid',3);}},
+   {id:'manualQuiniela',game:'quiniela',prefix:'q',fill:async()=>{
+    for(let i=0;i<14;i++)await cold.locator('#qMatches > .row').nth(i).getByRole('button',{name:'1',exact:true}).click();
+    await cold.locator('#qTabs').getByRole('button',{name:'Apuesta 2',exact:true}).click();
+    for(let i=0;i<14;i++)await cold.locator('#qMatches > .row').nth(i).getByRole('button',{name:'X',exact:true}).click();
+    for(let i=0;i<2;i++)await cold.locator('#qPleno > .row').nth(i).getByRole('button',{name:'0',exact:true}).click();
+   }},
+   {id:'manualQuinigol',game:'quinigol',prefix:'g',fill:async()=>{
+    for(let i=0;i<6;i++)for(let j=0;j<2;j++)await cold.locator('#gMatches > .gMatch').nth(i).locator('.gGrid').nth(j).getByRole('button',{name:'0',exact:true}).click();
+   }},
+   {id:'manualQuintuple',game:'quintuple',prefix:'p',fill:async()=>{
+    for(let i=0;i<6;i++)await cold.locator('#pRows > .pRace').nth(i).getByRole('button',{name:String(i+1),exact:true}).click();
+   }},
+   {id:'manualNational',game:'loteria_nacional',prefix:'n',weekday:4,fill:async()=>{
+    await cold.locator('#nNumber').fill('01234');await cold.locator('#nSeries').fill('1');await clickNumber('#nFractions',1);
+   }}
+  ];
+  const manualDates={};
+  for(const s of scenarios){
+   console.log('Manual offline form: '+s.game);
+   await cold.locator('#appNav button[data-screen="scanPanel"]').click();
+   await cold.locator('#openManual').click();
+   await cold.locator('#'+s.id).click();
+   await s.fill();
+   manualDates[s.game]=await selectDate(s.prefix||'',s.weekday??null);
+   await cold.locator('#'+(s.prefix?s.prefix+'Confirm':'confirm')).click();
+   await cold.locator('#receiptSummary').waitFor({state:'visible'});
+   assert.equal(await cold.locator('#summaryOrigin').textContent(),'RESGUARDO INTRODUCIDO');
+   await cold.locator('#confirmSummary').click();
+   await cold.locator('#resultPanel').waitFor({state:'visible'});
+   assert.match(await cold.locator('#resultHeading').textContent(),/pendiente/i,s.game);
+  }
+  const manualSnapshot=await cold.evaluate(k=>localStorage.getItem(k),storageKey);
+  const manualWallet=JSON.parse(manualSnapshot),priorWallet=JSON.parse(updated);
+  assert.equal(manualWallet.records.length,priorWallet.records.length+10);
+  assert.deepEqual(manualWallet.records.slice(0,priorWallet.records.length),priorWallet.records);
+  const added=manualWallet.records.slice(priorWallet.records.length);
+  assert.equal(new Set(added.map(x=>x.receipt.game)).size,10);
+  for(const record of added){assert.equal(record.receipt.drawDate,manualDates[record.receipt.game]);}
+  await cold.close();
+  const manualCold=await context.newPage();manualCold.on('pageerror',e=>errors.push(e.message));
+  await manualCold.goto(app);
+  await manualCold.locator('#appHome').waitFor({state:'visible'});
+  assert.equal(await manualCold.evaluate(k=>localStorage.getItem(k),storageKey),manualSnapshot);
+  console.log('OK all ten manual forms saved offline and survived reopening');
   assert.deepEqual(errors,[]);
   console.log('OK '+process.env.BROWSER+': shell offline, exact icons, results retained, pending save, reconnection and scope isolation');
  }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
