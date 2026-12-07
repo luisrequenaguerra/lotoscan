@@ -1,5 +1,7 @@
+// Legacy production regression, retained against the frozen pre-consolidation source.
+// Live application coverage: test_consolidation_* and test_integration_offline.js.
 const fs=require('fs'),assert=require('assert');
-const html=fs.readFileSync('index.html','utf8');
+const html=fs.readFileSync('tests/fixtures/legacy-production-index.txt','utf8');
 const sources=[
  ['QR Euromillones','function saveQRReview()','async function tryRecognizeQR()'],
  ['OCR Lotería Nacional','function saveRecognizedTicket()','function resetScanner()'],

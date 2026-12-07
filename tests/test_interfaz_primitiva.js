@@ -1,5 +1,7 @@
+// Legacy production regression, retained against the frozen pre-consolidation source.
+// Live application coverage: test_consolidation_* and test_integration_offline.js.
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
-const html=fs.readFileSync('index.html','utf8');
+const html=fs.readFileSync('tests/fixtures/legacy-production-index.txt','utf8');
 const start=html.indexOf('function officialUiCheck(t)'),end=html.indexOf('loadOfficialUi();',start);
 assert(start>0&&end>start);
 const source=html.slice(start,end);

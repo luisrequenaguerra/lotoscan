@@ -3,7 +3,7 @@
 // that will replace it. The independent historic model tests remain in CI.
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const {createPrizeEngine}=require('../integration/prize-engine.js');
-const html=fs.readFileSync('index.html','utf8');
+const html=fs.readFileSync('tests/fixtures/legacy-production-index.txt','utf8');
 const source=[...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(x=>x[1]).join('\n');
 function section(a,b){const i=source.indexOf(a),j=source.indexOf(b,i);assert(i>=0&&j>i,a);return source.slice(i,j);}
 const ctx=vm.createContext({console});
