@@ -1,0 +1,86 @@
+{
+  "anyo": "2026",
+  "apuestas": "103673",
+  "cdc": "13308",
+  "combinacion": " 12 - M1 - M1 - 11 - 0M - MM",
+  "dia_semana": "domingo",
+  "escrutinio": [
+    {
+      "categoria": 1,
+      "ganadores": "0",
+      "premio": "0",
+      "tipo": "1ª  (6 Aciertos) "
+    },
+    {
+      "categoria": 2,
+      "ganadores": "1",
+      "premio": "9330,57",
+      "tipo": "2ª  (5 Aciertos) "
+    },
+    {
+      "categoria": 3,
+      "ganadores": "29",
+      "premio": "285,99",
+      "tipo": "3ª  (4 Aciertos) "
+    },
+    {
+      "categoria": 4,
+      "ganadores": "894",
+      "premio": "9,28",
+      "tipo": "4ª  (3 Aciertos) "
+    },
+    {
+      "categoria": 5,
+      "ganadores": "10665",
+      "premio": "1,94",
+      "tipo": "5ª  (2 Aciertos) "
+    }
+  ],
+  "fecha_sorteo": "2026-12-06 23:05:00",
+  "fondo_bote": "0",
+  "game_id": "QGOL",
+  "id_sorteo": "1330807082",
+  "jornada": "29",
+  "partidos": [
+    {
+      "local": "Racing Santander",
+      "marcador": "1 - 2",
+      "signo": "1-2",
+      "visitante": "Deportivo"
+    },
+    {
+      "local": "Villarreal",
+      "marcador": "3 - 1",
+      "signo": "M-1",
+      "visitante": "Real Sociedad"
+    },
+    {
+      "local": "Barcelona",
+      "marcador": "4 - 1",
+      "signo": "M-1",
+      "visitante": "Celta"
+    },
+    {
+      "local": "Athletic Club",
+      "marcador": "1 - 1",
+      "signo": "1-1",
+      "visitante": "Real Madrid"
+    },
+    {
+      "local": "Getafe",
+      "marcador": "0 - 3",
+      "signo": "0-M",
+      "visitante": "Valencia"
+    },
+    {
+      "local": "At. Madrid",
+      "marcador": "5 - 6",
+      "signo": "M-M",
+      "visitante": "Betis"
+    }
+  ],
+  "premio_bote": "0",
+  "premios": "57020",
+  "recaudacion": "103673",
+  "temporada": "2026-2027"
+}
