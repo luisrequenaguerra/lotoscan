@@ -8,7 +8,8 @@
  const nativeScreen=setPreviewScreen;
  let view='appHome',generation=0,editId=null,detailId=null,dirty=false,restored=null,busy=false,period='year',archive=null,activeReads=0;
  const national={}, sources=new Map();
- const REFRESH_MS=120000;
+ const REFRESH_MS=120000,TRANSPORT_COOLDOWN_MS=10000;
+ let transportRetryAt=0;
  // Only public results are persisted, never ticket contents, images or QR data.
  const PUBLIC_CACHE='lotoscan-preview-public-results-v1',MAX_PUBLIC_FILES=64,MAX_PUBLIC_CHARS=5000000;
  const publicPath=p=>p==='datos/lotoscan/calendario_variable.json'||p==='datos/lotoscan/lnac/calendario.json'||p==='resultados/selae-interfaz.json'||p==='resultados/hipica-complementaria.json'||/^resultados\/lnac\/[A-Za-z0-9_-]+\.json$/.test(p);
@@ -239,16 +240,18 @@
   entry.promise=Promise.resolve().then(async()=>{
    const controller=new AbortController();let timer;
    try{
-    if(navigator.onLine===false)throw Error('Sin conexión');
+    if(navigator.onLine===false||Date.now()<transportRetryAt)throw Error('Sin conexión');
     // Abort alone may not settle a stalled fetch on WebKit. Bound the entire
     // fetch and JSON decode; a late response cannot overwrite the fallback.
     const request=(async()=>{
-     const response=await fetch('../'+path,{cache:'no-cache',credentials:'omit',signal:controller.signal});
+     let response;
+     try{response=await fetch('../'+path,{cache:'no-cache',credentials:'omit',signal:controller.signal});}
+     catch(e){transportRetryAt=Date.now()+TRANSPORT_COOLDOWN_MS;throw e;}
      if(!response.ok)throw Error('Archivo no disponible');
      const data=await response.json();if(!valid(data))throw Error('Archivo incompatible');
      return data;
     })();
-    const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{reject(Error('Tiempo de conexión agotado'));controller.abort();},8000);});
+    const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{transportRetryAt=Date.now()+TRANSPORT_COOLDOWN_MS;reject(Error('Tiempo de conexión agotado'));controller.abort();},8000);});
     const data=await Promise.race([request,deadline]);
     entry.value=data;entry.failed=false;
     await persistPublic(path,data);
@@ -536,7 +539,7 @@
  window.renderTickets=()=>void refreshWallet();
  window.setBalancePeriod=value=>{period=value;void refreshBalance();};
  function expireSources(){for(const e of sources.values())if(!e.promise)e.checkedAt=-Infinity;}
- window.loadOfficialUi=()=>{expireSources();void refreshDraws();};
+ window.loadOfficialUi=()=>{transportRetryAt=0;expireSources();void refreshDraws();};
  function refreshVisible(force=false,expire=force){
   if(document.visibilityState!=='visible'||dirty||busy||activeReads)return;
   if(!['appHome','appWallet','appDraws','appBalance','resultPanel'].includes(view)||view==='resultPanel'&&!detailId)return;
@@ -553,7 +556,7 @@
  window.addEventListener('offline',updateSourceNotice);
  let reconnecting=null;
  window.addEventListener('online',()=>{
-  updateSourceNotice();if(reconnecting)return;
+  transportRetryAt=0;updateSourceNotice();if(reconnecting)return;
   // Revalidate all public files previously consulted, even if the user
   // is currently viewing only one game or is in the middle of a draft.
   expireSources();
