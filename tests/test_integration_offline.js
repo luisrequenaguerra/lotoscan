@@ -11,7 +11,7 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
  const server=http.createServer((req,res)=>{
   const u=new URL(req.url,'http://127.0.0.1');
   reads.set(u.pathname,(reads.get(u.pathname)||0)+1);
-  if(down){res.writeHead(503);return res.end('Offline simulation');}
+  if(down){req.socket.destroy();return;}
   const name=u.pathname==='/integracion-app/'?'/integracion-app/index.html':u.pathname;
   if(name==='/outside-test.html'){res.setHeader('content-type','text/html');return res.end('<!doctype html><title>Outside</title>');}
   const p=path.resolve(root,'.'+name);
@@ -72,10 +72,21 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   assert.ok(publicKeys.some(x=>x.endsWith('/resultados/selae-interfaz.json')));
   assert.ok(publicKeys.every(x=>x.includes('/resultados/')));
   // Close the original document and create a fresh one without any server.
-  down=true;await context.setOffline(true);await page.close();
+  // WebKit's offline emulation returned an internal navigation error in CI.
+  // For both engines, first simulate an actual unavailable origin by dropping
+  // every incoming connection. Chromium additionally disables network access.
+  const emulateOffline=process.env.BROWSER!=='webkit';
+  down=true;
+  const before=reads.get('/integracion-app/')||0;
+  if(emulateOffline)await context.setOffline(true);
+  await page.close();
+  console.log('Origin disconnected; cold start: '+process.env.BROWSER);
   const cold=await context.newPage();cold.on('pageerror',e=>errors.push(e.message));cold.on('dialog',d=>d.accept());
   await cold.goto(app);
   await cold.locator('#appHome').waitFor({state:'visible'});
+  assert.equal(await cold.evaluate(()=>!!navigator.serviceWorker.controller),true);
+  assert.equal(reads.get('/integracion-app/')||0,before,'navigation must come from the cached shell');
+  console.log('OK cold start from service worker with origin disconnected');
   await cold.locator('#appNav button[data-screen="appWallet"]').click();
   await cold.locator('#allTickets .ticket-entry.state-won').waitFor();
   assert.equal(await cold.evaluate(k=>localStorage.getItem(k),storageKey),snapshot);
@@ -95,7 +106,9 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   const updated=await cold.evaluate(k=>localStorage.getItem(k),storageKey);
   assert.equal(JSON.parse(updated).records.length,2);
   assert.deepEqual(JSON.parse(updated).records[0],JSON.parse(snapshot).records[0]);
-  down=false;await context.setOffline(false);
+  down=false;
+  if(emulateOffline)await context.setOffline(false);
+  else await cold.evaluate(()=>window.dispatchEvent(new Event('online')));
   await cold.locator('#appNav button[data-screen="appWallet"]').click();
   await cold.locator('#allTickets .ticket-entry.state-won').waitFor();
   await cold.locator('#allTickets .ticket-entry.state-pending').waitFor();
