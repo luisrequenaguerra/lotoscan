@@ -1,7 +1,7 @@
 /* LotoScan experimental offline shell. Bump RELEASE for every shell publication.
    The worker scope is integracion-app/ only. Never intercept results or private data. */
 'use strict';
-const RELEASE='2026-12-07-offline-10';
+const RELEASE='2026-12-07-offline-11';
 const PREFIX='lotoscan-preview-shell-';
 const CACHE=PREFIX+RELEASE,LIBS='lotoscan-preview-decoders-v1';
 const root=new URL(self.registration.scope);
