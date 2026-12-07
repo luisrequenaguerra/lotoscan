@@ -5,7 +5,7 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const {createPrizeEngine}=require('../integration/prize-engine.js');
 const games=JSON.parse(fs.readFileSync('resultados/selae-interfaz.json','utf8')).games;
 const hipica=JSON.parse(fs.readFileSync('resultados/hipica-complementaria.json','utf8'));
-const html=fs.readFileSync('index.html','utf8'),start=html.indexOf('function officialUiCheck(t)'),end=html.indexOf('loadOfficialUi();',start);
+const html=fs.readFileSync('tests/fixtures/legacy-production-index.txt','utf8'),start=html.indexOf('function officialUiCheck(t)'),end=html.indexOf('loadOfficialUi();',start);
 assert(start>=0&&end>start);
 const legacy=vm.createContext({OFFICIAL_DRAWS_UI:games,ticketEntries:t=>t.entries,reviewNumbers062:(v,n,max)=>{const a=Array.isArray(v)?v.map(Number):String(v??'').match(/\d+/g)?.map(Number)||[];return a.length===n&&new Set(a).size===n&&a.every(x=>Number.isInteger(x)&&x>=1&&x<=max)?a:null;}});
 vm.runInContext(html.slice(start,end),legacy);
