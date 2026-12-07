@@ -54,6 +54,32 @@
     },
     {
       "apto_para_restringir_sondeo": false,
+      "confirmado_en": "2026-11-30T16:51:11+01:00",
+      "consulta_desde": "2026-12-06T20:00:00+01:00",
+      "estado": "fecha_confirmada",
+      "fecha_sorteo": "2026-12-06",
+      "fin": "2026-12-06",
+      "fuente_confirmacion": "fechav3",
+      "game_id": "LOTU",
+      "horario_provisional": true,
+      "id_sorteo": "1330803075",
+      "inicio": "2026-12-06"
+    },
+    {
+      "apto_para_restringir_sondeo": false,
+      "confirmado_en": "2026-11-30T16:51:11+01:00",
+      "consulta_desde": "2026-12-06T20:00:00+01:00",
+      "estado": "fecha_confirmada",
+      "fecha_sorteo": "2026-12-06",
+      "fin": "2026-12-06",
+      "fuente_confirmacion": "fechav3",
+      "game_id": "QUPL",
+      "horario_provisional": true,
+      "id_sorteo": "1330808075",
+      "inicio": "2026-12-06"
+    },
+    {
+      "apto_para_restringir_sondeo": false,
       "estado": "por_confirmar",
       "fin": "2026-12-10",
       "fuente": "avance_pdf",
@@ -87,38 +113,23 @@
       "game_id": "QGOL",
       "inicio": "2026-12-12",
       "jornada": 31
-    },
-    {
-      "apto_para_restringir_sondeo": false,
-      "confirmado_en": "2026-11-30T16:51:11+01:00",
-      "consulta_desde": "2026-12-06T20:00:00+01:00",
-      "estado": "fecha_confirmada",
-      "fecha_sorteo": "2026-12-06",
-      "fin": "2026-12-06",
-      "fuente_confirmacion": "fechav3",
-      "game_id": "LOTU",
-      "horario_provisional": true,
-      "id_sorteo": "1330803075",
-      "inicio": "2026-12-06"
-    },
-    {
-      "apto_para_restringir_sondeo": false,
-      "confirmado_en": "2026-11-30T16:51:11+01:00",
-      "consulta_desde": "2026-12-06T20:00:00+01:00",
-      "estado": "fecha_confirmada",
-      "fecha_sorteo": "2026-12-06",
-      "fin": "2026-12-06",
-      "fuente_confirmacion": "fechav3",
-      "game_id": "QUPL",
-      "horario_provisional": true,
-      "id_sorteo": "1330808075",
-      "inicio": "2026-12-06"
     }
   ],
   "mantenimiento": {
-    "pdf_estado": "pendiente",
+    "cobertura": {
+      "LAQU": {
+        "fin": "2026-12-13",
+        "inicio": "2026-12-02"
+      },
+      "QGOL": {
+        "fin": "2026-12-13",
+        "inicio": "2026-12-02"
+      }
+    },
+    "pdf_estado": "candidatos",
     "pdf_intento": "2026-12-07",
-    "pdf_valido": "2026-11-30"
+    "pdf_sha256": "115350cbbe7e9daa533674f37674d0cfabd51ca2020889fb13d554339e6fd58e",
+    "pdf_valido": "2026-12-07"
   },
   "version": 1
 }
