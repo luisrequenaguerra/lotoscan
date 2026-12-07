@@ -94,7 +94,22 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   assert.equal(reads.get('/integracion-app/')||0,before,'navigation must come from the cached shell');
   console.log('OK cold start from service worker with origin disconnected');
   await cold.locator('#appNav button[data-screen="appWallet"]').click();
-  await cold.locator('#allTickets .ticket-entry.state-won').waitFor();
+  try{
+   await cold.locator('#allTickets .ticket-entry.state-won').waitFor();
+  }catch(e){
+   // Diagnostic metadata only; never dump ticket contents or result files.
+   const diagnostics=await cold.evaluate(async k=>{
+    const cache=await caches.open('lotoscan-preview-public-results-v1');
+    const keys=await cache.keys();
+    const response=await cache.match(new URL('../resultados/selae-interfaz.json',location.href).href);
+    return {online:navigator.onLine,hasWallet:!!localStorage.getItem(k),
+     cachedFiles:keys.length,hasHistory:!!response,
+     walletText:document.querySelector('#allTickets')?.textContent?.slice(0,100),
+     sourceNotice:document.querySelector('#appSourceNotice')?.textContent};
+   },storageKey).catch(error=>({diagnosticError:String(error)}));
+   console.error('Cold wallet diagnostics',JSON.stringify(diagnostics),'page errors',errors);
+   throw e;
+  }
   assert.equal(await cold.evaluate(k=>localStorage.getItem(k),storageKey),snapshot);
   await cold.locator('#appSourceNotice').getByText(/últimos datos disponibles/).waitFor();
   await cold.locator('#appNav button[data-screen="appDraws"]').click();
