@@ -4,14 +4,20 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
 (async()=>{
  const root=process.cwd();
- const games=JSON.parse(fs.readFileSync('resultados/selae-interfaz.json','utf8')).games;
- const draw=games.BONO['2026-11-08'];
- let down=false;
+ const history=JSON.parse(fs.readFileSync('resultados/selae-interfaz.json','utf8'));
+ const games=history.games,draw=games.BONO['2026-11-08'],later=games.BONO['2026-11-09'];
+ assert.ok(draw&&later);
+ const incomplete=JSON.parse(JSON.stringify(history));delete incomplete.games.BONO[later.draw.date];
+ let down=false,published=false;
  const reads=new Map();
  const server=http.createServer((req,res)=>{
   const u=new URL(req.url,'http://127.0.0.1');
   reads.set(u.pathname,(reads.get(u.pathname)||0)+1);
   if(down){req.socket.destroy();return;}
+  if(u.pathname==='/resultados/selae-interfaz.json'){
+   res.setHeader('content-type','application/json');res.setHeader('cache-control','no-store');
+   return res.end(JSON.stringify(published?history:incomplete));
+  }
   const name=u.pathname==='/integracion-app/'?'/integracion-app/index.html':u.pathname;
   if(name==='/outside-test.html'){res.setHeader('content-type','text/html');return res.end('<!doctype html><title>Outside</title>');}
   const p=path.resolve(root,'.'+name);
@@ -103,17 +109,27 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   await cold.locator('#confirmSummary').click();
   await cold.locator('#resultPanel').waitFor({state:'visible'});
   assert.match(await cold.locator('#resultHeading').textContent(),/pendiente/i);
+  // A known historical winner whose result was not downloaded yet must
+  // also remain pending until the server publishes the missing draw.
+  await cold.locator('#appNav button[data-screen="scanPanel"]').click();
+  const lateReceipt={...receipt,drawDate:later.draw.date,drawCode:String(later.draw.id_sorteo).slice(-3),selections:[{main:later.result.numbers,extra:[]},{main:[1,2,3,4,5,6],extra:[]}],complements:{reintegro:later.result.reintegro}};
+  await cold.evaluate(r=>{if(!applyRecognizedQR({status:'review',receipt:r},revision))throw Error('fixture rejected');},lateReceipt);
+  await cold.locator('#receiptSummary').waitFor({state:'visible'});
+  await cold.locator('#confirmSummary').click();
+  await cold.locator('#resultPanel').waitFor({state:'visible'});
+  assert.match(await cold.locator('#resultHeading').textContent(),/pendiente/i);
   const updated=await cold.evaluate(k=>localStorage.getItem(k),storageKey);
-  assert.equal(JSON.parse(updated).records.length,2);
+  assert.equal(JSON.parse(updated).records.length,3);
   assert.deepEqual(JSON.parse(updated).records[0],JSON.parse(snapshot).records[0]);
-  down=false;
+  published=true;down=false;
   if(emulateOffline)await context.setOffline(false);
   else await cold.evaluate(()=>window.dispatchEvent(new Event('online')));
   await cold.locator('#appNav button[data-screen="appWallet"]').click();
-  await cold.locator('#allTickets .ticket-entry.state-won').waitFor();
-  await cold.locator('#allTickets .ticket-entry.state-pending').waitFor();
+  await cold.waitForFunction(()=>document.querySelectorAll('#allTickets .ticket-entry.state-won').length===2,{},{timeout:20000});
+  assert.equal(await cold.locator('#allTickets .ticket-entry.state-pending').count(),1);
   await cold.waitForFunction(()=>document.querySelector('#appSourceNotice').hidden,{},{timeout:20000});
   assert.equal(await cold.evaluate(k=>localStorage.getItem(k),storageKey),updated);
+  console.log('OK new public result resolved the existing pending receipt without rewriting tickets');
   const outside=await context.newPage();await outside.goto(base+'/outside-test.html');
   assert.equal(await outside.evaluate(()=>!!navigator.serviceWorker.controller),false);
   assert.deepEqual(errors,[]);
