@@ -440,9 +440,9 @@
         "fixed_calendar",
         "observed_response"
       ],
-      "status": "incomplete",
-      "last_attempt": "2026-12-07T20:08:43.486006+01:00",
-      "http_attempts": 1,
+      "status": "temporary_error",
+      "last_attempt": "2026-12-07T21:43:19.366422+01:00",
+      "http_attempts": 2,
       "observed_id": "1330914098",
       "game": "EDMS",
       "date": "2026-12-07"
