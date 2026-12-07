@@ -27,7 +27,8 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   fs.readFile(p,(err,data)=>{
    if(err){res.writeHead(404);return res.end();}
    res.setHeader('content-type',p.endsWith('.html')?'text/html':p.endsWith('.js')?'text/javascript':p.endsWith('.json')?'application/json':p.endsWith('.css')?'text/css':'application/octet-stream');
-   if(name==='/integracion-app/sw.js')res.setHeader('cache-control','no-store');
+   // Do not let the HTTP cache substitute an old fixture version for the SW cache.
+   if(name.startsWith('/integracion-app/')||name.startsWith('/integration/'))res.setHeader('cache-control','no-store');
    if(upgrade&&name==='/integracion-app/sw.js')data=String(data).replace("const RELEASE='"+shellVersion+"'","const RELEASE='"+nextVersion+"'");
    if(upgrade&&name==='/integracion-app/index.html')data=String(data).replace('</head>','<meta name="lotoscan-ci-release" content="next"></head>');
    if(upgrade&&name==='/integration/app-shell.js')data=String(data)+'\n;globalThis.__lotoscanCiRelease="next";\n';
@@ -304,14 +305,23 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   assert.ok(old.keys.includes('lotoscan-preview-shell-'+nextVersion));
   assert.equal(await manualCold.evaluate(k=>localStorage.getItem(k),storageKey),manualSnapshot);
   await manualCold.close();
+  // Wait from the existing *uncontrolled* outside page, so opening the
+  // next app document cannot race the activation or keep the old worker alive.
+  await outside.waitForFunction(async ({app,version})=>{
+   const r=await navigator.serviceWorker.getRegistration(app);
+   const keys=await caches.keys();
+   return r?.active?.state==='activated'&&!r.waiting&&!r.installing&&keys.includes('lotoscan-preview-shell-'+version)&&keys.filter(k=>k.startsWith('lotoscan-preview-shell-')).length===1;
+  },{app,version:nextVersion},{timeout:30000});
+  const newCache=await outside.evaluate(async ({app,version})=>{
+   const c=await caches.open('lotoscan-preview-shell-'+version);
+   return {
+    html:(await (await c.match(new URL('index.html',app).href)).text()).includes('name="lotoscan-ci-release"'),
+    script:(await (await c.match(new URL('../integration/app-shell.js',app).href)).text()).includes('__lotoscanCiRelease')
+   };
+  },{app,version:nextVersion});
+  assert.deepEqual(newCache,{html:true,script:true},'new cache must contain the newly published files');
   const upgraded=await context.newPage();upgraded.on('pageerror',recordError);
   await upgraded.goto(app);
-  await upgraded.waitForFunction(async version=>{
-   const keys=await caches.keys();
-   return !!navigator.serviceWorker.controller&&keys.includes('lotoscan-preview-shell-'+version)&&keys.filter(k=>k.startsWith('lotoscan-preview-shell-')).length===1;
-  },nextVersion,{timeout:30000});
-  // Reload after activation to ensure the actual document uses the new shell.
-  await upgraded.reload();
   await upgraded.locator('#appHome').waitFor({state:'visible'});
   assert.equal(await upgraded.locator('meta[name="lotoscan-ci-release"]').getAttribute('content'),'next');
   assert.equal(await upgraded.evaluate(()=>globalThis.__lotoscanCiRelease),'next');
