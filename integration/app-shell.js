@@ -190,6 +190,14 @@
  }
  // The preview summary also looks up National tariffs. Share the same cache
  // with the integrated wallet rather than keeping two independent manifests.
+ window.loadCalendarSources=async game=>{
+  if(game==='loteria_nacional'){
+   const [manifest,national]=await Promise.all([getManifest(),readSource('datos/lotoscan/lnac/calendario.json',d=>object(d?.draws)&&Object.values(d.draws).every(x=>object(x)&&LotoScanRules.dateOf(x.date)))]);
+   return {manifest,national};
+  }
+  const [,variable]=await Promise.all([getHistory().catch(()=>{}),readSource('datos/lotoscan/calendario_variable.json',d=>Array.isArray(d?.jornadas)&&d.jornadas.every(x=>object(x)&&typeof x.game_id==='string'))]);
+  return {variable};
+ };
  loadHistory=getHistory;
  loadHipica=getArchive;
  loadNational=async date=>getNational(date,await getManifest());
