@@ -1,0 +1,159 @@
+{
+  "anyo": "2026",
+  "apuestas": "4216743",
+  "cdc": "13308",
+  "combinacion": "2 - 1 - 1 - 1 - 1 - X - 2 - 2 - 1 - 1 - X - 1 - X - X - M1",
+  "dia_semana": "domingo",
+  "elige8": {
+    "activo": "1",
+    "gameid": "ELG8",
+    "relsorteoid_asociado": "1330813072"
+  },
+  "escrutinio": [
+    {
+      "categoria": 1,
+      "ganadores": "0",
+      "premio": "0",
+      "tipo": "Pleno al 15 "
+    },
+    {
+      "categoria": 2,
+      "ganadores": "0",
+      "premio": "0",
+      "tipo": "1ª (14 Aciertos) "
+    },
+    {
+      "categoria": 3,
+      "ganadores": "77",
+      "premio": "3080,41",
+      "tipo": "2ª (13 Aciertos) "
+    },
+    {
+      "categoria": 4,
+      "ganadores": "1280",
+      "premio": "185,31",
+      "tipo": "3ª (12 Aciertos) "
+    },
+    {
+      "categoria": 5,
+      "ganadores": "11639",
+      "premio": "20,38",
+      "tipo": "4ª (11 Aciertos) "
+    },
+    {
+      "categoria": 6,
+      "ganadores": "64580",
+      "premio": "4,41",
+      "tipo": "5ª (10 Aciertos) "
+    }
+  ],
+  "escrutinioElige8": [
+    {
+      "categoria": 1,
+      "ganadores": "88",
+      "premio": "607,37",
+      "tipo": "8 Acertados 8 "
+    }
+  ],
+  "fecha_sorteo": "2026-12-06 22:56:00",
+  "fondo_bote": "1081480",
+  "game_id": "LAQU",
+  "id_sorteo": "1330806072",
+  "jornada": "27",
+  "partidos": [
+    {
+      "local": "Racing Santander (m)",
+      "marcador": "1 - 2",
+      "signo": "2 ",
+      "visitante": "Deportivo (m)"
+    },
+    {
+      "local": "Rayo Vallecano (m)",
+      "marcador": "2 - 1",
+      "signo": "1 ",
+      "visitante": "Levante (m)"
+    },
+    {
+      "local": "Villarreal (m)",
+      "marcador": "3 - 1",
+      "signo": "1 ",
+      "visitante": "Real Sociedad (m)"
+    },
+    {
+      "local": "Barcelona (m)",
+      "marcador": "4 - 1",
+      "signo": "1 ",
+      "visitante": "Celta (m)"
+    },
+    {
+      "local": "Osasuna (m)",
+      "marcador": "2 - 0",
+      "signo": "1 ",
+      "visitante": "Elche (m)"
+    },
+    {
+      "local": "Athletic Club (m)",
+      "marcador": "1 - 1",
+      "signo": "X ",
+      "visitante": "Real Madrid (m)"
+    },
+    {
+      "local": "Getafe (m)",
+      "marcador": "0 - 3",
+      "signo": "2 ",
+      "visitante": "Valencia (m)"
+    },
+    {
+      "local": "At. Madrid (m)",
+      "marcador": "5 - 6",
+      "signo": "2 ",
+      "visitante": "Betis (m)"
+    },
+    {
+      "local": "Burgos (m)",
+      "marcador": "4 - 3",
+      "signo": "1 ",
+      "visitante": "Cádiz (m)"
+    },
+    {
+      "local": "Castellón (m)",
+      "marcador": "2 - 0",
+      "signo": "1 ",
+      "visitante": "Almería (m)"
+    },
+    {
+      "local": "Ceuta (m)",
+      "marcador": "0 - 0",
+      "signo": "X ",
+      "visitante": "Albacete (m)"
+    },
+    {
+      "local": "Córdoba (m)",
+      "marcador": "4 - 1",
+      "signo": "1 ",
+      "visitante": "Las Palmas (m)"
+    },
+    {
+      "local": "Sabadell (m)",
+      "marcador": "0 - 0",
+      "signo": "X ",
+      "visitante": "Eibar (m)"
+    },
+    {
+      "local": "Sporting (m)",
+      "marcador": "0 - 0",
+      "signo": "X ",
+      "visitante": "Granada (m)"
+    },
+    {
+      "local": "Sevilla (m)",
+      "marcador": "6 - 1",
+      "signo": "M-1",
+      "visitante": "Málaga (m)"
+    }
+  ],
+  "premio_bote": "1900000",
+  "premios": "1739406",
+  "recaudacion": "3162557",
+  "temporada": "2026-2027"
+}
