@@ -45,10 +45,14 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   await page.locator('#appNav button[data-screen="scanPanel"]').click();
   await page.locator('#openManual').click();
   assert.equal(await page.locator('#manualGames svg.lotoscan-game-icon').count(),10);
-  const vectors=await page.locator('#manualGames svg.lotoscan-game-icon > g').evaluateAll(nodes=>nodes.map(n=>n.innerHTML));
-  assert.equal(vectors.length,Object.keys(expected).length);
-  assert.match(vectors[7],/#78bfd0/);
-  assert.match(vectors[8],/#bb7c4b/);
+  const iconCodes={LNAC:'loteria_nacional',BONO:'bonoloto',LAPR:'primitiva',EMIL:'euromillones',ELGR:'gordo',EDMS:'eurodreams',LAQU:'quiniela',QGOL:'quinigol',LOTU:'lototurf',QUPL:'quintuple_plus'};
+  const compareIcons=(tiles,expected)=>tiles.every(tile=>{
+   const g=document.createElementNS('http://www.w3.org/2000/svg','g');g.innerHTML=expected[tile.dataset.gameColor];
+   return tile.querySelector('svg.lotoscan-game-icon > g')?.innerHTML===g.innerHTML;
+  });
+  const vectors=Object.fromEntries(Object.entries(iconCodes).map(([code,key])=>[code,expected[key]]));
+  assert.equal(await page.locator('#manualGames [data-game-color]').evaluateAll(compareIcons,vectors),true);
+  assert.equal(await page.locator('#gameChooser [data-game-color]').evaluateAll(compareIcons,vectors),true);
   // Warm the public data by opening draws and saving a synthetic, known winner.
   await page.locator('#appNav button[data-screen="appDraws"]').click();
   await page.locator('#drawsLatestList').getByText('Euromillones',{exact:true}).waitFor();

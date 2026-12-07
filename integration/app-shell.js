@@ -178,7 +178,7 @@
  // Keep the last successfully downloaded snapshot on a transport failure.
  function readSource(path,valid){
   let entry=sources.get(path);
-  if(!entry){entry={checkedAt:-Infinity,value:null,promise:null,failed:false};sources.set(path,entry);}
+  if(!entry){entry={checkedAt:-Infinity,value:null,promise:null,failed:false,valid};sources.set(path,entry);}
   if(entry.promise)return entry.promise;
   if(Date.now()-entry.checkedAt<REFRESH_MS)return Promise.resolve(entry.value);
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
@@ -467,11 +467,11 @@
  window.setBalancePeriod=value=>{period=value;void refreshBalance();};
  function expireSources(){for(const e of sources.values())if(!e.promise)e.checkedAt=-Infinity;}
  window.loadOfficialUi=()=>{expireSources();void refreshDraws();};
- function refreshVisible(force=false){
+ function refreshVisible(force=false,expire=force){
   if(document.visibilityState!=='visible'||dirty||busy||activeReads)return;
   if(!['appHome','appWallet','appDraws','appBalance','resultPanel'].includes(view)||view==='resultPanel'&&!detailId)return;
   if(!force&&(Date.now()-lastAuto<30000||![...sources.values()].some(e=>!e.promise&&Date.now()-e.checkedAt>=REFRESH_MS)))return;
-  lastAuto=Date.now();if(force)expireSources();
+  lastAuto=Date.now();if(expire)expireSources();
   if(view==='appHome')void refreshHome();
   else if(view==='appWallet')void refreshWallet(true);
   else if(view==='appDraws')void refreshDraws(true);
@@ -481,7 +481,22 @@
  window.addEventListener('focus',()=>refreshVisible());
  document.addEventListener('visibilitychange',()=>refreshVisible());
  window.addEventListener('offline',updateSourceNotice);
- window.addEventListener('online',()=>{updateSourceNotice();refreshVisible(true);});
+ let reconnecting=null;
+ window.addEventListener('online',()=>{
+  updateSourceNotice();if(reconnecting)return;
+  // Revalidate all public files previously consulted, even if the user
+  // is currently viewing only one game or is in the middle of a draft.
+  expireSources();
+  const prior=[...sources.entries()];
+  reconnecting=(async()=>{
+   for(let i=0;i<prior.length;i+=4)await Promise.all(prior.slice(i,i+4).map(async([path,entry])=>{
+    if(entry.promise){await entry.promise;if(entry.failed)entry.checkedAt=-Infinity;}
+    return readSource(path,entry.valid);
+   }));
+  })().catch(()=>{}).finally(()=>{
+   reconnecting=null;updateSourceNotice();refreshVisible(true,false);
+  });
+ });
  setInterval(()=>refreshVisible(),30000);
  el('gameFormsBack').onclick=()=>navigate(gameFormsOrigin);
  ui.renderGames();
