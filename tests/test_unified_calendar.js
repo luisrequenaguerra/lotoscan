@@ -8,7 +8,7 @@ for(const path of ['integracion-app/index.html','preview-reconocimiento/index.ht
  const rules=html.slice(html.indexOf('const LotoScanRules='),html.indexOf('/* Modelo provisional aislado:'));
  const day=html.slice(html.indexOf('function drawDayAllowed('),html.indexOf('const calendarMonthFormat='));
  const classify=new Function(rules+day+block+'return pickerDateStatus;')();
- const status=(g,d,h=history,x=data)=>classify(g,d,h,x);
+ const status=(g,d,h=history,x=data,today='2026-12-07')=>classify(g,d,h,x,today);
  assert.equal(status('bonoloto','2026-12-07'),'regular');
  assert.equal(status('euromillones','2026-12-08'),'regular');
  assert.equal(status('euromillones','2026-12-09'),'blocked');
@@ -22,6 +22,21 @@ for(const path of ['integracion-app/index.html','preview-reconocimiento/index.ht
  assert.equal(status('quintuple','2026-12-06'),'confirmed');
  assert.equal(status('quiniela','2026-12-09'),'confirmed');
  assert.equal(status('quinigol','2026-12-09'),'confirmed');
+ // Regression: jornada 29 was announced for 5–6 December, but its official date is 6 December.
+ assert.equal(status('quinigol','2026-12-06'),'confirmed');
+ assert.equal(status('quinigol','2026-12-05'),'unknown');
+ assert.equal(status('quinigol','2026-12-05',history,data,'2026-12-05'),'unknown');
+ assert.equal(status('quinigol','2026-12-05',{},data,'2026-12-05'),'provisional');
+ assert.equal(status('quinigol','2026-12-05',{},data,'2026-12-07'),'unknown');
+ assert.equal(status('quiniela','2026-12-05',{},data,'2026-12-07'),'unknown');
+ assert.equal(status('quinigol','2026-12-12',{},data,'2026-12-07'),'provisional');
+ const moved={QGOL:{'2026-12-13':{source:{provider:'SELAE'},draw:{date:'2026-12-13',game_id:'QGOL',jornada:'31',temporada:'2026-2027'}}}};
+ assert.equal(status('quinigol','2026-12-12',moved,data,'2026-12-07'),'unknown');
+ assert.equal(status('quinigol','2026-12-13',moved,data,'2026-12-07'),'confirmed');
+ const other={QGOL:{'2026-12-13':{source:{provider:'SELAE'},draw:{date:'2026-12-13',game_id:'QGOL',jornada:'30',temporada:'2026-2027'}}}};
+ assert.equal(status('quinigol','2026-12-12',other,data,'2026-12-07'),'provisional');
+ const staleConfirmed={variable:{jornadas:[{game_id:'QGOL',fecha_sorteo:'2026-12-12',fuente_confirmacion:'fechav3',estado:'fecha_confirmada',jornada:31,temporada:'2026-2027'}]}};
+ assert.equal(status('quinigol','2026-12-12',moved,staleConfirmed,'2026-12-07'),'unknown');
  assert.equal(status('quiniela','2026-12-12',{},data),'provisional');
  assert.equal(status('quiniela','2026-12-13',{},data),'unknown');
  assert.equal(status('lototurf','2026-12-09',{},{}),'unknown');
