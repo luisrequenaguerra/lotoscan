@@ -1,7 +1,8 @@
-/* Independent browser shell. Never reads or writes production localStorage. */
+/* Shared browser shell. Legacy storage is read only after explicit recovery; never overwritten. */
 'use strict';
 (()=>{
  const W=LotoScanIntegrationWallet, E=LotoScanPrizeEngine, S=LotoScanWalletService;
+ const siteRoot=new URL('../',document.currentScript.src),production=document.documentElement.dataset.lotoscanRelease==='production';
  const names={euromillones:'Euromillones',bonoloto:'Bonoloto',primitiva:'La Primitiva',eurodreams:'EuroDreams',gordo:'El Gordo de la Primitiva',quiniela:'La Quiniela',quinigol:'El Quinigol',lototurf:'Lototurf',quintuple:'Quíntuple Plus',quintuple_plus:'Quíntuple Plus',loteria_nacional:'Lotería Nacional'};
  const codes={euromillones:'EMIL',bonoloto:'BONO',primitiva:'LAPR',eurodreams:'EDMS',gordo:'ELGR',quiniela:'LAQU',quinigol:'QGOL',lototurf:'LOTU',quintuple:'QUPL'};
  const screens=['appHome','appWallet','appDraws','appBalance','appGameForms'];
@@ -15,7 +16,7 @@
  // Only public results are persisted, never ticket contents, images or QR data.
  const PUBLIC_CACHE='lotoscan-preview-public-results-v1',MAX_PUBLIC_FILES=64,MAX_PUBLIC_CHARS=5000000;
  const publicPath=p=>p==='datos/lotoscan/calendario_variable.json'||p==='datos/lotoscan/lnac/calendario.json'||p==='resultados/selae-interfaz.json'||p==='resultados/hipica-complementaria.json'||/^resultados\/lnac\/[A-Za-z0-9_-]+\.json$/.test(p);
- const resultUrl=p=>new URL('../'+p,location.href).href;
+ const resultUrl=p=>new URL(p,siteRoot).href;
  // WebKit can evict window Cache Storage between documents. Keep an
  // independent, bounded copy of validated public files in IndexedDB.
  const PUBLIC_DB='lotoscan-preview-public-results-db-v1',PUBLIC_STORE='files';
@@ -248,7 +249,7 @@
      // rejected fetch promises to cross async boundaries during page teardown.
      const controller=new AbortController();
      const failed=()=>{transportRetryAt=Date.now()+TRANSPORT_COOLDOWN_MS;return null;};
-     const request=fetch('../'+path,{cache:'no-cache',credentials:'omit',signal:controller.signal}).then(response=>{
+     const request=fetch(resultUrl(path),{cache:'no-cache',credentials:'omit',signal:controller.signal}).then(response=>{
       if(!response.ok)return null;
       return response.json().then(data=>valid(data)?data:null,()=>null);
      },failed).catch(()=>null);
@@ -454,7 +455,7 @@
    else throw Error('Resguardo guardado incompatible; se conserva sin modificar.');
    detailId=id;editId=null;dirty=false;if(!automatic)setPreviewScreen('resultPanel');
    el('resultEdit').hidden=record.kind==='legacy';el('appResultDelete').hidden=record.kind==='legacy';
-   if(!automatic)message(record.kind==='legacy'?'Registro anterior conservado. La edición de estos boletos aún no está habilitada.':'Boleto guardado en la cartera experimental.');
+   if(!automatic)message(record.kind==='legacy'?'Registro anterior conservado. La edición de estos boletos aún no está habilitada.':'Boleto guardado.');
   }catch(e){if(token===generation)message(e.message||'No se pudo abrir el boleto.');}
  }
  function restore(record){
@@ -535,7 +536,7 @@
  el('resultBack').onclick=()=>navigate('appWallet');
  el('resultEdit').onclick=()=>{try{const r=W.read(localStorage).wallet.records.find(x=>x.id===detailId);if(r?.kind==='receipt')restore(r);}catch(e){message(e.message);}};
  el('appResultWallet').onclick=()=>navigate('appWallet');
- el('appResultDelete').onclick=async()=>{if(!detailId||!window.confirm('¿Eliminar este boleto de la cartera de pruebas?'))return;try{const id=detailId;await mutate(w=>({wallet:W.remove(w,id)}));navigate('appWallet');}catch(e){message(e.message);}};
+ el('appResultDelete').onclick=async()=>{if(!detailId||!window.confirm('¿Eliminar este boleto de tu cartera?'))return;try{const id=detailId;await mutate(w=>({wallet:W.remove(w,id)}));navigate('appWallet');}catch(e){message(e.message);}};
  for(const b of document.querySelectorAll('#appNav button'))b.onclick=()=>navigate(b.dataset.screen);
  const mapping={home:'appHome',scan:'scanPanel',tickets:'appWallet',draws:'appDraws',results:'appBalance',gameForms:'appGameForms'};
  window.go=id=>navigate(mapping[id]||id);
@@ -623,8 +624,9 @@
  el('appExport').onclick=()=>{try{const w=W.read(localStorage).wallet;if(w.records.some(x=>x.kind==='legacy')&&!window.confirm('La copia conserva todos los campos originales, incluidos posibles códigos privados. Guárdala solo en tu dispositivo. ¿Exportar?'))return;const url=URL.createObjectURL(new Blob([JSON.stringify(service().exportBackup(w))],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='lotoscan-integracion-'+keyDate()+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);}catch(e){message(e.message);}};
  window.addEventListener('storage',e=>{if(e.key===W.KEY){if(view==='appWallet')void refreshWallet();else if(view==='appBalance')void refreshBalance();else if(view==='appHome')refreshHome();else message('La cartera cambió en otra pestaña. Se comprobará antes de guardar.');}});
  setPreviewScreen('appHome');updateSourceNotice();void refreshHome();
- // Scope is strictly the experimental application, not the production root.
- if('serviceWorker' in navigator&&location.pathname.includes('/integracion-app/')){
-  navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}).catch(()=>{/* Optional offline capability. */});
+ // Keep the preview's nested scope separate; the production root has its own shell.
+ const appRoot=production?siteRoot:new URL('integracion-app/',siteRoot);
+ if('serviceWorker' in navigator&&(location.pathname===appRoot.pathname||location.pathname===new URL('index.html',appRoot).pathname)){
+  navigator.serviceWorker.register(new URL('sw.js',appRoot).href,{scope:appRoot.href,updateViaCache:'none'}).catch(()=>{/* Optional offline capability. */});
  }
 })();
