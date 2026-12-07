@@ -577,6 +577,33 @@
  setInterval(()=>refreshVisible(),30000);
  el('gameFormsBack').onclick=()=>navigate(gameFormsOrigin);
  ui.renderGames();
+ // Explicit, additive recovery of the original same-origin wallet. Never
+ // overwrite or delete the original key, even if the new wallet is corrupt.
+ function updateLegacyRecovery(){
+  try{const raw=localStorage.getItem(W.LEGACY_KEY);el('appLegacyRecovery').hidden=raw===null||raw==='[]';}
+  catch{el('appLegacyRecovery').hidden=false;}
+ }
+ updateLegacyRecovery();
+ el('appRecoverLegacy').onclick=async()=>{
+  try{
+   const result=await mutate(current=>{
+    const original=localStorage.getItem(W.LEGACY_KEY);
+    if(original===null)return {status:'empty'};
+    if(original.length>10000000)throw Error('La cartera anterior es demasiado grande. Conserva su copia.');
+    const raw={format:'lotoscan-backup',version:1,storageKey:W.LEGACY_KEY,tickets:JSON.parse(original)};
+    const plan=service().mergeBackup(current,raw);
+    if(plan.status==='conflict')throw Error('Hay datos incompatibles. No se ha modificado ninguna cartera.');
+    if(plan.status==='unchanged')return {status:'unchanged'};
+    if(!window.confirm('Recuperar '+plan.added+' boletos anteriores sin borrar los actuales? Se conservarán como registros de consulta, sin edición.'))return {status:'cancelled'};
+    if(localStorage.getItem(W.LEGACY_KEY)!==original)throw Error('La cartera anterior ha cambiado. Vuelve a intentarlo.');
+    return plan;
+   });
+   if(result.status==='cancelled')return;
+   await refreshWallet();
+   message(result.status==='merged'?'Boletos anteriores recuperados: '+result.added+'. Los originales se conservan.':result.status==='empty'?'No hay boletos anteriores en este navegador.':'Los boletos anteriores ya están en tu cartera.');
+  }catch(e){message('No se han recuperado los boletos. '+(e.message||'Conserva la copia original.'));}
+ };
+ window.addEventListener('storage',e=>{if(e.key===W.LEGACY_KEY||e.key===null)updateLegacyRecovery();});
  el('appImport').onclick=()=>el('appImportFile').click();
  el('appImportFile').onchange=async()=>{const input=el('appImportFile'),file=input.files?.[0];input.value='';if(!file)return;try{
   if(file.size>10000000)throw Error('Copia demasiado grande.');
