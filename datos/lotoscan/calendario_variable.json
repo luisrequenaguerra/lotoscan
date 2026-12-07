@@ -1,0 +1,124 @@
+{
+  "jornadas": [
+    {
+      "apto_para_restringir_sondeo": false,
+      "confirmado_en": "2026-11-30T16:54:27+01:00",
+      "consulta_desde": "2026-12-03T23:30:00+01:00",
+      "estado": "horarios_confirmados",
+      "fecha_sorteo": "2026-12-02",
+      "fin": "2026-12-03",
+      "fuente": "avance_pdf",
+      "fuente_confirmacion": "fechav3",
+      "game_id": "LAQU",
+      "id_sorteo": "1330406071",
+      "inicio": "2026-12-02",
+      "jornada": 26,
+      "partidos": 15,
+      "temporada": "2026-2027",
+      "ultimo_inicio": "2026-12-03T21:00:00+01:00"
+    },
+    {
+      "apto_para_restringir_sondeo": false,
+      "confirmado_en": "2026-11-30T16:54:27+01:00",
+      "consulta_desde": "2026-12-03T00:00:00+01:00",
+      "estado": "horarios_confirmados",
+      "fecha_sorteo": "2026-12-02",
+      "fin": "2026-12-03",
+      "fuente": "avance_pdf",
+      "fuente_confirmacion": "fechav3",
+      "game_id": "QGOL",
+      "id_sorteo": "1330407081",
+      "inicio": "2026-12-02",
+      "jornada": 28,
+      "partidos": 6,
+      "temporada": "2026-2027",
+      "ultimo_inicio": "2026-12-02T21:30:00+01:00"
+    },
+    {
+      "apto_para_restringir_sondeo": false,
+      "estado": "por_confirmar",
+      "fin": "2026-12-06",
+      "fuente": "avance_pdf",
+      "game_id": "LAQU",
+      "inicio": "2026-12-05",
+      "jornada": 27
+    },
+    {
+      "apto_para_restringir_sondeo": false,
+      "estado": "por_confirmar",
+      "fin": "2026-12-06",
+      "fuente": "avance_pdf",
+      "game_id": "QGOL",
+      "inicio": "2026-12-05",
+      "jornada": 29
+    },
+    {
+      "apto_para_restringir_sondeo": false,
+      "estado": "por_confirmar",
+      "fin": "2026-12-10",
+      "fuente": "avance_pdf",
+      "game_id": "LAQU",
+      "inicio": "2026-12-09",
+      "jornada": 28
+    },
+    {
+      "apto_para_restringir_sondeo": false,
+      "estado": "por_confirmar",
+      "fin": "2026-12-10",
+      "fuente": "avance_pdf",
+      "game_id": "QGOL",
+      "inicio": "2026-12-09",
+      "jornada": 30
+    },
+    {
+      "apto_para_restringir_sondeo": false,
+      "estado": "por_confirmar",
+      "fin": "2026-12-13",
+      "fuente": "avance_pdf",
+      "game_id": "LAQU",
+      "inicio": "2026-12-12",
+      "jornada": 29
+    },
+    {
+      "apto_para_restringir_sondeo": false,
+      "estado": "por_confirmar",
+      "fin": "2026-12-13",
+      "fuente": "avance_pdf",
+      "game_id": "QGOL",
+      "inicio": "2026-12-12",
+      "jornada": 31
+    },
+    {
+      "apto_para_restringir_sondeo": false,
+      "confirmado_en": "2026-11-30T16:51:11+01:00",
+      "consulta_desde": "2026-12-06T20:00:00+01:00",
+      "estado": "fecha_confirmada",
+      "fecha_sorteo": "2026-12-06",
+      "fin": "2026-12-06",
+      "fuente_confirmacion": "fechav3",
+      "game_id": "LOTU",
+      "horario_provisional": true,
+      "id_sorteo": "1330803075",
+      "inicio": "2026-12-06"
+    },
+    {
+      "apto_para_restringir_sondeo": false,
+      "confirmado_en": "2026-11-30T16:51:11+01:00",
+      "consulta_desde": "2026-12-06T20:00:00+01:00",
+      "estado": "fecha_confirmada",
+      "fecha_sorteo": "2026-12-06",
+      "fin": "2026-12-06",
+      "fuente_confirmacion": "fechav3",
+      "game_id": "QUPL",
+      "horario_provisional": true,
+      "id_sorteo": "1330808075",
+      "inicio": "2026-12-06"
+    }
+  ],
+  "mantenimiento": {
+    "pdf_estado": "candidatos",
+    "pdf_intento": "2026-11-30",
+    "pdf_valido": "2026-11-30"
+  },
+  "version": 1
+}
