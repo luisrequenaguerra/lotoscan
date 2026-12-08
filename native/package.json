@@ -1,0 +1,25 @@
+{
+  "name": "lotoscan-native",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/check-build.mjs",
+    "add:android": "cap add android",
+    "add:ios": "cap add ios",
+    "sync": "npm run build && cap sync"
+  },
+  "dependencies": {
+    "@capacitor/core": "8.6.3",
+    "@capacitor/android": "8.6.3",
+    "@capacitor/ios": "8.6.3",
+    "jsqr": "1.4.0",
+    "@zxing/library": "0.21.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.3"
+  }
+}
