@@ -1354,11 +1354,13 @@
     },
     {
       "evidence": [
-        "daily_fallback"
+        "daily_fallback",
+        "observed_response"
       ],
-      "status": "temporary_error",
+      "status": "publication_pending",
       "last_attempt": "2026-12-08T21:05:54.671510+01:00",
       "http_attempts": 1,
+      "observed_id": "1331008076",
       "game": "QUPL",
       "date": "2026-12-08"
     }
