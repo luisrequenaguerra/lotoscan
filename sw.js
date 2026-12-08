@@ -1,12 +1,14 @@
 /* LotoScan public offline shell. Bump RELEASE for every shell publication.
    The worker scope is the repository root; only the main app shell is intercepted. */
 'use strict';
-const RELEASE='2026-12-08-public-5';
+const RELEASE='2026-12-08-public-6';
 const PREFIX='lotoscan-public-shell-';
 const CACHE=PREFIX+RELEASE,LIBS='lotoscan-public-decoders-v1';
 const root=new URL(self.registration.scope);
 const index=new URL('index.html',root).href;
 const shell=[index,...['wallet-v1.js','prize-engine.js','wallet-service.js','app-shell.js','game-selector-colors.css'].map(p=>new URL('integration/'+p,root).href)];
+const installAssets=['manifest.webmanifest','icons/apple-touch-icon.png','icons/icon-192.png','icons/icon-512.png'].map(p=>new URL(p,root).href);
+const installSet=new Set(installAssets);
 const shellSet=new Set(shell);
 const decoders=new Set([
  'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js',
@@ -16,7 +18,7 @@ self.addEventListener('install',event=>{
  event.waitUntil((async()=>{
   // All required assets must be present before the new version is activated.
   const cache=await caches.open(CACHE);
-  await cache.addAll(shell.map(url=>new Request(url,{cache:'reload',credentials:'omit'})));
+  await cache.addAll([...shell,...installAssets].map(url=>new Request(url,{cache:'reload',credentials:'omit'})));
  })());
  // Do not skipWaiting: an open document must not mix two shell versions.
 });
@@ -54,6 +56,7 @@ self.addEventListener('fetch',event=>{
  if(request.mode==='navigate'&&url.origin===root.origin&&(url.pathname===root.pathname||url.pathname===new URL(index).pathname)){
   event.respondWith(shellResponse(index,request));return;
  }
+ if(installSet.has(url.href)){event.respondWith(shellResponse(url.href,request));return;}
  if(shellSet.has(url.href)){event.respondWith(mainClientResponse(event,()=>shellResponse(url.href,request)));return;}
  if(request.destination==='script'&&request.mode==='cors'&&decoders.has(url.href))event.respondWith(mainClientResponse(event,()=>decoderResponse(request)));
  // Other URLs, including result JSON, always pass through to the normal fetch.
