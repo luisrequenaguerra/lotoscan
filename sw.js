@@ -1,7 +1,7 @@
 /* LotoScan public offline shell. Bump RELEASE for every shell publication.
    The worker scope is the repository root; only the main app shell is intercepted. */
 'use strict';
-const RELEASE='2026-12-08-public-7';
+const RELEASE='2026-12-08-public-8';
 const PREFIX='lotoscan-public-shell-';
 const CACHE=PREFIX+RELEASE,LIBS='lotoscan-public-decoders-v1';
 const root=new URL(self.registration.scope);
@@ -20,12 +20,28 @@ self.addEventListener('install',event=>{
   const cache=await caches.open(CACHE);
   await cache.addAll([...shell,...installAssets].map(url=>new Request(url,{cache:'reload',credentials:'omit'})));
  })());
- // Do not skipWaiting: an open document must not mix two shell versions.
+ // Never skipWaiting automatically: an open document must not mix two shell versions.
 });
 self.addEventListener('activate',event=>{
  event.waitUntil((async()=>{
   for(const key of await caches.keys())if(key.startsWith(PREFIX)&&key!==CACHE)await caches.delete(key);
   await self.clients.claim();
+ })());
+});
+// A waiting worker accepts activation only from the sole open main-app window.
+// Other open app windows may contain unsaved tickets; let them close naturally.
+self.addEventListener('message',event=>{
+ if(event.data?.type!=='LOTOSCAN_ACTIVATE_UPDATE')return;
+ const port=event.ports?.[0],source=event.source;
+ if(!port)return;
+ event.waitUntil((async()=>{
+  try{
+   if(!source?.id||!source.url||!isMain(new URL(source.url))){port.postMessage({ok:false,reason:'invalid'});return;}
+   const windows=(await self.clients.matchAll({type:'window',includeUncontrolled:true})).filter(c=>isMain(new URL(c.url)));
+   if(windows.length!==1||windows[0].id!==source.id){port.postMessage({ok:false,reason:'other-windows'});return;}
+   await self.skipWaiting();
+   port.postMessage({ok:true});
+  }catch{port.postMessage({ok:false,reason:'error'});}
  })());
 });
 async function shellResponse(key,request){

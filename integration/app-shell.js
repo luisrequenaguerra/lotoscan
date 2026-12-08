@@ -633,6 +633,49 @@
  // Keep the preview's nested scope separate; the production root has its own shell.
  const appRoot=production?siteRoot:new URL('integracion-app/',siteRoot);
  if('serviceWorker' in navigator&&(location.pathname===appRoot.pathname||location.pathname===new URL('index.html',appRoot).pathname)){
-  navigator.serviceWorker.register(new URL('sw.js',appRoot).href,{scope:appRoot.href,updateViaCache:'none'}).catch(()=>{/* Optional offline capability. */});
+  const sw=navigator.serviceWorker;
+  navigator.serviceWorker.register(new URL('sw.js',appRoot).href,{scope:appRoot.href,updateViaCache:'none'}).then(reg=>{
+   // The shared preview retains its previous passive update behaviour.
+   if(!production)return;
+   const box=el('pwaUpdate'),dialog=el('pwaUpdateProgress');
+   let dismissed=false,requested=false,lastCheck=-Infinity,checking=false,activationTimer=null;
+   const notice=()=>{box.hidden=!(sw.controller&&reg.waiting?.state==='installed'&&!dismissed&&!requested);};
+   function watch(worker){if(!worker)return;worker.addEventListener('statechange',notice);notice();}
+   reg.addEventListener('updatefound',()=>watch(reg.installing));
+   watch(reg.installing);watch(reg.waiting);notice();
+   const check=async()=>{
+    notice();
+    if(document.visibilityState!=='visible'||navigator.onLine===false||checking||Date.now()-lastCheck<120000)return;
+    lastCheck=Date.now();checking=true;
+    try{await reg.update();}catch{}finally{checking=false;notice();}
+   };
+   window.addEventListener('focus',check);
+   window.addEventListener('online',check);
+   document.addEventListener('visibilitychange',check);
+   setInterval(check,120000);
+   el('pwaUpdateLater').onclick=()=>{dismissed=true;notice();};
+   dialog.addEventListener('cancel',e=>e.preventDefault());
+   const fail=reason=>{
+    requested=false;clearTimeout(activationTimer);if(dialog.open)dialog.close();
+    el('pwaUpdateMessage').textContent=reason==='other-windows'?'Cierra las otras ventanas de LotoScan y vuelve a intentarlo.':'No se ha podido actualizar ahora. Vuelve a intentarlo o abre de nuevo LotoScan.';
+    notice();
+   };
+   // Do not reload on initial installation or in a passive tab.
+   sw.addEventListener('controllerchange',()=>{if(requested)location.reload();else notice();});
+   el('pwaUpdateNow').onclick=()=>{
+    if(view!=='appHome'||dirty||busy||requested)return;
+    const waiting=reg.waiting;
+    if(!waiting||waiting.state!=='installed'){notice();return;}
+    // Modal prevents new camera/editor actions until activation or rejection.
+    if(typeof dialog.showModal!=='function'){el('pwaUpdateMessage').textContent='Cierra y vuelve a abrir LotoScan para actualizar.';return;}
+    try{dialog.showModal();}catch{return;}
+    requested=true;notice();
+    el('pwaUpdateProgressMessage').textContent='Tus boletos guardados se conservan.';
+    const channel=new MessageChannel();
+    channel.port1.onmessage=e=>{channel.port1.close();if(!e.data?.ok)fail(e.data?.reason);};
+    activationTimer=setTimeout(()=>{if(requested)el('pwaUpdateProgressMessage').textContent='Si no se completa, cierra LotoScan y vuelve a abrirlo. Tus boletos guardados se conservan.';},12000);
+    try{waiting.postMessage({type:'LOTOSCAN_ACTIVATE_UPDATE'},[channel.port2]);}catch{channel.port1.close();fail('error');}
+   };
+  }).catch(()=>{/* Optional offline capability. */});
  }
 })();
