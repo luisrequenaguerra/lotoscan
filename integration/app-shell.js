@@ -601,6 +601,12 @@
    });
    if(result.status==='cancelled')return;
    await refreshWallet();
+   // Verify the exact recovered snapshot after the asynchronous refresh too.
+   // Storage can become unavailable between a write and the next rendering.
+   if(result.status==='merged'){
+    const persisted=W.read(localStorage);
+    if(persisted.raw===null||JSON.stringify(persisted.wallet)!==JSON.stringify(result.wallet))throw Error('No se pudo confirmar la conservación de la cartera. Mantén la copia original y no borres los datos del navegador.');
+   }
    message(result.status==='merged'?'Boletos anteriores recuperados: '+result.added+'. Los originales se conservan.':result.status==='empty'?'No hay boletos anteriores en este navegador.':'Los boletos anteriores ya están en tu cartera.');
   }catch(e){message('No se han recuperado los boletos. '+(e.message||'Conserva la copia original.'));}
  };
