@@ -40,7 +40,7 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   if(!p.startsWith(root+path.sep)){res.writeHead(403);return res.end();}
   fs.readFile(p,(err,data)=>{
    if(err){res.writeHead(404);return res.end();}
-   res.setHeader('content-type',p.endsWith('.html')?'text/html':p.endsWith('.js')?'text/javascript':p.endsWith('.json')?'application/json':p.endsWith('.css')?'text/css':'application/octet-stream');
+   res.setHeader('content-type',p.endsWith('.html')?'text/html':p.endsWith('.js')?'text/javascript':p.endsWith('.json')?'application/json':p.endsWith('.webmanifest')?'application/manifest+json':p.endsWith('.png')?'image/png':p.endsWith('.css')?'text/css':'application/octet-stream');
    // Do not let the HTTP cache substitute an old fixture version for the SW cache.
    if(name===index||name===worker||name.startsWith('/integracion-app/')||name.startsWith('/integration/'))res.setHeader('cache-control','no-store');
    if(upgrade&&name===worker)data=String(data).replace("const RELEASE='"+shellVersion+"'","const RELEASE='"+nextVersion+"'");
@@ -64,6 +64,25 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:20000});
   const info=await page.evaluate(async()=>({scope:(await navigator.serviceWorker.ready).scope,cache:await caches.keys()}));
   assert.equal(info.scope,app);assert.ok(info.cache.some(k=>k.startsWith(shellPrefix)));
+  if(production){
+   const installation=await page.evaluate(async()=>{
+    const link=document.querySelector('link[rel="manifest"]'),apple=document.querySelector('link[rel="apple-touch-icon"]');
+    const manifest=await (await fetch(link.href)).json();
+    const cache=await caches.open((await caches.keys()).find(k=>k.startsWith('lotoscan-public-shell-')));
+    const icons=[apple.href,...manifest.icons.map(icon=>new URL(icon.src,link.href).href)];
+    const checks=await Promise.all(icons.map(async url=>{
+     const response=await cache.match(url);
+     if(!response)return null;
+     const bytes=new DataView(await response.arrayBuffer());
+     return [bytes.getUint32(16),bytes.getUint32(20),bytes.getUint8(25)];
+    }));
+    return {start:new URL(manifest.start_url,link.href).href,scope:new URL(manifest.scope,link.href).href,display:manifest.display,id:new URL(manifest.id,link.href).href,checks,manifestCached:!!(await cache.match(link.href))};
+   });
+   assert.equal(installation.start,app);assert.equal(installation.scope,app);assert.equal(installation.id,app);
+   assert.equal(installation.display,'standalone');assert.equal(installation.manifestCached,true);
+   assert.deepEqual(installation.checks,[[180,180,2],[192,192,2],[512,512,2]]);
+   console.log('OK PWA manifest, relative scope and cached opaque install icons');
+  }
   // Exact approved vector set rendered in all three game selectors.
   const paths=fs.readFileSync('tests/fixtures/legacy-production-index.txt','utf8').match(/const GAME_ICON_PATHS=Object.freeze\([\s\S]*?\n\}\);/)[0];
   const expected=new Function(paths+';return GAME_ICON_PATHS;')();
