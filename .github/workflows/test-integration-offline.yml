@@ -26,6 +26,7 @@ jobs:
   browser:
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/integracion/offline'
     runs-on: ubuntu-24.04
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
@@ -35,9 +36,12 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - run: |
-          npm install --no-save --ignore-scripts playwright@1.51.1
-          npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Install Playwright
+        timeout-minutes: 3
+        run: npm install --no-save --ignore-scripts --fetch-retries=1 --fetch-timeout=60000 playwright@1.51.1
+      - name: Install browser and dependencies
+        timeout-minutes: 5
+        run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: node tests/test_integration_offline.js
         env:
           BROWSER: ${{ matrix.browser }}
