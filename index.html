@@ -575,6 +575,24 @@ nav button{font-size:.75rem;color:#62675c;min-width:0;flex:1;min-height:44px}
 :where(.scannerUI) .sportsRoundList small{font-size:12px;font-weight:400;line-height:1.35;color:#71796a}
 :where(.scannerUI) .sportsRoundList .roundSeason{padding:7px 3px 2px;color:#777b70;font-size:12px}
 :where(.scannerUI) .sportsRoundList .roundFallback{font-size:12px;min-height:40px}
+
+/* Installed PWA only: keep chrome within the physical display safe area.
+   The browser layout, navigation design and ticket screens remain unchanged. */
+@media (display-mode: standalone), (display-mode: fullscreen){
+  :root{
+    --pwa-safe-top:env(safe-area-inset-top,0px);
+    --pwa-safe-bottom:env(safe-area-inset-bottom,0px);
+    --pwa-gutter-left:calc(20px + env(safe-area-inset-left,0px));
+    --pwa-gutter-right:calc(20px + env(safe-area-inset-right,0px));
+  }
+  html{background:var(--bg);scroll-padding-top:calc(80px + var(--pwa-safe-top));scroll-padding-bottom:calc(92px + var(--pwa-safe-bottom))}
+  .app{padding-top:0;padding-left:var(--pwa-gutter-left);padding-right:var(--pwa-gutter-right);padding-bottom:calc(92px + var(--pwa-safe-bottom));min-height:100vh;min-height:100dvh}
+  .app>header{margin-left:calc(-1 * var(--pwa-gutter-left));margin-right:calc(-1 * var(--pwa-gutter-right));padding-left:calc(var(--pwa-gutter-left) + 2px);padding-right:calc(var(--pwa-gutter-right) + 2px);padding-top:calc(13px + var(--pwa-safe-top))}
+  #appNav{padding-left:calc(12px + env(safe-area-inset-left,0px));padding-right:calc(12px + env(safe-area-inset-right,0px));padding-bottom:calc(10px + var(--pwa-safe-bottom))}
+}
+@media (display-mode: standalone) and (max-width:380px), (display-mode: fullscreen) and (max-width:380px){
+  .app>header{padding-top:calc(11px + var(--pwa-safe-top))}
+}
 </style><link rel="stylesheet" href="./integration/game-selector-colors.css"></head><body><main class="app"><header>
 <button class="brand-home" type="button" onclick="go('home')" aria-label="Volver a la pantalla de inicio">
   <span class="brand-copy">
