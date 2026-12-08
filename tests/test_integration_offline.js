@@ -10,6 +10,13 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
  const games=history.games,draw=games.BONO['2026-11-08'],later=games.BONO['2026-11-09'];
  assert.ok(draw&&later);
  const incomplete=JSON.parse(JSON.stringify(history));delete incomplete.games.BONO[later.draw.date];
+ // Fixed sports-calendar fixture, so the test does not depend on the date
+ // on which the live rolling advance is regenerated.
+ const sportsCalendar={version:1,jornadas:['LAQU','QGOL'].flatMap((code,i)=>[
+  {game_id:code,jornada:27+2*i,inicio:'2026-12-05',fin:'2026-12-06',estado:'por_confirmar'},
+  {game_id:code,jornada:28+2*i,temporada:'2026-2027',inicio:'2026-12-09',fin:'2026-12-10',fecha_sorteo:'2026-12-09',estado:'horarios_confirmados',fuente_confirmacion:'fechav3',id_sorteo:i?'1331107083':'1331106073'},
+  {game_id:code,jornada:29+2*i,inicio:'2026-12-12',fin:'2026-12-13',estado:'por_confirmar'}
+ ])};
  let down=false,published=false,upgrade=false;
  const shellVersion=fs.readFileSync('.'+worker,'utf8').match(/const RELEASE='([^']+)'/)[1];
  const nextVersion=shellVersion+'-ci-update';
@@ -22,6 +29,9 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   if(local==='/resultados/selae-interfaz.json'){
    res.setHeader('content-type','application/json');res.setHeader('cache-control','no-store');
    return res.end(JSON.stringify(published?history:incomplete));
+  }
+  if(local==='/datos/lotoscan/calendario_variable.json'){
+   res.setHeader('content-type','application/json');res.setHeader('cache-control','no-store');return res.end(JSON.stringify(sportsCalendar));
   }
   const name=local===entry?index:local;
   if(name==='/outside-test.html'){res.setHeader('content-type','text/html');return res.end('<!doctype html><title>Outside</title>');}
@@ -97,6 +107,19 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
    await helpButton('qPlenoHelp').click();assert.equal(await page.locator('#qPlenoHelp').isVisible(),true);
    await helpButton('qEligeHelp').click();assert.equal(await page.locator('#qEligeHelp').isVisible(),true);
    console.log('OK contextual reduction help, official six rows, mode switching and preserved receipt signs');
+   await page.locator('#qDateTrigger').click();
+   const qPublished=page.locator('#qDrawCalendar button[data-jornada="27"][data-season="2026-2027"]');
+   await qPublished.waitFor({state:'visible'});
+   assert.equal(await qPublished.getAttribute('data-date'),'2026-12-06');
+   await page.locator('#qDrawCalendar button[data-jornada="29"][data-status="provisional"]').waitFor({state:'visible'});
+   await qPublished.click();
+   assert.equal(await page.locator('#qDate').inputValue(),'2026-12-06');
+   assert.equal(await page.locator('#qJornada').inputValue(),'27');
+   assert.equal(await page.locator('#qSeason').inputValue(),'2026-2027');
+   assert.match(await page.locator('#qDateLabel').textContent(),/Jornada 27.*2026-2027/);
+   assert.equal(await page.locator('#qJornada').isVisible(),false);
+   console.log('OK Quiniela single jornada selector: published date and cached advance');
+
   }
   // Warm the public data by opening draws and saving a synthetic, known winner.
   await page.locator('#appNav button[data-screen="appDraws"]').click();
@@ -215,6 +238,15 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   const selectDate=async(prefix,weekday=null)=>{
    const trigger=prefix?prefix+'DateTrigger':'dateTrigger',calendar=prefix?prefix+'DrawCalendar':'drawCalendar';
    await cold.locator('#'+trigger).click();
+   if(production&&['q','g'].includes(prefix)){
+    const jornada=prefix==='q'?'29':'31';
+    const choice=cold.locator('#'+calendar+' button[data-jornada="'+jornada+'"][data-season="2026-2027"][data-status="provisional"]');
+    await choice.waitFor({state:'visible'});const date=await choice.getAttribute('data-date');
+    assert.equal(date,'2026-12-12');await choice.click();
+    assert.equal(await cold.locator('#'+prefix+'Jornada').inputValue(),jornada);
+    assert.equal(await cold.locator('#'+prefix+'Season').inputValue(),'2026-2027');
+    return date;
+   }
    await cold.locator('#'+calendar).getByRole('button',{name:'Mes siguiente'}).click();
    const day=await cold.locator('#'+calendar+' button[data-date]:not([disabled])').evaluateAll((buttons,weekday)=>buttons.find(b=>weekday===null||new Date(b.dataset.date+'T00:00:00Z').getUTCDay()===weekday)?.dataset.date,weekday);
    assert.ok(day,'no selectable date for '+prefix);
@@ -266,7 +298,13 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   assert.deepEqual(manualWallet.records.slice(0,priorWallet.records.length),priorWallet.records);
   const added=manualWallet.records.slice(priorWallet.records.length);
   assert.equal(new Set(added.map(x=>x.receipt.game)).size,10);
-  for(const record of added){assert.equal(record.receipt.drawDate,manualDates[record.receipt.game]);}
+  for(const record of added){
+   const r=record.receipt;assert.equal(r.drawDate,manualDates[r.game]);
+   if(production&&['quiniela','quinigol'].includes(r.game)){
+    assert.equal(r.jornada,r.game==='quiniela'?'29':'31');assert.equal(r.season,'2026-2027');
+    assert.equal(r.evidence.jornada.source,'manual');
+   }
+  }
   await cold.close();
   const manualCold=await context.newPage();manualCold.on('pageerror',recordError);
   await manualCold.goto(app);
