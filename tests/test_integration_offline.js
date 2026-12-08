@@ -411,6 +411,35 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   assert.ok(old.keys.includes(shellPrefix+shellVersion));
   assert.ok(old.keys.includes(shellPrefix+nextVersion));
   assert.equal(await manualCold.evaluate(k=>localStorage.getItem(k),storageKey),manualSnapshot);
+  if(production){
+   stage='explicit update controls';
+   await manualCold.locator('#appNav button[data-screen="appHome"]').click();
+   await manualCold.locator('#pwaUpdate').waitFor({state:'visible'});
+   await manualCold.locator('#appNav button[data-screen="scanPanel"]').click();
+   assert.equal(await manualCold.locator('#pwaUpdate').isVisible(),false);
+   assert.equal(await manualCold.locator('meta[name="lotoscan-ci-release"]').count(),0);
+   await manualCold.locator('#appNav button[data-screen="appHome"]').click();
+   await manualCold.locator('#pwaUpdate').waitFor({state:'visible'});
+   const other=await context.newPage();
+   try{
+    await other.goto(app);
+    await other.locator('#pwaUpdate').waitFor({state:'visible'});
+    await other.locator('#pwaUpdateLater').click();
+    assert.equal(await other.locator('#pwaUpdate').isVisible(),false);
+    assert.equal(await other.locator('meta[name="lotoscan-ci-release"]').count(),0);
+    await manualCold.locator('#pwaUpdateNow').click();
+    await manualCold.locator('#pwaUpdateMessage').getByText(/Cierra las otras ventanas/).waitFor();
+    assert.equal(await manualCold.locator('#pwaUpdateProgress').isVisible(),false);
+    assert.equal(await manualCold.locator('meta[name="lotoscan-ci-release"]').count(),0);
+    assert.equal(await other.locator('meta[name="lotoscan-ci-release"]').count(),0);
+   }finally{await other.close();}
+   await manualCold.locator('#pwaUpdateNow').click();
+   await manualCold.locator('meta[name="lotoscan-ci-release"]').waitFor({state:'attached',timeout:30000});
+   assert.equal(await manualCold.evaluate(()=>globalThis.__lotoscanCiRelease),'next');
+   assert.equal(await manualCold.evaluate(k=>localStorage.getItem(k),storageKey),manualSnapshot);
+   assert.equal(await manualCold.locator('#pwaUpdate').isVisible(),false);
+   console.log('OK update notice, postpone, scanner exclusion, multi-window protection and explicit activation with preserved wallet');
+  }
   await manualCold.close();
   // Wait from the existing *uncontrolled* outside page, so opening the
   // next app document cannot race the activation or keep the old worker alive.

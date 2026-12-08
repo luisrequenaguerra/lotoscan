@@ -593,6 +593,18 @@ nav button{font-size:.75rem;color:#62675c;min-width:0;flex:1;min-height:44px}
 @media (display-mode: standalone) and (max-width:380px), (display-mode: fullscreen) and (max-width:380px){
   .app>header{padding-top:calc(11px + var(--pwa-safe-top))}
 }
+
+/* A waiting shell is offered only on Home; no overlay during ticket entry. */
+#pwaUpdate{margin:18px 0 0;padding:16px;border:1px solid var(--line);border-radius:18px;background:var(--paper);color:var(--ink)}
+#pwaUpdate .update-heading{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700}
+#pwaUpdate p{margin:7px 0 12px;color:var(--muted);font-size:13px;line-height:1.45}
+#pwaUpdate .update-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#pwaUpdate button{font:inherit;font-size:13px;font-weight:650;cursor:pointer;min-height:44px;padding:8px 14px;border:0;border-radius:22px}
+#pwaUpdateNow{background:#65715c;color:#fff}
+#pwaUpdateLater{background:transparent;color:var(--olive)}
+#pwaUpdateProgress{box-sizing:border-box;width:min(340px,calc(100% - 40px));border:1px solid var(--line);border-radius:20px;background:var(--paper);color:var(--ink);padding:24px;line-height:1.5}
+#pwaUpdateProgress::backdrop{background:rgba(43,44,42,.35)}
+#pwaUpdateProgress p{font-size:14px;color:var(--muted);margin:8px 0 0}
 </style><link rel="stylesheet" href="./integration/game-selector-colors.css"></head><body><main class="app"><header>
 <button class="brand-home" type="button" onclick="go('home')" aria-label="Volver a la pantalla de inicio">
   <span class="brand-copy">
@@ -603,6 +615,12 @@ nav button{font-size:.75rem;color:#62675c;min-width:0;flex:1;min-height:44px}
 </button>
 </header><div class="originalUI"><section id="appHome">
 <div class="eyebrow">MI ESPACIO</div><h1>La suerte,<br>más cerca.</h1><p class="lead">Comprueba tus boletos y lleva todos tus sorteos al día, en un solo lugar.</p>
+<div id="pwaUpdate" hidden>
+<div class="update-heading"><span aria-hidden="true">↻</span><span>Nueva versión disponible</span></div>
+<p id="pwaUpdateMessage" role="status" aria-live="polite">Hemos incorporado mejoras en LotoScan.</p>
+<div class="update-actions"><button type="button" id="pwaUpdateNow">Actualizar ahora</button><button type="button" id="pwaUpdateLater">Más tarde</button></div>
+</div>
+<dialog id="pwaUpdateProgress" aria-labelledby="pwaUpdateTitle"><strong id="pwaUpdateTitle">Actualizando LotoScan…</strong><p id="pwaUpdateProgressMessage" role="status">Tus boletos guardados se conservan.</p></dialog>
 <div class="hero"><div class="eyebrow">COMPROBACIÓN RÁPIDA</div><h2>¿Tienes un boleto?</h2><p>Escanéalo y consulta su estado en unos segundos.</p><button class="primary" onclick="go('scan')">Escanear boleto&nbsp; ↗</button></div>
 <div class="sectionhead"><h3>Mis boletos</h3><button class="textbtn" onclick="go('tickets')">Ver todos</button></div>
 <div id="homeTickets"></div>
