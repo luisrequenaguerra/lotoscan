@@ -8,6 +8,7 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
  const shellPrefix=production?'lotoscan-public-shell-':'lotoscan-preview-shell-';
  const history=JSON.parse(fs.readFileSync('resultados/selae-interfaz.json','utf8'));
  const games=history.games,draw=games.BONO['2026-11-08'],later=games.BONO['2026-11-09'];
+ for(const code of ['LAQU','QGOL'])for(const date of Object.keys(games[code]))if(date>'2026-12-06')delete games[code][date];
  assert.ok(draw&&later);
  const incomplete=JSON.parse(JSON.stringify(history));delete incomplete.games.BONO[later.draw.date];
  // Fixed sports-calendar fixture, so the test does not depend on the date
