@@ -2586,6 +2586,58 @@ function validatePrimitiva(r){
 }
 const validators={euromillones:LotoScanReceipt.validateReceipt,bonoloto:LotoScanBonolotoReceipt.validateBonoloto,primitiva:validatePrimitiva,gordo:validateGordo,eurodreams:validateDreams,quiniela:validateQuiniela,quinigol:validateQuinigol,lototurf:validateLototurf,quintuple:validateQuintuple,loteria_nacional:validateNational};
 const codes={euromillones:'EMIL',bonoloto:'BONO',primitiva:'LAPR',gordo:'ELGR',eurodreams:'EDMS',quiniela:'LAQU',quinigol:'QGOL',lototurf:'LOTU',quintuple:'QUPL'};
+// A sports jornada is identified by game, season and number, not by the
+// weekend's start/end date. The saved date remains an immutable date anchor.
+const sportsCode=game=>({quiniela:'LAQU',quinigol:'QGOL'})[game];
+const validSeason=s=>typeof s==='string'&&/^\d{4}-\d{4}$/.test(s)&&Number(s.slice(5))===Number(s.slice(0,4))+1;
+const validRound=n=>/^\d{1,3}$/.test(String(n??''))&&Number(n)>0;
+const roundKey=(s,n)=>s+':'+Number(n);
+const iso=d=>!!LotoScanRules.dateOf(d);
+function sportsOfficial(game){
+ const code=sportsCode(game);if(!code)return [];
+ return Object.entries(OFFICIAL_DRAWS_UI[code]).flatMap(([date,x])=>{
+  const d=x.draw;
+  return iso(date)&&validSeason(d.temporada)&&validRound(d.jornada)?[{season:d.temporada,jornada:String(Number(d.jornada)),date,start:date,end:date,id:String(d.id_sorteo),status:'published'}]:[];
+ });
+}
+function sportsJornadas(game,calendar){
+ const code=sportsCode(game);if(!code)return [];
+ const official=sportsOfficial(game),group=new Map(),add=x=>{const key=roundKey(x.season,x.jornada);if(!group.has(key))group.set(key,[]);group.get(key).push(x);};
+ official.forEach(add);
+ const rows=(Array.isArray(calendar?.jornadas)?calendar.jornadas:[]).filter(x=>x?.game_id===code&&validRound(x.jornada)&&iso(x.inicio)&&iso(x.fin)&&x.inicio<=x.fin);
+ const anchors=rows.filter(x=>validSeason(x.temporada)&&x.fuente_confirmacion==='fechav3'&&['fecha_confirmada','horarios_confirmados'].includes(x.estado)&&iso(x.fecha_sorteo)&&/^\d{10}$/.test(String(x.id_sorteo)));
+ for(const row of rows){
+  const n=String(Number(row.jornada));
+  const matching=official.filter(x=>x.jornada===n&&(row.temporada?x.season===row.temporada:x.date>=row.inicio&&x.date<=row.fin));
+  if(matching.length===1){const x=matching[0];if(x.date>=row.inicio&&x.date<=row.fin){x.start=row.inicio;x.end=row.fin;}continue;}
+  if(matching.length>1)continue;
+  const confirmed=anchors.includes(row);
+  if(!confirmed&&row.estado!=='por_confirmar')continue;
+  let season=validSeason(row.temporada)?row.temporada:null;
+  // The advance PDF can omit season. Only associate a nearby, consecutive
+  // round with a confirmed season when every eligible anchor agrees.
+  if(!season){
+   const possibilities=new Set(anchors.filter(a=>Math.abs(Number(a.jornada)-Number(n))<=2&&Math.abs(Date.parse(a.inicio)-Date.parse(row.inicio))<=14*86400000&&Math.sign(Number(n)-Number(a.jornada))===Math.sign(Date.parse(row.inicio)-Date.parse(a.inicio))&&row.inicio.slice(0,7)===a.inicio.slice(0,7)&&!['06','07','08'].includes(row.inicio.slice(5,7))).map(a=>a.temporada));
+   if(possibilities.size===1)season=[...possibilities][0];
+  }
+  if(!season)continue;
+  const key=roundKey(season,n);if(group.get(key)?.some(x=>x.status==='published'))continue;
+  add({season,jornada:n,date:confirmed?row.fecha_sorteo:row.inicio,start:row.inicio,end:row.fin,id:confirmed?String(row.id_sorteo):null,status:confirmed?'confirmed':'provisional'});
+ }
+ return [...group.values()].filter(a=>a.length===1).map(a=>a[0]).sort((a,b)=>b.start.localeCompare(a.start)||Number(b.jornada)-Number(a.jornada));
+}
+function resolveSports(r){
+ if(!sportsCode(r.game)||!validSeason(r.season)||!validRound(r.jornada))return {receipt:r};
+ const matches=sportsOfficial(r.game).filter(x=>x.season===r.season&&x.jornada===String(Number(r.jornada)));
+ if(matches.length!==1)return {receipt:null,message:matches.length?'Identidad de jornada ambigua; revisa el boleto.':'Escrutinio de la jornada pendiente.'};
+ const match=matches[0];
+ // An older record may have contradictory date and identity. Do not silently
+ // override a different official draw unless the user chose the jornada.
+ const chosen=r.evidence?.jornada?.source==='manual'&&r.evidence?.jornada?.state==='confirmed';
+ if(!chosen&&match.date!==r.drawDate&&OFFICIAL_DRAWS_UI[sportsCode(r.game)][r.drawDate])return {receipt:null,message:'La fecha y la jornada guardadas no coinciden. Revisa el boleto.'};
+ if(r.drawCode!=null&&(!/^\d{1,3}$/.test(String(r.drawCode))||Number(r.drawCode)!==Number(match.id.slice(-3))))return {receipt:null,message:'Identificador de sorteo incompatible.'};
+ return {receipt:{...r,drawDate:match.date}};
+}
 function validate(r){
  try{
   if(!r||!Object.hasOwn(validators,r.game))return {ready:false,errors:['Juego no admitido']};
@@ -2596,6 +2648,10 @@ function check(r){
  try{
   const v=validate(r);
   if(!v.ready){const result=pending('Resguardo incompleto o no validado: '+[...(v.errors||[]),...(v.missing||[])].join('; '));return r?.game==='quintuple'?{...result,state:'review'}:result;}
+  if(sportsCode(r.game)){
+   const resolved=resolveSports(r);if(!resolved.receipt)return pending(resolved.message);
+   r=resolved.receipt;
+  }
   if(r.game==='loteria_nacional')return settleNational(r,national[r.drawDate]);
   const code=codes[r.game],history=OFFICIAL_DRAWS_UI[code],draw=history?.[r.drawDate];
   if(draw&&r.drawCode!=null&&(!/^\d{1,3}$/.test(String(r.drawCode))||Number(r.drawCode)!==Number(String(draw.draw.id_sorteo??'').slice(-3))))return {...pending('Identificador de sorteo incompatible.'),...(r.game==='quintuple'?{state:'review'}:{})};
@@ -2646,7 +2702,7 @@ function price(r){
 }
 
 if(hipica)mergeHipicaArchive(hipica,OFFICIAL_DRAWS_UI);
-return Object.freeze({validate,check,dates,price});
+return Object.freeze({validate,check,dates,price,sportsJornadas});
 }
 if(typeof module==='object'&&module.exports)module.exports={createPrizeEngine};
 else globalThis.LotoScanPrizeEngine=Object.freeze({createPrizeEngine});
