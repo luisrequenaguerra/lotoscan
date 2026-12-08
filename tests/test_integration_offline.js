@@ -71,6 +71,33 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   const vectors=Object.fromEntries(Object.entries(iconCodes).map(([code,key])=>[code,expected[key]]));
   assert.equal(await page.locator('#manualGames [data-game-color]').evaluateAll(compareIcons,vectors),true);
   assert.equal(await page.locator('#gameChooser [data-game-color]').evaluateAll(compareIcons,vectors),true);
+  if(production){
+   // Contextual help is collapsed by default and never changes the receipt.
+   await page.locator('#manualQuiniela').click();
+   const helpButton=id=>page.locator('button.infoToggle[aria-controls="'+id+'"]');
+   assert.equal(await page.locator('#qModeHelp').isVisible(),false);
+   await helpButton('qModeHelp').click();assert.equal(await page.locator('#qModeHelp').isVisible(),true);
+   await helpButton('qModeHelp').click();assert.equal(await page.locator('#qModeHelp').isVisible(),false);
+   await page.locator('#qModes').getByRole('button',{name:'Reducida',exact:true}).click();
+   assert.equal(await page.locator('#qSystemInfo').isVisible(),false);
+   await helpButton('qSystemInfo').click();
+   assert.deepEqual(await page.locator('#qSystemInfo tbody tr').evaluateAll(rows=>rows.map(r=>Array.from(r.cells,c=>c.textContent))),[['1','4 triples','9'],['2','7 dobles','16'],['3','3 dobles + 3 triples','24'],['4','6 dobles + 2 triples','64'],['5','8 triples','81'],['6','11 dobles','132']]);
+   const first=page.locator('#qMatches > .row').first();
+   await first.getByRole('button',{name:'1',exact:true}).click();
+   await first.getByRole('button',{name:'X',exact:true}).click();
+   assert.equal(await page.locator('#qSystemInfo').isVisible(),true,'help remains open while entering receipt');
+   await helpButton('qSystemInfo').click();
+   assert.equal(await page.locator('#qSystemInfo').isVisible(),false);
+   assert.equal(await first.getByRole('button',{name:'1',exact:true}).getAttribute('aria-pressed'),'true');
+   assert.equal(await first.getByRole('button',{name:'X',exact:true}).getAttribute('aria-pressed'),'true');
+   await page.locator('#qModes').getByRole('button',{name:'Condicionada',exact:true}).click();
+   assert.equal(await page.locator('#qSystemInfo').isVisible(),false);
+   await helpButton('qSystemInfo').click();
+   assert.match(await page.locator('#qSystemInfo').textContent(),/Variantes.*Equis.*Doses/s);
+   await helpButton('qPlenoHelp').click();assert.equal(await page.locator('#qPlenoHelp').isVisible(),true);
+   await helpButton('qEligeHelp').click();assert.equal(await page.locator('#qEligeHelp').isVisible(),true);
+   console.log('OK contextual reduction help, official six rows, mode switching and preserved receipt signs');
+  }
   // Warm the public data by opening draws and saving a synthetic, known winner.
   await page.locator('#appNav button[data-screen="appDraws"]').click();
   await page.locator('#drawsLatestList').getByText('Euromillones',{exact:true}).waitFor();
