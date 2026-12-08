@@ -82,6 +82,25 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
    assert.equal(installation.display,'standalone');assert.equal(installation.manifestCached,true);
    assert.deepEqual(installation.checks,[[180,180,2],[192,192,2],[512,512,2]]);
    console.log('OK PWA manifest, relative scope and cached opaque install icons');
+   // Apply the actual production standalone rules to a disposable page to
+   // simulate nonzero insets on CI, where no physical notch is available.
+   const standalonePage=await context.newPage();
+   try{
+    await standalonePage.goto(app);
+    const geometry=await standalonePage.evaluate(()=>{
+     const rules=Array.from(document.styleSheets).flatMap(sheet=>{try{return Array.from(sheet.cssRules)}catch{return []}});
+     const rule=rules.find(r=>r.conditionText==='(display-mode: standalone), (display-mode: fullscreen)');
+     if(!rule)throw Error('Missing installed-mode CSS');
+     const style=document.createElement('style');style.textContent=Array.from(rule.cssRules,r=>r.cssText).join('\n')+
+       '\n:root{--pwa-safe-top:44px;--pwa-safe-bottom:34px;--pwa-gutter-left:40px;--pwa-gutter-right:40px}';
+     document.head.append(style);
+     const main=document.querySelector('.app'),header=main.querySelector('header'),nav=document.querySelector('#appNav');
+     return {mainTop:getComputedStyle(main).paddingTop,mainLeft:getComputedStyle(main).paddingLeft,mainRight:getComputedStyle(main).paddingRight,mainBottom:getComputedStyle(main).paddingBottom,headerTop:getComputedStyle(header).paddingTop,navBottom:getComputedStyle(nav).paddingBottom,headerSticky:getComputedStyle(header).position,navFixed:getComputedStyle(nav).position};
+    });
+    assert.deepEqual(geometry,{mainTop:'0px',mainLeft:'40px',mainRight:'40px',mainBottom:'126px',headerTop:'57px',navBottom:'44px',headerSticky:'sticky',navFixed:'fixed'});
+    console.log('OK standalone simulated safe-area geometry');
+   }finally{await standalonePage.close();}
+
   }
   // Exact approved vector set rendered in all three game selectors.
   const paths=fs.readFileSync('tests/fixtures/legacy-production-index.txt','utf8').match(/const GAME_ICON_PATHS=Object.freeze\([\s\S]*?\n\}\);/)[0];
