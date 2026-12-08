@@ -6,6 +6,8 @@ const wallet=require('../integration/wallet-v1.js');
 const {createWalletService}=require('../integration/wallet-service.js');
 const {games}=JSON.parse(fs.readFileSync('resultados/selae-interfaz.json','utf8'));
 const season='2026-2027';
+// Fixed historical cutoff for the fixture; the repository keeps accumulating draws.
+for(const code of ['LAQU','QGOL'])for(const date of Object.keys(games[code]))if(date>'2026-12-06')delete games[code][date];
 for(const [game,code,number,next,id] of [['quiniela','LAQU',27,28,'1331106073'],['quinigol','QGOL',29,30,'1331107083']]){
  const official=games[code]['2026-12-06'];
  assert.ok(official);assert.equal(Number(official.draw.jornada),number);
