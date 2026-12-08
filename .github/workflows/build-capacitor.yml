@@ -1,0 +1,71 @@
+name: LotoScan - Compilaciones nativas
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'native/**'
+      - '.github/workflows/build-capacitor.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android-debug:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm install --no-audit --no-fund --fetch-retries=1 --fetch-timeout=60000
+      - run: npm run build && npm test
+      - run: npm run add:android && npx cap sync android
+      - name: Build debug APK
+        working-directory: native/android
+        run: ./gradlew --no-daemon assembleDebug
+      - name: Verify APK
+        run: |
+          test -s android/app/build/outputs/apk/debug/app-debug.apk
+          unzip -tq android/app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lotoscan-android-debug
+          path: native/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+  ios-simulator:
+    runs-on: macos-26
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: xcodebuild -version
+      - run: npm install --no-audit --no-fund --fetch-retries=1 --fetch-timeout=60000
+      - run: npm run build && npm test
+      - run: npm run add:ios && npx cap sync ios
+      - name: Build simulator app without signing
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App \
+            -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$PWD/build-ios" CODE_SIGNING_ALLOWED=NO build
+      - name: Verify simulator app
+        run: |
+          test -d build-ios/Build/Products/Debug-iphonesimulator/App.app
+          test -s build-ios/Build/Products/Debug-iphonesimulator/App.app/App
