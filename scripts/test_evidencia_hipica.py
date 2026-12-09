@@ -596,7 +596,8 @@ class JCEAuditTests(unittest.TestCase):
         self.assertEqual(r["ties"],[{"rank":3,"dorsals":[1,3]}])
         self.assertEqual(r["withdrawn"],[2])
         self.assertFalse(r["needs_rule_review"])
-        for bad in (rows[:3]+rows[4:], [*rows[:3],["3","D","3","2"],*rows[4:]]):
+        self.assertEqual(parse_rank_rows([*rows[:3],["3","D","3","2"],*rows[4:]],[1,2,3,6,7,10])["ties"],r["ties"])
+        for bad in (rows[:3]+rows[4:], [*rows[:2],["3","C","1","2"],["3","D","3","2"],*rows[4:]]):
             with self.assertRaises(ValueError):parse_rank_rows(bad,[1,2,3,6,7,10])
 
     def test_historical_venue_heading_and_pending_races(self):
