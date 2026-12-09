@@ -426,6 +426,21 @@ class HipicaShadowCycleTests(unittest.TestCase):
         self.assertEqual(q[self.date]["route"]["venue"],"pineda")
         self.assertEqual(e,{})
 
+    def test_protected_cycle_retains_calendar_on_failure(self):
+        from hipica_shadow_cycle import protected_cycle
+        from hipica_documents import Documents
+        calls=[]
+        def deny(url):
+            calls.append(url)
+            return None,{"http":406}
+        docs=Documents(deny,lambda raw:self.fail("blocked"))
+        q,c,e,events=protected_cycle({},self.calendar,self.games,{},self.now,self.start,docs,lambda *a:self.fail("no program"),refresh_calendar=True)
+        self.assertEqual(c,self.calendar)
+        self.assertEqual(len(calls),1)
+        self.assertEqual(events[0]["status"],"calendar_retained")
+        self.assertEqual(q[self.date]["status"],"awaiting_program")
+        self.assertEqual(e,{})
+
     def test_reject_mismatched_results(self):
         def wrong(date,route,games,today):
             return {"date":date,"jornada":76,"venue":"Hipódromo de Pineda","final":{i:{"status":"final","winners":[99]} for i in range(1,6)}}
