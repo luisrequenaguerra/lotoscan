@@ -56,7 +56,18 @@ jobs:
           PY
       - name: Recover Pineda from official advertised link (no SELAE requests or writes)
         if: github.ref == 'refs/heads/integracion/hipica-descubrimiento-20261209'
-        run: python3 -B scripts/actualizar_evidencia_hipica.py --date 2026-12-08 --dry-run --require-success
+        run: |
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          import re
+          from actualizar_evidencia_hipica import fetch,JCE_INDEX,JornadaLinks
+          html,digest=fetch(JCE_INDEX)
+          print("INDEX HASH",digest,"length",len(html))
+          for m in list(re.finditer(r'20261208|08/12/2026|08 de diciembre|pineda',html,re.I))[:12]:
+              print("INDEX CONTEXT",html[max(0,m.start()-220):m.end()+280].replace("\n"," "))
+          for href,label in JornadaLinks(html).links:
+              if "jornada" in href and ("2026" in href or "pineda" in label.lower()):
+                  print("JCE LINK",href,label[:120])
+          PY
   publicar:
     if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
