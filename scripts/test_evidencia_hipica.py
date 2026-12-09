@@ -682,5 +682,47 @@ class FBTDiscoveryTests(unittest.TestCase):
             with self.subTest(date=date,venue=venue),self.assertRaises(ValueError):
                 discover_from_race(html,date,venue,self.url)
 
+
+class HipicaExceptionRulesTests(unittest.TestCase):
+    def test_fifth_first_tie_reversible(self):
+        from hipica_exception_rules import race_positions
+        r=race_positions([1,2,3,4],[(1,[1,2,3]),(4,[4])],[],[],race=5,official_first=1,official_second=2)
+        self.assertEqual(r["eligible_first"],[1,2,3])
+        self.assertEqual(r["eligible_second"],[1,2,3])
+        self.assertEqual({tuple(p) for p in r["eligible_pairs"]},{(1,2),(1,3),(2,1),(2,3),(3,1),(3,2)})
+        self.assertFalse(r["certified_for_prizes"])
+    def test_fifth_second_tie(self):
+        from hipica_exception_rules import race_positions
+        r=race_positions([1,2,3,4,5],[(1,[1]),(2,[2,3]),(4,[4])],[5],[],race=5,official_first=1,official_second=3)
+        self.assertEqual(r["eligible_pairs"],[[1,2],[1,3]])
+        self.assertEqual(r["withdrawn"],[5])
+    def test_lototurf_and_other_races(self):
+        from hipica_exception_rules import race_positions
+        for game,race in (("LOTU",4),("QUPL",1)):
+            r=race_positions([1,2,3,4],[(1,[2,3]),(3,[4])],[],[1],race=race,game=game,official_first=3)
+            self.assertEqual(r["eligible_first"],[2,3])
+            self.assertEqual(r["eligible_second"],[])
+            self.assertIn(1,r["participants"])
+    def test_incomplete_or_conflicting_official_result(self):
+        from hipica_exception_rules import race_positions
+        for groups,first,second in (
+            ([(1,[1,2]),(3,[3])],1,3),
+            ([(1,[1]),(2,[2]),(3,[3])],2,3),
+            ([(1,[1]),(2,[2])],1,2),
+        ):
+            with self.assertRaises(ValueError):
+                race_positions([1,2,3],groups,[],[],race=5,official_first=first,official_second=second)
+    def test_suspension_requires_independent_evidence_and_never_certifies(self):
+        from hipica_exception_rules import suspension_gate
+        for notice,draw in ((False,False),(True,False),(False,True),(True,True)):
+            r=suspension_gate(race=5,game="QUPL",official_first=1,official_second=2,notice_verified=notice,draw_verified=draw)
+            self.assertEqual(r["status"],"pending_integration" if notice and draw else "pending_evidence")
+            self.assertFalse(r["certified_for_prizes"])
+            self.assertNotIn("participants",r)
+        with self.assertRaises(ValueError):
+            suspension_gate(race=5,game="QUPL",official_first=1,official_second=1)
+        with self.assertRaises(ValueError):
+            suspension_gate(race=4,game="LOTU",official_first=13)
+
 if __name__=="__main__":
     unittest.main()
