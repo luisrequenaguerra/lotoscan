@@ -19,6 +19,8 @@ VENUES = {
     "gran hipodromo de andalucia": ("gha", "jce", "gha_pdf"),
     "pineda": ("pineda", "jce", "pineda"),
     "lasarte": ("lasarte", "jce", "lasarte"),
+    "san sebastian": ("lasarte", "jce", "lasarte"),
+    "hipodromo de san sebastian": ("lasarte", "jce", "lasarte"),
     "san lucar de barrameda": ("sanlucar", "jce", "sanlucar"),
     "sanlucar de barrameda": ("sanlucar", "jce", "sanlucar"),
     "son pardo": ("son_pardo", "fbt", "son_pardo"),
