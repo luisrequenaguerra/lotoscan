@@ -587,5 +587,23 @@ class HipicaProtectedFetchTests(unittest.TestCase):
             with self.subTest(url=u),self.assertRaises(ValueError):f(u)
         self.assertEqual(self.events,[])
 
+
+class JCEAuditTests(unittest.TestCase):
+    def test_explicit_dead_heat_and_withdrawal(self):
+        from hipica_jce_audit import parse_rank_rows
+        rows=[["1","A","6","-"],["2","B","10","7"],["3 (EMP)","C","1","2"],["3 (EMP)","D","3","2"],["5","E","7","-"],["RET","F","2","-"]]
+        r=parse_rank_rows(rows,[1,2,3,6,7,10])
+        self.assertEqual(r["ties"],[{"rank":3,"dorsals":[1,3]}])
+        self.assertEqual(r["withdrawn"],[2])
+        self.assertFalse(r["needs_rule_review"])
+        for bad in (rows[:3]+rows[4:], [*rows[:3],["3","D","3","2"],*rows[4:]]):
+            with self.assertRaises(ValueError):parse_rank_rows(bad,[1,2,3,6,7,10])
+
+    def test_historical_venue_heading_and_pending_races(self):
+        from hipica_jce_audit import audit_jce
+        html=jce_fixture([2,4,5,5,8],2,"San Sebastián","30/08/2026")
+        self.assertEqual(len([v for v in audit_jce(html,"2026-08-30","San Sebastián").values() if v["status"]=="audited"]),5)
+        with self.assertRaises(ValueError):audit_jce(html,"2026-08-30","Pineda")
+
 if __name__=="__main__":
     unittest.main()
