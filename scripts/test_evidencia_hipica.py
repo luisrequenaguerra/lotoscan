@@ -179,5 +179,48 @@ class HipicaTests(unittest.TestCase):
         self.assertEqual(cfg["offset"],1)
         self.assertEqual(cfg["race_ids"],[156467,156470,156469,156468,156471])
 
+
+class RankGroupTests(unittest.TestCase):
+    def audit(self, *args, **kwargs):
+        from hipica_rank_groups import audit_race
+        return audit_race(*args, **kwargs)
+
+    def test_lower_tie_preserves_first_and_second(self):
+        r=self.audit([1,2,3,4,5,6],[(1,[1]),(2,[3]),(3,[4,2]),(5,[5])],[6],[],winner=1,second=3)
+        self.assertEqual(r["ties"],[{"rank":3,"dorsals":[2,4]}])
+        self.assertEqual(r["winners"],[1])
+        self.assertEqual(r["second"],[3])
+        self.assertFalse(r["needs_rule_review"])
+        self.assertFalse(r["legacy_order_lossless"])
+
+    def test_first_and_second_ties_need_rules(self):
+        for groups in ([(1,[1,2]),(3,[3])],[(1,[1]),(2,[2,3])]):
+            with self.subTest(groups=groups):
+                r=self.audit([1,2,3],groups,[],[],winner=1,second=2)
+                self.assertTrue(r["needs_rule_review"])
+
+    def test_invalid_ranks_or_roster(self):
+        cases=[
+            ([1,2,3],[(1,[1,2]),(2,[3])],[],[]),
+            ([1,2,3],[(1,[1]),(2,[2])],[],[]),
+            ([1,2,3],[(1,[1]),(2,[2,3])],[3],[]),
+            ([1,2,3],[(1,[1]),(2,[1,2])],[3],[]),
+        ]
+        for args in cases:
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                self.audit(*args)
+
+    def test_nonfinish_is_not_withdrawal(self):
+        r=self.audit([1,2,3,4],[(1,[2]),(2,[1])],[3],[4])
+        self.assertEqual(r["participants"],[1,2,4])
+        self.assertEqual(r["withdrawn"],[3])
+        self.assertTrue(r["legacy_order_lossless"])
+
+    def test_conflicting_official_result(self):
+        with self.assertRaises(ValueError):
+            self.audit([1,2,3],[(1,[1]),(2,[2]),(3,[3])],[],[],winner=2)
+        with self.assertRaises(ValueError):
+            self.audit([1,2,3],[(1,[1]),(2,[2]),(3,[3])],[],[],second=3)
+
 if __name__=="__main__":
     unittest.main()
