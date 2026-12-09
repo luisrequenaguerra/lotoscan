@@ -231,6 +231,15 @@ class DiscoveryCalendarTests(unittest.TestCase):
         html+='<a href="https://evil.example'+base+'CALENDARIO_HIPICA_2028.pdf">Fake</a>'
         self.assertEqual(set(calendar_links(html)),{2026,2027})
 
+    def test_program_links_exact_date_and_host(self):
+        from hipica_discovery import program_links
+        prefix="/f/loterias/documentos/Qu%C3%ADntuple%20Plus/Programas%20de%20carreras/Temporada%202026/"
+        tail="PROGRAMA_DE_CARRERAS_APUESTA_H%C3%8DPICA_08_12_26.pdf"
+        html=f'<a href="{prefix}{tail}">Official</a><a href="https://evil.example{prefix}{tail.replace("08_","09_")}">Fake</a>'
+        self.assertEqual(set(program_links(html)),{"2026-12-08"})
+        with self.assertRaises(ValueError):
+            program_links(html.replace("_12_26.pdf","_12_27.pdf",1))
+
     def test_calendar_rows_no_guessed_venue(self):
         from hipica_discovery import parse_calendar_rows
         title="CALENDARIO PROVISIONAL DE JORNADAS DE LA APUESTA HÍPICA: AÑO 2026\n"
