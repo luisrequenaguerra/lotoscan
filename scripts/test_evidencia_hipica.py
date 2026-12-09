@@ -498,5 +498,82 @@ class HipicaDocumentsTests(unittest.TestCase):
         with self.assertRaises(ValueError):d.calendar(2027)
         self.assertEqual(d.calls,[self.help])
 
+
+class HipicaProtectedFetchTests(unittest.TestCase):
+    def setUp(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from hipica_discovery import HELP
+        self.tmp=TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path=Path(self.tmp.name)/"estado.json"
+        self.path.write_text(json.dumps({"last":0,"until":0,"reservations_v2":[]}))
+        self.t=100000.0
+        self.events=[]
+        self.help=HELP
+        self.pdf="https://www.loteriasyapuestas.es/f/loterias/documentos/Apuestas_H%C3%ADpicas/calendarios/CALENDARIO_HIPICA_2026.pdf"
+        self.responses=[(200,f'<a href="{self.pdf}">calendar</a>'.encode(),{}),(200,b"%PDF-calendar",{})]
+
+    def sleep(self,n):self.t+=n
+
+    def opener(self,req,timeout):
+        self.events.append(("dispatch",req.full_url,self.t))
+        status,body,headers=self.responses.pop(0)
+        class Response:
+            def __enter__(self):return self
+            def __exit__(self,*args):pass
+            def geturl(self):return req.full_url
+            def read(self,n):return body[:n]
+        r=Response();r.status=status;r.headers=headers
+        return r
+
+    def make(self,persist=None):
+        from hipica_protected_fetch import ProtectedFetch
+        return ProtectedFetch(self.path,lambda:self.events.append(("fresh",)),
+            persist or (lambda msg:self.events.append((msg,json.loads(self.path.read_text())))),
+            clock=lambda:self.t,sleep=self.sleep,opener=self.opener)
+
+    def test_shared_budget_and_durable_reservations(self):
+        f=self.make()
+        with self.assertRaises(ValueError):f(self.pdf)
+        self.assertEqual(self.events,[])
+        self.assertEqual(f(self.help)[1]["http"],200)
+        self.assertEqual(f(self.pdf)[0],b"%PDF-calendar")
+        self.assertEqual([x[0] for x in self.events],["fresh","reserve horse document","dispatch","settle horse document"]*2)
+        reserve=self.events[1][1]
+        self.assertGreaterEqual(reserve["until"],100000+3600)
+        final=json.loads(self.path.read_text())
+        self.assertEqual(final["reservations_v2"],[100000,100008])
+        self.assertEqual(final["until"],0)
+
+    def test_block_applies_to_subsequent_v2_calls(self):
+        from presupuesto_sondeo_v2 import SharedBudget
+        self.responses=[(403,b"",{"Retry-After":"7200"})]
+        f=self.make()
+        self.assertIsNone(f(self.help)[0])
+        self.assertEqual(f(self.help)[1]["attempts"],0)
+        b=SharedBudget(self.path,lambda:self.t,self.sleep)
+        self.assertEqual(b.reserve(),"circuit_open")
+        self.assertEqual(b.control.state["until"],self.t+7200)
+
+    def test_global_budget_prevents_dispatch(self):
+        self.path.write_text(json.dumps({"last":99999,"until":0,"reservations_v2":list(range(99991,100000))}))
+        f=self.make()
+        self.assertEqual(f(self.help)[1]["state"],"global_budget_exhausted")
+        self.assertEqual(self.events,[("fresh",)])
+
+    def test_persistence_failure_prevents_network(self):
+        def fail(msg):raise RuntimeError("push failed")
+        f=self.make(fail)
+        with self.assertRaises(RuntimeError):f(self.help)
+        self.assertEqual(self.events,[("fresh",)])
+        self.assertGreaterEqual(json.loads(self.path.read_text())["until"],self.t+3600)
+
+    def test_no_external_host_or_result_endpoint(self):
+        f=self.make()
+        for u in ("https://evil.example/a.pdf","https://www.loteriasyapuestas.es/servicios/fechav3?game_id=LOTU","https://www.loteriasyapuestas.es:443/es/quintuple-plus/programa-favoritos-y-retirados"):
+            with self.subTest(url=u),self.assertRaises(ValueError):f(u)
+        self.assertEqual(self.events,[])
+
 if __name__=="__main__":
     unittest.main()
