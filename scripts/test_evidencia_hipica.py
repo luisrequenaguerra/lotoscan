@@ -222,5 +222,41 @@ class RankGroupTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.audit([1,2,3],[(1,[1]),(2,[2]),(3,[3])],[],[],second=3)
 
+
+class DiscoveryCalendarTests(unittest.TestCase):
+    def test_calendar_links_year_rollover(self):
+        from hipica_discovery import calendar_links
+        base="/f/loterias/documentos/Apuestas_H%C3%ADpicas/calendarios/"
+        html="".join(f'<a href="{base}CALENDARIO_HIPICA_{y}.pdf">Calendar</a>' for y in (2026,2027))
+        html+='<a href="https://evil.example'+base+'CALENDARIO_HIPICA_2028.pdf">Fake</a>'
+        self.assertEqual(set(calendar_links(html)),{2026,2027})
+
+    def test_calendar_rows_no_guessed_venue(self):
+        from hipica_discovery import parse_calendar_rows
+        title="CALENDARIO PROVISIONAL DE JORNADAS DE LA APUESTA HÍPICA: AÑO 2026\n"
+        start=dt.date(2026,1,4)
+        text=title+"\n".join(f"{i+1} {(start+dt.timedelta(days=i*7)):%d/%m/%Y} DOMINGO" for i in range(40))
+        rows=parse_calendar_rows(text,2026)
+        self.assertEqual(rows["2026-01-04"],{"jornada":1,"status":"provisional"})
+        for bad in (text.replace("DOMINGO","LUNES",1),text.replace("2 11/01/2026","3 11/01/2026"),text+"\n1 04/01/2026 DOMINGO"):
+            with self.assertRaises(ValueError):
+                parse_calendar_rows(bad,2026)
+
+    def test_routes_from_program(self):
+        from hipica_discovery import route_program
+        for venue, expected in (("Gran Hipódromo de Andalucía",["jce","gha_pdf"]),("Hipódromo de Pineda",["jce","pineda"]),("Hipódromo de Son Pardo",["fbt","son_pardo"]),("La Zarzuela",["jce","zarzuela"]),("Lasarte",["jce","lasarte"]),("San Lúcar de Barrameda",["jce","sanlucar"])):
+            with self.subTest(venue=venue):
+                p="PROGRAMA DE CARRERAS\n8 de diciembre de 2026\n"+venue+"\nLOTO TURF QUÍNTUPLE PLUS"
+                r=route_program(p,"2026-12-08")
+                self.assertEqual(r["sources"],expected)
+                self.assertFalse(r["result_certified"])
+
+    def test_route_ambiguous_or_mismatched_program(self):
+        from hipica_discovery import route_program
+        p="PROGRAMA DE CARRERAS\n8 de diciembre de 2026\nLOTOTURF QUÍNTUPLE PLUS\n"
+        for text, day in ((p+"Pineda y La Zarzuela","2026-12-08"),(p+"Pineda","2026-12-09"),(p+"Mallorca","2026-12-08"),(p+"Hipódromo desconocido","2026-12-08")):
+            with self.subTest(text=text,day=day), self.assertRaises(ValueError):
+                route_program(text,day)
+
 if __name__=="__main__":
     unittest.main()
