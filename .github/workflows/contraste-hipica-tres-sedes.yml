@@ -1,0 +1,41 @@
+name: LotoScan - Contraste histórico JCE tres sedes
+on:
+  push:
+    branches: ['integracion/hipica-descubrimiento-20261209']
+    paths: ['.github/workflows/contraste-hipica-tres-sedes.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Offline tests
+        run: sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_evidencia_hipica.py' -v
+      - name: Official historical tables (no SELAE, no publication)
+        run: |
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          import json, time
+          from actualizar_evidencia_hipica import fetch
+          from hipica_jce_audit import audit_jce
+          # Actual historical pages located in the JCE public archive.
+          samples=[
+              ("2025-01-04","Pineda","https://jockey-club.es/datos-de-jornada/?date=20250104&id=6"),
+              ("2026-08-30","San Sebastián","https://jockey-club.es/datos-de-jornada/?date=20260830&id=3"),
+              ("2026-08-23","Sanlúcar de Barrameda","https://jockey-club.es/datos-de-jornada/?date=20260823&id=10"),
+          ]
+          for i,(date,venue,url) in enumerate(samples):
+              if i:time.sleep(8)
+              report={"date":date,"venue":venue,"source":url,"certified_for_prizes":False}
+              try:
+                  html,digest=fetch(url)
+                  report["sha256"]=digest
+                  results=audit_jce(html,date,venue)
+                  report["races"]={n:({k:r[k] for k in ("status","winners","second","withdrawn","ties","needs_rule_review")} if r["status"]=="audited" else r) for n,r in results.items()}
+              except Exception as exc:
+                  report["error"]=str(exc)
+              print("JCE_AUDIT",json.dumps(report,ensure_ascii=False),flush=True)
+          PY
