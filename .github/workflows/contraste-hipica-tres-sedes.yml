@@ -39,3 +39,26 @@ jobs:
                   report["error"]=str(exc)
               print("JCE_AUDIT",json.dumps(report,ensure_ascii=False),flush=True)
           PY
+      - name: Official trotting samples (no SELAE, no publication)
+        run: |
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          import json, time, re
+          from actualizar_evidencia_hipica import fetch, Tables
+          from hipica_fbt_audit import audit_fbt
+          samples=[
+              ("2026-11-01","manacor","https://federaciobaleardetrot.com/verCarrera.php?idCarrera=156437&idTipo=3"),
+              ("2026-09-11","mao","https://federaciobaleardetrot.com/verCarrera.php?idCarrera=155616&idTipo=3"),
+          ]
+          for i,(date,venue,url) in enumerate(samples):
+              if i:time.sleep(8)
+              report={"date":date,"venue":venue,"source":url}
+              try:
+                  html,digest=fetch(url)
+                  report["sha256"]=digest
+                  ordinals={int(m[1]) for h in Tables(html).headings if (m:=re.match(r"^(\d+)\s*-\s+",h))}
+                  if len(ordinals)!=1:raise ValueError("race ordinal not unique")
+                  report.update(audit_fbt(html,date,venue,ordinals.pop()))
+              except Exception as exc:
+                  report["error"]=str(exc)
+              print("FBT_AUDIT",json.dumps(report,ensure_ascii=False),flush=True)
+          PY
