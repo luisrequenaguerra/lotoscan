@@ -56,5 +56,5 @@ jobs:
               if not page.strip():continue
               print("PAGE_BINDING",json.dumps({"page":i,"race":page_identity(page,expected),"header":" ".join(page.splitlines()[:4])[:220]},ensure_ascii=False))
           record=candidate(date,venue,extracted["program"],extracted["minutes"],{k:t for k,t in extracted.items() if k=="annex"},json.loads(HISTORY.read_text())["games"])
-          print("PINEDA_SHADOW",json.dumps({"date":date,"jornada":record["jornada"],"races":{i:{"page":r["page"],"winners":r["winners"],"second":r["second"],"ties":r["ties"],"withdrawn":r["withdrawn"]} for i,r in record["candidates"].items()},"annexes":record["annexes"],"complete":record["complete"],"certified_for_prizes":record["certified_for_prizes"]},ensure_ascii=False))
+          print("PINEDA_SHADOW",json.dumps({"date":date,"jornada":record["jornada"],"races":{i:{"page":r["page"],"binding":r["binding"],"winners":r["winners"],"second":r["second"],"ties":r["ties"],"withdrawn":r["withdrawn"]} for i,r in record["candidates"].items()},"annexes":record["annexes"],"complete":record["complete"],"certified_for_prizes":record["certified_for_prizes"]},ensure_ascii=False))
           PY
