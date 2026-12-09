@@ -27,7 +27,7 @@ def parse_table(text,program,withdrawn,*,official_first,official_second=None):
     for i,line in enumerate(lines):
         # The observed OCR layer sometimes drops the row heading, or reads
         # numeral one as capital I. Permit I only with the explicit mantilla label.
-        label=re.match(r"^\s*N[soº]\s+man(?:t|ü)illa\s+",line,re.I)
+        label=re.match(r"^\s*N[soº]\s+man(?:ti|ü)lla\s+",line,re.I)
         start=label.end() if label else 0
         tokens=[(s,p) for s,p in token_centres(line) if p>=start]
         if len(tokens)!=len(expected):continue
