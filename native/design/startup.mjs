@@ -94,13 +94,7 @@ export function svgMark(g){
 export function decorateStartup(html,png){
  const g=geometry(png);
  const css=`
-/* Native-only visual continuity. No changes to the production PWA. */
-html[data-lotoscan-native="true"] {--bg:${colors.background};}
-html[data-lotoscan-native="true"] .app>header{background:rgba(245,243,237,.94)}
-html[data-lotoscan-native="true"] .brand{color:${colors.olive}}
-html[data-lotoscan-native="true"] #appHome .hero{background:${colors.olive}}
-html[data-lotoscan-native="true"] #appHome .primary{background:${colors.background};color:${colors.olive}}
-html[data-lotoscan-native="true"] #appHome .sectionhead h3{color:${colors.olive}}
+/* Launch overlay only. The existing app interface must remain unchanged. */
 #nativeLaunch{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;background:${colors.background};pointer-events:none;opacity:1;transition:opacity .28s ease-out;animation:nativeLaunchFailsafe 1ms 1.2s forwards}
 #nativeLaunch svg{width:37vw;max-width:170px;height:auto;display:block}
 #nativeLaunch.finished{opacity:0}
