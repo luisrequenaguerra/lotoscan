@@ -8,7 +8,7 @@ import datetime as dt
 import re
 import unicodedata
 from html.parser import HTMLParser
-from urllib.parse import urlsplit, urljoin, unquote
+from urllib.parse import urlsplit, urljoin, unquote, quote
 
 HELP = "https://www.loteriasyapuestas.es/es/centro-de-ayuda/centro-de-informacion-y-ayuda"
 HOST = "www.loteriasyapuestas.es"
@@ -53,7 +53,7 @@ def calendar_links(html):
         path = unquote(u.path)
         match = re.fullmatch(r"/f/loterias/documentos/Apuestas_Hípicas/calendarios/CALENDARIO_HIPICA_(20\d{2})\.pdf", path, re.I)
         if match:
-            by_year.setdefault(int(match[1]), set()).add(u._replace(fragment="").geturl())
+            by_year.setdefault(int(match[1]), set()).add(u._replace(path=quote(unquote(u.path), safe="/"), fragment="").geturl())
     if any(len(urls) != 1 for urls in by_year.values()):
         raise ValueError("ambiguous annual calendar")
     return {year: next(iter(urls)) for year, urls in sorted(by_year.items())}
@@ -118,7 +118,7 @@ def program_links(html):
         if year % 100 != short:
             raise ValueError("program season mismatch")
         date = dt.date(year, month, day).isoformat()
-        by_date.setdefault(date, set()).add(u._replace(fragment="").geturl())
+        by_date.setdefault(date, set()).add(u._replace(path=quote(unquote(u.path), safe="/"), fragment="").geturl())
     if any(len(v) != 1 for v in by_date.values()):
         raise ValueError("ambiguous official program")
     return {d: next(iter(v)) for d, v in sorted(by_date.items())}
