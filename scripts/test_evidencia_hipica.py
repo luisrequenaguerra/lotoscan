@@ -236,6 +236,15 @@ class DiscoveryCalendarTests(unittest.TestCase):
             self.assertEqual(fn(html)[key],"https://www.loteriasyapuestas.es"+encoded)
             self.assertTrue(fn(html)[key].isascii())
 
+    def test_calendar_scope_seven_venues_and_mallorca_ambiguity(self):
+        from hipica_discovery import route_program
+        labels={"La Zarzuela":"zarzuela","San Sebastián":"lasarte","Dos Hermanas":"gha","Pineda":"pineda","Sanlúcar de Barrameda":"sanlucar","Son Pardo":"son_pardo","Manacor":"manacor"}
+        for label,venue in labels.items():
+            text=f"PROGRAMA DE CARRERAS\n8 de diciembre de 2026\n{label}\nLOTOTURF QUÍNTUPLE PLUS"
+            self.assertEqual(route_program(text,"2026-12-08")["venue"],venue)
+        with self.assertRaises(ValueError):
+            route_program("PROGRAMA DE CARRERAS\n8 de diciembre de 2026\nMallorca\nLOTOTURF QUÍNTUPLE PLUS","2026-12-08")
+
     def test_calendar_links_year_rollover(self):
         from hipica_discovery import calendar_links
         base="/f/loterias/documentos/Apuestas_H%C3%ADpicas/calendarios/"
