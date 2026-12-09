@@ -8,8 +8,8 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node scripts/check-build.mjs",
-    "add:android": "cap add android",
-    "add:ios": "cap add ios",
+    "add:android": "cap add android && python3 scripts/configure_platform.py android",
+    "add:ios": "cap add ios && python3 scripts/configure_platform.py ios",
     "sync": "npm run build && cap sync"
   },
   "dependencies": {

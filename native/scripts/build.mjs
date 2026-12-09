@@ -19,6 +19,7 @@ function nativeHtml(text){
  text=once(text,"fetch('./'+file.slice(2),","fetch('"+endpoint+"'+file.slice(2),");
  text=once(text,'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js','./vendor/jsQR.js');
  text=once(text,'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js','./vendor/zxing.js');
+ text=once(text,"}catch{if(request!==cameraRequest)return;stopPreviewCamera();el('nativePhoto').hidden=false;scanStatus('No se ha podido abrir la cámara integrada. Puedes usar la cámara del iPhone o elegir una imagen.');}","}catch(error){if(request!==cameraRequest)return;stopPreviewCamera();el('nativePhoto').hidden=false;scanStatus(['NotAllowedError','PermissionDeniedError','SecurityError'].includes(error?.name)?'Permite el acceso a la cámara en los ajustes de LotoScan. También puedes elegir una foto o introducir el boleto manualmente.':'No se ha podido abrir la cámara. Puedes hacer una foto, elegir una imagen o introducir el boleto manualmente.');}");
  return text;
 }
 function nativeShell(text){
