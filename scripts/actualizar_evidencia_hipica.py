@@ -11,7 +11,7 @@ import unittest
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.request import Request, build_opener, HTTPRedirectHandler
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urljoin, parse_qs
 from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -167,7 +167,8 @@ class NoRedirect(HTTPRedirectHandler):
 def fetch(url):
     u = urlsplit(url)
     allowed = ((u.netloc == "jockey-club.es" and u.path == "/datos-de-jornada/" and
-                re.fullmatch(r"date=\d{8}&id=[12]", u.query)) or
+                re.fullmatch(r"date=\d{8}&id=[1-9][0-9]{0,2}", u.query)) or
+               (u.netloc == "jockey-club.es" and u.path == "/resultado-de-carrera/" and not u.query) or
                (u.netloc == "federaciobaleardetrot.com" and u.path == "/verCarrera.php" and
                 re.fullmatch(r"idCarrera=\d+&idTipo=3", u.query)))
     if u.scheme != "https" or not allowed or u.fragment:
@@ -230,11 +231,11 @@ def preserve_final(old, new):
                             ("order","participants","withdrawn","unclassified","winners","second")):
             raise ValueError("previously certified race differs; review required")
 
-def collect(date, cfg, games, today, fetcher=fetch):
+def collect(date, cfg, games, today, fetcher=fetch, jce_only=False):
     jornada, winners, second = draw_identity(games, date)
     sources, final = [], {}
     notices = cfg.get("withdrawals", [])
-    if cfg["kind"] == "jce" and cfg.get("venue") == "Gran Hipódromo de Andalucía":
+    if cfg["kind"] == "jce" and cfg.get("venue") == "Gran Hipódromo de Andalucía" and not jce_only:
         from evidencia_gha_pdf import collect_gha
         programs, results, sources, urls = collect_gha(date, cfg)
         sources.extend(cfg.get("sources", []))
@@ -280,6 +281,72 @@ def collect(date, cfg, games, today, fetcher=fetch):
     return dict(date=date,jornada=jornada,season=int(date[:4]),venue=cfg["venue"],
                 programs=programs,sources=sources,withdrawals=notices,final=final)
 
+JCE_INDEX = "https://jockey-club.es/resultado-de-carrera/"
+JCE_BASE = "https://jockey-club.es/datos-de-jornada/"
+
+class JornadaLinks(HTMLParser):
+    def __init__(self, html):
+        super().__init__(convert_charrefs=True)
+        self.links=[]
+        self.current=None
+        self.feed(html);self.close()
+    def handle_starttag(self,tag,attrs):
+        if tag=="a":
+            self.current=[dict(attrs).get("href",""),[]]
+    def handle_data(self,data):
+        if self.current is not None:self.current[1].append(data)
+    def handle_endtag(self,tag):
+        if tag=="a" and self.current is not None:
+            self.links.append((self.current[0]," ".join(self.current[1])))
+            self.current=None
+
+def discover_jce_link(html,date):
+    """Only links actually advertised by the official results index.
+    No guessed venue identifiers or trial requests."""
+    stamp=date.replace("-","")
+    found=set()
+    for href,label in JornadaLinks(html).links:
+        u=urlsplit(urljoin(JCE_INDEX,href))
+        if u.scheme!="https" or u.netloc!="jockey-club.es" or u.path!="/datos-de-jornada/" or u.fragment:continue
+        params=parse_qs(u.query)
+        if set(params)!={"date","id"} or params["date"]!=[stamp] or len(params["id"])!=1:continue
+        ident=params["id"][0]
+        if re.fullmatch(r"[1-9][0-9]{0,2}",ident):found.add(JCE_BASE+"?date="+stamp+"&id="+ident)
+    if len(found)!=1:raise ValueError("official JCE day link absent or ambiguous")
+    return found.pop()
+
+def discover_heading(html,date):
+    """Exact date and one recognized venue, not arbitrary headings."""
+    stamp=dt.date.fromisoformat(date).strftime("%d/%m/%Y")
+    known={"la zarzuela":"Hipódromo de La Zarzuela",
+           "r.c. pineda":"Hipódromo de Pineda","real club pineda":"Hipódromo de Pineda",
+           "pineda":"Hipódromo de Pineda","r.c. pineda de sevilla":"Hipódromo de Pineda",
+           "lasarte":"Hipódromo de Lasarte","san sebastián":"Hipódromo de Lasarte",
+           "sanlúcar de barrameda":"Sanlúcar de Barrameda","sanlúcar":"Sanlúcar de Barrameda",
+           "g.h. andalucía":"Gran Hipódromo de Andalucía","gran hipódromo de andalucía":"Gran Hipódromo de Andalucía"}
+    matches=set()
+    for h in Tables(html).headings:
+        if not h.endswith(" "+stamp):continue
+        heading=h[:-len(stamp)-1].strip()
+        venue=known.get(norm(heading))
+        if venue:matches.add((heading,venue))
+    if len(matches)!=1:raise ValueError("JCE venue/date absent or ambiguous")
+    return matches.pop()
+
+def collect_unconfigured(date,games,today,index_html,fetcher=fetch):
+    """Discover galope only; validate with exactly the same certification gate."""
+    url=discover_jce_link(index_html,date)
+    html,digest=fetcher(url)
+    heading,venue=discover_heading(html,date)
+    # The venue PDF fallback still requires a verified event link.
+    # This route uses JCE itself, including for previously unknown venues.
+    cfg={"kind":"jce","id":int(parse_qs(urlsplit(url).query)["id"][0]),"heading":heading,"venue":venue}
+    return collect(date,cfg,games,today,lambda requested:(html,digest),jce_only=True)
+
+def recent_dates(games,configured,today):
+    days=set(configured)|set(games["LOTU"])|set(games["QUPL"])
+    return sorted(d for d in days if 0<=(today-dt.date.fromisoformat(d)).days<=2)
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--date", help="Explicit configured date; allows historical retries")
@@ -291,12 +358,14 @@ def main():
     cfg=json.loads(CONFIG.read_text())
     archive=json.loads(OUT.read_text()) if OUT.exists() else {}
     if args.date:
-        if args.date not in cfg or dt.date.fromisoformat(args.date)>today:
+        if dt.date.fromisoformat(args.date)>today:
             raise SystemExit("date not configured or future")
         dates=[args.date]
     else:
-        dates=[d for d in sorted(cfg) if 0 <= (today-dt.date.fromisoformat(d)).days <= 2]
+        dates=recent_dates(games,cfg,today)
     ok = set()
+    index_html=None
+    index_failed=False
     for date in dates:
         needed = wanted_races(games, date)
         if not needed:
@@ -304,7 +373,16 @@ def main():
         if needed <= {int(k) for k in archive.get(date, {}).get("final", {})}:
             print(date, "already archived"); ok.add(date); continue
         try:
-            record=collect(date,cfg[date],games,today.isoformat())
+            if date in cfg:
+                record=collect(date,cfg[date],games,today.isoformat())
+            else:
+                if index_failed:raise ValueError("JCE index unavailable in this run")
+                if index_html is None:
+                    try:index_html,_=fetch(JCE_INDEX)
+                    except Exception:
+                        index_failed=True
+                        raise
+                record=collect_unconfigured(date,games,today.isoformat(),index_html)
             preserve_final(archive.get(date, {}), record)
         except Exception as e:
             print(date, "PENDING:",str(e))

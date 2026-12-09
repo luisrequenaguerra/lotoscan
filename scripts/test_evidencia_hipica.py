@@ -143,6 +143,31 @@ class HipicaTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_results("\f".join(pages),date,p,{2:{5},3:{3}},cfg["withdrawals"])
 
+    def test_discovery_only_advertised_exact_date(self):
+        from actualizar_evidencia_hipica import discover_jce_link,collect_unconfigured,recent_dates
+        date="2026-12-08"
+        link="/datos-de-jornada/?date=20261208&amp;id=37"
+        html='<a href="'+link+'">08 de diciembre – R.C. Pineda</a>'
+        url=discover_jce_link(html,date)
+        self.assertEqual(url,"https://jockey-club.es/datos-de-jornada/?date=20261208&id=37")
+        with self.assertRaises(ValueError):discover_jce_link(html,"2026-12-09")
+        with self.assertRaises(ValueError):discover_jce_link(html+'<a href="/datos-de-jornada/?date=20261208&amp;id=38">Other</a>',date)
+        with self.assertRaises(ValueError):discover_jce_link('<a href="https://evil.example'+link+'">Other</a>',date)
+        j,w,s=draw_identity(self.games,date)
+        page=jce_fixture(w,s,"R.C. Pineda","08/12/2026")
+        calls=[]
+        def get(u):
+            calls.append(u)
+            return page,"a"*64
+        result=collect_unconfigured(date,self.games,date,html,get)
+        self.assertEqual(calls,[url])
+        self.assertEqual(result["venue"],"Hipódromo de Pineda")
+        self.assertEqual(result["jornada"],76)
+        self.assertEqual(len(result["final"]),5)
+        self.assertIn(date,recent_dates(self.games,{},dt.date(2026,12,9)))
+        with self.assertRaises(ValueError):
+            collect_unconfigured(date,self.games,date,html,lambda u:(page.replace("R.C. Pineda","Unknown"),"a"*64))
+
     def test_absence_selae(self):
         with self.assertRaises(ValueError):
             draw_identity(self.games,"2027-01-03")

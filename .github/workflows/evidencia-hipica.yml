@@ -1,7 +1,7 @@
 name: LotoScan - Evidencia hipica complementaria
 on:
   push:
-    branches: ['integracion/hipica-sin-espera-20261206', 'integracion/hipica-gha-20261206', 'integracion/hipica-gha-fallback-20261206', 'main']
+    branches: ['integracion/hipica-sin-espera-20261206', 'integracion/hipica-gha-20261206', 'integracion/hipica-gha-fallback-20261206', 'integracion/hipica-descubrimiento-20261209', 'main']
     paths:
       - 'scripts/*evidencia_hipica.py'
       - 'datos/lotoscan/fuentes_hipicas.json'
@@ -54,6 +54,9 @@ jobs:
                   assert actual['final'][i][k]==manual['final'][str(i)][k],(i,k)
           print('GHA official PDF: five races exactly match manually certified results')
           PY
+      - name: Recover Pineda from official advertised link (no SELAE requests or writes)
+        if: github.ref == 'refs/heads/integracion/hipica-descubrimiento-20261209'
+        run: python3 -B scripts/actualizar_evidencia_hipica.py --date 2026-12-08 --dry-run --require-success
   publicar:
     if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
