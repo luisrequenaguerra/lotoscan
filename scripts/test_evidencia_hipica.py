@@ -724,5 +724,38 @@ class HipicaExceptionRulesTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             suspension_gate(race=4,game="LOTU",official_first=13)
 
+
+class HipicaShadowPrizesTests(unittest.TestCase):
+    def projection(self,race,game="QUPL",tie=False):
+        from hipica_exception_rules import race_positions
+        groups=[(1,[2,3]),(3,[1])] if tie else [(1,[2]),(2,[3]),(3,[1])]
+        return race_positions([1,2,3,4,5],groups,[4],[5],race=race,game=game,official_first=2,official_second=3 if game=="QUPL" and race==5 else None)
+    def test_quintuple_reversed_tie_and_retired(self):
+        from hipica_shadow_prizes import quintuple_shadow
+        records={i:self.projection(i,tie=i==5) for i in range(1,6)}
+        for pair in ([2,3],[3,2],[4,2]):
+            r=quintuple_shadow(records,[2,2,2,2,*pair])
+            self.assertEqual(r["category_code"],2)
+            self.assertFalse(r["certified_for_prizes"])
+        r=quintuple_shadow(records,[2,2,2,2,2,1])
+        self.assertEqual(r["category_code"],3)
+    def test_disqualified_is_not_substituted_and_missing_is_pending(self):
+        from hipica_shadow_prizes import quintuple_shadow,match_race
+        records={i:self.projection(i) for i in range(1,6)}
+        self.assertFalse(match_race(records[1],5)["first_hit"])
+        self.assertEqual(match_race(records[1],4)["effective"],3)
+        self.assertEqual(quintuple_shadow(records,[6,2,2,2,2,3])["state"],"review")
+        self.assertEqual(quintuple_shadow({k:v for k,v in records.items() if k!=4},[2,2,2,2,2,3])["state"],"pending")
+    def test_lototurf_tie_and_substitution(self):
+        from hipica_shadow_prizes import lototurf_shadow
+        rec=self.projection(4,game="LOTU",tie=True)
+        for horse in (2,3,4):
+            self.assertEqual(lototurf_shadow(rec,[1,2,3,4,5,6],[1,2,3,4,5,6],horse)["category_code"],1)
+        self.assertEqual(lototurf_shadow(rec,[1,2,3,4,5,6],[1,2,3,4,5,6],5)["category_code"],2)
+    def test_suspension_stays_pending(self):
+        from hipica_exception_rules import suspension_gate
+        from hipica_shadow_prizes import match_race
+        self.assertEqual(match_race(suspension_gate(race=4,game="LOTU",official_first=2),2)["state"],"pending")
+
 if __name__=="__main__":
     unittest.main()
