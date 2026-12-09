@@ -886,5 +886,28 @@ class PinedaPageBindingTests(unittest.TestCase):
         self.assertEqual(e,baseline)
         self.assertEqual(events[-1]["status"],"ocr_review_required")
 
+
+    def test_missing_ocr_titles_use_only_bounded_independent_rosters(self):
+        from hipica_jce_page_binding import candidate,bind_pages,titles
+        from hipica_jce_partial_pdf import parse_program,withdrawal_observations
+        pages=self.pages.copy()
+        # Real extracted headers of race 2 and 4 were absent/truncated.
+        pages[1]=pages[1].replace(self.headers[1],"")
+        pages[3]=pages[3].replace(self.headers[3],"DEL SUR.")
+        pages=[pages[0],pages[1],pages[2],pages[3],"incidencias sin tabla","otra declaración",pages[4]]
+        text="\f".join(pages)
+        r=candidate("2026-12-08","pineda",self.program,text,{"annex":self.headers[3]},self.games)
+        self.assertEqual({i:v["binding"] for i,v in r["candidates"].items()},{1:"title",2:"bounded_roster_gap",3:"title",4:"bounded_roster_gap",5:"title"})
+        self.assertEqual(r["candidates"][4]["page"],4)
+        self.assertFalse(r["complete"])
+        self.assertNotIn("final",r)
+        p=parse_program(self.program,"2026-12-08","pineda")
+        retired=withdrawal_observations(text,p)["withdrawals"]
+        for bad in ([pages[0],pages[1],pages[1],*pages[2:]],
+                    [pages[1],pages[0],*pages[2:]],
+                    [pages[0],pages[1],pages[3],pages[4],pages[5],pages[6]]):
+            with self.assertRaises(ValueError):
+                bind_pages("\f".join(bad),titles(self.program),p,retired)
+
 if __name__=="__main__":
     unittest.main()
