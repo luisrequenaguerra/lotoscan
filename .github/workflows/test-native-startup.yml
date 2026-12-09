@@ -1,0 +1,45 @@
+name: LotoScan - Arranque animado
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'native/design/**'
+      - 'native/scripts/build.mjs'
+      - 'native/scripts/check-build.mjs'
+      - 'icons/icon-512.png'
+      - '.github/workflows/test-native-startup.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund --fetch-retries=1 --fetch-timeout=60000
+      - run: node --test design/startup.test.mjs
+      - run: npm run build && npm test
+      - run: npm install --no-save --ignore-scripts --fetch-retries=1 --fetch-timeout=60000 playwright@1.51.1
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: node design/startup.browser.mjs
+        env:
+          BROWSER: ${{ matrix.browser }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-home-${{ matrix.browser }}
+          path: native/home-*.png
+          if-no-files-found: error
+          retention-days: 7

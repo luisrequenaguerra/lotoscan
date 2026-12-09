@@ -1,6 +1,7 @@
 import {readFile,writeFile,mkdir,copyFile,rm,rename} from 'node:fs/promises';
 import {dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {decorateStartup,signalReady} from '../design/startup.mjs';
 const here=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const root=resolve(here,'..'),temp=join(here,'www.tmp'),out=join(here,'www');
 const endpoint='https://luisrequenaguerra.github.io/lotoscan/';
@@ -32,7 +33,7 @@ try{
  for(const file of files){
   const from=join(root,file),to=join(temp,file);await mkdir(dirname(to),{recursive:true});
   if(file==='index.html'||file==='integration/app-shell.js'){
-   const source=await readFile(from,'utf8');await writeFile(to,file==='index.html'?nativeHtml(source):nativeShell(source));
+   const source=await readFile(from,'utf8');await writeFile(to,file==='index.html'?decorateStartup(nativeHtml(source),await readFile(join(root,'icons/icon-512.png'))):signalReady(nativeShell(source)));
   }else await copyFile(from,to);
  }
  await mkdir(join(temp,'vendor'));
