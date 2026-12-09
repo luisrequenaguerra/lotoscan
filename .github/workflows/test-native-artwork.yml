@@ -1,0 +1,31 @@
+name: LotoScan - Recursos graficos nativos
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'native/artwork/**'
+      - 'icons/icon-512.png'
+      - '.github/workflows/test-native-artwork.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  artwork:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow==12.0.0
+      - run: python native/artwork/test_assets.py -v
+      - run: python native/artwork/generate_assets.py --output "$RUNNER_TEMP/lotoscan-native-artwork"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lotoscan-native-artwork
+          path: ${{ runner.temp }}/lotoscan-native-artwork/
+          if-no-files-found: error
+          retention-days: 7
