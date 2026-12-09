@@ -1,0 +1,23 @@
+name: LotoScan - Cartera nativa
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'native/storage/**'
+      - 'integration/wallet-v1.js'
+      - '.github/workflows/test-native-wallet.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  storage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: node --test native/storage/native-wallet-store.test.mjs
