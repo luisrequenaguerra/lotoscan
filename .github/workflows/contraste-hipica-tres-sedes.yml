@@ -25,6 +25,7 @@ jobs:
           samples=[
               ("2025-01-04","Pineda","https://jockey-club.es/datos-de-jornada/?date=20250104&id=6"),
               ("2026-08-30","San Sebastián","https://jockey-club.es/datos-de-jornada/?date=20260830&id=3"),
+              ("2026-08-21","Sanlúcar de Barrameda","https://jockey-club.es/datos-de-jornada/?date=20260821&id=10"),
               ("2026-08-23","Sanlúcar de Barrameda","https://jockey-club.es/datos-de-jornada/?date=20260823&id=10"),
           ]
           for i,(date,venue,url) in enumerate(samples):
