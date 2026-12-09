@@ -861,5 +861,30 @@ class PinedaPageBindingTests(unittest.TestCase):
             with self.assertRaises(ValueError):bind_pages("\f".join(pages),expected)
         with self.assertRaises(ValueError):inspect_annexes({"annex":"documento sin carrera"},expected)
 
+
+    def test_document_candidate_in_cycle_never_completes_meeting(self):
+        from hipica_jce_page_binding import candidate
+        from hipica_shadow_cycle import cycle,official_adapter
+        from copy import deepcopy
+        date="2026-12-08"
+        record=candidate(date,"pineda",self.program,"\f".join(self.pages),
+                         {"annex":self.headers[3]},self.games)
+        archive=json.loads((ROOT/"resultados/hipica-complementaria.json").read_text())
+        baseline=deepcopy(archive)
+        def fallback(d,v,g):
+            self.assertEqual((d,v),(date,"pineda"))
+            return record
+        def adapter(d,route,g,t):
+            return official_adapter(d,route,g,t,{},None,lambda u:None,document_candidate=fallback)
+        q,e,events=cycle({}, {date:{"jornada":76,"status":"provisional"}}, self.games,archive,
+                         "2026-12-09T22:00:00+01:00",date,
+                         lambda d:"PROGRAMA DE CARRERAS\n8 de diciembre de 2026\nPINEDA\nLOTOTURF QUÍNTUPLE PLUS",adapter)
+        self.assertEqual(q[date]["status"],"awaiting_evidence")
+        self.assertEqual(q[date]["documentary_candidate"]["races"],[1,2,3,4,5])
+        self.assertFalse(q[date]["documentary_candidate"]["certified_for_prizes"])
+        self.assertIn("next_attempt",q[date])
+        self.assertEqual(e,baseline)
+        self.assertEqual(events[-1]["status"],"ocr_review_required")
+
 if __name__=="__main__":
     unittest.main()
