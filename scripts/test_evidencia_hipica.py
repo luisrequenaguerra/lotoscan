@@ -285,6 +285,18 @@ class HipicaQueueTests(unittest.TestCase):
         from hipica_queue import refresh
         return refresh(previous or {},self.calendar,self.games,evidence or {},self.today,self.start)
 
+    def test_real_history_pending_pineda_and_certified_meetings(self):
+        from hipica_queue import refresh,due
+        from actualizar_evidencia_hipica import OUT
+        games=json.loads(HISTORY.read_text())["games"]
+        archive=json.loads(OUT.read_text())
+        q=refresh({}, {}, games, archive, "2026-12-09", "2026-11-12")
+        for d in ("2026-11-12","2026-11-29","2026-12-06"):
+            self.assertEqual(q[d]["status"],"complete")
+        self.assertEqual(q["2026-12-08"]["status"],"awaiting_program")
+        self.assertEqual(q["2026-12-08"]["missing_races"],[1,2,3,4,5])
+        self.assertIn("2026-12-08",[j["date"] for j in due(q,self.now,limit=10)])
+
     def test_scheduled_program_and_official_results(self):
         from hipica_queue import identify_program,due
         q=self.refresh()
