@@ -606,5 +606,22 @@ class JCEAuditTests(unittest.TestCase):
         self.assertEqual(len([v for v in audit_jce(html,"2026-08-30","San Sebastián").values() if v["status"]=="audited"]),5)
         with self.assertRaises(ValueError):audit_jce(html,"2026-08-30","Pineda")
 
+
+class FBTVenueAuditTests(unittest.TestCase):
+    def test_exact_venue_and_date_not_navigation(self):
+        from hipica_fbt_audit import audit_fbt
+        labels={"manacor":"Hipòdrom Manacor","mao":"Hipòdrom Municipal de Maó","torre_del_ram":"Hipòdrom Torre del Ram","sant_rafel":"Hipòdrom Sant Rafel","son_pardo":"Son Pardo"}
+        for venue,label in labels.items():
+            html=f"<nav>Son Pardo Manacor Maó Torre del Ram Sant Rafel</nav><p>Lista Carreras Jornada (12-11-2026) == {label} ==</p>"+fbt_fixture([1,2],{"D":[3]},[4],2)
+            result=audit_fbt(html,"2026-11-12",venue,2,[1,2,3,4])
+            self.assertEqual(result["status"],"roster_matched")
+            self.assertEqual(result["result"]["withdrawn"],[4])
+            self.assertFalse(result["certified_for_prizes"])
+            self.assertEqual(audit_fbt(html,"2026-11-12",venue,2)["status"],"result_observed")
+            for wrong in set(labels)-{venue}:
+                with self.assertRaises(ValueError):audit_fbt(html,"2026-11-12",wrong,2)
+            with self.assertRaises(ValueError):audit_fbt(html,"2026-11-13",venue,2)
+            with self.assertRaises(ValueError):audit_fbt(html,"2026-11-12",venue,2,[1,2,3,4,5])
+
 if __name__=="__main__":
     unittest.main()
