@@ -1,0 +1,124 @@
+name: LotoScan - Hípica prueba protegida 10 diciembre
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/hipica-prueba-protegida-20261210.yml']
+  schedule:
+    - cron: '17 14 10 12 *'
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: a1956b3f58b22b188f2ef6df8b61e43826382d32
+          persist-credentials: false
+      - run: sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_evidencia_hipica.py' -v
+  prueba:
+    if: github.event_name == 'schedule'
+    needs: validar
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency:
+      group: lotoscan-historico-oficial
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: a1956b3f58b22b188f2ef6df8b61e43826382d32
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          path: production
+      - name: Configure Git for V2 durable HTTP state only
+        working-directory: production
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+      - name: Single bounded calendar and program probe
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          command -v pdftotext || (sudo apt-get update -qq && sudo apt-get install -y poppler-utils)
+          PYTHONPATH="$GITHUB_WORKSPACE/production/scripts:$GITHUB_WORKSPACE/candidate/scripts" python3 -B - <<'PY'
+          import datetime as dt, json, os, subprocess
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+          from hipica_protected_fetch import production_fetch
+          from hipica_documents import Documents
+          from hipica_discovery import route_program, parse_calendar_rows, program_links, PROGRAM_INDEX
+          from hipica_queue import refresh, due, save as save_queue
+          from produccion_sondeo_v2 import fresh, STATE
+          root=Path(os.environ["GITHUB_WORKSPACE"])/"production"
+          candidate=Path(os.environ['GITHUB_WORKSPACE'])/'candidate'
+          out=Path(os.environ["RUNNER_TEMP"])/"hipica-prueba-real"
+          out.mkdir()
+          now=dt.datetime.now(ZoneInfo("Europe/Madrid"))
+          report={"mode":"one_time_shadow","date":now.isoformat(),"results_published":False,"events":[]}
+          def save():
+              (out/"report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n")
+          save()
+          if now.date()!=dt.date(2026,12,10) or not dt.time(14,15)<=now.time()<dt.time(17):
+              report["state"]="outside_authorized_window";save();print(json.dumps(report));raise SystemExit(0)
+          fresh(root)
+          before=subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip()
+          transport=production_fetch(root)
+          def request(url):
+              raw,meta=transport(url)
+              report["events"].append({"url":url,**meta})
+              save()
+              return raw,meta
+          def extract(raw):
+              return subprocess.run(["pdftotext","-layout","-","-"],input=raw,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=20,check=True).stdout.decode("utf-8")
+          docs=Documents(request,extract,budget=4)
+          rows=None
+          try:
+              rows=docs.calendar(2026)
+              reference=parse_calendar_rows((candidate/"scripts/fixtures/hipica-calendar-2026-reference.txt").read_text(),2026)
+              differences=sorted(d for d in set(rows)|set(reference) if rows.get(d)!=reference.get(d))
+              report["calendar"]={"status":"parsed","count":len(rows),"nearby":{d:r for d,r in rows.items() if d>="2026-12-06"},"reference_differences":differences}
+              (out/"calendar-2026.json").write_text(json.dumps(rows,ensure_ascii=False,indent=2)+"\n")
+          except Exception as e:
+              report["calendar"]={"status":"pending","reason":str(e)}
+          save()
+          if rows is not None and not docs.stopped and not transport.stopped:
+              try:
+                  published=program_links(docs.read(PROGRAM_INDEX))
+                  target=next((d for d in ("2026-12-13","2026-12-08") if d in published and d in rows),None)
+                  if not target:raise ValueError("neither target program is advertised")
+                  text=docs.program(target)
+                  report["program"]={"status":"parsed",**route_program(text,target)}
+              except Exception as e:
+                  report["program"]={"status":"pending","reason":str(e)}
+          else:
+              report["program"]={"status":"not_attempted"}
+          if rows is not None:
+              games=json.loads((root/"resultados/selae-interfaz.json").read_text())["games"]
+              archive=json.loads((root/"resultados/hipica-complementaria.json").read_text())
+              queue=refresh({},rows,games,archive,now.date().isoformat(),"2026-12-06")
+              save_queue(out/"hipica-cola-sombra.json",queue)
+              report["shadow_queue"]={"meetings":{d:{"status":v["status"],"missing_races":v["missing_races"]} for d,v in queue.items()},"due":due(queue,now.isoformat())}
+          report["reservations"]=transport.attempts
+          report["state"]="probe_finished"
+          changed=subprocess.check_output(["git","diff","--name-only",before,"HEAD"],cwd=root,text=True).splitlines()
+          report["changed_main_paths"]=changed
+          report["control_only"]=set(changed)<={str(STATE)}
+          save()
+          print("HIPICA_REAL",json.dumps(report,ensure_ascii=False),flush=True)
+          fresh(root)
+          if not report["control_only"]:raise SystemExit("unexpected main changes")
+          PY
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: hipica-prueba-real
+          path: ${{ runner.temp }}/hipica-prueba-real/
+          retention-days: 7
+          if-no-files-found: warn
