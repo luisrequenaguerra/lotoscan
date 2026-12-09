@@ -17,4 +17,8 @@ for(const name of ['wallet-v1.js','wallet-service.js','prize-engine.js','game-se
 for(const path of ['vendor/jsQR.js','vendor/zxing.js','vendor/LICENSE-jsqr.txt','vendor/LICENSE-zxing.txt','icons/icon-512.png'])await access(join(out,path));
 assert.deepEqual((await readdir(out)).sort(),['icons','index.html','integration','vendor']);
 assert.doesNotMatch(await readFile(join(root,'index.html'),'utf8'),/data-lotoscan-native="true"/);
-console.log('OK native bundle: local decoders, production engines unchanged, remote public data, PWA isolated');
+assert.match(html,/id="nativeLaunch" aria-hidden="true"/);
+assert.match(html,/period=10000/);
+assert.match(shell,/dispatchEvent\(new Event\('lotoscan-native-ready'\)\)/);
+assert.doesNotMatch(await readFile(join(root,'index.html'),'utf8'),/id="nativeLaunch"/);
+console.log('OK native bundle: local decoders, production engines unchanged, remote public data, approved launch, PWA isolated');
