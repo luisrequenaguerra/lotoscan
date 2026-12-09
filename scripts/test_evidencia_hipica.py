@@ -224,6 +224,18 @@ class RankGroupTests(unittest.TestCase):
 
 
 class DiscoveryCalendarTests(unittest.TestCase):
+    def test_unicode_official_paths_are_ascii_and_deduplicated(self):
+        from hipica_discovery import calendar_links,program_links
+        from urllib.parse import quote
+        for path,fn,key in (
+            ("/f/loterias/documentos/Apuestas_Hípicas/calendarios/CALENDARIO_HIPICA_2026.pdf",calendar_links,2026),
+            ("/f/loterias/documentos/Quíntuple Plus/Programas de carreras/Temporada 2026/PROGRAMA_DE_CARRERAS_APUESTA_HÍPICA_08_12_26.pdf",program_links,"2026-12-08"),
+        ):
+            encoded=quote(path,safe="/")
+            html=f'<a href="{path}">raw</a><a href="{encoded}">encoded</a>'
+            self.assertEqual(fn(html)[key],"https://www.loteriasyapuestas.es"+encoded)
+            self.assertTrue(fn(html)[key].isascii())
+
     def test_calendar_links_year_rollover(self):
         from hipica_discovery import calendar_links
         base="/f/loterias/documentos/Apuestas_H%C3%ADpicas/calendarios/"
