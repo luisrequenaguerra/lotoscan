@@ -285,6 +285,19 @@ class HipicaQueueTests(unittest.TestCase):
         from hipica_queue import refresh
         return refresh(previous or {},self.calendar,self.games,evidence or {},self.today,self.start)
 
+    def test_persistent_snapshot_and_protected_filename(self):
+        from hipica_queue import save,load,record_failure
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        q=record_failure(self.refresh(),self.date,self.now,"pending")
+        with TemporaryDirectory() as tmp:
+            p=Path(tmp)/"hipica-cola-sombra.json"
+            self.assertEqual(load(p),{})
+            save(p,q)
+            self.assertEqual(load(p),q)
+            with self.assertRaises(ValueError):
+                save(Path(tmp)/"hipica-complementaria.json",q)
+
     def test_real_history_pending_pineda_and_certified_meetings(self):
         from hipica_queue import refresh,due
         from actualizar_evidencia_hipica import OUT
