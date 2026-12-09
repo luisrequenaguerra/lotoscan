@@ -21,7 +21,7 @@ VENUE_IDS = {
     "Hipódromo de Son Pardo": "son_pardo",
 }
 
-def official_adapter(date, route, games, today, config, index_html, fetcher):
+def official_adapter(date, route, games, today, config, index_html, fetcher, document_candidate=None):
     """Existing individually certified adapters remain available.
     Unknown venues and missing links stay pending, never guessed.
     """
@@ -44,6 +44,11 @@ def official_adapter(date, route, games, today, config, index_html, fetcher):
             return collect(date, cfg, games, today, fetcher)
         except Exception as e:
             errors.append("individual: " + str(e))
+    if central == "jce" and document_candidate is not None:
+        try:
+            return document_candidate(date, venue, games)
+        except Exception as e:
+            errors.append("documents: " + str(e))
     raise ValueError("; ".join(errors) or "official adapter or advertised event unavailable")
 
 def cycle(previous, calendar, games, archive, now, start, program_text, adapter, limit=2):
@@ -70,6 +75,16 @@ def cycle(previous, calendar, games, archive, now, start, program_text, adapter,
             record = adapter(date, q[date]["route"], games, today)
             required = wanted_races(games, date)
             jornada, winners, second = draw_identity(games, date)
+            if record.get("status") == "ocr_review_required":
+                if record.get("date") != date or record.get("jornada") != jornada or record.get("venue") != q[date]["route"]["venue"] or "final" in record or record.get("certified_for_prizes") is not False or record.get("complete") is not False:
+                    raise ValueError("invalid documentary shadow candidate")
+                candidates = record.get("candidates", {})
+                if not required <= set(candidates) or any(candidates[i].get("status") != "ocr_candidate" or winners[i-1] not in candidates[i].get("winners",[]) or i==5 and second not in (candidates[i].get("winners",[]) if len(candidates[i].get("winners",[]))>1 else candidates[i].get("second",[])) for i in required):
+                    raise ValueError("documentary candidate conflicts with official result")
+                q = record_failure(q,date,now,"OCR and annex review required; no publication")
+                q[date]["documentary_candidate"] = {"races":sorted(required),"annexes":record.get("annexes",[]),"certified_for_prizes":False}
+                events.append({"date":date,"status":"ocr_review_required","races":sorted(required),"annexes":record.get("annexes",[])})
+                continue
             if record["date"] != date or record["jornada"] != jornada or VENUE_IDS.get(record["venue"]) != q[date]["route"]["venue"]:
                 raise ValueError("evidence identity mismatch")
             final = {int(k):v for k,v in record.get("final",{}).items()}
