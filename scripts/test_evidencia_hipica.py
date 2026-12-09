@@ -804,5 +804,30 @@ class PinedaPDFTests(unittest.TestCase):
         with self.assertRaises(ValueError):parse_program(self.text,"2026-12-09","pineda")
         with self.assertRaises(ValueError):parse_program("\n".join(l for l in self.text.splitlines() if not l.startswith("7    MUGUETAJARRA")),self.date,"pineda")
 
+
+class PinedaHorizontalTests(unittest.TestCase):
+    def setUp(self):
+        from pathlib import Path
+        from hipica_jce_partial_pdf import parse_program
+        root=Path(__file__).parent/"fixtures"
+        self.tables=json.loads((root/"pineda-acta-tables-20261208.json").read_text())
+        self.program=parse_program((root/"pineda-program-20261208-layout.txt").read_text(),"2026-12-08","pineda")
+    def test_real_acta_five_tables(self):
+        from hipica_jce_horizontal import parse_table
+        pages=[2,3,4,5,8]
+        expected=[[2,4,1,3],[3,4,1,2],[2,1,3,5,4,6],[3,2,9,5,10,1,8,4,6],[1,3,2,4,6,7,5]]
+        for i,page in enumerate(pages,1):
+            with self.subTest(race=i):
+                r=parse_table(self.tables[str(page)],list(self.program[i]),[7] if i==4 else [],official_first=expected[i-1][0],official_second=3 if i==5 else None)
+                self.assertEqual(r["order"],expected[i-1])
+                self.assertEqual(r["ties"],[{"rank":3,"dorsals":[2,4]}] if i==5 else [])
+                self.assertFalse(r["certified_for_prizes"])
+    def test_conflicting_roster_winner_or_columns_rejected(self):
+        from hipica_jce_horizontal import parse_table
+        with self.assertRaises(ValueError):parse_table(self.tables["5"],list(self.program[4]),[],official_first=3)
+        with self.assertRaises(ValueError):parse_table(self.tables["8"],list(self.program[5]),[],official_first=2,official_second=3)
+        with self.assertRaises(ValueError):parse_table(self.tables["8"].replace("Empate",""),list(self.program[5]),[],official_first=1,official_second=3)
+        with self.assertRaises(ValueError):parse_table(self.tables["2"]+"\n"+self.tables["2"],list(self.program[1]),[],official_first=2)
+
 if __name__=="__main__":
     unittest.main()
