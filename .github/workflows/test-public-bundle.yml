@@ -1,0 +1,42 @@
+name: LotoScan - Paquete publico aislado
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'distribution/**'
+      - 'tests/test_public_bundle.py'
+      - 'index.html'
+      - 'sw.js'
+      - 'manifest.webmanifest'
+      - 'integration/**'
+      - 'icons/**'
+      - 'resultados/**'
+      - 'datos/lotoscan/calendario_variable.json'
+      - 'datos/lotoscan/lnac/calendario.json'
+      - '.github/workflows/test-public-bundle.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: python3 tests/test_public_bundle.py -v
+      - name: Build isolated public package
+        run: python3 distribution/scripts/build_public.py --output "$RUNNER_TEMP/lotoscan-public" --report "$RUNNER_TEMP/public-inventory.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lotoscan-public-preview
+          path: ${{ runner.temp }}/lotoscan-public/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lotoscan-public-inventory
+          path: ${{ runner.temp }}/public-inventory.json
+          if-no-files-found: error
+          retention-days: 7
