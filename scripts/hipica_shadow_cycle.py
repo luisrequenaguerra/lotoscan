@@ -103,3 +103,25 @@ def cached_cycle(root, cache, output, now, start, adapter, limit=2):
     q,evidence,events=cycle(load(output),calendar,games,archive,now,start,program,adapter,limit)
     save(output,q)
     return events
+
+def protected_cycle(previous, calendar, games, archive, now, start, documents, adapter, refresh_calendar=False, limit=2):
+    """Single integration entry point for a caller with shared transport.
+
+    Retain the last accepted calendar if the new annual PDF is unavailable.
+    A successful annual replacement may omit a date; refresh retains its queue
+    record and does not infer a cancellation.
+    """
+    t = instant(now).astimezone(TZ)
+    calendar = dict(calendar)
+    calendar_events = []
+    if refresh_calendar:
+        year = t.year
+        try:
+            replacement = documents.calendar(year)
+            calendar = {d:v for d,v in calendar.items() if not d.startswith(str(year)+"-")}
+            calendar.update(replacement)
+            calendar_events.append({"year":year,"status":"calendar_refreshed","meetings":len(replacement)})
+        except Exception as e:
+            calendar_events.append({"year":year,"status":"calendar_retained","reason":str(e)})
+    q,evidence,events=cycle(previous,calendar,games,archive,now,start,documents.program,adapter,limit)
+    return q,calendar,evidence,calendar_events+events
