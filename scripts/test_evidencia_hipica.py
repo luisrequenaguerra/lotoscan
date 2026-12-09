@@ -909,5 +909,46 @@ class PinedaPageBindingTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 bind_pages("\f".join(bad),titles(self.program),p,retired)
 
+
+    def test_real_calendar_and_document_candidate_end_to_end(self):
+        from pathlib import Path
+        from hipica_discovery import parse_calendar_rows
+        from hipica_jce_page_binding import candidate
+        from hipica_shadow_cycle import cycle,official_adapter
+        from hipica_queue import due,save,load,refresh
+        from copy import deepcopy
+        from tempfile import TemporaryDirectory
+        dates=parse_calendar_rows((Path(__file__).parent/"fixtures/hipica-calendar-2026-reference.txt").read_text(),2026)
+        self.assertEqual(len(dates),80)
+        self.assertEqual(dates["2026-12-08"]["jornada"],76)
+        self.assertEqual(dates["2026-12-30"]["jornada"],80)
+        date="2026-12-08"
+        record=candidate(date,"pineda",self.program,"\f".join(self.pages),
+                         {"annex":self.headers[3]},self.games)
+        archive=json.loads((ROOT/"resultados/hipica-complementaria.json").read_text())
+        baseline=deepcopy(archive)
+        requests=[]
+        def program(d):
+            requests.append(d)
+            if d!=date:raise ValueError("future program not yet cached")
+            return "PROGRAMA DE CARRERAS\n8 de diciembre de 2026\nHipódromo de Pineda\nLOTOTURF QUÍNTUPLE PLUS"
+        def adapter(d,route,g,t):
+            return official_adapter(d,route,g,t,{},None,lambda u:None,document_candidate=lambda d,v,g:record)
+        q,e,events=cycle({},dates,self.games,archive,"2026-12-09T22:00:00+01:00","2026-12-06",program,adapter)
+        self.assertEqual(requests,[date])
+        self.assertEqual(q["2026-12-06"]["status"],"complete")
+        self.assertEqual(q[date]["status"],"awaiting_evidence")
+        self.assertEqual(q["2026-12-13"]["status"],"scheduled")
+        self.assertEqual([d for d in q if d>date],["2026-12-13","2026-12-20","2026-12-27","2026-12-30"])
+        self.assertEqual(e,baseline)
+        with TemporaryDirectory() as tmp:
+            file=Path(tmp)/"hipica-cola-sombra.json"
+            save(file,q)
+            q2=refresh(load(file),dates,self.games,archive,"2026-12-10","2026-12-06")
+            jobs=due(q2,"2026-12-10T09:00:00+01:00")
+            self.assertEqual([j["date"] for j in jobs],["2026-12-13",date])
+            self.assertEqual(q2[date]["documentary_candidate"]["races"],[1,2,3,4,5])
+            self.assertFalse(q2[date]["documentary_candidate"]["certified_for_prizes"])
+
 if __name__=="__main__":
     unittest.main()
