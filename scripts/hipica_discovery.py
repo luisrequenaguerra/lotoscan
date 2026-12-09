@@ -1,0 +1,101 @@
+"""Offline discovery and routing for official Spanish horse-racing draws.
+
+Never performs network requests, changes the archive or limits V2 polling.
+Calendar entries are provisional; only an exact dated official program
+can establish the venue for routing. Individual venue fallbacks remain.
+"""
+import datetime as dt
+import re
+import unicodedata
+from html.parser import HTMLParser
+from urllib.parse import urlsplit, urljoin, unquote
+
+HELP = "https://www.loteriasyapuestas.es/es/centro-de-ayuda/centro-de-informacion-y-ayuda"
+HOST = "www.loteriasyapuestas.es"
+MONTHS = "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split()
+VENUES = {
+    "la zarzuela": ("zarzuela", "jce", "zarzuela"),
+    "dos hermanas": ("gha", "jce", "gha_pdf"),
+    "gran hipodromo de andalucia": ("gha", "jce", "gha_pdf"),
+    "pineda": ("pineda", "jce", "pineda"),
+    "lasarte": ("lasarte", "jce", "lasarte"),
+    "san lucar de barrameda": ("sanlucar", "jce", "sanlucar"),
+    "sanlucar de barrameda": ("sanlucar", "jce", "sanlucar"),
+    "son pardo": ("son_pardo", "fbt", "son_pardo"),
+    "manacor": ("manacor", "fbt", "manacor"),
+    "torre del ram": ("torre_del_ram", "fbt", "torre_del_ram"),
+    "mao": ("mao", "fbt", "mao"),
+    "sant rafel": ("sant_rafel", "fbt", "sant_rafel"),
+}
+
+def normalized(text):
+    return " ".join("".join(c for c in unicodedata.normalize("NFKD", text)
+                             if not unicodedata.combining(c)).casefold().split())
+
+class Links(HTMLParser):
+    def __init__(self, html):
+        super().__init__(convert_charrefs=True)
+        self.links = []
+        self.feed(html)
+        self.close()
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            self.links.append(dict(attrs).get("href", ""))
+
+def calendar_links(html):
+    """Find published annual PDFs; no guesses, no scanning sequential URLs."""
+    by_year = {}
+    for href in Links(html).links:
+        u = urlsplit(urljoin(HELP, href))
+        if u.scheme != "https" or u.netloc != HOST or u.query:
+            continue
+        path = unquote(u.path)
+        match = re.fullmatch(r"/f/loterias/documentos/Apuestas_Hípicas/calendarios/CALENDARIO_HIPICA_(20\d{2})\.pdf", path, re.I)
+        if match:
+            by_year.setdefault(int(match[1]), set()).add(u._replace(fragment="").geturl())
+    if any(len(urls) != 1 for urls in by_year.values()):
+        raise ValueError("ambiguous annual calendar")
+    return {year: next(iter(urls)) for year, urls in sorted(by_year.items())}
+
+def parse_calendar_rows(text, year):
+    """Parse date and number only, since PDF cells for venues may span rows.
+
+    A program or separately verified venue cell must corroborate location.
+    """
+    s = normalized(text)
+    if not re.search(r"calendario provisional de jornadas de la apuesta hipica:\s*ano\s+" + str(year) + r"\b", s):
+        raise ValueError("calendar title or year absent")
+    rows = {}
+    weekdays = "lunes martes miercoles jueves viernes sabado domingo".split()
+    for line in text.splitlines():
+        m = re.search(r"\b(\d{1,3})\s+(\d{2}/\d{2}/\d{4})\s+(" + "|".join(weekdays) + r")\b", normalized(line))
+        if not m:
+            continue
+        day = dt.datetime.strptime(m[2], "%d/%m/%Y").date()
+        if day.year != year or weekdays[day.weekday()] != m[3] or day.isoformat() in rows:
+            raise ValueError("calendar row invalid or duplicate")
+        rows[day.isoformat()] = {"jornada": int(m[1]), "status": "provisional"}
+    ordered = sorted(rows)
+    if not 30 <= len(rows) <= 150 or [rows[d]["jornada"] for d in ordered] != list(range(1, len(rows)+1)):
+        raise ValueError("calendar incomplete or nonsequential")
+    return rows
+
+def route_program(text, expected_date):
+    """Use a dated common SELAE race program cover, not the calendar alone."""
+    day = dt.date.fromisoformat(expected_date)
+    header = normalized("\n".join(text.splitlines()[:30]))
+    stamp = str(day.day) + " de " + MONTHS[day.month-1] + " de " + str(day.year)
+    if "programa de carreras" not in header or not re.search(r"\b0?" + stamp + r"\b", header):
+        raise ValueError("program/date absent")
+    if "lototurf" not in header.replace("loto turf", "lototurf") or "quintuple plus" not in header:
+        raise ValueError("common SELAE program absent")
+    candidates = set()
+    for name, route in VENUES.items():
+        if re.search(r"\b" + re.escape(name) + r"\b", header):
+            candidates.add(route)
+    if len(candidates) != 1:
+        raise ValueError("program venue absent or ambiguous")
+    venue, central, fallback = candidates.pop()
+    return {"date": expected_date, "venue": venue, "sources": [central, fallback],
+            "status": "program_identified", "result_certified": False}
