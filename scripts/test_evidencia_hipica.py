@@ -657,5 +657,30 @@ class FBTMappingTests(unittest.TestCase):
         from hipica_fbt_mapping import fbt_roster
         html=table([["Posición","Tiempo KM","Caballos","Conductor","Premio (€)","Dorsal"],[".1","-","HÉROE","-","-",1],["R","-","BRISA","-","-",2]])
         self.assertEqual(fbt_roster(html),{1:"heroe",2:"brisa"})
+
+class FBTDiscoveryTests(unittest.TestCase):
+    def setUp(self):
+        self.date="2026-11-01"
+        self.url="https://federaciobaleardetrot.com/verCarrera.php?idCarrera=156437&idTipo=3"
+        self.html='<h2>Lista Carreras Jornada (01-11-2026)</h2> == Hipòdrom Manacor == <h1>2 - Premi EGO</h1><a href="/jornada.php?idPrograma=57507">01-11-2026</a><a href="/verCarrera.php?idCarrera=156423&amp;idTipo=1">1 Premi A 10:30 h.</a><a href="/verCarrera.php?idCarrera=156426&amp;idTipo=1">3 Premi C 11:20 h.</a>'
+    def test_links_discover_nonsequential_ids(self):
+        from hipica_fbt_discovery import discover_from_race
+        r=discover_from_race(self.html,self.date,"manacor",self.url)
+        self.assertEqual(r["meeting_id"],"57507")
+        self.assertEqual(r["races"][2],self.url)
+        self.assertEqual(r["races"][3],"https://federaciobaleardetrot.com/verCarrera.php?idCarrera=156426&idTipo=3")
+        self.assertEqual(set(r["races"]),{1,2,3})
+    def test_reject_foreign_date_venue_ambiguous_link_or_gap(self):
+        from hipica_fbt_discovery import discover_from_race
+        for html,date,venue in (
+            (self.html,"2026-11-02","manacor"),
+            (self.html,self.date,"son_pardo"),
+            (self.html.replace("3 Premi C","4 Premi C"),self.date,"manacor"),
+            (self.html+'<a href="/verCarrera.php?idCarrera=999&amp;idTipo=1">1 Premi A 10:30 h.</a>',self.date,"manacor"),
+            (self.html.replace('href="/jornada.php','href="https://evil.example/jornada.php'),self.date,"manacor"),
+        ):
+            with self.subTest(date=date,venue=venue),self.assertRaises(ValueError):
+                discover_from_race(html,date,venue,self.url)
+
 if __name__=="__main__":
     unittest.main()
