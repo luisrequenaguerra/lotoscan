@@ -433,5 +433,55 @@ class HipicaShadowCycleTests(unittest.TestCase):
         self.assertEqual(e,{})
         self.assertEqual(events[-1]["status"],"pending")
 
+
+class HipicaDocumentsTests(unittest.TestCase):
+    def setUp(self):
+        from hipica_discovery import HELP,PROGRAM_INDEX
+        self.help=HELP
+        self.index=PROGRAM_INDEX
+        self.calendar="/f/loterias/documentos/Apuestas_H%C3%ADpicas/calendarios/CALENDARIO_HIPICA_2026.pdf"
+        self.program="/f/loterias/documentos/Qu%C3%ADntuple%20Plus/Programas%20de%20carreras/Temporada%202026/PROGRAMA_DE_CARRERAS_APUESTA_H%C3%8DPICA_08_12_26.pdf"
+        self.calls=[]
+        self.title="CALENDARIO PROVISIONAL DE JORNADAS DE LA APUESTA HÍPICA: AÑO 2026\n"
+        start=dt.date(2026,1,4)
+        self.calendar_text=self.title+"\n".join(f"{i+1} {(start+dt.timedelta(days=i*7)):%d/%m/%Y} DOMINGO" for i in range(40))
+        self.program_text="PROGRAMA DE CARRERAS\n8 de diciembre de 2026\nPineda\nLOTOTURF QUÍNTUPLE PLUS"
+
+    def request(self,url):
+        self.calls.append(url)
+        if url==self.help:return f'<a href="{self.calendar}">calendar</a>'.encode(),{}
+        if url==self.index:return f'<a href="{self.program}">program</a>'.encode(),{}
+        if url.endswith(self.calendar):return b"%PDF-calendar",{}
+        if url.endswith(self.program):return b"%PDF-program",{}
+        raise AssertionError("unexpected URL")
+
+    def extract(self,raw):
+        return self.calendar_text if raw==b"%PDF-calendar" else self.program_text
+
+    def test_budget_and_no_duplicate_requests(self):
+        from hipica_documents import Documents
+        d=Documents(self.request,self.extract)
+        self.assertEqual(len(d.calendar(2026)),40)
+        self.assertEqual(d.program("2026-12-08"),self.program_text)
+        self.assertEqual(len(d.calendar(2026)),40)
+        self.assertEqual(len(self.calls),4)
+
+    def test_block_stops_entire_document_cycle(self):
+        from hipica_documents import Documents
+        calls=[]
+        def denied(url):
+            calls.append(url)
+            return None,{"http":403}
+        d=Documents(denied,self.extract)
+        with self.assertRaises(ValueError):d.calendar(2026)
+        with self.assertRaises(ValueError):d.program("2026-12-08")
+        self.assertEqual(calls,[self.help])
+
+    def test_missing_link_does_not_guess(self):
+        from hipica_documents import Documents
+        d=Documents(lambda url:(b"<html>not yet published</html>",{}),self.extract)
+        with self.assertRaises(ValueError):d.calendar(2027)
+        self.assertEqual(d.calls,[self.help])
+
 if __name__=="__main__":
     unittest.main()
