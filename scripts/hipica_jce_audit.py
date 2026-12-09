@@ -17,12 +17,12 @@ def parse_rank_rows(rows, program):
         if not m:raise ValueError("unrecognized rank: "+pos)
         rank=int(m[1]);tied=bool(m[2])
         if groups and rank==groups[-1][0]:
-            if not tied or not groups[-1][2]:raise ValueError("unmarked tie")
             groups[-1][1].append(n)
+            groups[-1]=(rank,groups[-1][1],groups[-1][2] or tied)
         else:
             groups.append((rank,[n],tied))
     if any(tied != (len(ids)>1) for _,ids,tied in groups):
-        raise ValueError("incomplete tie marker")
+        raise ValueError("missing or incomplete tie marker")
     return audit_race(program,[(rank,ids) for rank,ids,_ in groups],withdrawn,[])
 
 def audit_jce(html,date,venue):
