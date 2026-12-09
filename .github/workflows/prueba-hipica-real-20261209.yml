@@ -1,0 +1,104 @@
+name: LotoScan - Prueba real hípica única 2026-12-09
+on:
+  push:
+    branches: ['integracion/hipica-descubrimiento-20261209']
+    paths: ['.github/workflows/prueba-hipica-real-20261209.yml']
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_evidencia_hipica.py' -v
+  prueba:
+    needs: validar
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency:
+      group: lotoscan-historico-oficial
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          path: production
+      - name: Configure Git for V2 durable HTTP state only
+        working-directory: production
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+      - name: Single bounded calendar and program probe
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          command -v pdftotext || (sudo apt-get update -qq && sudo apt-get install -y poppler-utils)
+          PYTHONPATH="$GITHUB_WORKSPACE/production/scripts:$GITHUB_WORKSPACE/candidate/scripts" python3 -B - <<'PY'
+          import datetime as dt, json, os, subprocess
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+          from hipica_protected_fetch import production_fetch
+          from hipica_documents import Documents
+          from hipica_discovery import route_program
+          from produccion_sondeo_v2 import fresh, STATE
+          root=Path(os.environ["GITHUB_WORKSPACE"])/"production"
+          out=Path(os.environ["RUNNER_TEMP"])/"hipica-prueba-real"
+          out.mkdir()
+          now=dt.datetime.now(ZoneInfo("Europe/Madrid"))
+          report={"mode":"one_time_shadow","date":now.isoformat(),"results_published":False,"events":[]}
+          def save():
+              (out/"report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n")
+          save()
+          if now.date()!=dt.date(2026,12,9) or not dt.time(14)<=now.time()<dt.time(19):
+              report["state"]="outside_authorized_window";save();print(json.dumps(report));raise SystemExit(0)
+          fresh(root)
+          before=subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip()
+          transport=production_fetch(root)
+          def request(url):
+              raw,meta=transport(url)
+              report["events"].append({"url":url,**meta})
+              save()
+              return raw,meta
+          def extract(raw):
+              return subprocess.run(["pdftotext","-layout","-","-"],input=raw,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=20,check=True).stdout.decode("utf-8")
+          docs=Documents(request,extract,budget=4)
+          try:
+              rows=docs.calendar(2026)
+              report["calendar"]={"status":"parsed","count":len(rows),"nearby":{d:r for d,r in rows.items() if "2026-12-08"<=d<="2026-12-31"}}
+          except Exception as e:
+              report["calendar"]={"status":"pending","reason":str(e)}
+          save()
+          if not docs.stopped and not transport.stopped:
+              try:
+                  text=docs.program("2026-12-08")
+                  report["program"]={"status":"parsed",**route_program(text,"2026-12-08")}
+              except Exception as e:
+                  report["program"]={"status":"pending","reason":str(e)}
+          else:
+              report["program"]={"status":"not_attempted"}
+          report["real_http"]=transport.attempts
+          report["state"]="probe_finished"
+          changed=subprocess.check_output(["git","diff","--name-only",before,"HEAD"],cwd=root,text=True).splitlines()
+          report["changed_main_paths"]=changed
+          report["control_only"]=set(changed)<={str(STATE)}
+          save()
+          print("HIPICA_REAL",json.dumps(report,ensure_ascii=False),flush=True)
+          fresh(root)
+          if not report["control_only"]:raise SystemExit("unexpected main changes")
+          PY
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: hipica-prueba-real
+          path: ${{ runner.temp }}/hipica-prueba-real/
+          retention-days: 7
+          if-no-files-found: warn
