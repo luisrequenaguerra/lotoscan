@@ -4,6 +4,7 @@ on:
     branches: ['integracion/hipica-sin-espera-20261206', 'integracion/hipica-gha-20261206', 'integracion/hipica-gha-fallback-20261206', 'integracion/hipica-descubrimiento-20261209', 'main']
     paths:
       - 'scripts/*evidencia_hipica.py'
+      - 'scripts/hipica_*.py'
       - 'datos/lotoscan/fuentes_hipicas.json'
       - 'scripts/test_hipica_sin_espera.js'
       - 'scripts/evidencia_gha_pdf.py'
@@ -53,76 +54,6 @@ jobs:
               for k in ('order','participants','withdrawn','winners','second'):
                   assert actual['final'][i][k]==manual['final'][str(i)][k],(i,k)
           print('GHA official PDF: five races exactly match manually certified results')
-          PY
-      - name: Recover Pineda from official advertised link (no SELAE requests or writes)
-        if: github.ref == 'refs/heads/integracion/hipica-descubrimiento-20261209'
-        run: |
-          PYTHONPATH=scripts python3 -B - <<'PY'
-          import re
-          from actualizar_evidencia_hipica import fetch,JCE_INDEX,JornadaLinks
-          html,digest=fetch(JCE_INDEX)
-          print("INDEX HASH",digest,"length",len(html))
-          for m in list(re.finditer(r'20261208|08/12/2026|08 de diciembre|pineda',html,re.I))[:12]:
-              print("INDEX CONTEXT",html[max(0,m.start()-220):m.end()+280].replace("\n"," "))
-          for href,label in JornadaLinks(html).links:
-              if "jornada" in href and ("2026" in href or "pineda" in label.lower()):
-                  print("JCE LINK",href,label[:120])
-          PY
-      - name: Inspect official Pineda event documents (diagnostic only)
-        if: github.ref == 'refs/heads/integracion/hipica-descubrimiento-20261209'
-        run: |
-          command -v pdftotext || (sudo apt-get update -qq && sudo apt-get install -y poppler-utils)
-          PYTHONPATH=scripts python3 -B - <<'PY'
-          import hashlib, re, subprocess
-          from urllib.parse import urlsplit
-          from urllib.request import Request, build_opener, HTTPRedirectHandler
-          from actualizar_evidencia_hipica import JornadaLinks, JCE_INDEX, fetch, norm
-          from urllib.parse import urljoin
-          class SafeRedirect(HTTPRedirectHandler):
-              def redirect_request(self, req, fp, code, msg, headers, newurl):
-                  u=urlsplit(newurl)
-                  if u.scheme!='https' or u.netloc not in ('drive.google.com','drive.usercontent.google.com'):
-                      raise ValueError('redirect outside permitted public document hosts')
-                  return super().redirect_request(req,fp,code,msg,headers,newurl)
-          opener=build_opener(SafeRedirect())
-          def read(url, limit):
-              with opener.open(Request(url,headers={'User-Agent':'LotoScan race-results checker/1.0'}),timeout=15) as response:
-                  data=response.read(limit+1)
-                  if len(data)>limit: raise ValueError('response exceeds limit')
-                  return data
-          html,_=fetch(JCE_INDEX)
-          events=set()
-          for href,label in JornadaLinks(html).links:
-              u=urlsplit(urljoin(JCE_INDEX,href))
-              if u.scheme=='https' and u.netloc=='jockey-club.es' and re.fullmatch(r'/jornada/[a-z0-9-]+/',u.path) and not u.query and not u.fragment and norm(label)=='08 de diciembre – r.c. pineda':
-                  events.add(u.geturl())
-          if len(events)!=1: raise ValueError('Pineda event absent or ambiguous')
-          event=events.pop()
-          print('OFFICIAL EVENT',event)
-          page=read(event,2_000_000).decode('utf-8')
-          targets={}
-          for href,label in JornadaLinks(page).links:
-              label=norm(label)
-              kind=next((k for k in ('participantes definitivos','acta comisarios','anexo acta comisarios') if label.startswith(k+' pineda') and '08-12-2026' in label),None)
-              u=urlsplit(href)
-              m=re.fullmatch(r'/file/d/([A-Za-z0-9_-]{10,100})/view',u.path)
-              if kind and u.scheme=='https' and u.netloc=='drive.google.com' and m:
-                  targets.setdefault(kind,set()).add(m[1])
-          for kind in ('participantes definitivos','acta comisarios','anexo acta comisarios'):
-              ids=targets.get(kind,set())
-              if len(ids)!=1:
-                  print('DOC UNAVAILABLE OR AMBIGUOUS',kind)
-                  continue
-              try:
-                  doc=read('https://drive.usercontent.google.com/download?id='+next(iter(ids))+'&export=download&confirm=t',5_000_000)
-                  if not doc.startswith(b'%PDF-'):raise ValueError('public link did not return PDF')
-                  txt=subprocess.run(['pdftotext','-layout','-','-'],input=doc,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=15,check=True).stdout.decode('utf-8')
-                  print('DOC',kind,'sha256',hashlib.sha256(doc).hexdigest(),'chars',len(txt))
-                  for line in txt.splitlines():
-                      if re.search(r'carrera|retirad|clasificaci|resultado|empate|descalific|suspend|anulad|orden|dorsal',line,re.I):
-                          print('STRUCTURE',line.strip()[:250])
-              except Exception as e:
-                  print('DOC PENDING',kind,str(e))
           PY
   publicar:
     if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
