@@ -19,6 +19,8 @@ jobs:
           command -v pdftotext || (sudo apt-get update -qq && sudo apt-get install -y poppler-utils)
           PYTHONPATH=scripts python3 -B - <<'PY'
           import hashlib,json,re,subprocess,time
+          from hipica_jce_partial_pdf import inspect_program_and_minutes
+          from actualizar_evidencia_hipica import HISTORY,draw_identity
           from urllib.request import Request,build_opener
           from actualizar_evidencia_hipica import JCE_INDEX, fetch, NoRedirect
           from hipica_jce_documents import event_link, document_links
@@ -34,25 +36,25 @@ jobs:
           time.sleep(8)
           docs=document_links(read(event,2_000_000).decode("utf-8"),date,venue)
           print("PINEDA_DOCUMENTS",json.dumps(docs))
+          extracted={}; hashes={}
           for kind,url in docs.items():
               time.sleep(8)
-              try:
-                  pdf=read(url,5_000_000)
-                  if not pdf.startswith(b"%PDF-"):raise ValueError("not a PDF")
-                  txt=subprocess.run(["pdftotext","-layout","-","-"],input=pdf,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=20,check=True).stdout.decode("utf-8")
-                  print("PINEDA_LAYOUT",kind,"sha256",hashlib.sha256(pdf).hexdigest(),"pages",len(txt.split("\f"))-1)
-                  for p,page in enumerate(txt.split("\f"),1):
-                      if not page.strip():continue
-                      # Preserve column alignment for parser design. Avoid printing
-                      # steward narratives or unnecessary personal information.
-                      lines=page.splitlines()
-                      selected=set()
-                      for i,line in enumerate(lines):
-                          if re.search(r"carrera|caballo|orden|clasif|retirad|empate|dorsal|fecha|pineda|distancia",line,re.I):
-                              selected.update(range(max(0,i-1),min(len(lines),i+(12 if kind=="program" else 6))))
-                      for i in sorted(selected):
-                          if len(lines[i])>300:continue
-                          print(f"PINEDA_ROW {kind} {p}:{i+1} {lines[i]}")
-              except Exception as e:
-                  print("PINEDA_PENDING",kind,str(e))
+              pdf=read(url,5_000_000)
+              if not pdf.startswith(b"%PDF-"):raise ValueError("not a PDF")
+              extracted[kind]=subprocess.run(["pdftotext","-layout","-","-"],input=pdf,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=20,check=True).stdout.decode("utf-8")
+              hashes[kind]=hashlib.sha256(pdf).hexdigest()
+          observation=inspect_program_and_minutes(extracted["program"],extracted["minutes"],date,venue)
+          jornada,winners,second=draw_identity(json.loads(HISTORY.read_text())["games"],date)
+          if any(w not in observation["program"][i] for i,w in enumerate(winners,1)) or second not in observation["program"][5]:
+              raise ValueError("official winner not in definitive program")
+          if any(winners[row["race"]-1]==row["dorsal"] or row["race"]==5 and second==row["dorsal"] for row in observation["withdrawals"]):
+              raise ValueError("official winner conflicts with observed withdrawal")
+          print("PINEDA_PARTIAL",json.dumps({"date":date,"jornada":jornada,"program_counts":{i:len(p) for i,p in observation["program"].items()},"withdrawals":observation["withdrawals"],"official_winners":winners,"official_second":second,"sha256":hashes,"complete":False,"certified_for_prizes":False},ensure_ascii=False))
+          # The scanned acta table's text layer may omit/misread its headings.
+          # Print only short table zones, not steward narratives, for inspection.
+          for i,page in enumerate(extracted["minutes"].split("\f"),1):
+              if i not in (2,3,4,5,8):continue
+              for n,line in enumerate(page.splitlines(),1):
+                  if 12<=n<=29 and line.strip():
+                      print(f"PINEDA_TABLE {i}:{n} {line[:240]}")
           PY
