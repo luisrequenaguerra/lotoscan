@@ -778,5 +778,31 @@ class JCEDocumentDiscoveryTests(unittest.TestCase):
         for html in (self.event+duplicate,self.event.replace("drive.google.com","evil.example"),self.event.replace("ACTA COMISARIOS PINEDA","ACTA COMISARIOS OTRO")):
             with self.assertRaises(ValueError):document_links(html,self.date,"pineda")
 
+
+class PinedaPDFTests(unittest.TestCase):
+    def setUp(self):
+        from pathlib import Path
+        self.text=(Path(__file__).parent/"fixtures/pineda-program-20261208-layout.txt").read_text()
+        self.date="2026-12-08"
+        self.notice="respiratoria\" se autoriza la reürada del participante Ne7\nMUGUETAJARRA no permiüendo su parücipación en carreras"
+    def test_real_program_and_notice_layout(self):
+        from hipica_jce_partial_pdf import inspect_program_and_minutes
+        result=inspect_program_and_minutes(self.text,self.notice,self.date,"pineda")
+        self.assertEqual([len(result["program"][i]) for i in range(1,6)],[4,4,6,10,7])
+        self.assertEqual(result["program"][2][2],"spirit boy")
+        self.assertEqual(result["program"][5][3],"marie jane")
+        self.assertEqual(result["withdrawals"],[{"race":4,"dorsal":7,"horse":"muguetajarra","status":"withdrawal_observed"}])
+        self.assertFalse(result["complete"])
+        self.assertFalse(result["certified_for_prizes"])
+    def test_missing_or_conflicting_program_and_notice(self):
+        from hipica_jce_partial_pdf import parse_program,withdrawal_observations
+        p=parse_program(self.text,self.date,"pineda")
+        self.assertEqual(withdrawal_observations("Se informa de una lesión.",p)["withdrawals"],[])
+        self.assertFalse(withdrawal_observations("",p)["complete"])
+        with self.assertRaises(ValueError):withdrawal_observations(self.notice.replace("Ne7","Ne6"),p)
+        with self.assertRaises(ValueError):parse_program(self.text,self.date,"gha")
+        with self.assertRaises(ValueError):parse_program(self.text,"2026-12-09","pineda")
+        with self.assertRaises(ValueError):parse_program("\n".join(l for l in self.text.splitlines() if not l.startswith("7    MUGUETAJARRA")),self.date,"pineda")
+
 if __name__=="__main__":
     unittest.main()
