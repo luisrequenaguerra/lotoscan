@@ -44,3 +44,31 @@ jobs:
               print("MANACOR_RACE",json.dumps({"sha256":digest,"headings":Tables(html).headings,"roster":fbt_roster(html),"links":links(html,sample)[:80]},ensure_ascii=False))
           except Exception as e:print("MANACOR_RACE_PENDING",str(e))
           PY
+      - name: Follow advertised Manacor navigation and audit five consecutive results
+        run: |
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          import json,time
+          from actualizar_evidencia_hipica import fetch
+          from hipica_fbt_discovery import discover_from_race
+          from hipica_fbt_audit import audit_fbt
+          from hipica_fbt_mapping import fbt_roster
+          date,venue="2026-11-01","manacor"
+          sample="https://federaciobaleardetrot.com/verCarrera.php?idCarrera=156437&idTipo=3"
+          html,digest=fetch(sample)
+          nav=discover_from_race(html,date,venue,sample)
+          print("MANACOR_NAVIGATION",json.dumps(nav,ensure_ascii=False))
+          for i in range(4,9):
+              url=nav["races"][i]
+              if url==sample:page,sha=html,digest
+              else:
+                  time.sleep(8)
+                  page,sha=fetch(url)
+              try:
+                  result=audit_fbt(page,date,venue,i)
+                  names=fbt_roster(page)
+                  assert set(names)==set(result["roster"])
+                  report={"ordinal":i,"status":"observed","source":url,"sha256":sha,"participants":len(result["roster"]),"withdrawn":result["result"]["withdrawn"],"unclassified":result["result"]["unclassified"],"certified_for_prizes":False}
+              except Exception as e:
+                  report={"ordinal":i,"status":"pending","reason":str(e)}
+              print("MANACOR_FIVE",json.dumps(report,ensure_ascii=False))
+          PY
