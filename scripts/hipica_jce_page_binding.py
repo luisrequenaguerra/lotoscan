@@ -1,7 +1,10 @@
 """Bind scanned JCE race pages to independent program titles.
 
-Never determine a page's race from its winner, position in the PDF, or
-field size. Annexe pages and OCR classifications remain shadow evidence.
+Use explicit program titles first. If an OCR title is missing, permit a
+single bounded gap between two identified races only when exactly one page
+contains a structurally valid classification covering the independent roster.
+Never identify pages by matching SELAE winners or field size alone.
+Annexes and OCR classifications remain shadow evidence.
 """
 import re
 from hipica_discovery import normalized
@@ -37,14 +40,40 @@ def page_identity(page,expected):
     if len(matches)>1:raise ValueError("page contains conflicting race titles")
     return matches[0] if matches else None
 
-def bind_pages(minutes_text,expected):
+def bind_pages(minutes_text,expected,program=None,withdrawals=()):
     found={}
-    for page_number,page in enumerate(minutes_text.split("\f"),1):
-        if not page.strip():continue
+    pages={i:p for i,p in enumerate(minutes_text.split("\f"),1) if p.strip()}
+    for page_number,page in pages.items():
         race=page_identity(page,expected)
         if race is None:continue
         if race in found:raise ValueError("duplicate race title in minutes")
         found[race]=(page_number,page)
+    missing=set(expected)-set(found)
+    if missing and program is not None:
+        # Fallback is deliberately limited to an interior one-race gap
+        # bracketed by explicit titles in increasing race/page order.
+        anchors=sorted((race,p[0]) for race,p in found.items())
+        if any(b[1]<=a[1] for a,b in zip(anchors,anchors[1:])):
+            raise ValueError("nonsequential explicit titles; no gap inference")
+        used={p[0] for p in found.values()}
+        for race in sorted(missing):
+            if race-1 not in found or race+1 not in found or race-1 in missing or race+1 in missing:
+                continue
+            lo,hi=found[race-1][0],found[race+1][0]
+            retired=[r["dorsal"] for r in withdrawals if r["race"]==race]
+            choices=[]
+            for n,page in pages.items():
+                if not lo<n<hi or n in used:continue
+                try:
+                    # No official winner or second supplied: independent
+                    # structural evidence only, with all programmed dorsals.
+                    parse_table(page,list(program[race]),retired,official_first=None)
+                except ValueError:
+                    continue
+                choices.append((n,page))
+            if len(choices)==1:
+                found[race]=choices[0]
+                used.add(choices[0][0])
     if set(found)!=set(expected):
         raise ValueError("unbound race pages: "+str(sorted(set(expected)-set(found))))
     return found
@@ -65,15 +94,16 @@ def inspect_annexes(annex_texts,expected):
 def candidate(date,venue,program_text,minutes_text,annex_texts,games):
     program=parse_program(program_text,date,venue)
     expected=titles(program_text)
-    pages=bind_pages(minutes_text,expected)
-    annexes=inspect_annexes(annex_texts,expected)
     observations=withdrawal_observations(minutes_text,program)["withdrawals"]
+    explicit={i for i in expected if any(page_identity(p,expected)==i for p in minutes_text.split("\f"))}
+    pages=bind_pages(minutes_text,expected,program,observations)
+    annexes=inspect_annexes(annex_texts,expected)
     jornada,winners,second=draw_identity(games,date)
     records={}
     for race,(page_number,page) in pages.items():
         if winners[race-1] is None:continue
         retired=[r["dorsal"] for r in observations if r["race"]==race]
-        records[race]={"page":page_number,**parse_table(page,list(program[race]),retired,
+        records[race]={"page":page_number,"binding":"title" if race in explicit else "bounded_roster_gap",**parse_table(page,list(program[race]),retired,
                       official_first=winners[race-1],official_second=second if race==5 else None)}
     # OCR and any annex interpretation are not equivalent to final evidence.
     # Deliberately omit the "final" key consumed by production.
