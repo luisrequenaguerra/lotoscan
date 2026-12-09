@@ -369,5 +369,69 @@ class HipicaQueueTests(unittest.TestCase):
         self.assertEqual([x["date"] for x in due(q,self.now,limit=1)],["2026-12-10"])
         self.assertEqual([x["date"] for x in due(q,self.now)],["2026-12-10",self.date])
 
+
+class HipicaShadowCycleTests(unittest.TestCase):
+    def setUp(self):
+        self.date="2026-12-08"
+        self.now="2026-12-09T10:00:00+01:00"
+        self.start="2026-12-08"
+        self.games=json.loads(HISTORY.read_text())["games"]
+        self.games={g:{self.date:self.games[g][self.date]} for g in ("LOTU","QUPL")}
+        self.calendar={self.date:{"jornada":76,"status":"provisional"}}
+        self.program="PROGRAMA DE CARRERAS\n8 de diciembre de 2026\nHipódromo de Pineda\nLOTOTURF QUÍNTUPLE PLUS"
+
+    def cycle(self, previous, archive, program, adapter, now=None):
+        from hipica_shadow_cycle import cycle
+        return cycle(previous,self.calendar,self.games,archive,now or self.now,self.start,program,adapter)
+
+    def test_complete_cycle_synthetic_official_tables(self):
+        from hipica_shadow_cycle import official_adapter
+        _,w,s=draw_identity(self.games,self.date)
+        html=jce_fixture(w,s,"R.C. Pineda","08/12/2026")
+        index='<a href="/datos-de-jornada/?date=20261208&amp;id=37">Pineda</a>'
+        def adapter(date,route,games,today):
+            return official_adapter(date,route,games,today,{},index,lambda url:(html,"a"*64))
+        q,e,events=self.cycle({}, {}, lambda d:self.program,adapter)
+        self.assertEqual(q[self.date]["status"],"complete")
+        self.assertEqual(set(e[self.date]["final"]),set(range(1,6)))
+        self.assertEqual([x["status"] for x in events],["program_identified","complete"])
+        q,e,events=self.cycle(q,e,lambda d:self.fail("already complete"),lambda *a:self.fail("already complete"))
+        self.assertEqual(events,[])
+
+    def test_individual_fallback_preserved(self):
+        from hipica_shadow_cycle import official_adapter
+        from unittest.mock import patch
+        date="2026-12-06"
+        cfg={date:{"venue":"Gran Hipódromo de Andalucía","kind":"jce"}}
+        route={"venue":"gha","sources":["jce","gha_pdf"]}
+        expected={"venue":"Gran Hipódromo de Andalucía"}
+        with patch("hipica_shadow_cycle.collect_unconfigured",side_effect=ValueError("not yet indexed")), patch("hipica_shadow_cycle.collect",return_value=expected) as fallback:
+            self.assertEqual(official_adapter(date,route,{},date,cfg,"index",lambda u:None),expected)
+            fallback.assert_called_once()
+        with patch("hipica_shadow_cycle.collect_unconfigured",side_effect=ValueError("missing")), patch("hipica_shadow_cycle.collect") as fallback:
+            with self.assertRaises(ValueError):
+                official_adapter(date,{"venue":"pineda","sources":["jce","pineda"]},{},date,cfg,"index",lambda u:None)
+            fallback.assert_not_called()
+
+    def test_pending_program_recovers_later(self):
+        def missing(date):raise FileNotFoundError("program not available")
+        q,e,events=self.cycle({}, {},missing,lambda *a:self.fail("no program"))
+        self.assertEqual(events[0]["status"],"pending")
+        self.assertEqual(q[self.date]["next_attempt"],"2026-12-09T16:00:00+01:00")
+        q,e,events=self.cycle(q,e,lambda d:self.fail("too early"),lambda *a:self.fail("too early"),"2026-12-09T15:00:00+01:00")
+        self.assertEqual(events,[])
+        def unavailable(*a):raise ValueError("awaiting official act")
+        q,e,events=self.cycle(q,e,lambda d:self.program,unavailable,"2026-12-09T16:00:00+01:00")
+        self.assertEqual(q[self.date]["status"],"awaiting_evidence")
+        self.assertEqual(q[self.date]["route"]["venue"],"pineda")
+        self.assertEqual(e,{})
+
+    def test_reject_mismatched_results(self):
+        def wrong(date,route,games,today):
+            return {"date":date,"jornada":76,"venue":"Hipódromo de Pineda","final":{i:{"status":"final","winners":[99]} for i in range(1,6)}}
+        q,e,events=self.cycle({}, {},lambda d:self.program,wrong)
+        self.assertEqual(e,{})
+        self.assertEqual(events[-1]["status"],"pending")
+
 if __name__=="__main__":
     unittest.main()
