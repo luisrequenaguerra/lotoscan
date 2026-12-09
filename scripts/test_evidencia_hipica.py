@@ -632,5 +632,30 @@ class FBTVenueAuditTests(unittest.TestCase):
             with self.assertRaises(ValueError):audit_fbt(html,"2026-11-13",venue,2)
             with self.assertRaises(ValueError):audit_fbt(html,"2026-11-12",venue,2,[1,2,3,4,5])
 
+
+class FBTMappingTests(unittest.TestCase):
+    def setUp(self):
+        self.date="2026-11-12"
+        self.program={i:{1:f"CABALLO A {i}",2:f"CABALLO B {i}",3:f"CABALLO C {i}"} for i in range(1,6)}
+        self.rows=[{"date":self.date,"venue":"manacor","ordinal":i+2,
+                    "horses":self.program[i],"result":{"participants":[1,2],"withdrawn":[3],"winners":[1],"second":[2]}} for i in range(1,6)]
+    def test_exact_mapping_not_fixed_offset(self):
+        from hipica_fbt_mapping import map_meeting
+        r=map_meeting(self.program,list(reversed(self.rows)),self.date,"manacor",[1]*5,2)
+        self.assertEqual([r[i]["ordinal"] for i in range(1,6)],[3,4,5,6,7])
+    def test_reject_ambiguous_or_foreign_or_incomplete(self):
+        from hipica_fbt_mapping import map_meeting
+        cases=[self.rows[:-1],self.rows+[{**r,"ordinal":r["ordinal"]+10} for r in self.rows],
+               [{**self.rows[0],"venue":"son_pardo"},*self.rows[1:]],
+               [{**self.rows[0],"horses":{1:"Other",2:"Unknown",3:"Different"}},*self.rows[1:]]]
+        for rows in cases:
+            with self.subTest(rows=len(rows)),self.assertRaises(ValueError):
+                map_meeting(self.program,rows,self.date,"manacor")
+        with self.assertRaises(ValueError):
+            map_meeting(self.program,self.rows,self.date,"manacor",[2]*5,2)
+    def test_federation_identity_reader(self):
+        from hipica_fbt_mapping import fbt_roster
+        html=table([["Posición","Tiempo KM","Caballos","Conductor","Premio (€)","Dorsal"],[".1","-","HÉROE","-","-",1],["R","-","BRISA","-","-",2]])
+        self.assertEqual(fbt_roster(html),{1:"heroe",2:"brisa"})
 if __name__=="__main__":
     unittest.main()
