@@ -99,3 +99,26 @@ def route_program(text, expected_date):
     venue, central, fallback = candidates.pop()
     return {"date": expected_date, "venue": venue, "sources": [central, fallback],
             "status": "program_identified", "result_certified": False}
+
+PROGRAM_INDEX = "https://www.loteriasyapuestas.es/es/quintuple-plus/programa-favoritos-y-retirados"
+
+def program_links(html):
+    """Discover common programs by their advertised official dated filenames."""
+    by_date = {}
+    pattern = (r"/f/loterias/documentos/Quíntuple Plus/Programas de carreras/"
+               r"Temporada (20\d{2})/PROGRAMA_DE_CARRERAS_APUESTA_HÍPICA_(\d{2})_(\d{2})_(\d{2})\.pdf")
+    for href in Links(html).links:
+        u = urlsplit(urljoin(PROGRAM_INDEX, href))
+        if u.scheme != "https" or u.netloc != HOST or u.query:
+            continue
+        m = re.fullmatch(pattern, unquote(u.path), re.I)
+        if not m:
+            continue
+        year, day, month, short = map(int, m.groups())
+        if year % 100 != short:
+            raise ValueError("program season mismatch")
+        date = dt.date(year, month, day).isoformat()
+        by_date.setdefault(date, set()).add(u._replace(fragment="").geturl())
+    if any(len(v) != 1 for v in by_date.values()):
+        raise ValueError("ambiguous official program")
+    return {d: next(iter(v)) for d, v in sorted(by_date.items())}
