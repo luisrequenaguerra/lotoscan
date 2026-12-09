@@ -829,5 +829,37 @@ class PinedaHorizontalTests(unittest.TestCase):
         with self.assertRaises(ValueError):parse_table(self.tables["8"].replace("Empate",""),list(self.program[5]),[],official_first=1,official_second=3)
         with self.assertRaises(ValueError):parse_table(self.tables["2"]+"\n"+self.tables["2"],list(self.program[1]),[],official_first=2)
 
+
+class PinedaPageBindingTests(unittest.TestCase):
+    def setUp(self):
+        from pathlib import Path
+        root=Path(__file__).parent/"fixtures"
+        self.program=(root/"pineda-program-20261208-layout.txt").read_text()
+        self.tables=json.loads((root/"pineda-acta-tables-20261208.json").read_text())
+        self.headers=["PREMIO REAL MAESTRANZA DE\nCARRERA: CABALLERIA DE SEVILLA Orden: 1e",
+                      "PREMIO EXCMO. AYUNTAMIENTO DE SEVILLA",
+                      "PREMIO EL CORTE INGLES",
+                      "PREMIO FUNDACION CAJA RURAL\nCARRERA: DEL SUR",
+                      "PREMIO CRUZCAMPO"]
+        self.pages=[h+"\nPREMIOS\n"+self.tables[str(p)] for h,p in zip(self.headers,[2,3,4,5,8])]
+        self.pages[3]+="\nse autoriza la reürada del participante Ne7 MUGUETAJARRA"
+        self.games=json.loads(HISTORY.read_text())["games"]
+    def test_bind_by_title_not_page_number_or_winner(self):
+        from hipica_jce_page_binding import candidate
+        pages=[self.pages[4],"control administrativo",self.pages[0],self.pages[2],self.pages[1],self.pages[3]]
+        r=candidate("2026-12-08","pineda",self.program,"\f".join(pages),
+                    {"annex":self.headers[3]+"\nINCIDENCIAS Y PROPUESTAS"},self.games)
+        self.assertEqual({i:v["page"] for i,v in r["candidates"].items()},{1:3,2:5,3:4,4:6,5:1})
+        self.assertEqual(r["candidates"][5]["ties"],[{"rank":3,"dorsals":[2,4]}])
+        self.assertEqual(r["annexes"],[{"document":"annex","races":[4],"status":"review_required"}])
+        self.assertNotIn("final",r)
+        self.assertFalse(r["certified_for_prizes"])
+    def test_duplicate_missing_or_unknown_pages_are_not_final(self):
+        from hipica_jce_page_binding import bind_pages,titles,inspect_annexes
+        expected=titles(self.program)
+        for pages in (self.pages[:-1],self.pages+[self.pages[0]],["sin título\n"+p.split("\nPREMIOS\n")[1] for p in self.pages]):
+            with self.assertRaises(ValueError):bind_pages("\f".join(pages),expected)
+        with self.assertRaises(ValueError):inspect_annexes({"annex":"documento sin carrera"},expected)
+
 if __name__=="__main__":
     unittest.main()
