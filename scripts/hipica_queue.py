@@ -147,3 +147,40 @@ def record_failure(queue, date, now, reason):
     r.update(attempts=n, last_attempt=t.isoformat(), last_error=reason[:300],
              next_attempt=(t + dt.timedelta(hours=min(168, 6 * 2 ** min(n-1, 5)))).isoformat())
     return out
+
+def load(path):
+    """Read an independent shadow snapshot, never the official results archive."""
+    import json
+    from pathlib import Path
+    p = Path(path)
+    if not p.exists():
+        return {}
+    raw = json.loads(p.read_text(encoding="utf-8"))
+    if raw.get("version") != 1 or not isinstance(raw.get("meetings"), dict):
+        raise ValueError("unknown shadow queue format")
+    for date, record in raw["meetings"].items():
+        day(date)
+        if record.get("date") != date or record.get("status") not in (
+                "scheduled", "awaiting_draw", "awaiting_program", "awaiting_evidence", "complete", "review"):
+            raise ValueError("invalid shadow meeting")
+    return raw["meetings"]
+
+def save(path, queue):
+    """Atomic replacement. Explicitly limited to a separately named shadow file."""
+    import json
+    import os
+    import tempfile
+    from pathlib import Path
+    p = Path(path)
+    if p.name != "hipica-cola-sombra.json":
+        raise ValueError("only hipica-cola-sombra.json may be written")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".hipica-cola-", dir=p.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"version": 1, "meetings": queue}, f, ensure_ascii=False, indent=2, sort_keys=True)
+            f.write("\n")
+        os.replace(tmp, p)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
