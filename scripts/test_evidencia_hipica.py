@@ -267,5 +267,82 @@ class DiscoveryCalendarTests(unittest.TestCase):
             with self.subTest(text=text,day=day), self.assertRaises(ValueError):
                 route_program(text,day)
 
+
+class HipicaQueueTests(unittest.TestCase):
+    def setUp(self):
+        self.date="2026-12-08"
+        self.today="2026-12-09"
+        self.start="2026-11-01"
+        self.now="2026-12-09T10:00:00+01:00"
+        self.games={"LOTU":{}, "QUPL":{}}
+        self.calendar={self.date:{"jornada":76,"status":"provisional"}}
+        self.program="PROGRAMA DE CARRERAS\n8 de diciembre de 2026\nHipódromo de Pineda\nLOTOTURF QUÍNTUPLE PLUS"
+
+    def add_draw(self, game):
+        self.games[game][self.date]={"draw":{"date":self.date,"game_id":game,"id_sorteo":"1331003076" if game=="LOTU" else "1331008076"},"source":{"provider":"SELAE","endpoint":"fechav3"}}
+
+    def refresh(self, previous=None, evidence=None):
+        from hipica_queue import refresh
+        return refresh(previous or {},self.calendar,self.games,evidence or {},self.today,self.start)
+
+    def test_scheduled_program_and_official_results(self):
+        from hipica_queue import identify_program,due
+        q=self.refresh()
+        self.assertEqual(due(q,self.now)[0]["action"],"discover_program")
+        q=identify_program(q,self.date,self.program)
+        self.assertEqual(due(q,self.now),[])
+        self.add_draw("LOTU")
+        q=self.refresh(q)
+        self.assertEqual(due(q,self.now),[{"date":self.date,"action":"collect_evidence","sources":["jce","pineda"],"missing_races":[4]}])
+
+    def test_partial_evidence_then_second_game(self):
+        from hipica_queue import identify_program,due
+        self.add_draw("LOTU")
+        q=identify_program(self.refresh(),self.date,self.program)
+        e={self.date:{"date":self.date,"jornada":76,"final":{"4":{"status":"final"}}}}
+        q=self.refresh(q,e)
+        self.assertEqual(q[self.date]["status"],"complete")
+        self.add_draw("QUPL")
+        q=self.refresh(q,e)
+        self.assertEqual(q[self.date]["missing_races"],[1,2,3,5])
+        self.assertEqual(due(q,self.now)[0]["action"],"collect_evidence")
+        e[self.date]["final"]={str(i):{"status":"final"} for i in range(1,6)}
+        self.assertEqual(self.refresh(q,e)[self.date]["status"],"complete")
+
+    def test_backoff_retains_old_meeting_across_year(self):
+        from hipica_queue import record_failure,due,refresh
+        self.add_draw("QUPL")
+        q=self.refresh()
+        q=record_failure(q,self.date,self.now,"source unavailable")
+        self.assertEqual(due(q,"2026-12-09T15:59:00+01:00"),[])
+        self.assertEqual(due(q,"2026-12-09T16:00:00+01:00")[0]["date"],self.date)
+        q=refresh(q,{},self.games,{},"2027-01-03","2027-01-01")
+        self.assertTrue(q[self.date]["calendar_missing"])
+        self.assertEqual(due(q,"2027-01-03T10:00:00+01:00")[0]["date"],self.date)
+        for i in range(10):
+            q=record_failure(q,self.date,self.now,"pending")
+        self.assertEqual(q[self.date]["next_attempt"],"2026-12-16T10:00:00+01:00")
+
+    def test_unknown_venue_conflict_and_bad_archive(self):
+        from hipica_queue import identify_program,due
+        self.add_draw("QUPL")
+        q=self.refresh()
+        with self.assertRaises(ValueError):
+            identify_program(q,self.date,self.program.replace("Pineda","Desconocido"))
+        q=identify_program(q,self.date,self.program)
+        q=identify_program(q,self.date,self.program.replace("Pineda","La Zarzuela"))
+        self.assertEqual(q[self.date]["status"],"review")
+        self.assertEqual(due(q,self.now),[])
+        bad={self.date:{"date":self.date,"jornada":75,"final":{str(i):{"status":"final"} for i in range(1,6)}}}
+        self.assertEqual(self.refresh(evidence=bad)[self.date]["missing_races"],[1,2,3,4,5])
+
+    def test_fair_budget_and_future_window(self):
+        from hipica_queue import record_failure,due
+        self.calendar["2026-12-10"]={"jornada":77}
+        self.calendar["2026-12-20"]={"jornada":78}
+        q=record_failure(self.refresh(),self.date,"2026-12-08T10:00:00+01:00","pending")
+        self.assertEqual([x["date"] for x in due(q,self.now,limit=1)],["2026-12-10"])
+        self.assertEqual([x["date"] for x in due(q,self.now)],["2026-12-10",self.date])
+
 if __name__=="__main__":
     unittest.main()
