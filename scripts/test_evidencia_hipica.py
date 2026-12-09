@@ -757,5 +757,26 @@ class HipicaShadowPrizesTests(unittest.TestCase):
         from hipica_shadow_prizes import match_race
         self.assertEqual(match_race(suspension_gate(race=4,game="LOTU",official_first=2),2)["state"],"pending")
 
+
+class JCEDocumentDiscoveryTests(unittest.TestCase):
+    def setUp(self):
+        self.date="2026-12-08"
+        self.index='<a href="/jornada/jornada-pineda26/">08 de diciembre – R.C. Pineda</a><a href="/jornada/2a-jornada-otono26-gha/">13 de diciembre – G.H. Andalucía</a>'
+        self.event=''.join(f'<a href="https://drive.google.com/file/d/{key}/view?usp=sharing">{label} PINEDA 08-12-2026</a>' for key,label in (("program123456","PARTICIPANTES DEFINITIVOS"),("minutes123456","ACTA COMISARIOS"),("annex12345678","ANEXO ACTA COMISARIOS")))
+    def test_exact_published_event_and_documents(self):
+        from hipica_jce_documents import event_link,document_links
+        self.assertEqual(event_link(self.index,self.date,"pineda"),"https://jockey-club.es/jornada/jornada-pineda26/")
+        d=document_links(self.event,self.date,"pineda")
+        self.assertEqual(set(d),{"program","minutes","annex"})
+        self.assertIn("id=minutes123456",d["minutes"])
+        for date,venue in (("2026-12-09","pineda"),(self.date,"gha")):
+            with self.assertRaises(ValueError):event_link(self.index,date,venue)
+            with self.assertRaises(ValueError):document_links(self.event,date,venue)
+    def test_reject_ambiguous_documents_and_foreign_host(self):
+        from hipica_jce_documents import document_links
+        duplicate='<a href="https://drive.google.com/file/d/other12345678/view">ACTA COMISARIOS PINEDA 08-12-2026</a>'
+        for html in (self.event+duplicate,self.event.replace("drive.google.com","evil.example"),self.event.replace("ACTA COMISARIOS PINEDA","ACTA COMISARIOS OTRO")):
+            with self.assertRaises(ValueError):document_links(html,self.date,"pineda")
+
 if __name__=="__main__":
     unittest.main()
