@@ -25,6 +25,13 @@ test('native-only overlay includes fail-safe, motion preference and synchronous 
  assert.match(html,/setTimeout\(close,900\)/);
  assert.match(html,/period=10000/);
  assert.match(html,/id="nativeLaunchBars"/);
+ // Every injected style selector must be scoped to the launch overlay.
+ const css=html.match(/<style>([\s\S]*?)<\/style>/)[1];
+ assert.doesNotMatch(css,/data-lotoscan-native|#appHome|\.app\b|\.brand\b|--bg\s*:/);
+ const base='<html><head><style>.app{background:red}</style></head><body><main id="appHome">Home</main></body></html>';
+ const decorated=decorateStartup(base,png);
+ assert.ok(decorated.includes('<style>.app{background:red}</style>'));
+ assert.ok(decorated.includes('<main id="appHome">Home</main>'));
  for(const script of html.matchAll(/<script>([\s\S]*?)<\/script>/g))new Function(script[1]);
  assert.match(signalReady("setPreviewScreen('appHome');updateSourceNotice();void refreshHome();"),/lotoscan-native-ready/);
  assert.throws(()=>signalReady('different shell'));
