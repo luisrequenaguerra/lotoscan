@@ -1283,11 +1283,13 @@
     },
     {
       "evidence": [
-        "confirmed_calendar"
+        "confirmed_calendar",
+        "observed_response"
       ],
-      "status": "temporary_error",
+      "status": "publication_pending",
       "last_attempt": "2026-12-10T21:51:33.546664+01:00",
       "http_attempts": 1,
+      "observed_id": "1331107083",
       "game": "QGOL",
       "date": "2026-12-09"
     },
