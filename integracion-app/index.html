@@ -241,6 +241,23 @@ nav button.active{color:var(--olive)}
 }
 :where(.originalUI) .draws-card details{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
 :where(.originalUI) .draws-card summary{cursor:pointer;color:#58684d;font-size:12px;font-weight:650}
+
+:where(.originalUI) .draws-prize-body{margin-top:12px;min-width:0}
+:where(.originalUI) .draws-prize-date-label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.8125rem;color:var(--muted);margin:0 0 12px}
+:where(.originalUI) .draws-prize-date{width:auto;max-width:60%;min-height:44px;background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:6px 8px;color:inherit}
+:where(.originalUI) .draws-prize-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:.8125rem;line-height:1.35;font-variant-numeric:tabular-nums}
+:where(.originalUI) .draws-prize-caption{text-align:left;font-weight:650;color:var(--muted);padding:0 0 9px}
+:where(.originalUI) .draws-prize-table th,:where(.originalUI) .draws-prize-table td{padding:9px 3px;border-bottom:1px solid var(--line);vertical-align:middle;overflow-wrap:anywhere}
+:where(.originalUI) .draws-prize-table thead th{font-size:.75rem;color:var(--muted);font-weight:650;text-align:right}
+:where(.originalUI) .draws-prize-table thead th:first-child{width:42%;text-align:left}
+:where(.originalUI) .draws-prize-table thead th:nth-child(2){width:25%}
+:where(.originalUI) .draws-prize-table tbody th{font-weight:500;text-align:left}
+:where(.originalUI) .draws-prize-table td{text-align:right}
+:where(.originalUI) .draws-prize-table td:last-child{font-weight:700}
+:where(.originalUI) .draws-prize-count{display:block}
+:where(.originalUI) .draws-prize-count small{font-size:.65rem;color:var(--muted)}
+:where(.originalUI) .draws-prize-note{font-size:.75rem;color:var(--muted);line-height:1.45;margin:10px 0 0}
+:where(.originalUI) .draws-prize-extra .draws-prize-table{margin-top:10px}
 :where(.originalUI) .draws-matches{margin-top:10px;display:grid;gap:7px}
 :where(.originalUI) .draws-match{display:flex;justify-content:space-between;gap:10px;font-size:12px;line-height:1.45}
 :where(.originalUI) .draws-match span:last-child{font-weight:700;white-space:nowrap}
@@ -4937,9 +4954,38 @@ const DRAWS_LATEST_GAMES=[
 ];
 function drawsEsc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function drawsBall(v,extra=false,pad=true){return '<span class="draws-ball'+(extra?' extra':'')+'">'+drawsEsc(pad?String(v).padStart(2,'0'):String(v))+'</span>'}
+function drawsOfficialDates(code,catalog){
+ return Object.keys(catalog).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&catalog[d]?.result&&catalog[d]?.source?.provider==='SELAE'&&catalog[d]?.source?.endpoint==='fechav3'&&catalog[d]?.draw?.date===d&&catalog[d]?.draw?.game_id===code&&displayableDraw(code,catalog[d])).sort().reverse();
+}
+function drawsPrizeValue(v,amount=false){
+ const pattern=amount?/^\d+(?:\.\d{1,2})?$/:/^\d+$/;
+ if((typeof v!=='number'&&typeof v!=='string')||!pattern.test(String(v))||!Number.isFinite(Number(v))||!Number.isSafeInteger(amount?Math.round(Number(v)*100):Number(v)))return '—';
+ return new Intl.NumberFormat('es-ES',amount?{style:'currency',currency:'EUR'}:{maximumFractionDigits:0}).format(Number(v));
+}
+function drawsPrizeTable(rows,international,label){
+ if(!rows.length)return '<p class="draws-prize-note">Escrutinio no disponible.</p>';
+ return '<table class="draws-prize-table"><caption class="draws-prize-caption">'+drawsEsc(label)+'</caption><thead><tr><th scope="col">Categoría</th><th scope="col">Acertantes</th><th scope="col">Premio</th></tr></thead><tbody>'+rows.map(p=>{
+  const category=typeof p.category_label==='string'?p.category_label.trim().replace(/\s+/g,' '):'—';
+  const winners=drawsPrizeValue(p.winners),eu=drawsPrizeValue(p.winners_europe);
+  const counts=international?'<span class="draws-prize-count"><small>ES</small> '+drawsEsc(winners)+'</span><span class="draws-prize-count"><small>EU</small> '+drawsEsc(eu)+'</span>':drawsEsc(winners);
+  return '<tr><th scope="row">'+drawsEsc(category)+'</th><td>'+counts+'</td><td>'+drawsEsc(drawsPrizeValue(p.amount_eur,true))+'</td></tr>';
+ }).join('')+'</tbody></table>';
+}
+function drawsPrizeContent(code,date,item){
+ const rows=Array.isArray(item?.prizes)?item.prizes.filter(p=>p&&typeof p==='object'):[],international=['EMIL','EDMS'].includes(code);
+ const title='Escrutinio del '+date.split('-').reverse().join('/');
+ const main=drawsPrizeTable(rows.filter(p=>p.product===code),international,title);
+ const extras=({LAPR:[['JOKER','Premios Joker']],EMIL:[['EL_MILLON','El Millón']],LAQU:[['ELIGE8','Elige8']]})[code]||[];
+ return main+(international?'<p class="draws-prize-note">ES: España · EU: total europeo (incluye España).</p>':'')+(code==='EDMS'?'<p class="draws-prize-note">Importes oficiales publicados. Las categorías superiores pueden corresponder a premios periódicos, no a un pago único.</p>':'')+extras.map(([product,name])=>{
+  const selected=rows.filter(p=>p.product===product);return selected.length?'<details class="draws-prize-extra" data-product="'+product+'"><summary>'+name+'</summary>'+drawsPrizeTable(selected,false,name)+'</details>':'';
+ }).join('')+'<p class="draws-prize-note">Fuente: SELAE · Premio por apuesta acertante. —: dato no disponible.</p>';
+}
+function drawsPrizeDetails(code,date,dates,item){
+ return '<details class="draws-prizes"><summary>Escrutinio y premios</summary><div class="draws-prize-body">'+(dates.length>1?'<label class="draws-prize-date-label">Consultar sorteo<select class="draws-prize-date" aria-label="Fecha del escrutinio">'+dates.map(d=>'<option value="'+drawsEsc(d)+'"'+(d===date?' selected':'')+'>'+drawsEsc(d.split('-').reverse().join('/'))+'</option>').join('')+'</select></label>':'')+'<div class="draws-prize-content">'+drawsPrizeContent(code,date,item)+'</div></div></details>';
+}
 function drawsLatestCard(code,name){
  const catalog=OFFICIAL_DRAWS_UI[code]||{};
- const dates=Object.keys(catalog).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&catalog[d]?.result&&catalog[d]?.source?.provider==='SELAE'&&catalog[d]?.draw?.date===d&&catalog[d]?.draw?.game_id===code&&displayableDraw(code,catalog[d])).sort().reverse();
+ const dates=drawsOfficialDates(code,catalog);
  const date=dates[0],item=date?catalog[date]:null,r=item?.result||{};
  const heading='<div class="draws-head"><span class="draws-name">'+gameIcon(code)+'<span>'+drawsEsc(name)+'</span></span><span class="draws-date">'+(date?drawsEsc(date.split('-').reverse().join('/')):'Sin publicar')+'</span></div>';
  if(!item)return '<article class="draws-card" data-game="'+code+'">'+heading+'<p class="notice">Todavía no hay resultados oficiales disponibles para este juego.</p></article>';
@@ -4955,7 +5001,7 @@ function drawsLatestCard(code,name){
  if(code==='QUPL'){balls=(r.races||[]).map(n=>drawsBall(n)).join('');if(r.second_fifth_race!=null)extras.push('Segundo caballo de la 5.ª carrera: '+r.second_fifth_race)}
  const matches=Array.isArray(r.matches)?r.matches:[];
  const detail=matches.length?'<details><summary>Ver '+matches.length+' partidos y marcadores</summary><div class="draws-matches">'+matches.map((m,i)=>'<div class="draws-match"><span>'+drawsEsc((i+1)+'. '+(m.local||'')+' – '+(m.visitante||''))+'</span><span><span class="draws-score">'+drawsEsc(m.marcador||'')+'</span> <span class="draws-pick">'+drawsEsc(m.signo||'')+'</span></span></div>').join('')+'</div></details>':'';
- return '<article class="draws-card" data-game="'+code+'">'+heading+(balls?'<div class="draws-balls">'+balls+'</div>':'<p class="notice">Combinación no disponible.</p>')+(extras.length?'<div class="draws-extra">'+extras.map(x=>{const pos=x.indexOf(': ');return pos>=0?'<span class="draws-extra-item">'+drawsEsc(x.slice(0,pos))+': <strong>'+drawsEsc(x.slice(pos+2))+'</strong></span>':'<span class="draws-extra-item">'+drawsEsc(x)+'</span>'}).join('')+'</div>':'')+detail+'</article>';
+ return '<article class="draws-card" data-game="'+code+'">'+heading+(balls?'<div class="draws-balls">'+balls+'</div>':'<p class="notice">Combinación no disponible.</p>')+(extras.length?'<div class="draws-extra">'+extras.map(x=>{const pos=x.indexOf(': ');return pos>=0?'<span class="draws-extra-item">'+drawsEsc(x.slice(0,pos))+': <strong>'+drawsEsc(x.slice(pos+2))+'</strong></span>':'<span class="draws-extra-item">'+drawsEsc(x)+'</span>'}).join('')+'</div>':'')+detail+drawsPrizeDetails(code,date,dates,item)+'</article>';
 }
 function drawsLNACLatest(){
  const date=Object.keys(LNAC_DRAWS_066).sort().reverse()[0],d=LNAC_DRAWS_066[date];
@@ -4969,7 +5015,14 @@ function drawsLNACLatest(){
 }
 function renderLatestDraws(){
  const list=document.getElementById('drawsLatestList');if(!list)return;
+ const prior=new Map([...list.querySelectorAll('.draws-card[data-game] .draws-prizes[open]')].map(panel=>[panel.closest('.draws-card').dataset.game,{date:panel.querySelector('.draws-prize-date')?.value,extras:[...panel.querySelectorAll('.draws-prize-extra[open]')].map(x=>x.dataset.product)}]));
  list.innerHTML=DRAWS_LATEST_GAMES.map(([code,name])=>drawsLatestCard(code,name)).join('')+drawsLNACLatest();
+ for(const panel of list.querySelectorAll('.draws-prizes')){
+  const code=panel.closest('.draws-card').dataset.game,catalog=OFFICIAL_DRAWS_UI[code]||{},dates=drawsOfficialDates(code,catalog),select=panel.querySelector('.draws-prize-date'),content=panel.querySelector('.draws-prize-content'),saved=prior.get(code);
+  const change=()=>{const date=select?.value;if(dates.includes(date))content.innerHTML=drawsPrizeContent(code,date,catalog[date]);};
+  if(select){select.addEventListener('change',change);if(saved?.date&&dates.includes(saved.date)){select.value=saved.date;change();}}
+  if(saved){panel.open=true;for(const extra of panel.querySelectorAll('.draws-prize-extra'))extra.open=saved.extras.includes(extra.dataset.product);}
+ }
  const status=document.getElementById('drawsStatus');if(status)status.textContent=officialUiState;
 }
 
