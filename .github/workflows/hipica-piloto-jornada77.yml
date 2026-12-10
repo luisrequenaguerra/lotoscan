@@ -21,7 +21,7 @@ concurrency:
 jobs:
   ensayo:
     if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || startsWith(github.event.workflow_run.created_at, '2026-12-13') || startsWith(github.event.workflow_run.created_at, '2026-12-14') || startsWith(github.event.workflow_run.created_at, '2026-12-15'))
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v5
@@ -50,7 +50,6 @@ jobs:
         working-directory: candidate
         run: sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_evidencia_hipica.py' -v
       - name: Recover most recent successful contrast (GitHub artifacts only)
-        if: github.event_name != 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -58,12 +57,19 @@ jobs:
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/hipica-piloto-jornada77.yml/runs?status=success&per_page=30" --jq '.workflow_runs[].id' | head -n 10 > "$RUNNER_TEMP/hipica-prior-runs.txt" || true
           while read -r run; do
             [ "$run" = "$GITHUB_RUN_ID" ] && continue
-            rm -f "$RUNNER_TEMP/hipica-prior/report.json"
+            rm -f "$RUNNER_TEMP/hipica-prior/report.json" "$RUNNER_TEMP/hipica-prior/hipica-cola-sombra.json"
             if gh run download "$run" -R "$GITHUB_REPOSITORY" -n hipica-piloto-jornada77 -D "$RUNNER_TEMP/hipica-prior" >/dev/null 2>&1 && python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(not (d.get("state") in ("shadow_evidence_validated","already_contrasted") and d.get("races")==[1,2,3,4,5]))' "$RUNNER_TEMP/hipica-prior/report.json"; then
               break
             fi
-            rm -f "$RUNNER_TEMP/hipica-prior/report.json"
+            rm -f "$RUNNER_TEMP/hipica-prior/report.json" "$RUNNER_TEMP/hipica-prior/hipica-cola-sombra.json"
           done < "$RUNNER_TEMP/hipica-prior-runs.txt"
+      - name: Prepare PDF fallback for the actual meeting
+        if: github.event_name != 'push'
+        run: |
+          if ! command -v pdftotext >/dev/null; then
+            sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends poppler-utils
+          fi
+          command -v pdftotext
       - name: Plan or contrast actual results already in main
         env:
           EVENT: ${{ github.event_name }}
