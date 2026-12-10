@@ -996,5 +996,22 @@ class HipicaPilotTests(unittest.TestCase):
             self.assertFalse(r["results_published"])
             self.assertEqual(q["2026-12-08"]["status"],"awaiting_program")
 
+
+    def test_pilot_recovery_windows(self):
+        from hipica_pilot import live_window
+        for stamp in ("2026-12-13T16:43:00+01:00","2026-12-13T19:37:00+01:00","2026-12-13T23:43:00+01:00","2026-12-14T08:43:00+01:00","2026-12-15T10:43:00+01:00"):
+            self.assertTrue(live_window(dt.datetime.fromisoformat(stamp)),stamp)
+        for stamp in ("2026-12-12T20:43:00+01:00","2026-12-13T08:43:00+01:00","2026-12-14T12:43:00+01:00","2026-12-14T00:10:00+01:00","2026-12-16T20:43:00+01:00","2027-12-13T20:43:00+01:00"):
+            self.assertFalse(live_window(dt.datetime.fromisoformat(stamp)),stamp)
+
+    def test_fingerprint_changes_with_results_and_archive(self):
+        from hipica_pilot import fingerprint,TARGET
+        games={"QUPL":{TARGET:{"result":{"races":[1,2,3,4,5]}}},"LOTU":{}}
+        original=fingerprint(games,{})
+        self.assertNotEqual(original,fingerprint(games,{"final":{"4":{"withdrawn":[7]}}}))
+        games["QUPL"][TARGET]["result"]["races"][4]=6
+        self.assertNotEqual(original,fingerprint(games,{}))
+        self.assertEqual(fingerprint(games,{}),fingerprint({"LOTU":{},"QUPL":games["QUPL"]},{}))
+
 if __name__=="__main__":
     unittest.main()
