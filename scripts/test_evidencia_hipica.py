@@ -950,5 +950,32 @@ class PinedaPageBindingTests(unittest.TestCase):
             self.assertEqual(q2[date]["documentary_candidate"]["races"],[1,2,3,4,5])
             self.assertFalse(q2[date]["documentary_candidate"]["certified_for_prizes"])
 
+
+class SELAERealProgramTests(unittest.TestCase):
+    def setUp(self):
+        # Structural regression from the actual 13 December program text:
+        # graphical logos are absent and some race headings follow rows.
+        table="Nº CABALLO EDAD KG JINETE CUADRA ENTRENADOR CAJÓN Ult. Actuaciones"
+        self.text="PROGRAMA DE CARRERAS\n13 de diciembre de 2026\nGran Hipódromo de Andalucía\n1ª CARRERA Premio Dos Hermanas al día\n"+table+"\n"
+        for i in range(2,6):
+            self.text+=f"10 EJEMPLO (IRE) {i}ª CARRERA Premio Ejemplo\n{table}\n"
+        self.text+="SUBDIRECCIÓN DE COMUNICACIÓN\n"
+    def test_graphical_logos_and_header_only_venue(self):
+        from hipica_discovery import route_program
+        result=route_program(self.text.replace("Premio Ejemplo","Premio Pineda"),"2026-12-13")
+        self.assertEqual(result["venue"],"gha")
+        self.assertEqual(result["sources"],["jce","gha_pdf"])
+        self.assertFalse(result["result_certified"])
+    def test_missing_table_duplicate_race_wrong_date_or_ambiguous_venue(self):
+        from hipica_discovery import route_program
+        for bad in (self.text.replace("Nº CABALLO","Nº POTRO",1),
+                    self.text.replace("3ª CARRERA","2ª CARRERA"),
+                    self.text.replace("13 de diciembre","12 de diciembre"),
+                    self.text.replace("Gran Hipódromo de Andalucía","Gran Hipódromo de Andalucía y Pineda"),
+                    self.text.replace("SUBDIRECCIÓN DE COMUNICACIÓN",""),
+                    "\n".join(self.text.splitlines()[:3])):
+            with self.subTest(bad=bad[:100]),self.assertRaises(ValueError):
+                route_program(bad,"2026-12-13")
+
 if __name__=="__main__":
     unittest.main()
