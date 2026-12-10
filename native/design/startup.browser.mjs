@@ -24,6 +24,14 @@ try{
  const base='http://127.0.0.1:'+server.address().port;
  for(const reducedMotion of ['no-preference','reduce']){
   const page=await browser.newPage({viewport:{width:414,height:896},deviceScaleFactor:2,reducedMotion});
+  // Browser-only stand-in for the actual native bridge. Native builds never
+  // contain this adapter. Simulate durable files across reloads.
+  await page.addInitScript(()=>{
+   window.Capacitor={isNativePlatform:()=>true,isPluginAvailable:n=>n==='Filesystem',Plugins:{Filesystem:{
+    async readFile({path,directory}){if(directory!=='LIBRARY_NO_CLOUD')throw Error('directory');const data=sessionStorage.getItem('mock-native:'+path);if(data===null)throw {code:'OS-PLUG-FILE-0008'};return {data};},
+    async writeFile({path,directory,data}){if(directory!=='LIBRARY_NO_CLOUD')throw Error('directory');if(sessionStorage.getItem('mock-native-fail')==='yes')throw Error('test failure');sessionStorage.setItem('mock-native:'+path,data);}
+   }}};
+  });
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   // No result service or other external dependency is available.
   await page.route('**/*',r=>r.request().url().startsWith(base+'/')?r.continue():r.abort());
@@ -42,6 +50,27 @@ try{
    });
    assert.deepEqual(await styles(page),await styles(reference),'Native interior must match the current production UI');
   }finally{await reference.close();}
+  if(reducedMotion==='no-preference'){
+   const backup={format:'lotoscan-backup',version:1,storageKey:'lotoscan_tickets_v010',tickets:[{id:'native-test',game:'bonoloto',date:'2026-12-10',number:'1 2 3 4 5 6'}]};
+   page.on('dialog',d=>d.accept());
+   await page.locator('#appNav button[data-screen="appWallet"]').click();
+   await page.locator('#appImportFile').setInputFiles({name:'test.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});
+   await page.waitForFunction(()=>sessionStorage.getItem('mock-native:lotoscan-wallet-a.json')!==null);
+   await page.waitForFunction(()=>document.querySelector('#allTickets')?.textContent.includes('Bonoloto'));
+   await page.reload();
+   await page.locator('#nativeLaunch').waitFor({state:'detached',timeout:3000});
+   await page.locator('#appNav button[data-screen="appWallet"]').click();
+   await page.waitForFunction(()=>document.querySelector('#allTickets')?.textContent.includes('Bonoloto'));
+   assert.equal(await page.evaluate(()=>localStorage.getItem('lotoscan_integration_wallet_v1')),null);
+   const old=await page.evaluate(()=>sessionStorage.getItem('mock-native:lotoscan-wallet-a.json'));
+   await page.evaluate(()=>sessionStorage.setItem('mock-native-fail','yes'));
+   backup.tickets.push({id:'failed-test',game:'euromillones',date:'2026-12-08',number:'1 2 3 4 5'});
+   await page.locator('#appImportFile').setInputFiles({name:'test.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});
+   await page.waitForTimeout(500);
+   assert.equal(await page.evaluate(()=>sessionStorage.getItem('mock-native:lotoscan-wallet-a.json')),old);
+   assert.equal(await page.evaluate(()=>sessionStorage.getItem('mock-native:lotoscan-wallet-b.json')),null);
+   await page.locator('#appNav button[data-screen="appHome"]').click();
+  }
   assert.deepEqual(errors,[]);
   await page.screenshot({path:'home-'+(process.env.BROWSER||'chromium')+'-'+reducedMotion+'.png'});
   await page.close();

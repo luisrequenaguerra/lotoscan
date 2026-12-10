@@ -12,6 +12,9 @@ assert.match(shell,/dataset\.lotoscanNative!=='true'&&'serviceWorker' in navigat
 assert.match(html,/Permite el acceso a la cámara en los ajustes de LotoScan/);
 assert.match(html,/getUserMedia\(\{video:\{facingMode:\{ideal:'environment'\},width:\{ideal:1920\},height:\{ideal:1080\}\},audio:false\}\)/);
 assert.match(html,/visibilitychange',\(\)=>\{if\(document\.hidden\)\{scanSequence\+\+;stopPreviewCamera\(\)/);
+assert.match(shell,/createNativeWalletSession\(globalThis\.Capacitor,W\)/);
+assert.doesNotMatch(shell,/W\.(?:read|write)\(localStorage/);
+assert.match(shell,/LIBRARY_NO_CLOUD/);
 new Function(shell);
 for(const script of html.matchAll(/<script>([\s\S]*?)<\/script>/g))new Function(script[1]);
 for(const name of ['wallet-v1.js','wallet-service.js','prize-engine.js','game-selector-colors.css']){
