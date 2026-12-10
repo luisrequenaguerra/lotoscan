@@ -1,0 +1,44 @@
+name: LotoScan - Validar programa real cacheado
+on:
+  push:
+    branches: ['integracion/hipica-descubrimiento-20261209']
+    paths: ['.github/workflows/validar-programa-hipica-cache.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: hipica-prueba-real
+          run-id: 48587389361
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/hipica-programa
+      - name: Validate real cached text with no network
+        run: |
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_evidencia_hipica.py' -v
+          PYTHONPATH=scripts sudo --preserve-env=PYTHONPATH,RUNNER_TEMP unshare --net -- python3 -B - <<'PY'
+          import json,os
+          from pathlib import Path
+          from hipica_discovery import route_program
+          from hipica_queue import identify_program,refresh
+          from actualizar_evidencia_hipica import HISTORY,OUT
+          root=Path(os.environ["RUNNER_TEMP"])/"hipica-programa"
+          report=json.loads((root/"report.json").read_text())
+          assert report["state"]=="program_extracted" and report["control_only"] and not report["results_published"]
+          assert report["events"][-1]["sha256"]=="4f6615e5ae3d2126eda5993dc6cd4d1deb66a8ceeb3e8c3ebd51dee78f9634f2"
+          text=(root/"program-2026-12-13-cover.txt").read_text()
+          date="2026-12-13"
+          result=route_program(text,date)
+          assert result["venue"]=="gha" and result["sources"]==["jce","gha_pdf"]
+          queue=refresh({}, {date:{"jornada":77,"status":"provisional"}},json.loads(HISTORY.read_text())["games"],json.loads(OUT.read_text()),"2026-12-10",date)
+          queue=identify_program(queue,date,text)
+          assert queue[date]["status"]=="scheduled" and queue[date]["route"]==result
+          print("REAL_PROGRAM_CACHE",json.dumps({"route":result,"queue":queue[date],"new_selae_requests":0,"results_published":False},ensure_ascii=False))
+          PY
