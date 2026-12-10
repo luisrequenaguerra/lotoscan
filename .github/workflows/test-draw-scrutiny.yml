@@ -1,0 +1,20 @@
+name: Validar escrutinio de sorteos
+on:
+  push:
+    branches: ['mejora/escrutinio-sorteos-20261210']
+  pull_request:
+    branches: [main]
+    paths: ['index.html','integracion-app/index.html','tests/test_draw_scrutiny.js']
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: node tests/test_draw_scrutiny.js
+      - run: node scripts/test_hipica_sin_espera.js
+      - run: python3 tests/test_public_bundle.py -v
