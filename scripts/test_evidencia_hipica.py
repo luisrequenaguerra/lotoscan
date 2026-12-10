@@ -977,5 +977,24 @@ class SELAERealProgramTests(unittest.TestCase):
             with self.subTest(bad=bad[:100]),self.assertRaises(ValueError):
                 route_program(bad,"2026-12-13")
 
+
+class HipicaPilotTests(unittest.TestCase):
+    def test_planner_uses_real_calendar_and_never_fetches_without_official_draw(self):
+        from hipica_pilot import run,TZ
+        from hipica_discovery import parse_calendar_rows
+        from pathlib import Path
+        calendar=parse_calendar_rows((Path(__file__).parent/"fixtures/hipica-calendar-2026-reference.txt").read_text(),2026)
+        program="PROGRAMA DE CARRERAS\n13 de diciembre de 2026\nGran Hipódromo de Andalucía\nLOTOTURF QUÍNTUPLE PLUS"
+        def forbidden(url):
+            raise AssertionError("no fetch before official draw")
+        for live in (False,True):
+            q,r=run(ROOT,calendar,program,dt.datetime(2026,12,10,17,0,tzinfo=TZ),live=live,fetcher=forbidden)
+            self.assertEqual(q["2026-12-13"]["route"]["venue"],"gha")
+            self.assertEqual(q["2026-12-13"]["status"],"scheduled")
+            self.assertEqual(r["state"],"awaiting_official_history")
+            self.assertEqual(r["selae_requests"],0)
+            self.assertFalse(r["results_published"])
+            self.assertEqual(q["2026-12-08"]["status"],"awaiting_program")
+
 if __name__=="__main__":
     unittest.main()
