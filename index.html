@@ -5121,9 +5121,11 @@ function drawsPrizeContent(code,date,item){
  const title='Escrutinio del '+date.split('-').reverse().join('/');
  const main=drawsPrizeTable(rows.filter(p=>p.product===code),international,title);
  const extras=({LAPR:[['JOKER','Premios Joker']],EMIL:[['EL_MILLON','El Millón']],LAQU:[['ELIGE8','Elige8']]})[code]||[];
+ const visibleProducts=new Set([code,...extras.map(([product])=>product)]);
+ const missing=rows.some(p=>visibleProducts.has(p.product)&&(typeof p.category_label!=='string'||drawsPrizeValue(p.winners)==='—'||drawsPrizeValue(p.amount_eur,true)==='—'||(international&&p.product===code&&drawsPrizeValue(p.winners_europe)==='—')));
  return main+(international?'<p class="draws-prize-note">ES: España · EU: total europeo (incluye España).</p>':'')+(code==='EDMS'?'<p class="draws-prize-note">Importes oficiales publicados. Las categorías superiores pueden corresponder a premios periódicos, no a un pago único.</p>':'')+extras.map(([product,name])=>{
   const selected=rows.filter(p=>p.product===product);return selected.length?'<details class="draws-prize-extra" data-product="'+product+'"><summary>'+name+'</summary>'+drawsPrizeTable(selected,false,name)+'</details>':'';
- }).join('')+'<p class="draws-prize-note">Fuente: SELAE · Premio por apuesta acertante. —: dato no disponible.</p>';
+ }).join('')+'<p class="draws-prize-note">Fuente: SELAE · Premio por apuesta acertante.'+(missing?' —: dato no disponible.':'')+'</p>';
 }
 function drawsPrizeDetails(code,date,dates,item){
  return '<details class="draws-prizes"><summary>Escrutinio y premios</summary><div class="draws-prize-body">'+(dates.length>1?'<label class="draws-prize-date-label">Consultar sorteo<select class="draws-prize-date" aria-label="Fecha del escrutinio">'+dates.map(d=>'<option value="'+drawsEsc(d)+'"'+(d===date?' selected':'')+'>'+drawsEsc(d.split('-').reverse().join('/'))+'</option>').join('')+'</select></label>':'')+'<div class="draws-prize-content">'+drawsPrizeContent(code,date,item)+'</div></div></details>';

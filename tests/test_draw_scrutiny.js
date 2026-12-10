@@ -24,6 +24,17 @@ for(const path of ['index.html','integracion-app/index.html']){
  assert.equal(context.drawsPrizeValue('-1'),'—');
  const hostile=context.drawsPrizeContent('BONO','2026-12-09',{prizes:[{product:'BONO',category_label:'<img onerror=alert(1)>',winners:null,amount_eur:'<script>'}]});
  assert(!hostile.includes('<img'));assert(!hostile.includes('<script>'));assert(hostile.includes('&lt;img'));
+ assert(!prim.includes('dato no disponible'),'Complete Primitiva and Joker should not display a missing-data legend');
+ assert(!em.includes('dato no disponible'),'El Millón does not require European winner count');
+ assert(hostile.includes('—: dato no disponible.'));
+ const prize={product:'BONO',category_label:'1ª',winners:'0',amount_eur:'0',winners_europe:null};
+ const legend=(code,prizes)=>context.drawsPrizeContent(code,'2026-12-09',{prizes}).includes('—: dato no disponible.');
+ assert(!legend('BONO',[prize]));
+ for(const field of ['category_label','winners','amount_eur'])assert(legend('BONO',[{...prize,[field]:null}]),field);
+ assert(legend('EMIL',[{...prize,product:'EMIL'}]));
+ assert(!legend('EMIL',[{...prize,product:'EMIL',winners_europe:'0'}, {...prize,product:'EL_MILLON'}]));
+ assert(legend('LAPR',[{...prize,product:'LAPR'},{...prize,product:'JOKER',winners:null}]));
+ assert(!legend('BONO',[prize,{...prize,product:'JOKER',amount_eur:null}]));
  const nat=JSON.parse(fs.readFileSync('resultados/lnac/1330509097.json'));context.LNAC_DRAWS_066={'2026-12-03':nat};context.lnacDrawName=()=>'';
  const n=context.drawsLNACLatest();assert(n.includes('Extracciones y reintegros'));assert(!n.includes('Escrutinio y premios'));
  console.log('OK '+path+': 9 games, archived draws, complements, international counts, missing values, safe HTML and unchanged LNAC');
