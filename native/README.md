@@ -9,7 +9,7 @@ Este directorio es independiente de la PWA publicada. El HTML y los motores se g
 - El bundle local no incluye históricos ni archivos de operación V2; consulta los JSON públicos de GitHub Pages por HTTPS. La caché de resultados existente permanece, pero queda por verificar CORS y persistencia real de WKWebView y Android WebView.
 - Los decodificadores QR y códigos de barras van empaquetados con sus licencias para no depender de CDN.
 - No se ejecuta service worker de la PWA en el bundle nativo. Las futuras versiones instalables se distribuirán mediante las tiendas.
-- Pendiente: proyectos nativos definitivos, permisos de cámara, zonas seguras, copia/recuperación nativa robusta, política de privacidad, AdMob y pruebas reales. La cartera PWA y la nativa tienen orígenes distintos; no migran automáticamente.
+- Pendiente: firma y distribución, zonas seguras en dispositivos físicos, exportación/importación física, política de privacidad, AdMob y pruebas reales. La cartera PWA y la nativa tienen orígenes distintos; no migran automáticamente.
 - No usar logotipos oficiales de terceros sin verificar autorización. Mantener los actuales.
 
 ## Fase 2: primeras compilaciones de comprobación
@@ -30,4 +30,28 @@ No considerar localStorage de WebView almacenamiento definitivo. Evaluar un alma
 
 ## Integración consolidada
 
-La animación de arranque aprobada y los recursos estáticos se aplican exclusivamente al lanzamiento. El diseño interior no cambia. Los permisos y los recursos del sistema se verifican conjuntamente después de cap sync. La validación en dispositivos físicos y la integración de la cartera persistente siguen pendientes. Los PR #156 y #164 son las propuestas precursoras de esta integración.
+La animación de arranque aprobada y los recursos estáticos se aplican exclusivamente al lanzamiento. El diseño interior no cambia. Los permisos y los recursos del sistema se verifican conjuntamente después de cap sync. La cartera persistente se integró en el PR #167. La validación en dispositivos físicos sigue pendiente. Los PR #156 y #164 son las propuestas precursoras de esta integración.
+
+## Preparación de pruebas físicas y distribución (2026-12-10)
+
+- CI: el trabajo iOS añade compilación Release para iphoneos/arm64 sin firma y verifica la plataforma, permisos y manifiesto de privacidad. No genera un IPA instalable ni sube nada a Apple. Mantiene la compilación de simulador. La validación de esta fase depende del resultado de CI.
+- Android: descargar el artefacto `lotoscan-android-debug` del workflow de compilación, extraer el APK e instalarlo en un Android de prueba. No distribuir públicamente el APK debug. La clave debug de un runner efímero puede cambiar entre ejecuciones; no desinstalar una app con datos para resolver un conflicto de firma. Exportar antes de actualizar y preparar una clave de prueba estable protegida antes de ensayar actualizaciones.
+- iOS: para una prueba gratuita hace falta un Mac con Xcode y una cuenta personal de Apple; la firma de Personal Team caduca periódicamente. Para distribución remota mediante TestFlight se requiere Apple Developer Program, registro del identificador, certificado/perfil de distribución, ficha de App Store Connect y carga firmada. No registrar ni cambiar el identificador provisional hasta decidir la identidad definitiva. No guardar claves, certificados, contraseñas ni perfiles en Git.
+- Referencias oficiales: https://developer.apple.com/help/account/basics/about-your-developer-account/ ; https://developer.apple.com/help/account/membership/program-enrollment/ ; https://developer.apple.com/testflight/ ; https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds .
+
+### Protocolo de aceptación en dispositivos (todos pendientes)
+
+Registrar dispositivo, SO, commit/versión, resultado esperado/obtenido y evidencia sin códigos de boletos personales.
+
+| Prueba | Criterio de aceptación |
+| --- | --- |
+| Instalación y arranque | Icono aprobado, animación breve sin retardo artificial, misma interfaz que PWA, áreas seguras correctas. |
+| Cámara | Autorizar, denegar, reabrir desde segundo plano, escanear y corregir boletos reales; entrada manual siempre accesible. |
+| Reconocimiento | QR, código de barras, imagen y OCR según juego; varias apuestas y abonos; resultados iguales a PWA con los mismos datos. |
+| Persistencia | Guardar, cerrar forzosamente, abrir, reiniciar teléfono y verificar todos los boletos. |
+| Copias | Exportar a ubicación elegida fuera de la app, importar en instalación de prueba separada, comprobar contenido, rechazar archivo inválido sin pérdida. |
+| Sin conexión | Inicio en modo avión, cartera disponible, escáner local, resultados en caché identificados; nunca afirmar un resultado sin datos suficientes. |
+| Actualización | Instalar versión posterior con mismo identificador y firma, conservar cartera y comprobar que la copia sigue siendo recuperable. |
+| Fallos | Sin permiso, fallo de escritura/lectura o red: no confirmar guardados inexistentes ni sustituir datos por cartera vacía. |
+
+No borrar la PWA ni la cartera de una instalación con datos sin verificar una exportación recuperable. No considerar ninguna prueba física aprobada por el mero éxito de CI.
