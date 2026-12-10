@@ -12,11 +12,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: a1956b3f58b22b188f2ef6df8b61e43826382d32
+          ref: 65f361cf11b28280b0ee6ed84d90536b2d4ac6df
           persist-credentials: false
       - run: sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_evidencia_hipica.py' -v
   prueba:
-    if: github.event_name == 'push' && github.run_attempt == 1
+    if: ${{ false }} # One-time diagnostic completed; do not make further HTTP requests
     needs: validar
     runs-on: ubuntu-latest
     timeout-minutes: 8
@@ -28,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: a1956b3f58b22b188f2ef6df8b61e43826382d32
+          ref: 65f361cf11b28280b0ee6ed84d90536b2d4ac6df
           path: candidate
           persist-credentials: false
       - uses: actions/checkout@v5
