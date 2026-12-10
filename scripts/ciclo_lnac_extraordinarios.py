@@ -6,7 +6,8 @@ from pathlib import Path
 from descubrir_calendario_lnac import discover,discover_incremental,MADRID
 from sondeo_lnac_extraordinarios import due,reconcile
 from integrar_extraordinario_lnac import process
-from actualizar_resultados_130 import BASE,fetch,write_json
+from actualizar_resultados_130 import BASE,write_json
+from transporte_lnac_compartido import fetch
 from auditar_historico_extraordinarios import audit
 
 def decode(raw):

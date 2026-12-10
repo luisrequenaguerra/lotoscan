@@ -1,0 +1,22 @@
+name: Validar presupuesto compartido LNAC
+on:
+  push:
+    branches: ['integracion/lnac-presupuesto-compartido']
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: V2 and LNAC shared budget offline
+        run: sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_sondeo_v2*.py' -v
+      - name: Existing LNAC schedule
+        run: sudo unshare --net -- python3 -B scripts/actualizar_lnac_ordinaria.py --self-test
+      - name: Check existing LNAC archive export
+        run: |
+          sudo unshare --net -- python3 -B scripts/exportar_lnac_ordinaria.py
+          git diff --exit-code

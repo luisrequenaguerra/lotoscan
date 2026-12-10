@@ -1,6 +1,7 @@
 """Consulta anual LNAC 108. Resultado completo o pendiente; sin publicación."""
 import json,re,time
-from actualizar_resultados_130 import BASE,fetch
+from actualizar_resultados_130 import BASE
+from transporte_lnac_compartido import fetch
 from normalizar_lnac_108 import normalize
 from motor_navidad_108 import calculate
 from consultar_navidad_119 import premios_mayores
