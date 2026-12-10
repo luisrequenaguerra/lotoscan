@@ -30,4 +30,5 @@ jobs:
       - run: npm test
       - run: npm run add:android
       - run: npx cap sync android
+      - run: python3 scripts/configure_platform.py android --check
       - run: test -f android/app/src/main/assets/public/index.html

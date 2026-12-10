@@ -28,7 +28,17 @@ jobs:
           java-version: '21'
       - run: npm install --no-audit --no-fund --fetch-retries=1 --fetch-timeout=60000
       - run: npm run build && npm test
+      - run: python3 scripts/test_configure_platform.py -v
       - run: npm run add:android && npx cap sync android
+      - run: python3 scripts/configure_platform.py android --check
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow==12.0.0
+      - run: python design/configure-artwork.py android
+      - run: python design/configure-artwork.py android --check
+      - run: python storage/configure-privacy.py android
+      - run: python storage/configure-privacy.py android --check
       - name: Build debug APK
         working-directory: native/android
         run: ./gradlew --no-daemon assembleDebug
@@ -58,7 +68,17 @@ jobs:
       - run: xcodebuild -version
       - run: npm install --no-audit --no-fund --fetch-retries=1 --fetch-timeout=60000
       - run: npm run build && npm test
+      - run: python3 scripts/test_configure_platform.py -v
       - run: npm run add:ios && npx cap sync ios
+      - run: python3 scripts/configure_platform.py ios --check
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow==12.0.0
+      - run: python design/configure-artwork.py ios
+      - run: python design/configure-artwork.py ios --check
+      - run: python storage/configure-privacy.py ios
+      - run: python storage/configure-privacy.py ios --check
       - name: Build simulator app without signing
         run: |
           xcodebuild -project ios/App/App.xcodeproj -scheme App \
@@ -69,3 +89,5 @@ jobs:
         run: |
           test -d build-ios/Build/Products/Debug-iphonesimulator/App.app
           test -s build-ios/Build/Products/Debug-iphonesimulator/App.app/App
+          python3 scripts/configure_platform.py ios --check --file build-ios/Build/Products/Debug-iphonesimulator/App.app/Info.plist
+          test -s build-ios/Build/Products/Debug-iphonesimulator/App.app/PrivacyInfo.xcprivacy
