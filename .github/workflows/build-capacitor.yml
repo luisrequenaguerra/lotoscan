@@ -54,7 +54,7 @@ jobs:
           retention-days: 7
   ios-simulator:
     runs-on: macos-26
-    timeout-minutes: 35
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: native
@@ -91,3 +91,20 @@ jobs:
           test -s build-ios/Build/Products/Debug-iphonesimulator/App.app/App
           python3 scripts/configure_platform.py ios --check --file build-ios/Build/Products/Debug-iphonesimulator/App.app/Info.plist
           test -s build-ios/Build/Products/Debug-iphonesimulator/App.app/PrivacyInfo.xcprivacy
+      - name: Build unsigned iPhone device app (not installable)
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App \
+            -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$PWD/build-ios-device" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Verify iPhone device binary and metadata
+        run: |
+          app=build-ios-device/Build/Products/Release-iphoneos/App.app
+          test -s "$app/App"
+          xcrun lipo -verify_arch arm64 "$app/App"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleSupportedPlatforms:0' "$app/Info.plist")" = iPhoneOS
+          python3 scripts/configure_platform.py ios --check --file "$app/Info.plist"
+          test -s "$app/PrivacyInfo.xcprivacy"
+          /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$app/Info.plist"
+          echo "Unsigned device build verified; signing and physical testing remain pending."
