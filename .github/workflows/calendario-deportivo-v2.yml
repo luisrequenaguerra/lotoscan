@@ -1,8 +1,14 @@
 name: LotoScan - Calendario deportivo V2
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/calendario-deportivo-v2.yml']
+  workflow_dispatch:
   schedule:
     # Madrid 11:00–13:30, both offsets; local guard and daily per-draw cap.
     - cron: '27 9-12 * * *'
+    # Additional recovery slot inside the existing local maintenance window.
+    - cron: '57 10 * * *'
 permissions:
   contents: write
 env:
@@ -11,8 +17,20 @@ concurrency:
   group: lotoscan-historico-oficial
   cancel-in-progress: false
 jobs:
+  validar:
+    if: github.event_name == 'push'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Validate calendar and protected transport offline
+        run: sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_sondeo_v2_calendario_deportivo.py' -v
   mantener:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -23,7 +41,7 @@ jobs:
         run: /usr/bin/python3 -c 'import sys; print(sys.version); assert sys.version_info[:3] == (3, 14, 4)'
       - name: Prepare OCR dependencies
         run: |
-          command -v tesseract || (sudo apt-get update -qq && sudo apt-get install -y tesseract-ocr tesseract-ocr-eng)
+          command -v tesseract || (sudo apt-get -o Acquire::Retries=2 update -qq && sudo apt-get -o Acquire::Retries=2 install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng)
           tesseract --list-langs | grep -Fx eng
           /usr/bin/python3 -m venv "$RUNNER_TEMP/ocr"
           "$RUNNER_TEMP/ocr/bin/python" -m pip install pymupdf numpy pillow
