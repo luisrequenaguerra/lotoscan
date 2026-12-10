@@ -3582,6 +3582,7 @@ function hipicaRaceSource(url,date){
  return /^https:\/\/www\.hipodromodelazarzuela\.es\/carreras\/carrera\/[0-9]+\/[0-9]{8}$/.test(url)&&url.endsWith('/'+d)
  ||url==='https://jockey-club.es/datos-de-jornada/?date='+d+'&id=2'
  ||url==='https://jockey-club.es/datos-de-jornada/?date='+d+'&id=1'
+ ||date==='2026-12-08'&&url==='https://jockey-club.es/datos-de-jornada/?date='+d+'&id=6'
  ||date==='2026-11-12'&&/^https:\/\/federaciobaleardetrot\.com\/verCarrera\.php\?idCarrera=156(?:467|468|469|470|471)&idTipo=3$/.test(url);
 }
 function hipicaSource(url){return typeof url==='string'&&/^https:\/\/www\.loteriasyapuestas\.es\/f\/loterias\/documentos\/[A-Za-z0-9_%./-]+\.pdf$/.test(url)&&!url.includes('..');}
@@ -3600,6 +3601,19 @@ function hipicaRaceRecord(date,race,archive=HIPICA_DOCUMENTS){
   if(final.status!=='final'||final.method!=='race'||!hipicaRaceSource(final.source,date)||!doc.sources.some(x=>x.kind==='race_result'&&x.url===final.source&&x.races?.includes(race))||!LotoScanRules.dateOf(final.confirmed)||final.confirmed<date||!hipicaDorsals(final.participants,max)||!hipicaDorsals(final.winners,max)||final.winners.some(n=>!final.participants.includes(n))||program&&final.participants.some(n=>!program.includes(n))||withdrawn.some(n=>final.participants.includes(n)))return null;
   if(!Array.isArray(final.withdrawn)||new Set(final.withdrawn).size!==final.withdrawn.length||final.withdrawn.some(n=>!Number.isInteger(n)||n<1||n>max||final.participants.includes(n))||withdrawn.some(n=>!final.withdrawn.includes(n))||!hipicaDorsals(final.order,max)||!Array.isArray(final.unclassified??[])||new Set(final.unclassified??[]).size!==(final.unclassified??[]).length||(final.unclassified??[]).some(n=>!final.participants.includes(n)||final.order.includes(n))||final.order.length+(final.unclassified??[]).length!==final.participants.length||final.order.some(n=>!final.participants.includes(n))||final.winners.length!==1||final.winners[0]!==final.order[0]||race===5&&(!hipicaDorsals(final.second,max)||final.second.length!==1||final.second[0]!==final.order[1]))return null;
   if(program&&program.some(n=>!final.participants.includes(n)&&!final.withdrawn.includes(n)))return null;
+  // Preserve explicit dead heats without treating tied third-place runners
+  // as separate official ranks. This engine still refuses winning/second
+  // place ties until the separate prize rules have been validated.
+  if(final.rank_groups!==undefined){
+   if(!Array.isArray(final.rank_groups)||!final.rank_groups.length)return null;
+   let rank=1;const order=[];
+   for(const g of final.rank_groups){
+    if(!g||g.rank!==rank||!hipicaDorsals(g.dorsals,max)||rank<=2&&g.dorsals.length!==1)return null;
+    order.push(...g.dorsals);rank+=g.dorsals.length;
+   }
+   if(order.length!==final.order.length||order.some((n,i)=>n!==final.order[i]))return null;
+   if(!hipicaDorsals(final.second,max)||final.second.length!==1||final.second[0]!==order[1])return null;
+  }else if(date==='2026-12-08')return null;
  }
  return {date,race,jornada:doc.jornada,program,withdrawn:final?final.withdrawn:withdrawn,notices,final,sources:doc.sources};
 }
