@@ -815,9 +815,9 @@
         "fixed_calendar",
         "observed_response"
       ],
-      "status": "incomplete",
-      "last_attempt": "2026-12-10T20:22:42.327700+01:00",
-      "http_attempts": 1,
+      "status": "temporary_error",
+      "last_attempt": "2026-12-10T21:51:49.546936+01:00",
+      "http_attempts": 2,
       "observed_id": "1331204148",
       "game": "LAPR",
       "date": "2026-12-10"
