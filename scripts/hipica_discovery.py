@@ -84,14 +84,33 @@ def parse_calendar_rows(text, year):
     return rows
 
 def route_program(text, expected_date):
-    """Use a dated common SELAE race program cover, not the calendar alone."""
+    """Recognize the dated SELAE program, including image-only game logos.
+
+    The caller must acquire the program from an advertised official link
+    or a verified cache. Never infer the venue from race/horse names.
+    """
     day = dt.date.fromisoformat(expected_date)
-    header = normalized("\n".join(text.splitlines()[:30]))
+    if not isinstance(text,str) or not text.strip() or len(text)>200_000:
+        raise ValueError("invalid program text")
+    body = normalized(text)
+    first_race = re.search(r"\b1(?:a|o|°)\s+carrera\b",body)
+    # The true cover identifies venue/date before the first race. Avoid
+    # matching venues mentioned in race titles, names or historic form.
+    header = body[:first_race.start()] if first_race else normalized("\n".join(text.splitlines()[:30]))
+    if len(header)>2000:
+        raise ValueError("program header too long")
     stamp = str(day.day) + " de " + MONTHS[day.month-1] + " de " + str(day.year)
     if "programa de carreras" not in header or not re.search(r"\b0?" + stamp + r"\b", header):
         raise ValueError("program/date absent")
-    if "lototurf" not in header.replace("loto turf", "lototurf") or "quintuple plus" not in header:
-        raise ValueError("common SELAE program absent")
+    explicit_games = "lototurf" in header.replace("loto turf", "lototurf") and "quintuple plus" in header
+    if not explicit_games:
+        # Real PDF 13-12-2026: the game logos are graphical, not text.
+        # Require the exact five race headings, five roster table headers
+        # and the official communication footer; a title alone is insufficient.
+        races = re.findall(r"\b([1-9]\d?)(?:a|o|°)\s+carrera\b",body)
+        tables = re.findall(r"\bno\s+caballo\s+edad\s+kg\s+jinete\s+cuadra\s+(?:entrenador|preparador)\s+cajon\b",body)
+        if races != ["1","2","3","4","5"] or len(tables)!=5 or not re.search(r"\bsubdireccion de comunicacion\b",body):
+            raise ValueError("common SELAE program absent")
     candidates = set()
     for name, route in VENUES.items():
         if re.search(r"\b" + re.escape(name) + r"\b", header):
