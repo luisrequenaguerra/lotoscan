@@ -7,6 +7,7 @@ can certify a ticket. The date restriction is intentional for the pilot.
 import argparse
 import datetime as dt
 import json
+import hashlib
 import time
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -34,7 +35,23 @@ def load_cache(calendar_dir,program_dir):
     route_program(program,TARGET)
     return calendar,program
 
-def run(root,calendar,program,now,live=False,fetcher=fetch):
+def live_window(now):
+    now=now.astimezone(TZ)
+    day=now.date()
+    return (dt.date(2026,12,13)<=day<=dt.date(2026,12,15)
+            and (dt.time(8)<=now.time()<dt.time(11) and day>dt.date(2026,12,13)
+                 or dt.time(15)<=now.time()<dt.time(18,30)
+                 or dt.time(19)<=now.time()<dt.time(23,55)))
+
+def fingerprint(games,baseline):
+    # Reuse a successful contrast only for the same official results AND
+    # published evidence snapshot. A new withdrawal or result reopens it.
+    raw=json.dumps({"QUPL":games["QUPL"].get(TARGET),
+                    "LOTU":games["LOTU"].get(TARGET),"evidence":baseline},
+                   sort_keys=True,ensure_ascii=False,separators=(",",":")).encode()
+    return hashlib.sha256(raw).hexdigest()
+
+def run(root,calendar,program,now,live=False,fetcher=fetch,prior=None):
     root=Path(root)
     games=json.loads((root/"resultados/selae-interfaz.json").read_text())["games"]
     archive=json.loads((root/"resultados/hipica-complementaria.json").read_text())
@@ -49,6 +66,13 @@ def run(root,calendar,program,now,live=False,fetcher=fetch):
     report={"date":now.isoformat(),"target":TARGET,"route":route,
             "mode":"live_shadow" if live else "offline_plan","results_published":False,
             "selae_requests":0,"events":[],"production_has_evidence":bool(baseline)}
+    report["input_sha256"]=fingerprint(games,baseline)
+    # A previous matching, successful independent contrast stops repeated
+    # venue requests; the official archive remains the source of truth.
+    if live and isinstance(prior,dict) and prior.get("state") in ("shadow_evidence_validated","already_contrasted") and prior.get("input_sha256")==report["input_sha256"] and prior.get("target")==TARGET and prior.get("results_published") is False and prior.get("races")==[1,2,3,4,5]:
+        report.update(state="already_contrasted",races=prior["races"],
+                      comparison=prior.get("comparison"),sources=prior.get("sources",[]))
+        return refresh(queue,calendar,games,archive,now.date().isoformat(),"2026-12-06"),report
     # Network only when a verified SELAE draw is already in main.
     if not live or not wanted_races(games,TARGET):
         report["state"]="awaiting_official_history" if not wanted_races(games,TARGET) else "offline_plan"
@@ -98,14 +122,19 @@ def main():
     p.add_argument("--program",required=True,type=Path)
     p.add_argument("--output",required=True,type=Path)
     p.add_argument("--live",action="store_true")
+    p.add_argument("--prior",type=Path)
     args=p.parse_args()
     now=dt.datetime.now(TZ)
-    # Only the intended trial dates and afternoon window; no night polling.
-    if args.live and not(dt.date(2026,12,13)<=now.date()<=dt.date(2026,12,15) and dt.time(15)<=now.time()<dt.time(18,30)):
+    # Short, date-limited recovery windows; no SELAE polling at any hour.
+    if args.live and not live_window(now):
         print("HIPICA_PILOT",json.dumps({"state":"outside_trial_window","date":now.isoformat(),"selae_requests":0}))
         return
     calendar,program=load_cache(args.calendar,args.program)
-    queue,report=run(args.root,calendar,program,now,args.live)
+    prior=None
+    if args.prior and args.prior.exists():
+        try:prior=json.loads(args.prior.read_text())
+        except (ValueError,OSError):pass
+    queue,report=run(args.root,calendar,program,now,args.live,prior=prior)
     args.output.mkdir(parents=True,exist_ok=True)
     save(args.output/"hipica-cola-sombra.json",queue)
     (args.output/"report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n")
