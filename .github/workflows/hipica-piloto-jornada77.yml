@@ -55,6 +55,7 @@ jobs:
           else
             python3 -B candidate/scripts/hipica_pilot.py "${args[@]}" --live
           fi
+          if [ -d "$RUNNER_TEMP/hipica-pilot" ]; then sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/hipica-pilot"; fi
           git -C production diff --exit-code
           test -z "$(git -C production status --porcelain)"
       - uses: actions/upload-artifact@v6
