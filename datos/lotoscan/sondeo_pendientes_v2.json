@@ -814,9 +814,9 @@
       "evidence": [
         "fixed_calendar"
       ],
-      "status": "pending",
-      "last_attempt": null,
-      "http_attempts": 0,
+      "status": "temporary_error",
+      "last_attempt": "2026-12-10T20:22:42.327700+01:00",
+      "http_attempts": 1,
       "game": "LAPR",
       "date": "2026-12-10"
     },
