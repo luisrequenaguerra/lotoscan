@@ -5032,7 +5032,7 @@ el('confirmSummary').onclick=async()=>{
 };
 for(const id of ['date','million','refund','price','primiJoker'])el(id).addEventListener('input',()=>{clearReview();refreshPriceHint();});render();
 </script><script>
-function createOriginalUI({getGames,getNational,open,begin,labels}){
+function createOriginalUI({getGames,getNational,getNationalDates=()=>[],requestNational=async()=>null,open,begin,labels}){
  let tickets=[],LNAC_DRAWS_066={},OFFICIAL_DRAWS_UI={},officialUiState='';
  const GAME_DEFS=Object.fromEntries(Object.entries(labels).map(([k,label])=>[k,{label}]));
  // A historic LOTU marker concerns C/R interpretation, not missing publication.
@@ -5132,7 +5132,7 @@ function drawsPrizeDetails(code,date,item){
 }
 function drawsDateControl(code,date,dates){
  if(dates.length<2)return '<span class="draws-date">'+(date?drawsEsc(date.split('-').reverse().join('/')):'Sin publicar')+'</span>';
- return '<select class="draws-date draws-card-date" aria-label="Fecha del sorteo de '+drawsEsc(DRAWS_LATEST_GAMES.find(([key])=>key===code)?.[1]||code)+'" data-latest="'+drawsEsc(dates[0])+'">'+dates.map(d=>'<option value="'+drawsEsc(d)+'"'+(d===date?' selected':'')+'>'+drawsEsc(d.split('-').reverse().join('/'))+'</option>').join('')+'</select>';
+ return '<select class="draws-date draws-card-date" aria-label="Fecha del sorteo de '+drawsEsc(code==='LNAC'?'Lotería Nacional':DRAWS_LATEST_GAMES.find(([key])=>key===code)?.[1]||code)+'" data-latest="'+drawsEsc(dates[0])+'">'+dates.map(d=>'<option value="'+drawsEsc(d)+'"'+(d===date?' selected':'')+'>'+drawsEsc(d.split('-').reverse().join('/'))+'</option>').join('')+'</select>';
 }
 function drawsLatestCard(code,name,selectedDate=null){
  const catalog=OFFICIAL_DRAWS_UI[code]||{};
@@ -5154,34 +5154,60 @@ function drawsLatestCard(code,name,selectedDate=null){
  const detail=matches.length?'<details class="draws-match-details"><summary>Ver '+matches.length+' partidos y marcadores</summary><div class="draws-matches">'+matches.map((m,i)=>'<div class="draws-match"><span>'+drawsEsc((i+1)+'. '+(m.local||'')+' – '+(m.visitante||''))+'</span><span><span class="draws-score">'+drawsEsc(m.marcador||'')+'</span> <span class="draws-pick">'+drawsEsc(m.signo||'')+'</span></span></div>').join('')+'</div></details>':'';
  return '<article class="draws-card" data-game="'+code+'">'+heading+(balls?'<div class="draws-balls">'+balls+'</div>':'<p class="notice">Combinación no disponible.</p>')+(extras.length?'<div class="draws-extra">'+extras.map(x=>{const pos=x.indexOf(': ');return pos>=0?'<span class="draws-extra-item">'+drawsEsc(x.slice(0,pos))+': <strong>'+drawsEsc(x.slice(pos+2))+'</strong></span>':'<span class="draws-extra-item">'+drawsEsc(x)+'</span>'}).join('')+'</div>':'')+detail+drawsPrizeDetails(code,date,item)+'</article>';
 }
-function drawsLNACLatest(){
- const date=Object.keys(LNAC_DRAWS_066).sort().reverse()[0],d=LNAC_DRAWS_066[date];
- if(!d)return '';
+function drawsNationalDates(){
+ return [...new Set(getNationalDates())].filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)).sort().reverse();
+}
+function drawsLNACLatest(selectedDate=null){
+ const dates=drawsNationalDates(),date=dates.includes(selectedDate)?selectedDate:dates[0],d=LNAC_DRAWS_066[date];
+ if(!date)return '';
+ const heading='<div class="draws-head"><span class="draws-name">'+gameIcon('loteria_nacional')+'<span>Lotería Nacional</span></span>'+drawsDateControl('LNAC',date,dates)+'</div>';
+ const start='<article class="draws-card" data-game="LNAC" data-date="'+drawsEsc(date)+'">'+heading;
+ const validPrize=x=>typeof x?.decimo==='string'&&/^\d{5}$/.test(x.decimo)&&Number.isSafeInteger(x.prize)&&x.prize>=0;
+ if(!d||String(d.fechaSorteo||'').slice(0,10)!==date||!validPrize(d.primerPremio)||!validPrize(d.segundoPremio))return start+'<p class="notice draws-national-status" role="status">Cargando resultados de este sorteo…</p></article>';
  const money=x=>new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(x/100);
  const groups=[['4 cifras','extraccionesDeCuatroCifras'],['3 cifras','extraccionesDeTresCifras'],['2 cifras','extraccionesDeDosCifras'],['Reintegros','reintegros']];
  if(d.modelDraw===112)groups.unshift(['5 cifras','extraccionesDeCincoCifras']);
  const prizeRow=(label,x,amount=x.prize)=>'<div class="lnac-prize-row"><span>'+label+'</span><strong class="lnac-prize-number">'+drawsEsc(x.decimo)+'</strong><span class="lnac-prize-amount">'+money(amount)+'</span></div>';
- const third=[112,105,113].includes(d.modelDraw)?prizeRow('3.er premio',d.tercerosPremios[0],[105,113].includes(d.modelDraw)?d.tercerosPremios[0].prize:1500000):'';
- return '<article class="draws-card" data-game="LNAC"><div class="draws-head"><span class="draws-name">'+gameIcon('loteria_nacional')+'<span>Lotería Nacional</span></span><span class="draws-date">'+drawsEsc(date.split('-').reverse().join('/'))+'</span></div>'+(lnacDrawName(date)?'<div class="draws-extra"><span>'+drawsEsc(lnacDrawName(date))+'</span></div>':'')+'<div class="lnac-prize-list">'+prizeRow('1.er premio',d.primerPremio)+prizeRow('2.º premio',d.segundoPremio)+third+'</div><details><summary>Extracciones y reintegros</summary>'+groups.filter(([,key])=>d[key]?.length).map(([label,key])=>'<p><strong>'+label+'</strong></p><div class="draws-balls">'+d[key].map(x=>drawsBall(x.decimo,false,false)).join('')+'</div><p>'+money(d[key][0].prize)+' por coincidencia</p>').join('')+'</details></article>';
+ const third=[101,108,112,105,113].includes(d.modelDraw)&&validPrize(d.tercerosPremios?.[0])?prizeRow('3.er premio',d.tercerosPremios[0],d.modelDraw===112?1500000:d.tercerosPremios[0].prize):'';
+ const christmas=d.modelDraw===108?['cuartosPremios','quintosPremios'].map((key,i)=>(d[key]||[]).filter(validPrize).map(x=>prizeRow(i?'5.º premio':'4.º premio',x)).join('')).join(''):'';
+ const pedrea=d.modelDraw===108&&d.extraccionesDeCincoCifras?.length?'<details><summary>Pedrea · '+d.extraccionesDeCincoCifras.length+' números</summary><div class="draws-balls">'+d.extraccionesDeCincoCifras.map(x=>drawsBall(x.decimo,false,false)).join('')+'</div><p>'+money(d.extraccionesDeCincoCifras[0].prize)+' por coincidencia</p></details>':'';
+ return start+(lnacDrawName(date)?'<div class="draws-extra"><span>'+drawsEsc(lnacDrawName(date))+'</span></div>':'')+'<div class="lnac-prize-list">'+prizeRow('1.er premio',d.primerPremio)+prizeRow('2.º premio',d.segundoPremio)+third+christmas+'</div><details class="draws-national-details"><summary>Extracciones y reintegros</summary>'+groups.filter(([,key])=>d[key]?.length).map(([label,key])=>'<p><strong>'+label+'</strong></p><div class="draws-balls">'+d[key].map(x=>drawsBall(x.decimo,false,false)).join('')+'</div><p>'+money(d[key][0].prize)+' por coincidencia</p>') .join('')+pedrea+'</details></article>';
 }
 function drawsCardState(card){
  const select=card.querySelector('.draws-card-date');
- return {date:select&&select.value!==select.dataset.latest?select.value:null,prizes:!!card.querySelector('.draws-prizes[open]'),matches:!!card.querySelector('.draws-match-details[open]'),extras:[...card.querySelectorAll('.draws-prize-extra[open]')].map(x=>x.dataset.product)};
+ return {date:select&&select.value!==select.dataset.latest?select.value:null,prizes:!!card.querySelector('.draws-prizes[open]'),matches:!!card.querySelector('.draws-match-details[open]'),nationalDetails:!!card.querySelector('.draws-national-details[open]'),extras:[...card.querySelectorAll('.draws-prize-extra[open]')].map(x=>x.dataset.product)};
 }
 function bindDrawCard(card,state){
  if(state){
   const prizes=card.querySelector('.draws-prizes'),matches=card.querySelector('.draws-match-details');
   if(prizes)prizes.open=state.prizes;
   if(matches)matches.open=state.matches;
+  const nationalDetails=card.querySelector('.draws-national-details');if(nationalDetails)nationalDetails.open=!!state.nationalDetails;
   for(const extra of card.querySelectorAll('.draws-prize-extra'))extra.open=state.extras.includes(extra.dataset.product);
+ }
+ const status=card.querySelector('.draws-national-status');
+ if(status&&card.dataset.game==='LNAC'){
+  const date=card.dataset.date;
+  const load=async()=>{
+   try{await requestNational(date);LNAC_DRAWS_066=getNational();}catch{}
+   if(!card.isConnected)return;
+   const next=drawsCardState(card),template=document.createElement('template');
+   template.innerHTML=drawsLNACLatest(date);
+   const replacement=template.content.firstElementChild;
+   if(!replacement||replacement.querySelector('.draws-national-status')){status.textContent='Resultado no disponible. Vuelve a seleccionar la fecha para reintentar.';return;}
+   const focus=document.activeElement===card.querySelector('.draws-card-date');
+   card.replaceWith(replacement);bindDrawCard(replacement,{...state,...next,nationalDetails:!!state?.nationalDetails||next.nationalDetails});
+   if(focus)replacement.querySelector('.draws-card-date')?.focus({preventScroll:true});
+  };
+  void load();
  }
  const select=card.querySelector('.draws-card-date');if(!select)return;
  select.onchange=()=>{
   const code=card.dataset.game,game=DRAWS_LATEST_GAMES.find(([key])=>key===code);
-  if(!game)return;
+  if(!game&&code!=='LNAC')return;
   const next=drawsCardState(card),template=document.createElement('template');
   const focus=document.activeElement===select;
-  template.innerHTML=drawsLatestCard(code,game[1],next.date);
+  template.innerHTML=code==='LNAC'?drawsLNACLatest(next.date):drawsLatestCard(code,game[1],next.date);
   const replacement=template.content.firstElementChild;
   card.replaceWith(replacement);bindDrawCard(replacement,next);
   if(focus)replacement.querySelector('.draws-card-date')?.focus({preventScroll:true});
@@ -5189,9 +5215,9 @@ function bindDrawCard(card,state){
 }
 function renderLatestDraws(){
  const list=document.getElementById('drawsLatestList');if(!list)return;
- const prior=new Map([...list.querySelectorAll('.draws-card[data-game]:not([data-game="LNAC"])')].map(card=>[card.dataset.game,drawsCardState(card)]));
- list.innerHTML=DRAWS_LATEST_GAMES.map(([code,name])=>drawsLatestCard(code,name,prior.get(code)?.date)).join('')+drawsLNACLatest();
- for(const card of list.querySelectorAll('.draws-card[data-game]:not([data-game="LNAC"])'))bindDrawCard(card,prior.get(card.dataset.game));
+ const prior=new Map([...list.querySelectorAll('.draws-card[data-game]')].map(card=>[card.dataset.game,drawsCardState(card)]));
+ list.innerHTML=DRAWS_LATEST_GAMES.map(([code,name])=>drawsLatestCard(code,name,prior.get(code)?.date)).join('')+drawsLNACLatest(prior.get('LNAC')?.date);
+ for(const card of list.querySelectorAll('.draws-card[data-game]'))bindDrawCard(card,prior.get(card.dataset.game));
  const status=document.getElementById('drawsStatus');if(status)status.textContent=officialUiState;
 }
 

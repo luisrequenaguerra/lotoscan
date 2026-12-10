@@ -9,6 +9,7 @@
  const nativeScreen=setPreviewScreen;
  let view='appHome',generation=0,editId=null,detailId=null,dirty=false,restored=null,busy=false,period='year',archive=null,activeReads=0;
  const national={}, sources=new Map();
+ let nationalDrawDates=[];
  const REFRESH_MS=120000,TRANSPORT_COOLDOWN_MS=10000;
  let transportRetryAt=0,leavingPage=false;
  window.addEventListener('pagehide',()=>{leavingPage=true;});
@@ -115,7 +116,7 @@
  const service=()=>S.createWalletService(W,E.createPrizeEngine({games:OFFICIAL_DRAWS_UI,hipica:archive,national}));
  let gameFormsOrigin='appHome';
  const begin=game=>{if(busy||!canLeave())return;reset();message('');beginManualGame(game);};
- const ui=createOriginalUI({getGames:()=>OFFICIAL_DRAWS_UI,getNational:()=>national,open:id=>void openRecord(id),begin,labels:names});
+ const ui=createOriginalUI({getGames:()=>OFFICIAL_DRAWS_UI,getNational:()=>national,getNationalDates:()=>nationalDrawDates,requestNational:async date=>getNational(date,await getManifest()),open:id=>void openRecord(id),begin,labels:names});
 
  function cardPreview(r,result,legacyRaw=null,verifiedCount=null){
   if(r.game==='loteria_nacional')return null;
@@ -515,6 +516,7 @@
   try{
    await getHistory();
    const rows=await getManifest(),latest=rows?.filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&x.date<=keyDate()).sort((a,b)=>b.date.localeCompare(a.date))[0];
+   if(rows)nationalDrawDates=rows.filter(x=>x.date<=keyDate()).map(x=>x.date).sort().reverse();
    if(latest)await getNational(latest.date,rows);
    if(token!==generation||view!=='appDraws')return;ui.renderDraws('Resultados del archivo oficial');
   }catch{if(token===generation)box.textContent='No se pudo cargar el histórico.';}
