@@ -50,11 +50,19 @@ jobs:
           if any(winners[row["race"]-1]==row["dorsal"] or row["race"]==5 and second==row["dorsal"] for row in observation["withdrawals"]):
               raise ValueError("official winner conflicts with observed withdrawal")
           print("PINEDA_PARTIAL",json.dumps({"date":date,"jornada":jornada,"program_counts":{i:len(p) for i,p in observation["program"].items()},"withdrawals":observation["withdrawals"],"official_winners":winners,"official_second":second,"sha256":hashes,"complete":False,"certified_for_prizes":False},ensure_ascii=False))
-          from hipica_jce_page_binding import candidate,titles,page_identity
-          expected=titles(extracted["program"])
-          for i,page in enumerate(extracted["minutes"].split("\f"),1):
-              if not page.strip():continue
-              print("PAGE_BINDING",json.dumps({"page":i,"race":page_identity(page,expected),"header":" ".join(page.splitlines()[:4])[:220]},ensure_ascii=False))
+          from hipica_jce_page_binding import candidate
+          from hipica_jce_audit import audit_jce
+          from actualizar_evidencia_hipica import discover_jce_link,discover_heading
           record=candidate(date,venue,extracted["program"],extracted["minutes"],{k:t for k,t in extracted.items() if k=="annex"},json.loads(HISTORY.read_text())["games"])
-          print("PINEDA_SHADOW",json.dumps({"date":date,"jornada":record["jornada"],"races":{i:{"page":r["page"],"binding":r["binding"],"winners":r["winners"],"second":r["second"],"ties":r["ties"],"withdrawn":r["withdrawn"]} for i,r in record["candidates"].items()},"annexes":record["annexes"],"complete":record["complete"],"certified_for_prizes":record["certified_for_prizes"]},ensure_ascii=False))
+          print("PINEDA_SHADOW",json.dumps({"date":date,"jornada":record["jornada"],"races":record["candidates"],"annexes":record["annexes"],"complete":False},ensure_ascii=False))
+          for line in extracted.get("annex","").splitlines():
+              if line.strip():print("ANNEX_TEXT",line[:250])
+          try:
+              url=discover_jce_link(index,date)
+              time.sleep(8)
+              html,digest=fetch(url)
+              heading,label=discover_heading(html,date)
+              print("PINEDA_STRUCTURED",json.dumps({"url":url,"sha256":digest,"venue":label,"races":audit_jce(html,date,heading)},ensure_ascii=False))
+          except Exception as exc:
+              print("PINEDA_STRUCTURED_PENDING",str(exc))
           PY
