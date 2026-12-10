@@ -60,7 +60,7 @@ jobs:
           PY
   publicar:
     if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 8
     permissions:
       contents: write
@@ -79,19 +79,33 @@ jobs:
         id: recovery
         env:
           SCHEDULE: ${{ github.event.schedule || '' }}
+          REQUESTED_DATE: ${{ inputs.fecha || '' }}
         run: |
           python3 - <<'PY'
-          import datetime as dt,os
+          import datetime as dt,os,json
+          from pathlib import Path
           from zoneinfo import ZoneInfo
           now=dt.datetime.now(ZoneInfo("Europe/Madrid"))
           extra=os.environ["SCHEDULE"] in ("53 19,21 13-15 12 *","23 9 14-15 12 *")
           enabled=not extra or dt.date(2026,12,13)<=now.date()<=dt.date(2026,12,15)
+          needs_pdf=False
+          if enabled:
+              cfg=json.loads(Path("datos/lotoscan/fuentes_hipicas.json").read_text())
+              games=json.loads(Path("resultados/selae-interfaz.json").read_text())["games"]
+              archive=json.loads(Path("resultados/hipica-complementaria.json").read_text())
+              explicit=os.environ["REQUESTED_DATE"]
+              for date,source in cfg.items():
+                  if source.get("venue")!="Gran Hipódromo de Andalucía":continue
+                  if explicit and date!=explicit or not explicit and not 0<=(now.date()-dt.date.fromisoformat(date)).days<=2:continue
+                  required={1,2,3,4,5} if date in games["QUPL"] else {4} if date in games["LOTU"] else set()
+                  if required-{int(i) for i in archive.get(date,{}).get("final",{})}:needs_pdf=True
           with open(os.environ["GITHUB_OUTPUT"],"a") as f:
               f.write("enabled="+str(enabled).lower()+"\n")
+              f.write("needs_pdf="+str(needs_pdf).lower()+"\n")
           PY
       - name: Ensure PDF text extractor
-        if: steps.recovery.outputs.enabled == 'true'
-        run: command -v pdftotext || (sudo apt-get update -qq && sudo apt-get install -y poppler-utils)
+        if: steps.recovery.outputs.needs_pdf == 'true'
+        run: command -v pdftotext || (sudo apt-get -o Acquire::Retries=2 update -qq && sudo apt-get -o Acquire::Retries=2 install -y --no-install-recommends poppler-utils)
       - name: Collect only configured draws with official results for either game
         if: steps.recovery.outputs.enabled == 'true'
         env:
