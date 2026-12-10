@@ -3,8 +3,6 @@ on:
   push:
     branches: [main]
     paths: ['.github/workflows/hipica-prueba-protegida-20261210.yml']
-  schedule:
-    - cron: '17 14 10 12 *'
 permissions:
   contents: read
 jobs:
@@ -18,7 +16,7 @@ jobs:
           persist-credentials: false
       - run: sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_evidencia_hipica.py' -v
   prueba:
-    if: github.event_name == 'schedule'
+    if: github.event_name == 'push' && github.run_attempt == 1
     needs: validar
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -65,7 +63,7 @@ jobs:
           def save():
               (out/"report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n")
           save()
-          if now.date()!=dt.date(2026,12,10) or not dt.time(14,15)<=now.time()<dt.time(17):
+          if now.date()!=dt.date(2026,12,10) or not dt.time(16,55)<=now.time()<dt.time(18,30):
               report["state"]="outside_authorized_window";save();print(json.dumps(report));raise SystemExit(0)
           fresh(root)
           before=subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip()
