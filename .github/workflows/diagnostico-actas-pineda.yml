@@ -26,7 +26,24 @@ jobs:
           from hipica_jce_documents import event_link, document_links
           date,venue="2026-12-08","pineda"
           index,_=fetch(JCE_INDEX)
-          event=event_link(index,date,venue)
+          from actualizar_evidencia_hipica import discover_jce_link,discover_heading
+          from hipica_jce_audit import audit_jce
+          try:
+              url=discover_jce_link(index,date)
+              time.sleep(8)
+              html,digest=fetch(url)
+              heading,label=discover_heading(html,date)
+              print("PINEDA_STRUCTURED",json.dumps({"url":url,"sha256":digest,"venue":label,"races":audit_jce(html,date,heading)},ensure_ascii=False))
+          except Exception as exc:
+              print("PINEDA_STRUCTURED_PENDING",str(exc))
+          try:
+              event=event_link(index,date,venue)
+          except ValueError:
+              # Previously discovered in the official index and successfully
+              # verified by run 48407962008. Its dated document labels still
+              # have to match; a rotating index is not evidence of cancellation.
+              event="https://jockey-club.es/jornada/jornada-pineda26/"
+              print("PINEDA_ARCHIVED_EVENT",event)
           def read(url,limit):
               with build_opener(NoRedirect()).open(Request(url,headers={"User-Agent":"LotoScan race-results checker/1.0"}),timeout=20) as r:
                   if r.status!=200 or r.geturl()!=url:raise ValueError("unexpected response")
@@ -57,12 +74,4 @@ jobs:
           print("PINEDA_SHADOW",json.dumps({"date":date,"jornada":record["jornada"],"races":record["candidates"],"annexes":record["annexes"],"complete":False},ensure_ascii=False))
           for line in extracted.get("annex","").splitlines():
               if line.strip():print("ANNEX_TEXT",line[:250])
-          try:
-              url=discover_jce_link(index,date)
-              time.sleep(8)
-              html,digest=fetch(url)
-              heading,label=discover_heading(html,date)
-              print("PINEDA_STRUCTURED",json.dumps({"url":url,"sha256":digest,"venue":label,"races":audit_jce(html,date,heading)},ensure_ascii=False))
-          except Exception as exc:
-              print("PINEDA_STRUCTURED_PENDING",str(exc))
           PY
