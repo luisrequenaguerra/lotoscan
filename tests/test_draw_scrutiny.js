@@ -65,7 +65,38 @@ for(const path of ['index.html','integracion-app/index.html']){
  assert(!legend('EMIL',[{...prize,product:'EMIL',winners_europe:'0'}, {...prize,product:'EL_MILLON'}]));
  assert(legend('LAPR',[{...prize,product:'LAPR'},{...prize,product:'JOKER',winners:null}]));
  assert(!legend('BONO',[prize,{...prize,product:'JOKER',amount_eur:null}]));
- const nat=JSON.parse(fs.readFileSync('resultados/lnac/1330509097.json'));context.LNAC_DRAWS_066={'2026-12-03':nat};context.lnacDrawName=()=>'';
- const n=context.drawsLNACLatest();assert(n.includes('Extracciones y reintegros'));assert(!n.includes('Escrutinio y premios'));
- console.log('OK '+path+': 9 games, archived draws, complements, international counts, missing values, safe HTML and unchanged LNAC');
+ const manifest=JSON.parse(fs.readFileSync('resultados/lnac/manifest.json')).draws;
+ const allNational=Object.fromEntries(manifest.map(x=>[x.date,JSON.parse(fs.readFileSync(x.file))]));
+ const natDates=manifest.map(x=>x.date).sort().reverse();
+ context.getNationalDates=()=>natDates;
+ context.getNational=()=>context.LNAC_DRAWS_066;
+ context.LNAC_DRAWS_066=allNational;context.lnacDrawName=()=>'';
+ for(const date of natDates){
+  const n=context.drawsLNACLatest(date),d=allNational[date];
+  assert(n.includes('value="'+date+'" selected'),date);
+  assert(n.includes('data-date="'+date+'"'),date);
+  assert(n.includes('lnac-prize-number">'+d.primerPremio.decimo),date+' first');
+  assert(n.includes('lnac-prize-number">'+d.segundoPremio.decimo),date+' second');
+  assert(n.includes('Extracciones y reintegros'));assert(!n.includes('Escrutinio y premios'));
+  if(d.tercerosPremios?.length)assert(n.includes('lnac-prize-number">'+d.tercerosPremios[0].decimo),date+' third');
+  for(const key of ['extraccionesDeCuatroCifras','extraccionesDeTresCifras','extraccionesDeDosCifras','reintegros','extraccionesDeCincoCifras'])if(d[key]?.length)assert(n.includes(context.drawsBall(d[key][0].decimo,false,false)),date+' '+key);
+ }
+ const christmas=context.drawsLNACLatest('2025-12-22');
+ assert(christmas.includes('4.º premio'));assert(christmas.includes('5.º premio'));assert(christmas.includes('Pedrea · 1794 números'));
+ assert.equal(context.drawsLNACLatest('1900-01-01'),context.drawsLNACLatest());
+ const prev=natDates[1],last=natDates[0];
+ context.LNAC_DRAWS_066={[last]:allNational[last]};
+ const waiting=context.drawsLNACLatest(prev);
+ assert(waiting.includes('value="'+prev+'" selected'));assert(waiting.includes('Cargando resultados'));assert(!waiting.includes('lnac-prize-number'));
+ context.LNAC_DRAWS_066[prev]=allNational[last];
+ assert(context.drawsLNACLatest(prev).includes('Cargando resultados'),'wrong date never shown');
+ context.LNAC_DRAWS_066=allNational;
+ const makeNational=(date,open)=>{const select={value:date,dataset:{latest:last},focus(){}},details={open};return {dataset:{game:'LNAC',date},select,details,querySelector(q){return q==='.draws-card-date'?select:q==='.draws-national-details'?details:q==='.draws-national-details[open]'&&details.open?details:null;},querySelectorAll(){return [];},replaceWith(x){this.replaced=x;}};};
+ const latestNational=makeNational(last,true),historicalNational=makeNational(prev,false);
+ context.document={activeElement:latestNational.select,createElement(){return {set innerHTML(x){rendered=x;},content:{firstElementChild:historicalNational}};}};
+ context.bindDrawCard(latestNational);
+ latestNational.select.value=prev;latestNational.select.onchange();
+ assert.equal(rendered,context.drawsLNACLatest(prev));assert.equal(latestNational.replaced,historicalNational);assert(historicalNational.details.open);
+
+ console.log('OK '+path+': 9 games, archived draws, complements, international counts, missing values, safe HTML and all archived LNAC dates');
 }
