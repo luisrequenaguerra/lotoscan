@@ -3,13 +3,18 @@
 import argparse
 import datetime as dt
 import json
+import hashlib
 from pathlib import Path
 from planificador_lnac_sombra import plan
 from planificador_lnac_recuperacion_sombra import propose
-from sondeo_lnac_extraordinarios import reconcile
+from sondeo_lnac_extraordinarios import reconcile, MADRID
 
 STEP = 300
 HORIZON = 26 * 3600
+
+def intent(*parts):
+    return hashlib.sha256(json.dumps(parts, ensure_ascii=False, sort_keys=True,
+                                    separators=(",", ":")).encode()).hexdigest()
 
 def export(root, now, source):
     if now.utcoffset() is None:
@@ -31,8 +36,21 @@ def export(root, now, source):
         at = dt.datetime.fromtimestamp(start, dt.timezone.utc)
         p = plan(root, at)
         reasons = []
+        keys = set()
         if p["wake"]:
             reasons.append("planner")
+        for reason in p["reasons"]:
+            if reason == "calendar_refresh":
+                keys.add(intent("calendar_refresh", at.astimezone(MADRID).date().isoformat()))
+            elif not reason.startswith("state_uncertain:"):
+                # State-only repairs: stable across unrelated commits and regenerations.
+                keys.add(intent(reason, registry["draws"]))
+        for poll in p["polls"]:
+            row = registry["draws"][poll["id"]]
+            keys.add(intent("poll", poll["id"], row.get("source_time"), poll["slot"]))
+        for ident in p["certificates"]:
+            digest = hashlib.sha256((state / ident / "consolidado.json").read_bytes()).hexdigest()
+            keys.add(intent("certificate", ident, digest))
         if any(r.startswith("state_uncertain:") for r in p["reasons"]):
             reasons.append("uncertain")
         if any(a["near"] for a in p["alerts"]):
@@ -41,16 +59,19 @@ def export(root, now, source):
             r = propose(row, at)
             if r["action"] == "recover":
                 reasons.append("recover")
+                keys.add(intent("poll", row["id"], row.get("source_time"), r["slot"]))
             elif r["action"] == "review":
                 reasons.append("recovery_review")
         # A review must not be silently interpreted as idle.
         reasons = sorted(set(reasons))
         if not reasons:
             continue
-        if intervals and intervals[-1]["end"] == start and intervals[-1]["reasons"] == reasons:
+        keys = sorted(keys)
+        if (intervals and intervals[-1]["end"] == start and intervals[-1]["reasons"] == reasons
+                and intervals[-1]["keys"] == keys):
             intervals[-1]["end"] += STEP
         else:
-            intervals.append(dict(start=start, end=start+STEP, reasons=reasons))
+            intervals.append(dict(start=start, end=start+STEP, reasons=reasons, keys=keys))
     return dict(schema=1, mode="shadow_only", scope="lnac_extraordinarios",
                 generated=generated, starts=first, expires=expires,
                 source=source, step=STEP, intervals=intervals)
