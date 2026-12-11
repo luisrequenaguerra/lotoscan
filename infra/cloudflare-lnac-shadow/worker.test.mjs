@@ -61,3 +61,16 @@ test('Python export from real archived repository state is compatible',()=>{
   assert.equal(Object.values(seen).reduce((a,b)=>a+b,0),312);
   console.log('EXTERNAL_SHADOW_OK',JSON.stringify({ticks:seen,bytes:Buffer.byteLength(JSON.stringify(snapshot)),dispatches:0}));
 });
+
+test('Python synthetic export: normal, recovery and unknown model alert',()=>{
+  const read=key=>JSON.parse(readFileSync(process.env[key],'utf8'));
+  const normal=read('LNAC_SHADOW_SYNTHETIC');
+  const flagged=read('LNAC_SHADOW_FLAGGED');
+  const at=(s,m)=>decide(s,s.starts+m*60);
+  assert.equal(at(normal,0).decision,'idle');
+  assert.equal(at(normal,60).decision,'would_wake');
+  assert.deepEqual(at(normal,210).reasons,['recover']);
+  assert.equal(at(flagged,0).decision,'review');
+  assert.equal(at(flagged,60).knownWork,true);
+  assert.deepEqual(at(flagged,210).reasons,['recover','unsupported_near']);
+});
