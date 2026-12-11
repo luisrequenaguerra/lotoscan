@@ -1393,7 +1393,7 @@ async function decodeNationalImage(img,z,isCurrent){
    ctx.translate(canvas.width/2,canvas.height/2);ctx.rotate(angle*Math.PI/180);
    ctx.drawImage(img,Math.floor(iw*x),Math.floor(ih*y),sw,sh,-w/2,-h/2,w,h);ctx.restore();
    const raw=readCode128(z,ctx.getImageData(0,0,canvas.width,canvas.height));
-   if(raw){const parsed=parseNationalBarcode(raw);if(parsed.status==='review')return parsed;}
+   if(raw){if(/^6[0-9]{19}$/.test(raw)&&!pickerData.national)await loadPickerSources('loteria_nacional').catch(()=>{});if(!isCurrent())return null;const parsed=parseNationalBarcode(raw);if(parsed.status==='review')return parsed;}
   }
  }
  return null;
@@ -1672,7 +1672,7 @@ async function startLiveQR(request){
  const startRevision=revision,video=el('previewVideo'),wrap=el('cameraWrap'),status=el('liveQRStatus');
  const current=()=>request===cameraRequest&&!!previewStream&&!document.hidden&&revision===startRevision;
  const say=s=>{if(current()){status.hidden=false;if(status.textContent!==s)status.textContent=s;}};
- let candidate=null,regionIndex=0,lastFrame=-1;
+ let candidate=null,regionIndex=0,lastFrame=-1,nationalCalendarRequested=false;
  say('Buscando QR o código de barras…');
  let z=null;
  loadPreviewBarcode().then(lib=>{if(current())z=lib;}).catch(()=>{});
@@ -1695,7 +1695,7 @@ async function startLiveQR(request){
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
     ctx.drawImage(video,(vw-sw)/2+r[0]*sw,(vh-sh)/2+r[1]*sh,rw,rh,0,0,w,h);
     const image=ctx.getImageData(0,0,w,h);let raw=reader?reader(image.data,w,h,{inversionAttempts:'dontInvert'})?.data:null;let parsed=raw?parseUniversalQR(raw):null;
-    if(parsed?.status!=='review'&&z){const code=readCode128(z,image);if(code){const p=parseNationalBarcode(code);if(p.status==='review'){raw=code;parsed=p;}}}
+    if(parsed?.status!=='review'&&z){const code=readCode128(z,image);if(code){if(/^6[0-9]{19}$/.test(code)&&!pickerData.national&&!nationalCalendarRequested){nationalCalendarRequested=true;void loadPickerSources('loteria_nacional').catch(()=>{});}const p=parseNationalBarcode(code);if(p.status==='review'){raw=code;parsed=p;}}}
     const now=performance.now();
     if(candidate&&now-candidate.now>4000)candidate=null;
     if(raw){
@@ -4156,15 +4156,26 @@ const NATIONAL_PRINTED_DATES=Object.freeze({
  '102:5':Object.freeze({date:'2025-12-22',unitCents:2000}),
  '102:6':Object.freeze({date:'2026-12-22',unitCents:2000})
 });
-function parseNationalBarcode(raw){
+// Prefix 6 is corroborated by a real printed Thursday ticket. Other
+// ordinary formats remain unsupported until we have independent examples.
+function printedThursdayProposal(drawCode,yearDigit,calendar){
+ const matches=Object.values(calendar?.draws||{}).filter(x=>typeof x.id==='string'&&/^\d{10}$/.test(x.id)&&x.id.slice(-3)===drawCode&&typeof x.date==='string'&&LotoScanRules.dateOf(x.date)&&x.date[3]===yearDigit&&new Date(x.date+'T12:00:00Z').getUTCDay()===4&&x.model===88&&x.kind==='ordinario'&&x.price===3&&['programado','pendiente','publicado'].includes(x.status));
+ if(matches.length===1)return {date:matches[0].date,unitCents:300};
+ if(matches.length>1)return null;
+ // Only the verified edition is available without the downloaded calendar.
+ if(!calendar&&drawCode==='101'&&yearDigit==='6')return {date:'2026-12-17',unitCents:300};
+ return null;
+}
+function parseNationalBarcode(raw,calendar=typeof pickerData!=='undefined'?pickerData.national:null){
  const reject=reason=>({status:'unsupported',reason,receipt:null});
- if(typeof raw!=='string'||!/^5[0-9]{19}$/.test(raw))return reject('unknown_barcode');
+ if(typeof raw!=='string'||!/^[56][0-9]{19}$/.test(raw))return reject('unknown_barcode');
  const drawCode=raw.slice(1,4),yearDigit=raw[4],fraction=Number(raw.slice(5,7)),series=Number(raw.slice(7,10)),number=raw.slice(11,16);
  if(raw[10]!=='0'||Number(drawCode)<1||fraction<1||fraction>10||series<1)return reject('unsupported_printed_fields');
- const proposal=NATIONAL_PRINTED_DATES[drawCode+':'+yearDigit];
+ const thursday=raw[0]==='6';
+ const proposal=thursday?printedThursdayProposal(drawCode,yearDigit,calendar):NATIONAL_PRINTED_DATES[drawCode+':'+yearDigit];
  // Scope is explicitly Christmas 2025/26. Other editions require new evidence.
- if(!proposal||series>(yearDigit==='5'?198:205))return reject('unverified_printed_edition');
- const r={game:'loteria_nacional',drawDate:proposal.date,drawCode,productId:null,drawCount:1,subscription:0,number,fractionCount:1,series,fractions:[fraction],amountCents:null,estimatedUnitCents:proposal.unitCents,printedYearDigit:yearDigit,printed:true,selections:[],complements:{},evidence:{number:{source:'Code128',state:'review'},series:{source:'Code128',state:'review'},fractions:{source:'Code128',state:'review'},drawDate:{source:'calendar_proposal',state:'review'}}};
+ if(!proposal||(!thursday&&series>(yearDigit==='5'?198:205)))return reject('unverified_printed_edition');
+ const r={game:'loteria_nacional',drawDate:proposal.date,drawCode,productId:null,drawCount:1,subscription:0,number,fractionCount:1,series,fractions:[fraction],amountCents:thursday?proposal.unitCents:null,estimatedUnitCents:proposal.unitCents,printedYearDigit:yearDigit,printed:true,selections:[],complements:{},evidence:{number:{source:'Code128',state:'review'},series:{source:'Code128',state:'review'},fractions:{source:'Code128',state:'review'},drawDate:{source:'calendar_proposal',state:'review'}}};
  return validateNational(r).ready?{status:'review',receipt:r,experimental:true}:reject('invalid_fields');
 }
 function parseNationalQR(raw){
@@ -4183,7 +4194,7 @@ function settleNational(r,d){
  const pending=message=>({state:'pending',message,draw:null,components:[]});
  const v=validateNational(r);if(!v.ready)return pending(v.errors.join(' '));
  if(!nationalIdentity(r,d))return pending('Sorteo sin histórico validado o identificador incompatible.');
- if(r.printed&&d.modelDraw!==108)return pending('El modelo no coincide con el décimo de Navidad reconocido.');
+ if(r.printed&&!(r.estimatedUnitCents===300?d.modelDraw===88&&d.precioDecimo===3:d.modelDraw===108))return pending('El modelo no coincide con el décimo impreso reconocido.');
  try{
   NationalEngine.register(d);
   // Same number, same series; an unspecified fraction is never guessed.
@@ -4223,7 +4234,7 @@ function nationalMeta(container,r,d){container.replaceChildren();const price=r.a
  for(const [k,val] of [['Serie',r.series??'No indicada'],...(r.fractionCount>1?[['Décimos',r.fractionCount]]:[]),[r.fractionCount===1?'Fracción':'Fracciones',r.fractions?.join(', ')??(r.fractionCount===10?'1 a 10':r.fractionCount===1?'No indicada':'No indicadas')],['Importe '+(r.amountCents!==null?'indicado':'calculado'),price===null?'Pendiente de histórico':euro.format(price/100)]]){const row=resultNode('div','row');row.append(resultNode('small','',k),resultNode('strong','',val));container.append(row);}
 }
 function showNationalSummary(){const {r,v}=nationalDraft();if(!v.ready){setPreviewScreen('nationalEditor');el('nError').textContent=v.errors.join(' ');return false;}
- el('summaryOrigin').textContent=r.printed?'DÉCIMO · CÓDIGO DE BARRAS':qrReceipt?'RESGUARDO RECONOCIDO':'RESGUARDO INTRODUCIDO';el('summaryTitle').textContent=r.printed?'Lotería de Navidad.':'Lotería Nacional.';el('summaryDate').textContent=r.drawDate.split('-').reverse().join('/')+(r.drawCode?' · Sorteo '+r.drawCode:'');nationalTicket(el('summaryBets'),r);nationalMeta(el('summaryMeta'),r,null);el('summaryReviewNote').textContent=r.printed?'Comprueba especialmente el año impreso: el código solo incluye su última cifra. Confirma también número, serie y fracción.':'Confirma número, fecha, serie y fracciones del resguardo.';el('editReceipt').hidden=false;el('confirmSummary').hidden=false;el('openManual').hidden=true;setPreviewScreen('receiptSummary');const token=revision;loadNational(r.drawDate).then(d=>{if(token===revision&&!el('receiptSummary').hidden){nLoaded=d;nationalMeta(el('summaryMeta'),r,d);}}).catch(()=>{});return true;}
+ el('summaryOrigin').textContent=r.printed?'DÉCIMO · CÓDIGO DE BARRAS':qrReceipt?'RESGUARDO RECONOCIDO':'RESGUARDO INTRODUCIDO';el('summaryTitle').textContent=r.printed&&r.estimatedUnitCents===2000?'Lotería de Navidad.':'Lotería Nacional.';el('summaryDate').textContent=r.drawDate.split('-').reverse().join('/')+(r.drawCode?' · Sorteo '+r.drawCode:'');nationalTicket(el('summaryBets'),r);nationalMeta(el('summaryMeta'),r,null);el('summaryReviewNote').textContent=r.printed?'Comprueba especialmente el año impreso: el código solo incluye su última cifra. Confirma también número, serie y fracción.':'Confirma número, fecha, serie y fracciones del resguardo.';el('editReceipt').hidden=false;el('confirmSummary').hidden=false;el('openManual').hidden=true;setPreviewScreen('receiptSummary');const token=revision;loadNational(r.drawDate).then(d=>{if(token===revision&&!el('receiptSummary').hidden){nLoaded=d;nationalMeta(el('summaryMeta'),r,d);}}).catch(()=>{});return true;}
 function renderNationalResult(r,result,loading=false){const p=resultPresentation(result);el('resultHero').dataset.tone=p.tone;el('resultSymbol').textContent=p.symbol;el('resultHeading').textContent=loading?'Comprobando…':p.label;el('resultAmount').hidden=p.amount===null;el('resultAmount').textContent=p.amount===null?'':euro.format(p.amount);el('resultDetail').textContent=loading?'Consultando histórico de Lotería Nacional.':p.detail;el('resultEdit').hidden=false;
  const t=el('resultTicket');t.replaceChildren(resultNode('h2','','Lotería Nacional.'),resultNode('small','',r.drawDate));const b=resultNode('div',''),meta=resultNode('div','summaryMeta');nationalTicket(b,r);nationalMeta(meta,r,result?.draw??nLoaded);t.append(b,meta);
  const d=result?.draw;el('resultWinning').hidden=!d;el('winningBalls').replaceChildren();el('winningMillion').hidden=true;if(d){for(const [label,x] of [['Primer premio',d.primerPremio],['Segundo premio',d.segundoPremio]]){const row=resultNode('div','row');row.append(resultNode('small','',label),resultNode('strong','',x.decimo));el('winningBalls').append(row);}if(d.reintegros?.length)el('winningBalls').append(resultNode('small','','Reintegros: '+d.reintegros.map(x=>x.decimo).join(' · ')));}
