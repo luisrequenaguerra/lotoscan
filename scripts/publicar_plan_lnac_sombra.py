@@ -43,10 +43,27 @@ def reusable(p, source, now):
     generated, starts, expires = (p.get(k) for k in ("generated","starts","expires"))
     if any(type(x) is not int for x in (generated,starts,expires)):
         return False
-    return (p.get("step") == 300 and starts % 300 == 0 and
+    valid = (p.get("step") == 300 and starts % 300 == 0 and
             starts <= generated < starts+300 and expires == starts+26*3600 and
             0 <= now-generated < REFRESH_AGE and now < expires and
             isinstance(p.get("intervals"), list))
+    if not valid or len(p["intervals"]) > 312:
+        return False
+    previous=starts
+    allowed={"planner","recover","uncertain","unsupported_near","recovery_review"}
+    for i in p["intervals"]:
+        if not isinstance(i,dict):return False
+        a,b=i.get("start"),i.get("end")
+        reasons,keys=i.get("reasons"),i.get("keys")
+        if type(a) is not int or type(b) is not int or a%300 or b%300 or not previous<=a<b<=expires:
+            return False
+        if not isinstance(reasons,list) or not reasons or any(not isinstance(v,str) or v not in allowed for v in reasons) or len(set(reasons))!=len(reasons):
+            return False
+        if not isinstance(keys,list) or len(keys)>32 or any(not isinstance(k,str) or len(k)!=64 or any(c not in "0123456789abcdef" for c in k) for k in keys) or len(set(keys))!=len(keys):
+            return False
+        if not keys and set(reasons)<={"planner","recover"}:return False
+        previous=b
+    return True
 
 def publish(repo, now):
     repo=Path(repo).resolve()
