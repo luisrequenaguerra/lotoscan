@@ -1,7 +1,8 @@
 import json,pathlib,hashlib,time,re,os
 from datetime import datetime,timedelta,date
 from zoneinfo import ZoneInfo
-from actualizar_resultados_130 import BASE,fetch
+from actualizar_resultados_130 import BASE
+from transporte_lnac_compartido import fetch
 from actualizar_lnac_137 import extract
 from motor_ordinario_lnac_v2 import validate,calc
 from decimal import Decimal

@@ -1,0 +1,86 @@
+{
+  "anyo": "2026",
+  "apuestas": "73478",
+  "cdc": "13311",
+  "combinacion": " M2 - 00 - 11 - 2M - 11 - 21",
+  "dia_semana": "miércoles",
+  "escrutinio": [
+    {
+      "categoria": 1,
+      "ganadores": "0",
+      "premio": "0",
+      "tipo": "1ª  (6 Aciertos) "
+    },
+    {
+      "categoria": 2,
+      "ganadores": "2",
+      "premio": "3306,51",
+      "tipo": "2ª  (5 Aciertos) "
+    },
+    {
+      "categoria": 3,
+      "ganadores": "19",
+      "premio": "309,38",
+      "tipo": "3ª  (4 Aciertos) "
+    },
+    {
+      "categoria": 4,
+      "ganadores": "518",
+      "premio": "11,35",
+      "tipo": "4ª  (3 Aciertos) "
+    },
+    {
+      "categoria": 5,
+      "ganadores": "5049",
+      "premio": "2,91",
+      "tipo": "5ª  (2 Aciertos) "
+    }
+  ],
+  "fecha_sorteo": "2026-12-09 20:38:00",
+  "fondo_bote": "10367",
+  "game_id": "QGOL",
+  "id_sorteo": "1331107083",
+  "jornada": "30",
+  "partidos": [
+    {
+      "local": "Villarreal",
+      "marcador": "4 - 2",
+      "signo": "M-2",
+      "visitante": "Sabah"
+    },
+    {
+      "local": "Betis",
+      "marcador": "0 - 0",
+      "signo": "0-0",
+      "visitante": "Como"
+    },
+    {
+      "local": "Psv",
+      "marcador": "1 - 1",
+      "signo": "1-1",
+      "visitante": "At. Madrid"
+    },
+    {
+      "local": "Arsenal",
+      "marcador": "2 - 4",
+      "signo": "2-M",
+      "visitante": "Real Madrid"
+    },
+    {
+      "local": "Olympique De Marsella",
+      "marcador": "1 - 1",
+      "signo": "1-1",
+      "visitante": "Celta"
+    },
+    {
+      "local": "Barcelona",
+      "marcador": "2 - 1",
+      "signo": "2-1",
+      "visitante": "Manchester City"
+    }
+  ],
+  "premio_bote": "15000",
+  "premios": "40412",
+  "recaudacion": "73478",
+  "temporada": "2026-2027"
+}

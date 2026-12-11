@@ -2,11 +2,13 @@
 import json,tempfile,os
 from pathlib import Path
 from certificar_extraordinario_lnac import certify
-from actualizar_resultados_130 import BASE,fetch,write_json
+from actualizar_resultados_130 import BASE,write_json
+from transporte_lnac_compartido import fetch
 
 def publish(state,history,request):
     registry=json.loads((state/'calendario.json').read_text())
     published=[]
+    candidates=[]
     for ident,row in registry.get('draws',{}).items():
         if row.get('kind')!='extraordinario' or row.get('status')=='publicado' or row.get('diagnostic',{}).get('status')!='validacion_motor_correcta':continue
         source=state/ident/'consolidado.json'
@@ -14,7 +16,9 @@ def publish(state,history,request):
         manifest=json.loads((history/'manifest.json').read_text())
         if any(x['date']==row['date'] for x in manifest['draws']):continue
         raw=request('fecha2?game_id=LNAC&fecha_sorteo='+row['date'].replace('-',''))
-        if not raw:continue
+        if raw:candidates.append((ident,row,source,raw))
+    # Finish all HTTP reservations before modifying the tracked archive.
+    for ident,row,source,raw in candidates:
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 dest=Path(tmp)/'certified'

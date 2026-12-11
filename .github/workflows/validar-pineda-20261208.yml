@@ -1,0 +1,16 @@
+name: Validar evidencia certificada Pineda
+on:
+  push:
+    branches: ['certificar-pineda-20261208']
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_evidencia_hipica.py' -v
+      - run: node scripts/test_hipica_sin_espera.js

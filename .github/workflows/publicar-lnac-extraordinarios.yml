@@ -12,6 +12,8 @@ permissions:
   contents: write
 env:
   LOTOSCAN_HTTP_STATE: datos/lotoscan/control_http/estado.json
+  LOTOSCAN_LNAC_SHARED: '1'
+  PYTHONDONTWRITEBYTECODE: '1'
 concurrency:
   group: ${{ github.ref == 'refs/heads/main' && 'lotoscan-historico-oficial' || 'lotoscan-lnac-pruebas-publicacion' }}
   cancel-in-progress: false
@@ -24,6 +26,11 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.event_name == 'workflow_run' && 'main' || github.ref_name }}
+      - name: Configure Git for durable shared reservations
+        if: github.ref == 'refs/heads/main'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
       - name: Simular certificación offline con respuesta oficial archivada
         if: github.ref != 'refs/heads/main'
         run: python3 scripts/certificar_extraordinario_lnac.py

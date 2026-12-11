@@ -241,6 +241,23 @@ nav button.active{color:var(--olive)}
 }
 :where(.originalUI) .draws-card details{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
 :where(.originalUI) .draws-card summary{cursor:pointer;color:#58684d;font-size:12px;font-weight:650}
+
+:where(.originalUI) .draws-prize-body{margin-top:12px;min-width:0}
+:where(.originalUI) .draws-head .draws-card-date{flex:0 0 auto;width:auto;max-width:48%;min-height:44px;background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:5px 7px;color:var(--muted);font-size:.8125rem;font-variant-numeric:tabular-nums}
+:where(.originalUI) .draws-head .draws-card-date:focus-visible{outline:2px solid var(--olive);outline-offset:2px}
+:where(.originalUI) .draws-prize-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:.8125rem;line-height:1.35;font-variant-numeric:tabular-nums}
+:where(.originalUI) .draws-prize-caption{text-align:left;font-weight:650;color:var(--muted);padding:0 0 9px}
+:where(.originalUI) .draws-prize-table th,:where(.originalUI) .draws-prize-table td{padding:9px 3px;border-bottom:1px solid var(--line);vertical-align:middle;overflow-wrap:anywhere}
+:where(.originalUI) .draws-prize-table thead th{font-size:.75rem;color:var(--muted);font-weight:650;text-align:right}
+:where(.originalUI) .draws-prize-table thead th:first-child{width:42%;text-align:left}
+:where(.originalUI) .draws-prize-table thead th:nth-child(2){width:25%}
+:where(.originalUI) .draws-prize-table tbody th{font-weight:500;text-align:left}
+:where(.originalUI) .draws-prize-table td{text-align:right}
+:where(.originalUI) .draws-prize-table td:last-child{font-weight:700}
+:where(.originalUI) .draws-prize-count{display:block}
+:where(.originalUI) .draws-prize-count small{font-size:.65rem;color:var(--muted)}
+:where(.originalUI) .draws-prize-note{font-size:.75rem;color:var(--muted);line-height:1.45;margin:10px 0 0}
+:where(.originalUI) .draws-prize-extra .draws-prize-table{margin-top:10px}
 :where(.originalUI) .draws-matches{margin-top:10px;display:grid;gap:7px}
 :where(.originalUI) .draws-match{display:flex;justify-content:space-between;gap:10px;font-size:12px;line-height:1.45}
 :where(.originalUI) .draws-match span:last-child{font-weight:700;white-space:nowrap}
@@ -4233,6 +4250,7 @@ function hipicaRaceSource(url,date){
  return /^https:\/\/www\.hipodromodelazarzuela\.es\/carreras\/carrera\/[0-9]+\/[0-9]{8}$/.test(url)&&url.endsWith('/'+d)
  ||url==='https://jockey-club.es/datos-de-jornada/?date='+d+'&id=2'
  ||url==='https://jockey-club.es/datos-de-jornada/?date='+d+'&id=1'
+ ||date==='2026-12-08'&&url==='https://jockey-club.es/datos-de-jornada/?date='+d+'&id=6'
  ||date==='2026-11-12'&&/^https:\/\/federaciobaleardetrot\.com\/verCarrera\.php\?idCarrera=156(?:467|468|469|470|471)&idTipo=3$/.test(url);
 }
 function hipicaSource(url){return typeof url==='string'&&/^https:\/\/www\.loteriasyapuestas\.es\/f\/loterias\/documentos\/[A-Za-z0-9_%./-]+\.pdf$/.test(url)&&!url.includes('..');}
@@ -4251,6 +4269,19 @@ function hipicaRaceRecord(date,race,archive=HIPICA_DOCUMENTS){
   if(final.status!=='final'||final.method!=='race'||!hipicaRaceSource(final.source,date)||!doc.sources.some(x=>x.kind==='race_result'&&x.url===final.source&&x.races?.includes(race))||!LotoScanRules.dateOf(final.confirmed)||final.confirmed<date||!hipicaDorsals(final.participants,max)||!hipicaDorsals(final.winners,max)||final.winners.some(n=>!final.participants.includes(n))||program&&final.participants.some(n=>!program.includes(n))||withdrawn.some(n=>final.participants.includes(n)))return null;
   if(!Array.isArray(final.withdrawn)||new Set(final.withdrawn).size!==final.withdrawn.length||final.withdrawn.some(n=>!Number.isInteger(n)||n<1||n>max||final.participants.includes(n))||withdrawn.some(n=>!final.withdrawn.includes(n))||!hipicaDorsals(final.order,max)||!Array.isArray(final.unclassified??[])||new Set(final.unclassified??[]).size!==(final.unclassified??[]).length||(final.unclassified??[]).some(n=>!final.participants.includes(n)||final.order.includes(n))||final.order.length+(final.unclassified??[]).length!==final.participants.length||final.order.some(n=>!final.participants.includes(n))||final.winners.length!==1||final.winners[0]!==final.order[0]||race===5&&(!hipicaDorsals(final.second,max)||final.second.length!==1||final.second[0]!==final.order[1]))return null;
   if(program&&program.some(n=>!final.participants.includes(n)&&!final.withdrawn.includes(n)))return null;
+  // Preserve explicit dead heats without treating tied third-place runners
+  // as separate official ranks. This engine still refuses winning/second
+  // place ties until the separate prize rules have been validated.
+  if(final.rank_groups!==undefined){
+   if(!Array.isArray(final.rank_groups)||!final.rank_groups.length)return null;
+   let rank=1;const order=[];
+   for(const g of final.rank_groups){
+    if(!g||g.rank!==rank||!hipicaDorsals(g.dorsals,max)||rank<=2&&g.dorsals.length!==1)return null;
+    order.push(...g.dorsals);rank+=g.dorsals.length;
+   }
+   if(order.length!==final.order.length||order.some((n,i)=>n!==final.order[i]))return null;
+   if(!hipicaDorsals(final.second,max)||final.second.length!==1||final.second[0]!==order[1])return null;
+  }else if(date==='2026-12-08')return null;
  }
  return {date,race,jornada:doc.jornada,program,withdrawn:final?final.withdrawn:withdrawn,notices,final,sources:doc.sources};
 }
@@ -5001,7 +5032,7 @@ el('confirmSummary').onclick=async()=>{
 };
 for(const id of ['date','million','refund','price','primiJoker'])el(id).addEventListener('input',()=>{clearReview();refreshPriceHint();});render();
 </script><script>
-function createOriginalUI({getGames,getNational,open,begin,labels}){
+function createOriginalUI({getGames,getNational,getNationalDates=()=>[],requestNational=async()=>null,open,begin,labels}){
  let tickets=[],LNAC_DRAWS_066={},OFFICIAL_DRAWS_UI={},officialUiState='';
  const GAME_DEFS=Object.fromEntries(Object.entries(labels).map(([k,label])=>[k,{label}]));
  // A historic LOTU marker concerns C/R interpretation, not missing publication.
@@ -5068,11 +5099,46 @@ const DRAWS_LATEST_GAMES=[
 ];
 function drawsEsc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function drawsBall(v,extra=false,pad=true){return '<span class="draws-ball'+(extra?' extra':'')+'">'+drawsEsc(pad?String(v).padStart(2,'0'):String(v))+'</span>'}
-function drawsLatestCard(code,name){
+function drawsOfficialDates(code,catalog){
+ return Object.keys(catalog).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&catalog[d]?.result&&catalog[d]?.source?.provider==='SELAE'&&catalog[d]?.source?.endpoint==='fechav3'&&catalog[d]?.draw?.date===d&&catalog[d]?.draw?.game_id===code&&displayableDraw(code,catalog[d])).sort().reverse();
+}
+function drawsPrizeValue(v,amount=false){
+ const pattern=amount?/^\d+(?:\.\d{1,2})?$/:/^\d+$/;
+ if((typeof v!=='number'&&typeof v!=='string')||!pattern.test(String(v))||!Number.isFinite(Number(v))||!Number.isSafeInteger(amount?Math.round(Number(v)*100):Number(v)))return '—';
+ return new Intl.NumberFormat('es-ES',amount?{style:'currency',currency:'EUR'}:{maximumFractionDigits:0}).format(Number(v));
+}
+function drawsPrizeTable(rows,international,label){
+ if(!rows.length)return '<p class="draws-prize-note">Escrutinio no disponible.</p>';
+ return '<table class="draws-prize-table"><caption class="draws-prize-caption">'+drawsEsc(label)+'</caption><thead><tr><th scope="col">Categoría</th><th scope="col">Acertantes</th><th scope="col">Premio</th></tr></thead><tbody>'+rows.map(p=>{
+  const category=typeof p.category_label==='string'?p.category_label.trim().replace(/\s+/g,' '):'—';
+  const winners=drawsPrizeValue(p.winners),eu=drawsPrizeValue(p.winners_europe);
+  const counts=international?'<span class="draws-prize-count"><small>ES</small> '+drawsEsc(winners)+'</span><span class="draws-prize-count"><small>EU</small> '+drawsEsc(eu)+'</span>':drawsEsc(winners);
+  return '<tr><th scope="row">'+drawsEsc(category)+'</th><td>'+counts+'</td><td>'+drawsEsc(drawsPrizeValue(p.amount_eur,true))+'</td></tr>';
+ }).join('')+'</tbody></table>';
+}
+function drawsPrizeContent(code,date,item){
+ const rows=Array.isArray(item?.prizes)?item.prizes.filter(p=>p&&typeof p==='object'):[],international=['EMIL','EDMS'].includes(code);
+ const title='Escrutinio del '+date.split('-').reverse().join('/');
+ const main=drawsPrizeTable(rows.filter(p=>p.product===code),international,title);
+ const extras=({LAPR:[['JOKER','Premios Joker']],EMIL:[['EL_MILLON','El Millón']],LAQU:[['ELIGE8','Elige8']]})[code]||[];
+ const visibleProducts=new Set([code,...extras.map(([product])=>product)]);
+ const missing=rows.some(p=>visibleProducts.has(p.product)&&(typeof p.category_label!=='string'||drawsPrizeValue(p.winners)==='—'||drawsPrizeValue(p.amount_eur,true)==='—'||(international&&p.product===code&&drawsPrizeValue(p.winners_europe)==='—')));
+ return main+(international?'<p class="draws-prize-note">ES: España · EU: total europeo (incluye España).</p>':'')+(code==='EDMS'?'<p class="draws-prize-note">Importes oficiales publicados. Las categorías superiores pueden corresponder a premios periódicos, no a un pago único.</p>':'')+extras.map(([product,name])=>{
+  const selected=rows.filter(p=>p.product===product);return selected.length?'<details class="draws-prize-extra" data-product="'+product+'"><summary>'+name+'</summary>'+drawsPrizeTable(selected,false,name)+'</details>':'';
+ }).join('')+'<p class="draws-prize-note">Fuente: SELAE · Premio por apuesta acertante.'+(missing?' —: dato no disponible.':'')+'</p>';
+}
+function drawsPrizeDetails(code,date,item){
+ return '<details class="draws-prizes"><summary>Escrutinio y premios</summary><div class="draws-prize-body"><div class="draws-prize-content">'+drawsPrizeContent(code,date,item)+'</div></div></details>';
+}
+function drawsDateControl(code,date,dates){
+ if(dates.length<2)return '<span class="draws-date">'+(date?drawsEsc(date.split('-').reverse().join('/')):'Sin publicar')+'</span>';
+ return '<select class="draws-date draws-card-date" aria-label="Fecha del sorteo de '+drawsEsc(code==='LNAC'?'Lotería Nacional':DRAWS_LATEST_GAMES.find(([key])=>key===code)?.[1]||code)+'" data-latest="'+drawsEsc(dates[0])+'">'+dates.map(d=>'<option value="'+drawsEsc(d)+'"'+(d===date?' selected':'')+'>'+drawsEsc(d.split('-').reverse().join('/'))+'</option>').join('')+'</select>';
+}
+function drawsLatestCard(code,name,selectedDate=null){
  const catalog=OFFICIAL_DRAWS_UI[code]||{};
- const dates=Object.keys(catalog).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&catalog[d]?.result&&catalog[d]?.source?.provider==='SELAE'&&catalog[d]?.draw?.date===d&&catalog[d]?.draw?.game_id===code&&displayableDraw(code,catalog[d])).sort().reverse();
- const date=dates[0],item=date?catalog[date]:null,r=item?.result||{};
- const heading='<div class="draws-head"><span class="draws-name">'+gameIcon(code)+'<span>'+drawsEsc(name)+'</span></span><span class="draws-date">'+(date?drawsEsc(date.split('-').reverse().join('/')):'Sin publicar')+'</span></div>';
+ const dates=drawsOfficialDates(code,catalog);
+ const date=dates.includes(selectedDate)?selectedDate:dates[0],item=date?catalog[date]:null,r=item?.result||{};
+ const heading='<div class="draws-head"><span class="draws-name">'+gameIcon(code)+'<span>'+drawsEsc(name)+'</span></span>'+drawsDateControl(code,date,dates)+'</div>';
  if(!item)return '<article class="draws-card" data-game="'+code+'">'+heading+'<p class="notice">Todavía no hay resultados oficiales disponibles para este juego.</p></article>';
  let balls='',extras=[];
  if(Array.isArray(r.numbers)&&r.numbers.length)balls=r.numbers.map(n=>drawsBall(n)).join('');
@@ -5085,22 +5151,73 @@ function drawsLatestCard(code,name){
  if(code==='QGOL')balls=(r.quinigol_scores||[]).map(n=>drawsBall(String(n).replace(/^([0-9Mm])([0-9Mm])$/,'$1-$2'))).join('');
  if(code==='QUPL'){balls=(r.races||[]).map(n=>drawsBall(n)).join('');if(r.second_fifth_race!=null)extras.push('Segundo caballo de la 5.ª carrera: '+r.second_fifth_race)}
  const matches=Array.isArray(r.matches)?r.matches:[];
- const detail=matches.length?'<details><summary>Ver '+matches.length+' partidos y marcadores</summary><div class="draws-matches">'+matches.map((m,i)=>'<div class="draws-match"><span>'+drawsEsc((i+1)+'. '+(m.local||'')+' – '+(m.visitante||''))+'</span><span><span class="draws-score">'+drawsEsc(m.marcador||'')+'</span> <span class="draws-pick">'+drawsEsc(m.signo||'')+'</span></span></div>').join('')+'</div></details>':'';
- return '<article class="draws-card" data-game="'+code+'">'+heading+(balls?'<div class="draws-balls">'+balls+'</div>':'<p class="notice">Combinación no disponible.</p>')+(extras.length?'<div class="draws-extra">'+extras.map(x=>{const pos=x.indexOf(': ');return pos>=0?'<span class="draws-extra-item">'+drawsEsc(x.slice(0,pos))+': <strong>'+drawsEsc(x.slice(pos+2))+'</strong></span>':'<span class="draws-extra-item">'+drawsEsc(x)+'</span>'}).join('')+'</div>':'')+detail+'</article>';
+ const detail=matches.length?'<details class="draws-match-details"><summary>Ver '+matches.length+' partidos y marcadores</summary><div class="draws-matches">'+matches.map((m,i)=>'<div class="draws-match"><span>'+drawsEsc((i+1)+'. '+(m.local||'')+' – '+(m.visitante||''))+'</span><span><span class="draws-score">'+drawsEsc(m.marcador||'')+'</span> <span class="draws-pick">'+drawsEsc(m.signo||'')+'</span></span></div>').join('')+'</div></details>':'';
+ return '<article class="draws-card" data-game="'+code+'">'+heading+(balls?'<div class="draws-balls">'+balls+'</div>':'<p class="notice">Combinación no disponible.</p>')+(extras.length?'<div class="draws-extra">'+extras.map(x=>{const pos=x.indexOf(': ');return pos>=0?'<span class="draws-extra-item">'+drawsEsc(x.slice(0,pos))+': <strong>'+drawsEsc(x.slice(pos+2))+'</strong></span>':'<span class="draws-extra-item">'+drawsEsc(x)+'</span>'}).join('')+'</div>':'')+detail+drawsPrizeDetails(code,date,item)+'</article>';
 }
-function drawsLNACLatest(){
- const date=Object.keys(LNAC_DRAWS_066).sort().reverse()[0],d=LNAC_DRAWS_066[date];
- if(!d)return '';
+function drawsNationalDates(){
+ return [...new Set(getNationalDates())].filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)).sort().reverse();
+}
+function drawsLNACLatest(selectedDate=null){
+ const dates=drawsNationalDates(),date=dates.includes(selectedDate)?selectedDate:dates[0],d=LNAC_DRAWS_066[date];
+ if(!date)return '';
+ const heading='<div class="draws-head"><span class="draws-name">'+gameIcon('loteria_nacional')+'<span>Lotería Nacional</span></span>'+drawsDateControl('LNAC',date,dates)+'</div>';
+ const start='<article class="draws-card" data-game="LNAC" data-date="'+drawsEsc(date)+'">'+heading;
+ const validPrize=x=>typeof x?.decimo==='string'&&/^\d{5}$/.test(x.decimo)&&Number.isSafeInteger(x.prize)&&x.prize>=0;
+ if(!d||String(d.fechaSorteo||'').slice(0,10)!==date||!validPrize(d.primerPremio)||!validPrize(d.segundoPremio))return start+'<p class="notice draws-national-status" role="status">Cargando resultados de este sorteo…</p></article>';
  const money=x=>new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(x/100);
  const groups=[['4 cifras','extraccionesDeCuatroCifras'],['3 cifras','extraccionesDeTresCifras'],['2 cifras','extraccionesDeDosCifras'],['Reintegros','reintegros']];
  if(d.modelDraw===112)groups.unshift(['5 cifras','extraccionesDeCincoCifras']);
  const prizeRow=(label,x,amount=x.prize)=>'<div class="lnac-prize-row"><span>'+label+'</span><strong class="lnac-prize-number">'+drawsEsc(x.decimo)+'</strong><span class="lnac-prize-amount">'+money(amount)+'</span></div>';
- const third=[112,105,113].includes(d.modelDraw)?prizeRow('3.er premio',d.tercerosPremios[0],[105,113].includes(d.modelDraw)?d.tercerosPremios[0].prize:1500000):'';
- return '<article class="draws-card" data-game="LNAC"><div class="draws-head"><span class="draws-name">'+gameIcon('loteria_nacional')+'<span>Lotería Nacional</span></span><span class="draws-date">'+drawsEsc(date.split('-').reverse().join('/'))+'</span></div>'+(lnacDrawName(date)?'<div class="draws-extra"><span>'+drawsEsc(lnacDrawName(date))+'</span></div>':'')+'<div class="lnac-prize-list">'+prizeRow('1.er premio',d.primerPremio)+prizeRow('2.º premio',d.segundoPremio)+third+'</div><details><summary>Extracciones y reintegros</summary>'+groups.filter(([,key])=>d[key]?.length).map(([label,key])=>'<p><strong>'+label+'</strong></p><div class="draws-balls">'+d[key].map(x=>drawsBall(x.decimo,false,false)).join('')+'</div><p>'+money(d[key][0].prize)+' por coincidencia</p>').join('')+'</details></article>';
+ const third=[101,108,112,105,113].includes(d.modelDraw)&&validPrize(d.tercerosPremios?.[0])?prizeRow('3.er premio',d.tercerosPremios[0],d.modelDraw===112?1500000:d.tercerosPremios[0].prize):'';
+ const christmas=d.modelDraw===108?['cuartosPremios','quintosPremios'].map((key,i)=>(d[key]||[]).filter(validPrize).map(x=>prizeRow(i?'5.º premio':'4.º premio',x)).join('')).join(''):'';
+ const pedrea=d.modelDraw===108&&d.extraccionesDeCincoCifras?.length?'<details><summary>Pedrea · '+d.extraccionesDeCincoCifras.length+' números</summary><div class="draws-balls">'+d.extraccionesDeCincoCifras.map(x=>drawsBall(x.decimo,false,false)).join('')+'</div><p>'+money(d.extraccionesDeCincoCifras[0].prize)+' por coincidencia</p></details>':'';
+ return start+(lnacDrawName(date)?'<div class="draws-extra"><span>'+drawsEsc(lnacDrawName(date))+'</span></div>':'')+'<div class="lnac-prize-list">'+prizeRow('1.er premio',d.primerPremio)+prizeRow('2.º premio',d.segundoPremio)+third+christmas+'</div><details class="draws-national-details"><summary>Extracciones y reintegros</summary>'+groups.filter(([,key])=>d[key]?.length).map(([label,key])=>'<p><strong>'+label+'</strong></p><div class="draws-balls">'+d[key].map(x=>drawsBall(x.decimo,false,false)).join('')+'</div><p>'+money(d[key][0].prize)+' por coincidencia</p>') .join('')+pedrea+'</details></article>';
+}
+function drawsCardState(card){
+ const select=card.querySelector('.draws-card-date');
+ return {date:select&&select.value!==select.dataset.latest?select.value:null,prizes:!!card.querySelector('.draws-prizes[open]'),matches:!!card.querySelector('.draws-match-details[open]'),nationalDetails:!!card.querySelector('.draws-national-details[open]'),extras:[...card.querySelectorAll('.draws-prize-extra[open]')].map(x=>x.dataset.product)};
+}
+function bindDrawCard(card,state){
+ if(state){
+  const prizes=card.querySelector('.draws-prizes'),matches=card.querySelector('.draws-match-details');
+  if(prizes)prizes.open=state.prizes;
+  if(matches)matches.open=state.matches;
+  const nationalDetails=card.querySelector('.draws-national-details');if(nationalDetails)nationalDetails.open=!!state.nationalDetails;
+  for(const extra of card.querySelectorAll('.draws-prize-extra'))extra.open=state.extras.includes(extra.dataset.product);
+ }
+ const status=card.querySelector('.draws-national-status');
+ if(status&&card.dataset.game==='LNAC'){
+  const date=card.dataset.date;
+  const load=async()=>{
+   try{await requestNational(date);LNAC_DRAWS_066=getNational();}catch{}
+   if(!card.isConnected)return;
+   const next=drawsCardState(card),template=document.createElement('template');
+   template.innerHTML=drawsLNACLatest(date);
+   const replacement=template.content.firstElementChild;
+   if(!replacement||replacement.querySelector('.draws-national-status')){status.textContent='Resultado no disponible. Vuelve a seleccionar la fecha para reintentar.';return;}
+   const focus=document.activeElement===card.querySelector('.draws-card-date');
+   card.replaceWith(replacement);bindDrawCard(replacement,{...state,...next,nationalDetails:!!state?.nationalDetails||next.nationalDetails});
+   if(focus)replacement.querySelector('.draws-card-date')?.focus({preventScroll:true});
+  };
+  void load();
+ }
+ const select=card.querySelector('.draws-card-date');if(!select)return;
+ select.onchange=()=>{
+  const code=card.dataset.game,game=DRAWS_LATEST_GAMES.find(([key])=>key===code);
+  if(!game&&code!=='LNAC')return;
+  const next=drawsCardState(card),template=document.createElement('template');
+  const focus=document.activeElement===select;
+  template.innerHTML=code==='LNAC'?drawsLNACLatest(next.date):drawsLatestCard(code,game[1],next.date);
+  const replacement=template.content.firstElementChild;
+  card.replaceWith(replacement);bindDrawCard(replacement,next);
+  if(focus)replacement.querySelector('.draws-card-date')?.focus({preventScroll:true});
+ };
 }
 function renderLatestDraws(){
  const list=document.getElementById('drawsLatestList');if(!list)return;
- list.innerHTML=DRAWS_LATEST_GAMES.map(([code,name])=>drawsLatestCard(code,name)).join('')+drawsLNACLatest();
+ const prior=new Map([...list.querySelectorAll('.draws-card[data-game]')].map(card=>[card.dataset.game,drawsCardState(card)]));
+ list.innerHTML=DRAWS_LATEST_GAMES.map(([code,name])=>drawsLatestCard(code,name,prior.get(code)?.date)).join('')+drawsLNACLatest(prior.get('LNAC')?.date);
+ for(const card of list.querySelectorAll('.draws-card[data-game]'))bindDrawCard(card,prior.get(card.dataset.game));
  const status=document.getElementById('drawsStatus');if(status)status.textContent=officialUiState;
 }
 

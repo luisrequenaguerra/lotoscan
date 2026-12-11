@@ -901,5 +901,445 @@
         "race": 3
       }
     ]
+  },
+  "2026-12-08": {
+    "date": "2026-12-08",
+    "documentary_review": {
+      "annex": "Corrección del nombre del preparador del dorsal 3 en la cuarta carrera; no altera clasificación ni retirada.",
+      "documents": {
+        "annex": "https://drive.usercontent.google.com/download?id=1jWKkEoDtTQ1JrGz4etVyxez9hGtw5WpG&export=download&confirm=t",
+        "minutes": "https://drive.usercontent.google.com/download?id=1K4gSO6H05AAHeXdMhMfz9sGWuS9o_Kd9&export=download&confirm=t",
+        "program": "https://drive.usercontent.google.com/download?id=1BkTEi_ng6EwDWqM_KX7YHLIaqk-noekX&export=download&confirm=t"
+      },
+      "event": "https://jockey-club.es/jornada/jornada-pineda26/",
+      "reviewed": "2026-12-10",
+      "sha256": {
+        "annex": "0c0ab5536d89347284be15b2e5c6a3edd3dfdbc19e1c05a1b7052e2e557dc279",
+        "minutes": "dec6b16fa9ba9409f113a5fcc05797ce3e46ae56d91471020c673e18cfb0b6d0",
+        "program": "a04432c41c26491cc827d1b94d85dbd191b043f792381000707b7de718efa8af"
+      },
+      "verification_run": 48590675036,
+      "withdrawals_observed": [
+        {
+          "dorsal": 7,
+          "horse": "muguetajarra",
+          "race": 4,
+          "status": "withdrawal_observed"
+        }
+      ]
+    },
+    "final": {
+      "1": {
+        "confirmed": "2026-12-10",
+        "method": "race",
+        "order": [
+          2,
+          4,
+          1,
+          3
+        ],
+        "participants": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "rank_groups": [
+          {
+            "dorsals": [
+              2
+            ],
+            "rank": 1
+          },
+          {
+            "dorsals": [
+              4
+            ],
+            "rank": 2
+          },
+          {
+            "dorsals": [
+              1
+            ],
+            "rank": 3
+          },
+          {
+            "dorsals": [
+              3
+            ],
+            "rank": 4
+          }
+        ],
+        "second": [
+          4
+        ],
+        "source": "https://jockey-club.es/datos-de-jornada/?date=20261208&id=6",
+        "status": "final",
+        "unclassified": [],
+        "winners": [
+          2
+        ],
+        "withdrawn": []
+      },
+      "2": {
+        "confirmed": "2026-12-10",
+        "method": "race",
+        "order": [
+          3,
+          4,
+          1,
+          2
+        ],
+        "participants": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "rank_groups": [
+          {
+            "dorsals": [
+              3
+            ],
+            "rank": 1
+          },
+          {
+            "dorsals": [
+              4
+            ],
+            "rank": 2
+          },
+          {
+            "dorsals": [
+              1
+            ],
+            "rank": 3
+          },
+          {
+            "dorsals": [
+              2
+            ],
+            "rank": 4
+          }
+        ],
+        "second": [
+          4
+        ],
+        "source": "https://jockey-club.es/datos-de-jornada/?date=20261208&id=6",
+        "status": "final",
+        "unclassified": [],
+        "winners": [
+          3
+        ],
+        "withdrawn": []
+      },
+      "3": {
+        "confirmed": "2026-12-10",
+        "method": "race",
+        "order": [
+          2,
+          1,
+          3,
+          5,
+          4,
+          6
+        ],
+        "participants": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "rank_groups": [
+          {
+            "dorsals": [
+              2
+            ],
+            "rank": 1
+          },
+          {
+            "dorsals": [
+              1
+            ],
+            "rank": 2
+          },
+          {
+            "dorsals": [
+              3
+            ],
+            "rank": 3
+          },
+          {
+            "dorsals": [
+              5
+            ],
+            "rank": 4
+          },
+          {
+            "dorsals": [
+              4
+            ],
+            "rank": 5
+          },
+          {
+            "dorsals": [
+              6
+            ],
+            "rank": 6
+          }
+        ],
+        "second": [
+          1
+        ],
+        "source": "https://jockey-club.es/datos-de-jornada/?date=20261208&id=6",
+        "status": "final",
+        "unclassified": [],
+        "winners": [
+          2
+        ],
+        "withdrawn": []
+      },
+      "4": {
+        "confirmed": "2026-12-10",
+        "method": "race",
+        "order": [
+          3,
+          2,
+          9,
+          5,
+          10,
+          1,
+          8,
+          4,
+          6
+        ],
+        "participants": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          8,
+          9,
+          10
+        ],
+        "rank_groups": [
+          {
+            "dorsals": [
+              3
+            ],
+            "rank": 1
+          },
+          {
+            "dorsals": [
+              2
+            ],
+            "rank": 2
+          },
+          {
+            "dorsals": [
+              9
+            ],
+            "rank": 3
+          },
+          {
+            "dorsals": [
+              5
+            ],
+            "rank": 4
+          },
+          {
+            "dorsals": [
+              10
+            ],
+            "rank": 5
+          },
+          {
+            "dorsals": [
+              1
+            ],
+            "rank": 6
+          },
+          {
+            "dorsals": [
+              8
+            ],
+            "rank": 7
+          },
+          {
+            "dorsals": [
+              4
+            ],
+            "rank": 8
+          },
+          {
+            "dorsals": [
+              6
+            ],
+            "rank": 9
+          }
+        ],
+        "second": [
+          2
+        ],
+        "source": "https://jockey-club.es/datos-de-jornada/?date=20261208&id=6",
+        "status": "final",
+        "unclassified": [],
+        "winners": [
+          3
+        ],
+        "withdrawn": [
+          7
+        ]
+      },
+      "5": {
+        "confirmed": "2026-12-10",
+        "method": "race",
+        "order": [
+          1,
+          3,
+          2,
+          4,
+          6,
+          7,
+          5
+        ],
+        "participants": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "rank_groups": [
+          {
+            "dorsals": [
+              1
+            ],
+            "rank": 1
+          },
+          {
+            "dorsals": [
+              3
+            ],
+            "rank": 2
+          },
+          {
+            "dorsals": [
+              2,
+              4
+            ],
+            "rank": 3
+          },
+          {
+            "dorsals": [
+              6
+            ],
+            "rank": 5
+          },
+          {
+            "dorsals": [
+              7
+            ],
+            "rank": 6
+          },
+          {
+            "dorsals": [
+              5
+            ],
+            "rank": 7
+          }
+        ],
+        "second": [
+          3
+        ],
+        "source": "https://jockey-club.es/datos-de-jornada/?date=20261208&id=6",
+        "status": "final",
+        "unclassified": [],
+        "winners": [
+          1
+        ],
+        "withdrawn": []
+      }
+    },
+    "jornada": 76,
+    "programs": {
+      "1": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "2": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "3": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "4": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "5": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    },
+    "season": 2026,
+    "sources": [
+      {
+        "kind": "race_result",
+        "races": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "sha256": "7d5fb55b970cdaa84b21234b15128d932250620eed9de770afe39c6d0be7be5c",
+        "url": "https://jockey-club.es/datos-de-jornada/?date=20261208&id=6",
+        "verification": "structured_jce_crosschecked_with_acta_and_selae"
+      },
+      {
+        "kind": "race_program",
+        "races": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "sha256": "7d5fb55b970cdaa84b21234b15128d932250620eed9de770afe39c6d0be7be5c",
+        "url": "https://jockey-club.es/datos-de-jornada/?date=20261208&id=6"
+      }
+    ],
+    "venue": "Hipódromo de Pineda",
+    "withdrawals": []
   }
 }

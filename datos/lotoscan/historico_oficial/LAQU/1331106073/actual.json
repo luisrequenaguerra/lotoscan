@@ -1,0 +1,159 @@
+{
+  "anyo": "2026",
+  "apuestas": "1123235",
+  "cdc": "13312",
+  "combinacion": "1 - X - X - X - 1 - X - 1 - X - 2 - 1 - 2 - X - 1 - 1 - 21",
+  "dia_semana": "miércoles",
+  "elige8": {
+    "activo": "1",
+    "gameid": "ELG8",
+    "relsorteoid_asociado": "1331113073"
+  },
+  "escrutinio": [
+    {
+      "categoria": 1,
+      "ganadores": "0",
+      "premio": "0",
+      "tipo": "Pleno al 15 "
+    },
+    {
+      "categoria": 2,
+      "ganadores": "0",
+      "premio": "0",
+      "tipo": "1ª (14 Aciertos) "
+    },
+    {
+      "categoria": 3,
+      "ganadores": "7",
+      "premio": "9026",
+      "tipo": "2ª (13 Aciertos) "
+    },
+    {
+      "categoria": 4,
+      "ganadores": "99",
+      "premio": "638,2",
+      "tipo": "3ª (12 Aciertos) "
+    },
+    {
+      "categoria": 5,
+      "ganadores": "951",
+      "premio": "66,44",
+      "tipo": "4ª (11 Aciertos) "
+    },
+    {
+      "categoria": 6,
+      "ganadores": "6260",
+      "premio": "12,11",
+      "tipo": "5ª (10 Aciertos) "
+    }
+  ],
+  "escrutinioElige8": [
+    {
+      "categoria": 1,
+      "ganadores": "10",
+      "premio": "2045,15",
+      "tipo": "8 Acertados 8 "
+    }
+  ],
+  "fecha_sorteo": "2026-12-09 22:55:00",
+  "fondo_bote": "0",
+  "game_id": "LAQU",
+  "id_sorteo": "1331106073",
+  "jornada": "28",
+  "partidos": [
+    {
+      "local": "Villarreal (m)",
+      "marcador": "4 - 2",
+      "signo": "1 ",
+      "visitante": "Sabah (m)"
+    },
+    {
+      "local": "Manchester United (m)",
+      "marcador": "1 - 1",
+      "signo": "X ",
+      "visitante": "Leipzig (m)"
+    },
+    {
+      "local": "Roma (m)",
+      "marcador": "0 - 0",
+      "signo": "X ",
+      "visitante": "Sporting De Portugal (m)"
+    },
+    {
+      "local": "Aston Villa (m)",
+      "marcador": "1 - 1",
+      "signo": "X ",
+      "visitante": "Psg (m)"
+    },
+    {
+      "local": "Nápoles (m)",
+      "marcador": "2 - 1",
+      "signo": "1 ",
+      "visitante": "Brujas (m)"
+    },
+    {
+      "local": "Betis (m)",
+      "marcador": "0 - 0",
+      "signo": "X ",
+      "visitante": "Como (m)"
+    },
+    {
+      "local": "Borussia Dortmund (m)",
+      "marcador": "2 - 1",
+      "signo": "1 ",
+      "visitante": "Inter De Milán (m)"
+    },
+    {
+      "local": "Psv (m)",
+      "marcador": "1 - 1",
+      "signo": "X ",
+      "visitante": "At. Madrid (m)"
+    },
+    {
+      "local": "Liverpool (m)",
+      "marcador": "1 - 2",
+      "signo": "2 ",
+      "visitante": "Oporto (m)"
+    },
+    {
+      "local": "Lens (m)",
+      "marcador": "4 - 0",
+      "signo": "1 ",
+      "visitante": "Bodo Glimt (m)"
+    },
+    {
+      "local": "Arsenal (m)",
+      "marcador": "2 - 4",
+      "signo": "2 ",
+      "visitante": "Real Madrid (m)"
+    },
+    {
+      "local": "Olympique De Marsella (m)",
+      "marcador": "1 - 1",
+      "signo": "X ",
+      "visitante": "Celta (m)"
+    },
+    {
+      "local": "Real Sociedad (m)",
+      "marcador": "3 - 2",
+      "signo": "1 ",
+      "visitante": "Sc Uniao Torreense (m)"
+    },
+    {
+      "local": "Getafe (m)",
+      "marcador": "4 - 1",
+      "signo": "1 ",
+      "visitante": "Inter Club D Escaldes (m)"
+    },
+    {
+      "local": "Barcelona (m)",
+      "marcador": "2 - 1",
+      "signo": "2-1",
+      "visitante": "Manchester City (m)"
+    }
+  ],
+  "premio_bote": "0",
+  "premios": "463334",
+  "recaudacion": "842426",
+  "temporada": "2026-2027"
+}

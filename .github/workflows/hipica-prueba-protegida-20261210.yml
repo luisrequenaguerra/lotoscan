@@ -3,8 +3,6 @@ on:
   push:
     branches: [main]
     paths: ['.github/workflows/hipica-prueba-protegida-20261210.yml']
-  schedule:
-    - cron: '17 14 10 12 *'
 permissions:
   contents: read
 jobs:
@@ -14,14 +12,14 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: a1956b3f58b22b188f2ef6df8b61e43826382d32
+          ref: 65f361cf11b28280b0ee6ed84d90536b2d4ac6df
           persist-credentials: false
       - run: sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_evidencia_hipica.py' -v
   prueba:
-    if: github.event_name == 'schedule'
+    if: ${{ false }} # One-time diagnostic completed; do not make further HTTP requests
     needs: validar
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     permissions:
       contents: write
     concurrency:
@@ -30,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: a1956b3f58b22b188f2ef6df8b61e43826382d32
+          ref: 65f361cf11b28280b0ee6ed84d90536b2d4ac6df
           path: candidate
           persist-credentials: false
       - uses: actions/checkout@v5
@@ -42,76 +40,68 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-      - name: Single bounded calendar and program probe
+      - name: Prepare PDF extractor before any SELAE reservation
+        run: |
+          if command -v pdftotext >/dev/null; then
+            echo "PDF_EXTRACTOR=poppler" >> "$GITHUB_ENV"
+          else
+            python3 -m venv "$RUNNER_TEMP/hipica-pdf"
+            "$RUNNER_TEMP/hipica-pdf/bin/python" -m pip install --disable-pip-version-check --timeout 15 --retries 1 pymupdf
+            "$RUNNER_TEMP/hipica-pdf/bin/python" -c 'import fitz'
+            echo "PDF_EXTRACTOR=pymupdf" >> "$GITHUB_ENV"
+          fi
+      - name: Inspect only the advertised Sunday program, max two reservations
         env:
           PYTHONDONTWRITEBYTECODE: '1'
         run: |
-          command -v pdftotext || (sudo apt-get update -qq && sudo apt-get install -y poppler-utils)
-          PYTHONPATH="$GITHUB_WORKSPACE/production/scripts:$GITHUB_WORKSPACE/candidate/scripts" python3 -B - <<'PY'
-          import datetime as dt, json, os, subprocess
+          PYTHON=python3
+          if [ "$PDF_EXTRACTOR" = pymupdf ]; then PYTHON="$RUNNER_TEMP/hipica-pdf/bin/python"; fi
+          PYTHONPATH="$GITHUB_WORKSPACE/production/scripts:$GITHUB_WORKSPACE/candidate/scripts" "$PYTHON" -B - <<'PY'
+          import datetime as dt,json,os,subprocess
           from pathlib import Path
           from zoneinfo import ZoneInfo
           from hipica_protected_fetch import production_fetch
           from hipica_documents import Documents
-          from hipica_discovery import route_program, parse_calendar_rows, program_links, PROGRAM_INDEX
-          from hipica_queue import refresh, due, save as save_queue
-          from produccion_sondeo_v2 import fresh, STATE
+          from hipica_discovery import PROGRAM_INDEX,program_links
+          from produccion_sondeo_v2 import fresh,STATE
           root=Path(os.environ["GITHUB_WORKSPACE"])/"production"
-          candidate=Path(os.environ['GITHUB_WORKSPACE'])/'candidate'
           out=Path(os.environ["RUNNER_TEMP"])/"hipica-prueba-real"
           out.mkdir()
           now=dt.datetime.now(ZoneInfo("Europe/Madrid"))
-          report={"mode":"one_time_shadow","date":now.isoformat(),"results_published":False,"events":[]}
+          report={"mode":"program_diagnostic","date":now.isoformat(),"results_published":False,"events":[]}
           def save():
               (out/"report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n")
           save()
-          if now.date()!=dt.date(2026,12,10) or not dt.time(14,15)<=now.time()<dt.time(17):
-              report["state"]="outside_authorized_window";save();print(json.dumps(report));raise SystemExit(0)
+          if now.date()!=dt.date(2026,12,10) or not dt.time(17)<=now.time()<dt.time(18,30):
+              report["state"]="outside_authorized_window";save();raise SystemExit(0)
           fresh(root)
           before=subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip()
           transport=production_fetch(root)
           def request(url):
               raw,meta=transport(url)
-              report["events"].append({"url":url,**meta})
-              save()
+              report["events"].append({"url":url,**meta});save()
               return raw,meta
           def extract(raw):
-              return subprocess.run(["pdftotext","-layout","-","-"],input=raw,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=20,check=True).stdout.decode("utf-8")
-          docs=Documents(request,extract,budget=4)
-          rows=None
+              if os.environ["PDF_EXTRACTOR"]=="poppler":
+                  return subprocess.run(["pdftotext","-layout","-","-"],input=raw,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=20,check=True).stdout.decode("utf-8")
+              import fitz
+              with fitz.open(stream=raw,filetype="pdf") as doc:
+                  return "\f".join(page.get_text(sort=True) for page in doc)
+          docs=Documents(request,extract,budget=2)
           try:
-              rows=docs.calendar(2026)
-              reference=parse_calendar_rows((candidate/"scripts/fixtures/hipica-calendar-2026-reference.txt").read_text(),2026)
-              differences=sorted(d for d in set(rows)|set(reference) if rows.get(d)!=reference.get(d))
-              report["calendar"]={"status":"parsed","count":len(rows),"nearby":{d:r for d,r in rows.items() if d>="2026-12-06"},"reference_differences":differences}
-              (out/"calendar-2026.json").write_text(json.dumps(rows,ensure_ascii=False,indent=2)+"\n")
+              url=program_links(docs.read(PROGRAM_INDEX))["2026-12-13"]
+              text=docs.read(url,pdf=True)
+              cover=text.split("\f")[0]
+              (out/"program-2026-12-13-cover.txt").write_text(cover)
+              print("PROGRAM_HEADER",json.dumps(cover.splitlines()[:40],ensure_ascii=False))
+              report["state"]="program_extracted"
           except Exception as e:
-              report["calendar"]={"status":"pending","reason":str(e)}
-          save()
-          if rows is not None and not docs.stopped and not transport.stopped:
-              try:
-                  published=program_links(docs.read(PROGRAM_INDEX))
-                  target=next((d for d in ("2026-12-13","2026-12-08") if d in published and d in rows),None)
-                  if not target:raise ValueError("neither target program is advertised")
-                  text=docs.program(target)
-                  report["program"]={"status":"parsed",**route_program(text,target)}
-              except Exception as e:
-                  report["program"]={"status":"pending","reason":str(e)}
-          else:
-              report["program"]={"status":"not_attempted"}
-          if rows is not None:
-              games=json.loads((root/"resultados/selae-interfaz.json").read_text())["games"]
-              archive=json.loads((root/"resultados/hipica-complementaria.json").read_text())
-              queue=refresh({},rows,games,archive,now.date().isoformat(),"2026-12-06")
-              save_queue(out/"hipica-cola-sombra.json",queue)
-              report["shadow_queue"]={"meetings":{d:{"status":v["status"],"missing_races":v["missing_races"]} for d,v in queue.items()},"due":due(queue,now.isoformat())}
+              report["state"]="pending";report["reason"]=str(e)
           report["reservations"]=transport.attempts
-          report["state"]="probe_finished"
-          changed=subprocess.check_output(["git","diff","--name-only",before,"HEAD"],cwd=root,text=True).splitlines()
-          report["changed_main_paths"]=changed
-          report["control_only"]=set(changed)<={str(STATE)}
+          report["changed_main_paths"]=subprocess.check_output(["git","diff","--name-only",before,"HEAD"],cwd=root,text=True).splitlines()
+          report["control_only"]=set(report["changed_main_paths"])<={str(STATE)}
           save()
-          print("HIPICA_REAL",json.dumps(report,ensure_ascii=False),flush=True)
+          print("HIPICA_REAL",json.dumps(report,ensure_ascii=False))
           fresh(root)
           if not report["control_only"]:raise SystemExit("unexpected main changes")
           PY

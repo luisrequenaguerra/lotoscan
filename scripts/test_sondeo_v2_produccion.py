@@ -34,12 +34,13 @@ class Production(unittest.TestCase):
             guard=patch(name,side_effect=AssertionError("network forbidden"))
             guard.start();self.addCleanup(guard.stop)
     def test_planner(self):
-        p,expected,done=make_plan(ROOT,NOW)
+        _,_,work=self.local_repo()
+        p,expected,done=make_plan(work,NOW)
         self.assertIn(("BONO",DAY),p["targets"])
         self.assertTrue(done.isdisjoint(p["targets"]))
         self.assertLessEqual(len(p["targets"]),9)
         self.assertFalse(any(g in ("LAQU","QGOL","LOTU","QUPL") and d<DAY and (g,d) not in expected for g,d in p["targets"]))
-        p,_,_=make_plan(ROOT,NOW.replace(hour=12))
+        p,_,_=make_plan(work,NOW.replace(hour=12))
         self.assertFalse(p["targets"])
     def local_repo(self):
         tmp=tempfile.TemporaryDirectory();self.addCleanup(tmp.cleanup)
@@ -50,6 +51,15 @@ class Production(unittest.TestCase):
         subprocess.run(["git","clone","--quiet","--branch","main",str(remote),str(work)],check=True)
         git(work,"config","user.name","Offline test")
         git(work,"config","user.email","offline@invalid.example")
+        # Reset only the synthetic test's local control state and target.
+        # Main may already contain a real attempt later than the fake clock.
+        (work/STATE).write_text(json.dumps({"last":0,"until":0,"reservations_v2":[]}))
+        ledger=read(work/LEDGER)
+        ledger["records"]=[r for r in ledger["records"] if (r["game"],r["date"])!=("BONO",DAY)]
+        (work/LEDGER).write_text(json.dumps(ledger,ensure_ascii=False))
+        git(work,"add","--",str(STATE),str(LEDGER))
+        git(work,"commit","-m","Isolate synthetic test clock and draw")
+        git(work,"push","origin","HEAD:main")
         return base,remote,work
     def test_real_path_mocked(self):
         base,remote,work=self.local_repo()
