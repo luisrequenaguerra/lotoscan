@@ -388,9 +388,9 @@
       "evidence": [
         "fixed_calendar"
       ],
-      "status": "pending",
-      "last_attempt": null,
-      "http_attempts": 0,
+      "status": "temporary_error",
+      "last_attempt": "2026-12-11T20:18:27.111414+01:00",
+      "http_attempts": 1,
       "game": "BONO",
       "date": "2026-12-11"
     },
@@ -997,6 +997,16 @@
     },
     {
       "evidence": [
+        "confirmed_calendar"
+      ],
+      "status": "pending",
+      "last_attempt": null,
+      "http_attempts": 0,
+      "game": "LAQU",
+      "date": "2026-12-13"
+    },
+    {
+      "evidence": [
         "historical_identity"
       ],
       "status": "published_complete",
@@ -1163,6 +1173,16 @@
     },
     {
       "evidence": [
+        "daily_fallback"
+      ],
+      "status": "unverified",
+      "last_attempt": null,
+      "http_attempts": 0,
+      "game": "LOTU",
+      "date": "2026-12-11"
+    },
+    {
+      "evidence": [
         "historical_identity"
       ],
       "status": "published_complete",
@@ -1319,6 +1339,16 @@
       "observed_id": "1331107083",
       "game": "QGOL",
       "date": "2026-12-09"
+    },
+    {
+      "evidence": [
+        "confirmed_calendar"
+      ],
+      "status": "pending",
+      "last_attempt": null,
+      "http_attempts": 0,
+      "game": "QGOL",
+      "date": "2026-12-13"
     },
     {
       "evidence": [
@@ -1485,6 +1515,16 @@
       "http_attempts": 1,
       "game": "QUPL",
       "date": "2026-12-10"
+    },
+    {
+      "evidence": [
+        "daily_fallback"
+      ],
+      "status": "unverified",
+      "last_attempt": null,
+      "http_attempts": 0,
+      "game": "QUPL",
+      "date": "2026-12-11"
     }
   ]
 }
