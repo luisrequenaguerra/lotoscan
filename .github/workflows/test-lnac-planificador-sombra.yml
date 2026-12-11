@@ -10,6 +10,8 @@ on:
       - 'scripts/test_planificador_lnac_respaldo.py'
       - 'scripts/exportar_plan_lnac_sombra.py'
       - 'scripts/sincronizar_plan_lnac_sombra.py'
+      - 'scripts/publicar_plan_lnac_sombra.py'
+      - 'scripts/test_publicar_plan_lnac_sombra.py'
       - 'scripts/test_exportar_plan_lnac_sombra.py'
       - 'infra/cloudflare-lnac-shadow/**'
       - 'scripts/lnac_modelo114_sombra.js'
@@ -35,6 +37,7 @@ jobs:
           sudo unshare --net -- python3 -B scripts/planificador_lnac_recuperacion_sombra.py
           sudo unshare --net -- python3 -B scripts/test_planificador_lnac_sombra.py -v
           sudo unshare --net -- python3 -B scripts/test_planificador_lnac_respaldo.py
+          sudo unshare --net -- python3 -B scripts/test_publicar_plan_lnac_sombra.py
           sudo unshare --net -- python3 -B scripts/test_ejecutor_lnac_sombra.py /tmp/lnac-shadow-receipts.json
           sudo unshare --net -- python3 -B scripts/test_ciclo_lnac_extraordinarios.py
           sudo unshare --net -- python3 -B scripts/reproducir_lnac_sombra.py
