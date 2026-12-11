@@ -4,6 +4,7 @@ on:
     branches: ['optimizacion/lnac-extraordinarios-sombra']
     paths:
       - 'scripts/planificador_lnac_sombra.py'
+      - 'scripts/lnac_modelo114_sombra.js'
       - 'scripts/test_planificador_lnac_sombra.py'
       - 'scripts/reproducir_lnac_sombra.py'
       - 'tests/fixtures/lnac_sombra_*.json'
@@ -21,6 +22,7 @@ jobs:
           fetch-depth: 0
       - name: Validate shadow planner and existing diagnostic cycle without network
         run: |
+          sudo unshare --net -- node scripts/lnac_modelo114_sombra.js
           sudo unshare --net -- python3 -B scripts/test_planificador_lnac_sombra.py -v
           sudo unshare --net -- python3 -B scripts/test_ciclo_lnac_extraordinarios.py
           sudo unshare --net -- python3 -B scripts/reproducir_lnac_sombra.py
