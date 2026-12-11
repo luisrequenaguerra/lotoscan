@@ -34,7 +34,7 @@ export function reserve(storage,{decision,now,nonce}){
     return result("reserved","shadow_only",{id:nonce,keys});
   });
 }
-export function observe(storage,{id,now,status,runId,completedKeys=[]}){
+export function observe(storage,{id,now,status,runId,completedKeys=[],unattemptedKeys=[]}){
   if(!Number.isSafeInteger(now)||!["uncertain","queued","in_progress","completed","failed"].includes(status))
     return Promise.resolve(result("review","invalid_observation"));
   return storage.transaction(async tx=>{
@@ -52,13 +52,15 @@ export function observe(storage,{id,now,status,runId,completedKeys=[]}){
       return result("hold",status);
     }
     // A GitHub success alone doesn't prove work was performed. Require explicit receipt.
-    if(status==="failed"||!validKeys(completedKeys)||completedKeys.length!==a.keys.length||
-       completedKeys.some(k=>!a.keys.includes(k))){
+    const partition=Array.isArray(unattemptedKeys)?[...completedKeys,...unattemptedKeys]:[];
+    if(status==="failed"||!validKeys(completedKeys)||
+       !validKeys(partition)||partition.length!==a.keys.length||
+       partition.some(k=>!a.keys.includes(k))){
       a.runId=runId;a.status="uncertain";await tx.put("ledger",s);
       return result("review","incomplete_or_failed_receipt");
     }
     for(const k of a.keys)s.done[k]=now;
     s.active=null;s.notBefore=now+COOLDOWN;await tx.put("ledger",s);
-    return result("completed","confirmed_shadow_receipt");
+    return result("completed","confirmed_shadow_receipt",{remaining:unattemptedKeys});
   });
 }
