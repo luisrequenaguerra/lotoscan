@@ -4,6 +4,8 @@ on:
     branches: ['optimizacion/lnac-extraordinarios-sombra']
     paths:
       - 'scripts/planificador_lnac_sombra.py'
+      - 'scripts/exportar_plan_lnac_sombra.py'
+      - 'infra/cloudflare-lnac-shadow/**'
       - 'scripts/lnac_modelo114_sombra.js'
       - 'scripts/planificador_lnac_recuperacion_sombra.py'
       - 'scripts/test_planificador_lnac_sombra.py'
@@ -28,5 +30,7 @@ jobs:
           sudo unshare --net -- python3 -B scripts/test_planificador_lnac_sombra.py -v
           sudo unshare --net -- python3 -B scripts/test_ciclo_lnac_extraordinarios.py
           sudo unshare --net -- python3 -B scripts/reproducir_lnac_sombra.py
+          sudo unshare --net -- python3 -B scripts/exportar_plan_lnac_sombra.py --at 2026-12-11T15:00:00+01:00 --source "$GITHUB_SHA" > /tmp/lnac-shadow-plan.json
+          sudo unshare --net -- env LNAC_SHADOW_SNAPSHOT=/tmp/lnac-shadow-plan.json node --test infra/cloudflare-lnac-shadow/worker.test.mjs
           git diff --exit-code
           test -z "$(git status --porcelain)"
