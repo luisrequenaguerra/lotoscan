@@ -1,0 +1,457 @@
+[
+  {
+    "id": 47635808889,
+    "job": 146038588410,
+    "steps": [
+      {
+        "name": "Set up job",
+        "start": "2026-12-06T09:57:10Z",
+        "end": "2026-12-06T09:57:12Z"
+      },
+      {
+        "name": "Run actions/checkout@v5",
+        "start": "2026-12-06T09:57:12Z",
+        "end": "2026-12-06T09:57:15Z"
+      },
+      {
+        "name": "Recuperar estado",
+        "start": "2026-12-06T09:57:15Z",
+        "end": "2026-12-06T09:57:15Z"
+      },
+      {
+        "name": "Ejecutar ciclo selectivo sin publicación",
+        "start": "2026-12-06T09:57:15Z",
+        "end": "2026-12-06T09:57:45Z"
+      },
+      {
+        "name": "Guardar estado de investigación",
+        "start": "2026-12-06T09:57:45Z",
+        "end": "2026-12-06T09:57:47Z"
+      },
+      {
+        "name": "Conservar protección HTTP compartida",
+        "start": "2026-12-06T09:57:47Z",
+        "end": "2026-12-06T09:57:48Z"
+      },
+      {
+        "name": "Post Run actions/checkout@v5",
+        "start": "2026-12-06T09:57:48Z",
+        "end": "2026-12-06T09:57:48Z"
+      },
+      {
+        "name": "Complete job",
+        "start": "2026-12-06T09:57:48Z",
+        "end": "2026-12-06T09:57:48Z"
+      }
+    ],
+    "lines": [
+      "2026-12-06T09:57:10.9971620Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed",
+      "2026-12-06T09:57:15.4804628Z [command]/usr/bin/git log -1 --format=%H",
+      "2026-12-06T09:57:15.4836409Z 0eb7b9788e7ce850c8cef0bf52fd235550f58638",
+      "2026-12-06T09:57:20.6371506Z resultados1 {'http': 200, 'bytes': 5130, 'sha256': 'c7fda0eb7c0e45cae4446d3e8a27ebbbaf9785f5f93c297eb9984b2b5cdd7502', 'intentos_http': [{'started': 1796551040.2671854, 'http': 200}], 'redirecciones_http': 0}",
+      "2026-12-06T09:57:28.9255496Z resultados2?idsorteo=1330809098 {'http': 200, 'bytes': 883, 'sha256': 'ae849ba09ed1726edbb10ec734c84b3be0c7c5dcbdce1c8a71400d60c0e87084', 'intentos_http': [{'started': 1796551048.637647, 'http': 200}], 'redirecciones_http': 0}",
+      "2026-12-06T09:57:37.2609604Z resultados2?idsorteo=1333909001 {'http': 200, 'bytes': 868, 'sha256': 'b3f7491b88de559fb6d5a8ad9ca10135052751f8ee0f9e1e0bcbda1d9008171f', 'intentos_http': [{'started': 1796551056.9259336, 'http': 200}], 'redirecciones_http': 0}",
+      "2026-12-06T09:57:45.2663417Z Discovery issues: []"
+    ]
+  },
+  {
+    "id": 47635872631,
+    "job": 146038804651,
+    "steps": [
+      {
+        "name": "Set up job",
+        "start": "2026-12-06T09:57:58Z",
+        "end": "2026-12-06T09:57:59Z"
+      },
+      {
+        "name": "Run actions/checkout@v5",
+        "start": "2026-12-06T09:57:59Z",
+        "end": "2026-12-06T09:58:01Z"
+      },
+      {
+        "name": "Simular certificación offline con respuesta oficial archivada",
+        "start": "2026-12-06T09:58:01Z",
+        "end": "2026-12-06T09:58:01Z"
+      },
+      {
+        "name": "Publicar únicamente en producción",
+        "start": "2026-12-06T09:58:01Z",
+        "end": "2026-12-06T09:58:01Z"
+      },
+      {
+        "name": "Conservar protección HTTP compartida",
+        "start": "2026-12-06T09:58:01Z",
+        "end": "2026-12-06T09:58:01Z"
+      },
+      {
+        "name": "Post Run actions/checkout@v5",
+        "start": "2026-12-06T09:58:01Z",
+        "end": "2026-12-06T09:58:01Z"
+      },
+      {
+        "name": "Complete job",
+        "start": "2026-12-06T09:58:01Z",
+        "end": "2026-12-06T09:58:01Z"
+      }
+    ],
+    "lines": [
+      "2026-12-06T09:57:58.7896635Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed",
+      "2026-12-06T09:58:01.0600400Z [command]/usr/bin/git log -1 --format=%H",
+      "2026-12-06T09:58:01.0627478Z 86123f617a16dbf5b865bbfc8f8adc6d9b989000",
+      "2026-12-06T09:58:01.1859334Z []"
+    ]
+  },
+  {
+    "id": 47694635365,
+    "job": 146224720527,
+    "steps": [
+      {
+        "name": "Set up job",
+        "start": "2026-12-06T19:58:04Z",
+        "end": "2026-12-06T19:58:05Z"
+      },
+      {
+        "name": "Run actions/checkout@v5",
+        "start": "2026-12-06T19:58:05Z",
+        "end": "2026-12-06T19:58:07Z"
+      },
+      {
+        "name": "Recuperar estado",
+        "start": "2026-12-06T19:58:07Z",
+        "end": "2026-12-06T19:58:07Z"
+      },
+      {
+        "name": "Ejecutar ciclo selectivo sin publicación",
+        "start": "2026-12-06T19:58:07Z",
+        "end": "2026-12-06T19:58:07Z"
+      },
+      {
+        "name": "Guardar estado de investigación",
+        "start": "2026-12-06T19:58:07Z",
+        "end": "2026-12-06T19:58:07Z"
+      },
+      {
+        "name": "Conservar protección HTTP compartida",
+        "start": "2026-12-06T19:58:07Z",
+        "end": "2026-12-06T19:58:07Z"
+      },
+      {
+        "name": "Post Run actions/checkout@v5",
+        "start": "2026-12-06T19:58:07Z",
+        "end": "2026-12-06T19:58:08Z"
+      },
+      {
+        "name": "Complete job",
+        "start": "2026-12-06T19:58:08Z",
+        "end": "2026-12-06T19:58:08Z"
+      }
+    ],
+    "lines": [
+      "2026-12-06T19:58:04.5825131Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed",
+      "2026-12-06T19:58:07.3410867Z [command]/usr/bin/git log -1 --format=%H",
+      "2026-12-06T19:58:07.3437017Z c9e8ed19d97363874fe66a762e9947ef155b089f"
+    ]
+  },
+  {
+    "id": 47706708907,
+    "job": 146262795582,
+    "steps": [
+      {
+        "name": "Set up job",
+        "start": "2026-12-06T21:53:58Z",
+        "end": "2026-12-06T21:53:58Z"
+      },
+      {
+        "name": "Run actions/checkout@v5",
+        "start": "2026-12-06T21:53:58Z",
+        "end": "2026-12-06T21:54:00Z"
+      },
+      {
+        "name": "Recuperar estado",
+        "start": "2026-12-06T21:54:00Z",
+        "end": "2026-12-06T21:54:00Z"
+      },
+      {
+        "name": "Ejecutar ciclo selectivo sin publicación",
+        "start": "2026-12-06T21:54:00Z",
+        "end": "2026-12-06T21:54:12Z"
+      },
+      {
+        "name": "Guardar estado de investigación",
+        "start": "2026-12-06T21:54:12Z",
+        "end": "2026-12-06T21:54:13Z"
+      },
+      {
+        "name": "Conservar protección HTTP compartida",
+        "start": "2026-12-06T21:54:13Z",
+        "end": "2026-12-06T21:54:15Z"
+      },
+      {
+        "name": "Post Run actions/checkout@v5",
+        "start": "2026-12-06T21:54:15Z",
+        "end": "2026-12-06T21:54:15Z"
+      },
+      {
+        "name": "Complete job",
+        "start": "2026-12-06T21:54:15Z",
+        "end": "2026-12-06T21:54:15Z"
+      }
+    ],
+    "lines": [
+      "2026-12-06T21:53:58.0117310Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed",
+      "2026-12-06T21:54:00.0716722Z [command]/usr/bin/git log -1 --format=%H",
+      "2026-12-06T21:54:00.0745798Z 0ed7587d053bc1206c96d7d644bc7cf2a4853cb7",
+      "2026-12-06T21:54:00.5282034Z resultados2?idsorteo=1330809098 {'http': 200, 'bytes': 5735, 'sha256': 'dccba759c7200946d1d5a3cb4f1443254bf4638b44f539eb80b32a24cf3a5323', 'intentos_http': [{'started': 1796594040.215088, 'http': 200}], 'redirecciones_http': 0}",
+      "2026-12-06T21:54:12.1050659Z           \"status\": \"validacion_motor_correcta\"",
+      "2026-12-06T21:54:12.1056669Z         \"status\": \"validacion_motor_correcta\","
+    ]
+  },
+  {
+    "id": 47706755852,
+    "job": 146262940289,
+    "steps": [
+      {
+        "name": "Set up job",
+        "start": "2026-12-06T21:54:25Z",
+        "end": "2026-12-06T21:54:26Z"
+      },
+      {
+        "name": "Run actions/checkout@v5",
+        "start": "2026-12-06T21:54:26Z",
+        "end": "2026-12-06T21:54:28Z"
+      },
+      {
+        "name": "Simular certificación offline con respuesta oficial archivada",
+        "start": "2026-12-06T21:54:28Z",
+        "end": "2026-12-06T21:54:28Z"
+      },
+      {
+        "name": "Publicar únicamente en producción",
+        "start": "2026-12-06T21:54:28Z",
+        "end": "2026-12-06T21:54:38Z"
+      },
+      {
+        "name": "Conservar protección HTTP compartida",
+        "start": "2026-12-06T21:54:38Z",
+        "end": "2026-12-06T21:54:40Z"
+      },
+      {
+        "name": "Post Run actions/checkout@v5",
+        "start": "2026-12-06T21:54:40Z",
+        "end": "2026-12-06T21:54:40Z"
+      },
+      {
+        "name": "Complete job",
+        "start": "2026-12-06T21:54:40Z",
+        "end": "2026-12-06T21:54:40Z"
+      }
+    ],
+    "lines": [
+      "2026-12-06T21:54:25.9701185Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed",
+      "2026-12-06T21:54:28.0149810Z [command]/usr/bin/git log -1 --format=%H",
+      "2026-12-06T21:54:28.0175450Z 4b58b4415285fb4572765dbddb205a342dd9ea21",
+      "2026-12-06T21:54:28.6198006Z fecha2?game_id=LNAC&fecha_sorteo=20261206 {'http': 200, 'bytes': 2432, 'sha256': 'a72bd251fb70065c0bc0408e1a156744890bbb6fffc93da5aff355064e6d1a96', 'intentos_http': [{'started': 1796594068.1215315, 'http': 200}], 'redirecciones_http': 0}",
+      "2026-12-06T21:54:37.3458077Z [{'date': '2026-12-06', 'file': './resultados/lnac/extra82_2026-12-06.json'}]"
+    ]
+  },
+  {
+    "id": 47712713837,
+    "job": 146281878042,
+    "steps": [
+      {
+        "name": "Set up job",
+        "start": "2026-12-06T22:52:21Z",
+        "end": "2026-12-06T22:52:22Z"
+      },
+      {
+        "name": "Run actions/checkout@v5",
+        "start": "2026-12-06T22:52:22Z",
+        "end": "2026-12-06T22:52:24Z"
+      },
+      {
+        "name": "Recuperar estado",
+        "start": "2026-12-06T22:52:24Z",
+        "end": "2026-12-06T22:52:24Z"
+      },
+      {
+        "name": "Ejecutar ciclo selectivo sin publicación",
+        "start": "2026-12-06T22:52:24Z",
+        "end": "2026-12-06T22:52:24Z"
+      },
+      {
+        "name": "Guardar estado de investigación",
+        "start": "2026-12-06T22:52:24Z",
+        "end": "2026-12-06T22:52:26Z"
+      },
+      {
+        "name": "Conservar protección HTTP compartida",
+        "start": "2026-12-06T22:52:26Z",
+        "end": "2026-12-06T22:52:26Z"
+      },
+      {
+        "name": "Post Run actions/checkout@v5",
+        "start": "2026-12-06T22:52:26Z",
+        "end": "2026-12-06T22:52:27Z"
+      },
+      {
+        "name": "Complete job",
+        "start": "2026-12-06T22:52:27Z",
+        "end": "2026-12-06T22:52:27Z"
+      }
+    ],
+    "lines": [
+      "2026-12-06T22:52:21.9519906Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed",
+      "2026-12-06T22:52:24.2553870Z [command]/usr/bin/git log -1 --format=%H",
+      "2026-12-06T22:52:24.2578957Z 112b97354547ae9968cbf7c3fe086d8246920615",
+      "2026-12-06T22:52:24.4206939Z           \"status\": \"validacion_motor_correcta\",",
+      "2026-12-06T22:52:24.4217293Z         \"status\": \"validacion_motor_correcta\","
+    ]
+  },
+  {
+    "id": 47712737129,
+    "job": 146281953568,
+    "steps": [
+      {
+        "name": "Set up job",
+        "start": "2026-12-06T22:52:35Z",
+        "end": "2026-12-06T22:52:36Z"
+      },
+      {
+        "name": "Run actions/checkout@v5",
+        "start": "2026-12-06T22:52:36Z",
+        "end": "2026-12-06T22:52:38Z"
+      },
+      {
+        "name": "Simular certificación offline con respuesta oficial archivada",
+        "start": "2026-12-06T22:52:38Z",
+        "end": "2026-12-06T22:52:38Z"
+      },
+      {
+        "name": "Publicar únicamente en producción",
+        "start": "2026-12-06T22:52:38Z",
+        "end": "2026-12-06T22:52:38Z"
+      },
+      {
+        "name": "Conservar protección HTTP compartida",
+        "start": "2026-12-06T22:52:38Z",
+        "end": "2026-12-06T22:52:38Z"
+      },
+      {
+        "name": "Post Run actions/checkout@v5",
+        "start": "2026-12-06T22:52:38Z",
+        "end": "2026-12-06T22:52:39Z"
+      },
+      {
+        "name": "Complete job",
+        "start": "2026-12-06T22:52:39Z",
+        "end": "2026-12-06T22:52:39Z"
+      }
+    ],
+    "lines": [
+      "2026-12-06T22:52:35.5329746Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed",
+      "2026-12-06T22:52:38.5000392Z [command]/usr/bin/git log -1 --format=%H",
+      "2026-12-06T22:52:38.5028256Z dbfbc97e87584b5a767cfbbe58f25fdbc512ccd1",
+      "2026-12-06T22:52:38.6120055Z []"
+    ]
+  },
+  {
+    "id": 47787249131,
+    "job": 146520407567,
+    "steps": [
+      {
+        "name": "Set up job",
+        "start": "2026-12-07T09:10:22Z",
+        "end": "2026-12-07T09:10:23Z"
+      },
+      {
+        "name": "Run actions/checkout@v5",
+        "start": "2026-12-07T09:10:23Z",
+        "end": "2026-12-07T09:10:25Z"
+      },
+      {
+        "name": "Recuperar estado",
+        "start": "2026-12-07T09:10:25Z",
+        "end": "2026-12-07T09:10:25Z"
+      },
+      {
+        "name": "Ejecutar ciclo selectivo sin publicación",
+        "start": "2026-12-07T09:10:25Z",
+        "end": "2026-12-07T09:10:25Z"
+      },
+      {
+        "name": "Guardar estado de investigación",
+        "start": "2026-12-07T09:10:25Z",
+        "end": "2026-12-07T09:10:25Z"
+      },
+      {
+        "name": "Conservar protección HTTP compartida",
+        "start": "2026-12-07T09:10:25Z",
+        "end": "2026-12-07T09:10:26Z"
+      },
+      {
+        "name": "Post Run actions/checkout@v5",
+        "start": "2026-12-07T09:10:26Z",
+        "end": "2026-12-07T09:10:26Z"
+      },
+      {
+        "name": "Complete job",
+        "start": "2026-12-07T09:10:26Z",
+        "end": "2026-12-07T09:10:26Z"
+      }
+    ],
+    "lines": [
+      "2026-12-07T09:10:22.6430198Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed",
+      "2026-12-07T09:10:25.3448656Z [command]/usr/bin/git log -1 --format=%H",
+      "2026-12-07T09:10:25.3469394Z 000dc9f4e998d850b9e9131b62a1be0d65b5987b",
+      "2026-12-07T09:10:25.5042780Z           \"status\": \"validacion_motor_correcta\",",
+      "2026-12-07T09:10:25.5044779Z         \"status\": \"validacion_motor_correcta\","
+    ]
+  },
+  {
+    "id": 47787295073,
+    "job": 146520560866,
+    "steps": [
+      {
+        "name": "Set up job",
+        "start": "2026-12-07T09:10:39Z",
+        "end": "2026-12-07T09:10:40Z"
+      },
+      {
+        "name": "Run actions/checkout@v5",
+        "start": "2026-12-07T09:10:40Z",
+        "end": "2026-12-07T09:10:42Z"
+      },
+      {
+        "name": "Simular certificación offline con respuesta oficial archivada",
+        "start": "2026-12-07T09:10:42Z",
+        "end": "2026-12-07T09:10:42Z"
+      },
+      {
+        "name": "Publicar únicamente en producción",
+        "start": "2026-12-07T09:10:42Z",
+        "end": "2026-12-07T09:10:42Z"
+      },
+      {
+        "name": "Conservar protección HTTP compartida",
+        "start": "2026-12-07T09:10:42Z",
+        "end": "2026-12-07T09:10:42Z"
+      },
+      {
+        "name": "Post Run actions/checkout@v5",
+        "start": "2026-12-07T09:10:42Z",
+        "end": "2026-12-07T09:10:43Z"
+      },
+      {
+        "name": "Complete job",
+        "start": "2026-12-07T09:10:43Z",
+        "end": "2026-12-07T09:10:43Z"
+      }
+    ],
+    "lines": [
+      "2026-12-07T09:10:39.5898624Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed",
+      "2026-12-07T09:10:42.4149751Z [command]/usr/bin/git log -1 --format=%H",
+      "2026-12-07T09:10:42.4181495Z 000dc9f4e998d850b9e9131b62a1be0d65b5987b",
+      "2026-12-07T09:10:42.5563592Z []"
+    ]
+  }
+]
