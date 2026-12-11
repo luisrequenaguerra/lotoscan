@@ -1,0 +1,24 @@
+name: LNAC - Planificador sombra offline
+on:
+  push:
+    branches: ['optimizacion/lnac-extraordinarios-sombra']
+    paths:
+      - 'scripts/planificador_lnac_sombra.py'
+      - 'scripts/test_planificador_lnac_sombra.py'
+      - '.github/workflows/test-lnac-planificador-sombra.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Validate shadow planner and existing diagnostic cycle without network
+        run: |
+          sudo unshare --net -- python3 -B scripts/test_planificador_lnac_sombra.py -v
+          sudo unshare --net -- python3 -B scripts/test_ciclo_lnac_extraordinarios.py
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
