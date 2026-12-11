@@ -4,6 +4,8 @@ on:
     branches: ['optimizacion/lnac-extraordinarios-sombra']
     paths:
       - 'scripts/planificador_lnac_sombra.py'
+      - 'scripts/planificador_lnac_respaldo.py'
+      - 'scripts/test_planificador_lnac_respaldo.py'
       - 'scripts/exportar_plan_lnac_sombra.py'
       - 'scripts/sincronizar_plan_lnac_sombra.py'
       - 'scripts/test_exportar_plan_lnac_sombra.py'
@@ -30,6 +32,7 @@ jobs:
           sudo unshare --net -- node scripts/lnac_modelo114_sombra.js
           sudo unshare --net -- python3 -B scripts/planificador_lnac_recuperacion_sombra.py
           sudo unshare --net -- python3 -B scripts/test_planificador_lnac_sombra.py -v
+          sudo unshare --net -- python3 -B scripts/test_planificador_lnac_respaldo.py
           sudo unshare --net -- python3 -B scripts/test_ciclo_lnac_extraordinarios.py
           sudo unshare --net -- python3 -B scripts/reproducir_lnac_sombra.py
           sudo unshare --net -- python3 -B scripts/sincronizar_plan_lnac_sombra.py --ref "$GITHUB_SHA" --at 2026-12-11T15:00:00+01:00 --output /tmp/lnac-shadow-plan.json
