@@ -1382,6 +1382,7 @@ async function decodeNationalImage(img,z,isCurrent){
  const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;
  const regions=[[0,0,1,1],[0,.35,1,.65],[.25,.48,.65,.45],[.25,.6,.65,.25],[0,0,.7,1],[.3,0,.7,1]];
  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});if(!ctx)return null;
+ let nationalCalendarRequested=false;
  for(const [x,y,a,b] of regions)for(const maxSide of [1600,2300]){
   await new Promise(resolve=>setTimeout(resolve,0));if(!isCurrent())return null;
   const sw=Math.floor(iw*a),sh=Math.floor(ih*b),scale=Math.min(3,maxSide/Math.max(sw,sh));
@@ -1393,7 +1394,7 @@ async function decodeNationalImage(img,z,isCurrent){
    ctx.translate(canvas.width/2,canvas.height/2);ctx.rotate(angle*Math.PI/180);
    ctx.drawImage(img,Math.floor(iw*x),Math.floor(ih*y),sw,sh,-w/2,-h/2,w,h);ctx.restore();
    const raw=readCode128(z,ctx.getImageData(0,0,canvas.width,canvas.height));
-   if(raw){if(/^6[0-9]{19}$/.test(raw)&&!pickerData.national)await loadPickerSources('loteria_nacional').catch(()=>{});if(!isCurrent())return null;const parsed=parseNationalBarcode(raw);if(parsed.status==='review')return parsed;}
+   if(raw){if(/^6[0-9]{19}$/.test(raw)&&!pickerData.national&&!nationalCalendarRequested){nationalCalendarRequested=true;await loadPickerSources('loteria_nacional').catch(()=>{});}if(!isCurrent())return null;const parsed=parseNationalBarcode(raw);if(parsed.status==='review')return parsed;}
   }
  }
  return null;
@@ -4150,8 +4151,8 @@ function validateNational(r){
 }
 // Experimental traditional Code 128 layout, corroborated with three real photos.
 // Never retain the final security digits or the raw barcode in a receipt.
-// The year digit alone cannot establish the decade. Only the two documented
-// Christmas editions below can be proposed, and the user must confirm the year.
+// The year digit alone cannot establish the decade. Propose only a uniquely
+// identified official edition; the user must confirm the printed year.
 const NATIONAL_PRINTED_DATES=Object.freeze({
  '102:5':Object.freeze({date:'2025-12-22',unitCents:2000}),
  '102:6':Object.freeze({date:'2026-12-22',unitCents:2000})
@@ -4173,7 +4174,7 @@ function parseNationalBarcode(raw,calendar=typeof pickerData!=='undefined'?picke
  if(raw[10]!=='0'||Number(drawCode)<1||fraction<1||fraction>10||series<1)return reject('unsupported_printed_fields');
  const thursday=raw[0]==='6';
  const proposal=thursday?printedThursdayProposal(drawCode,yearDigit,calendar):NATIONAL_PRINTED_DATES[drawCode+':'+yearDigit];
- // Scope is explicitly Christmas 2025/26. Other editions require new evidence.
+ // Christmas limits are known; Thursday is restricted to verified calendar editions.
  if(!proposal||(!thursday&&series>(yearDigit==='5'?198:205)))return reject('unverified_printed_edition');
  const r={game:'loteria_nacional',drawDate:proposal.date,drawCode,productId:null,drawCount:1,subscription:0,number,fractionCount:1,series,fractions:[fraction],amountCents:thursday?proposal.unitCents:null,estimatedUnitCents:proposal.unitCents,printedYearDigit:yearDigit,printed:true,selections:[],complements:{},evidence:{number:{source:'Code128',state:'review'},series:{source:'Code128',state:'review'},fractions:{source:'Code128',state:'review'},drawDate:{source:'calendar_proposal',state:'review'}}};
  return validateNational(r).ready?{status:'review',receipt:r,experimental:true}:reject('invalid_fields');
