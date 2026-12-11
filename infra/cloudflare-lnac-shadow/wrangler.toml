@@ -1,0 +1,14 @@
+# Pilot only. Deploy manually after account and read-only GitHub credential setup.
+# No dispatch permissions, no public HTTP route, no paid resources.
+name = "lotoscan-lnac-observacion"
+main = "sync.mjs"
+compatibility_date = "2026-12-11"
+workers_dev = false
+preview_urls = false
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[observability]
+enabled = true
+head_sampling_rate = 1.0
