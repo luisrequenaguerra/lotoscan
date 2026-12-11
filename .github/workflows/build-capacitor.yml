@@ -148,7 +148,7 @@ jobs:
         run: |
           app=build-ios-device/Build/Products/Release-iphoneos/App.app
           test -s "$app/App"
-          xcrun lipo -verify_arch arm64 "$app/App"
+          xcrun lipo "$app/App" -verify_arch arm64
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleSupportedPlatforms:0' "$app/Info.plist")" = iPhoneOS
           python3 scripts/configure_platform.py ios --check --file "$app/Info.plist"
           test -s "$app/PrivacyInfo.xcprivacy"
