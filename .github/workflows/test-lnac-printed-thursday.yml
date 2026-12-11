@@ -1,0 +1,21 @@
+name: Validar lectura de decimo impreso de jueves
+on:
+  push:
+    branches: ['mejora/lectura-decimo-jueves']
+  pull_request:
+    branches: [main]
+    paths: ['index.html','integracion-app/index.html','preview-reconocimiento/index.html','integration/prize-engine.js','tests/test_lnac_printed_thursday.js']
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: node tests/test_lnac_printed_thursday.js
+      - run: node tests/test_consolidation_lnac_parity.js
+      - run: node tests/test_unified_calendar.js
+      - run: python3 tests/test_public_bundle.py -v
