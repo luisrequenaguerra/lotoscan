@@ -114,12 +114,20 @@
     },
     {
       "apto_para_restringir_sondeo": false,
-      "estado": "por_confirmar",
+      "confirmado_en": "2026-12-11T13:13:50.066044+01:00",
+      "consulta_desde": "2026-12-13T23:30:00+01:00",
+      "estado": "horarios_confirmados",
+      "fecha_sorteo": "2026-12-13",
       "fin": "2026-12-13",
       "fuente": "avance_pdf",
+      "fuente_confirmacion": "fechav3",
       "game_id": "LAQU",
+      "id_sorteo": "1331506074",
       "inicio": "2026-12-12",
-      "jornada": 29
+      "jornada": 29,
+      "partidos": 15,
+      "temporada": "2026-2027",
+      "ultimo_inicio": "2026-12-13T21:00:00+01:00"
     },
     {
       "apto_para_restringir_sondeo": false,
