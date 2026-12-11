@@ -101,6 +101,7 @@ def run_one(root,now,source,transport,reservation=None):
                 write_json(hist/filename,data)
                 write_json(hist/"manifest.json",json.loads((dest/"manifest.json").read_text()))
             result["outcome"]="certified_in_sandbox"
-        return dict(result,action="completed",reason="simulated_receipt",completedKeys=[p["key"]])
+        remaining = [k for k in reservation["keys"] if k != p["key"]] if reservation else []
+        return dict(result,action="completed",reason="simulated_receipt",completedKeys=[p["key"]],unattemptedKeys=remaining)
     except (OSError,ValueError,TypeError,KeyError) as exc:
         return dict(result,reason="processing_failed:"+type(exc).__name__)
