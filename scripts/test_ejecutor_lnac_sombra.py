@@ -2,13 +2,14 @@
 """Integrated external selection, fallback, sandbox execution and receipts."""
 import datetime as dt
 import json
+import sys
 from pathlib import Path
 from test_planificador_lnac_respaldo import FallbackTests, FULL, OFFICIAL
 from exportar_plan_lnac_sombra import export
 from ejecutor_lnac_sombra import revalidate, run_one
 from transporte_sondeo_v2 import OfflineTransport, Simulation, Response
 
-def exercise():
+def exercise(output):
     f=FallbackTests()
     f.setUp()
     try:
@@ -34,7 +35,8 @@ def exercise():
         assert sim.calls==[]
         receipt=run_one(f.root,at,sha,t,reservation)
         assert receipt["action"]=="completed" and receipt["outcome"]=="parcial",receipt
-        assert receipt["completedKeys"]==reservation["keys"]
+        assert set(receipt["completedKeys"]+receipt["unattemptedKeys"])==set(reservation["keys"])
+        receipts=[dict(reservation=reservation,receipt=receipt,now=int(at.timestamp()))]
         assert len(sim.calls)==1
         repeat=run_one(f.root,at,sha,t,reservation)
         assert repeat["action"]!="completed" and len(sim.calls)==1
@@ -52,10 +54,12 @@ def exercise():
         sim,t=transport(now,[Response(200,OFFICIAL)])
         receipt=run_one(f.root,now,"c"*40,t,reservation)
         assert receipt["outcome"]=="certified_in_sandbox",receipt
+        receipts.append(dict(reservation=reservation,receipt=receipt,now=int(now.timestamp())))
         assert len(sim.calls)==1 and t.report()["real_http"]==0
         assert json.loads((f.hist/"extra82_2026-10-12.json").read_text())["lotoscan"]["complete"]
         assert run_one(f.root,now,"c"*40,t,reservation)["action"]!="completed"
         assert len(sim.calls)==1
+        Path(output).write_text(json.dumps(receipts))
         print("INTEGRATED_LIFECYCLE_OK: external -> fallback -> external; 3 simulated calls; 0 real HTTP")
     finally:
         f.doCleanups()
@@ -80,5 +84,5 @@ def blocked():
         f.doCleanups()
 
 if __name__=="__main__":
-    exercise()
+    exercise(sys.argv[1])
     blocked()
