@@ -52,7 +52,7 @@ export function observe(storage,{id,now,status,runId,completedKeys=[],unattempte
       return result("hold",status);
     }
     // A GitHub success alone doesn't prove work was performed. Require explicit receipt.
-    const partition=Array.isArray(unattemptedKeys)?[...completedKeys,...unattemptedKeys]:[];
+    const partition=Array.isArray(completedKeys)&&Array.isArray(unattemptedKeys)?[...completedKeys,...unattemptedKeys]:[];
     if(status==="failed"||!validKeys(completedKeys)||
        !validKeys(partition)||partition.length!==a.keys.length||
        partition.some(k=>!a.keys.includes(k))){
