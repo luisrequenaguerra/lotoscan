@@ -68,7 +68,7 @@ export async function readSynchronized(fetcher, token, now){
     const bytes=new Uint8Array(size);
     let at=0;
     for(const chunk of chunks){bytes.set(chunk,at);at+=chunk.byteLength;}
-    return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
+    return JSON.parse(new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(bytes));
   }
   try{
     const plan=await get(API+"/contents/plan.json?ref="+SIDE_REF,true);
