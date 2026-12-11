@@ -386,11 +386,14 @@
     },
     {
       "evidence": [
-        "fixed_calendar"
+        "fixed_calendar",
+        "observed_response",
+        "historical_identity"
       ],
-      "status": "pending",
-      "last_attempt": null,
-      "http_attempts": 0,
+      "status": "published_complete",
+      "last_attempt": "2026-12-11T23:06:50.749361+01:00",
+      "http_attempts": 3,
+      "observed_id": "1331301345",
       "game": "BONO",
       "date": "2026-12-11"
     },
@@ -674,11 +677,14 @@
     },
     {
       "evidence": [
-        "fixed_calendar"
+        "fixed_calendar",
+        "observed_response",
+        "historical_identity"
       ],
-      "status": "pending",
-      "last_attempt": null,
-      "http_attempts": 0,
+      "status": "published_complete",
+      "last_attempt": "2026-12-11T23:06:58.749704+01:00",
+      "http_attempts": 3,
+      "observed_id": "1331302099",
       "game": "EMIL",
       "date": "2026-12-11"
     },
@@ -997,6 +1003,16 @@
     },
     {
       "evidence": [
+        "confirmed_calendar"
+      ],
+      "status": "pending",
+      "last_attempt": null,
+      "http_attempts": 0,
+      "game": "LAQU",
+      "date": "2026-12-13"
+    },
+    {
+      "evidence": [
         "historical_identity"
       ],
       "status": "published_complete",
@@ -1163,6 +1179,16 @@
     },
     {
       "evidence": [
+        "daily_fallback"
+      ],
+      "status": "incomplete",
+      "last_attempt": "2026-12-11T23:07:06.749827+01:00",
+      "http_attempts": 2,
+      "game": "LOTU",
+      "date": "2026-12-11"
+    },
+    {
+      "evidence": [
         "historical_identity"
       ],
       "status": "published_complete",
@@ -1319,6 +1345,16 @@
       "observed_id": "1331107083",
       "game": "QGOL",
       "date": "2026-12-09"
+    },
+    {
+      "evidence": [
+        "confirmed_calendar"
+      ],
+      "status": "pending",
+      "last_attempt": null,
+      "http_attempts": 0,
+      "game": "QGOL",
+      "date": "2026-12-13"
     },
     {
       "evidence": [
@@ -1485,6 +1521,16 @@
       "http_attempts": 1,
       "game": "QUPL",
       "date": "2026-12-10"
+    },
+    {
+      "evidence": [
+        "daily_fallback"
+      ],
+      "status": "incomplete",
+      "last_attempt": "2026-12-11T23:07:14.749942+01:00",
+      "http_attempts": 2,
+      "game": "QUPL",
+      "date": "2026-12-11"
     }
   ]
 }

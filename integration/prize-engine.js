@@ -2560,14 +2560,14 @@ function nationalIdentity(r,d){
  if(!d||String(d.fechaSorteo||'').slice(0,10)!==r.drawDate||!/^\d{10}$/.test(String(d.drawIdSorteo||'')))return false;
  if(r.drawCode!==null&&r.drawCode!==undefined&&Number(r.drawCode)!==Number(String(d.drawIdSorteo).slice(-3)))return false;
  if(d.modelDraw===88&&r.productId===5||d.modelDraw===102&&r.productId===10)return false;
- if(r.printed&&d.modelDraw!==108)return false;
+ if(r.printed&&!(r.estimatedUnitCents===300?d.modelDraw===88&&d.precioDecimo===3:d.modelDraw===108))return false;
  return [88,102,82,101,105,108,112,113].includes(d.modelDraw);
 }
 function settleNational(r,d){
  const pending=message=>({state:'pending',message,draw:null,components:[]});
  const v=validateNational(r);if(!v.ready)return pending(v.errors.join(' '));
  if(!nationalIdentity(r,d))return pending('Sorteo sin histórico validado o identificador incompatible.');
- if(r.printed&&d.modelDraw!==108)return pending('El modelo no coincide con el décimo de Navidad reconocido.');
+ if(r.printed&&!(r.estimatedUnitCents===300?d.modelDraw===88&&d.precioDecimo===3:d.modelDraw===108))return pending('El modelo no coincide con el décimo impreso reconocido.');
  try{
   NationalEngine.register(d);
   // Same number, same series; an unspecified fraction is never guessed.
@@ -2698,7 +2698,7 @@ function price(r){
   if(r.amountCents!=null)return {cents:r.amountCents,source:'manual',rateId:null};
   if(r.game==='loteria_nacional'){
    const d=national[r.drawDate];
-   if(nationalIdentity(r,d)&&(!r.printed||d.modelDraw===108)){
+   if(nationalIdentity(r,d)){
     NationalEngine.register(d);
     const cents=Math.round(d.precioDecimo*100)*r.fractionCount;
     if(Number.isSafeInteger(cents)&&cents>0)return {cents,source:'tariff',rateId:'LNAC-'+d.drawIdSorteo};

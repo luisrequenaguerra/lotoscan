@@ -15,8 +15,8 @@ on:
       ios_runner:
         description: 'Standard macOS runner for iOS'
         type: choice
-        options: [macos-15, macos-26]
-        default: macos-15
+        options: [macos-26-intel, macos-15, macos-26]
+        default: macos-26-intel
 permissions:
   contents: read
 jobs:
@@ -51,6 +51,13 @@ jobs:
       - run: python design/configure-artwork.py android --check
       - run: python storage/configure-privacy.py android
       - run: python storage/configure-privacy.py android --check
+      - name: Cache Android dependency downloads (no signing keys)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: ${{ runner.os }}-android-dependencies-v1-${{ hashFiles('native/package.json', 'native/package-lock.json', 'native/android/**/*.gradle', 'native/android/gradle/wrapper/gradle-wrapper.properties') }}
       - name: Build debug APK
         working-directory: native/android
         run: ./gradlew --no-daemon assembleDebug
@@ -66,7 +73,7 @@ jobs:
           retention-days: 7
   ios-simulator:
     if: github.event_name != 'workflow_dispatch' || inputs.platform != 'android'
-    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.ios_runner || 'macos-15' }}
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.ios_runner || 'macos-26-intel' }}
     timeout-minutes: 45
     defaults:
       run:
