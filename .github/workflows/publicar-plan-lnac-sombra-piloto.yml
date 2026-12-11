@@ -1,0 +1,28 @@
+name: LNAC - Publicar snapshot piloto independiente
+on:
+  push:
+    branches: ['optimizacion/lnac-extraordinarios-sombra']
+    paths: ['.github/workflows/publicar-plan-lnac-sombra-piloto.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: lotoscan-plan-lnac-sombra-piloto
+  cancel-in-progress: false
+jobs:
+  snapshot:
+    if: github.repository == 'luisrequenaguerra/lotoscan' && github.ref == 'refs/heads/optimizacion/lnac-extraordinarios-sombra'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+      - name: Configure Git for the isolated pilot branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Synchronize actual main snapshot (read-only towards production)
+        run: python3 -B scripts/publicar_plan_lnac_sombra.py
+      - name: Verify that an unchanged snapshot is reused
+        run: python3 -B scripts/publicar_plan_lnac_sombra.py

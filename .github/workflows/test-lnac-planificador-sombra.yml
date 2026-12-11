@@ -1,0 +1,48 @@
+name: LNAC - Planificador sombra offline
+on:
+  push:
+    branches: ['optimizacion/lnac-extraordinarios-sombra']
+    paths:
+      - 'scripts/planificador_lnac_sombra.py'
+      - 'scripts/planificador_lnac_respaldo.py'
+      - 'scripts/ejecutor_lnac_sombra.py'
+      - 'scripts/test_ejecutor_lnac_sombra.py'
+      - 'scripts/test_planificador_lnac_respaldo.py'
+      - 'scripts/exportar_plan_lnac_sombra.py'
+      - 'scripts/sincronizar_plan_lnac_sombra.py'
+      - 'scripts/publicar_plan_lnac_sombra.py'
+      - 'scripts/test_publicar_plan_lnac_sombra.py'
+      - 'scripts/test_exportar_plan_lnac_sombra.py'
+      - 'infra/cloudflare-lnac-shadow/**'
+      - 'scripts/lnac_modelo114_sombra.js'
+      - 'scripts/planificador_lnac_recuperacion_sombra.py'
+      - 'scripts/test_planificador_lnac_sombra.py'
+      - 'scripts/reproducir_lnac_sombra.py'
+      - 'tests/fixtures/lnac_sombra_*.json'
+      - '.github/workflows/test-lnac-planificador-sombra.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Validate shadow planner and existing diagnostic cycle without network
+        run: |
+          sudo unshare --net -- node scripts/lnac_modelo114_sombra.js
+          sudo unshare --net -- python3 -B scripts/planificador_lnac_recuperacion_sombra.py
+          sudo unshare --net -- python3 -B scripts/test_planificador_lnac_sombra.py -v
+          sudo unshare --net -- python3 -B scripts/test_planificador_lnac_respaldo.py
+          sudo unshare --net -- python3 -B scripts/test_publicar_plan_lnac_sombra.py
+          sudo unshare --net -- python3 -B scripts/test_ejecutor_lnac_sombra.py /tmp/lnac-shadow-receipts.json
+          sudo unshare --net -- python3 -B scripts/test_ciclo_lnac_extraordinarios.py
+          sudo unshare --net -- python3 -B scripts/reproducir_lnac_sombra.py
+          sudo unshare --net -- python3 -B scripts/sincronizar_plan_lnac_sombra.py --ref "$GITHUB_SHA" --at 2026-12-11T15:00:00+01:00 --output /tmp/lnac-shadow-plan.json
+          sudo unshare --net -- python3 -B scripts/test_exportar_plan_lnac_sombra.py /tmp/lnac-shadow-synthetic.json /tmp/lnac-shadow-flagged.json
+          sudo unshare --net -- env LNAC_SHADOW_RECEIPTS=/tmp/lnac-shadow-receipts.json LNAC_SHADOW_SNAPSHOT=/tmp/lnac-shadow-plan.json LNAC_SHADOW_SYNTHETIC=/tmp/lnac-shadow-synthetic.json LNAC_SHADOW_FLAGGED=/tmp/lnac-shadow-flagged.json node --test infra/cloudflare-lnac-shadow/*.test.mjs
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
