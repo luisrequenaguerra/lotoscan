@@ -25,6 +25,7 @@ jobs:
           git fetch --no-tags --depth=1 origin refs/heads/main
           source="$(git rev-parse FETCH_HEAD)"
           sudo unshare --net -- python3 -B scripts/sincronizar_plan_lnac_sombra.py --ref "$source" --at "$(date -u +%Y-%m-%dT%H:%M:%S+00:00)" --output /tmp/lnac-pilot/plan.json
+          sudo chown "$(id -u):$(id -g)" /tmp/lnac-pilot/plan.json
           python3 -c 'import json,sys; p=json.load(open("/tmp/lnac-pilot/plan.json")); assert p["source"]==sys.argv[1] and p["mode"]=="shadow_only"' "$source"
           echo "PLAN_SOURCE=$source" >> "$GITHUB_ENV"
       - name: Write only isolated pilot branch (no production commit)
