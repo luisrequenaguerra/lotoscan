@@ -54,3 +54,36 @@ Referencias:
 - https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
 
 No hay configuración de despliegue automática ni token en el repositorio.
+
+## Fase 1e: sincronización y reservas (prototipo offline)
+
+- `scripts/sincronizar_plan_lnac_sombra.py` genera desde un commit inmutable con
+  git archive; sustituye atómicamente un archivo local fuera del checkout y
+  rechaza cambios del ref detectados durante la exportación. No publica nada.
+- El nuevo entrypoint experimental `sync.mjs` lee plan.json de la rama lateral
+  propuesta `lotoscan-plan-lnac-sombra` y verifica el SHA de main con un segundo
+  GET. Una diferencia, caducidad, alerta o fallo de lectura da review. Una
+  modificación posterior al GET sigue siendo posible: hace falta revalidación
+  en el runner. La comparación del SHA completo puede producir falsas alertas
+  por cambios ajenos a LNAC; medir antes de activar. La rama lateral aún no
+  existe y el entrypoint anterior se conserva para pruebas.
+- Los identificadores de sondeo son estables por sorteo, referencia de horario
+  y franja (normal o recuperación). Las certificaciones usan hash del
+  consolidado y el refresco usa el día local. El ledger transaccional
+  (`ledger.mjs`) es un protocolo de reserva/observación offline, no un
+  Durable Object desplegado. Una reserva simultánea bloquea otras; no se
+  libera ante timeout, fallo o recibo incompleto. Solo se marca completada con
+  identificación y recibo de todas las tareas reservadas.
+- Límites provisionales del ledger: 24 reservas por día UTC, 5 min de espera
+  tras confirmación, máximo 2048 claves completadas sin borrado automático.
+  El almacenamiento transaccional real, la vinculación autenticada del recibo
+  al run, la resolución de fallos y compactación segura quedan pendientes.
+- El nuevo lector usa hasta 576 GET/día, 17.280 en 30 días, sin dispatch.
+  Las pruebas de simultaneidad usan un emulador de transacciones serializadas,
+  no validan CPU ni almacenamiento real de Cloudflare.
+- La sincronización automática después de commits de producción, la rama
+  lateral, la integración del ledger y el despliegue no están activados.
+  Mantener todos los horarios y protecciones actuales. El plan congelado y el
+  replay previo no son una medida de ahorro en producción.
+
+Validación offline: https://github.com/luisrequenaguerra/lotoscan/actions/runs/48891765415
