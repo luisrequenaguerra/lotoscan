@@ -95,3 +95,20 @@ test("daily cap and failed runs require review, never silent retries",async()=>{
   assert.equal((await observe(other,{id,now:now+1,status:"failed",runId:1})).action,"review");
   assert.equal((await reserve(other,{decision,now:now+1000,nonce:nonce(2)})).action,"hold");
 });
+
+test("Python runner receipts confirm only actually executed work",async()=>{
+  const receipts=JSON.parse(readFileSync(process.env.LNAC_SHADOW_RECEIPTS,"utf8"));
+  assert.equal(receipts.length,2);
+  for(const [i,{reservation,receipt,now}] of receipts.entries()){
+    const store=memory(),id=nonce(i+1);
+    const d={action:"candidate",...reservation};
+    assert.equal((await reserve(store,{decision:d,now,nonce:id})).action,"reserved");
+    await observe(store,{id,now:now+1,status:"queued",runId:123});
+    assert.equal((await observe(store,{id,now:now+2,status:"completed",runId:123,completedKeys:receipt.completedKeys,unattemptedKeys:receipt.unattemptedKeys})).action,"completed");
+    assert.equal((await reserve(store,{decision:{...d,keys:receipt.completedKeys},now:now+302,nonce:nonce(100)})).reason,"already_completed");
+    if(receipt.unattemptedKeys.length){
+      const next=await reserve(store,{decision:d,now:now+303,nonce:nonce(101)});
+      assert.deepEqual(next.keys,receipt.unattemptedKeys);
+    }
+  }
+});
