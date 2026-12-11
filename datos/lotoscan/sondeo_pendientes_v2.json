@@ -676,11 +676,13 @@
     },
     {
       "evidence": [
-        "fixed_calendar"
+        "fixed_calendar",
+        "observed_response"
       ],
-      "status": "temporary_error",
+      "status": "incomplete",
       "last_attempt": "2026-12-11T20:18:35.111803+01:00",
       "http_attempts": 1,
+      "observed_id": "1331302099",
       "game": "EMIL",
       "date": "2026-12-11"
     },
