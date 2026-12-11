@@ -6,10 +6,22 @@ on:
       - 'native/**'
       - '.github/workflows/build-capacitor.yml'
   workflow_dispatch:
+    inputs:
+      platform:
+        description: 'Native platform to build'
+        type: choice
+        options: [both, ios, android]
+        default: both
+      ios_runner:
+        description: 'Standard macOS runner for iOS'
+        type: choice
+        options: [macos-15, macos-26]
+        default: macos-15
 permissions:
   contents: read
 jobs:
   android-debug:
+    if: github.event_name != 'workflow_dispatch' || inputs.platform != 'ios'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
@@ -53,7 +65,8 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   ios-simulator:
-    runs-on: macos-26
+    if: github.event_name != 'workflow_dispatch' || inputs.platform != 'android'
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.ios_runner || 'macos-15' }}
     timeout-minutes: 45
     defaults:
       run:
@@ -65,7 +78,33 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
-      - run: xcodebuild -version
+      - name: Select compatible Xcode and verify SDKs
+        run: |
+          python3 - <<'PY'
+          import os, re, subprocess
+          from pathlib import Path
+          candidates = []
+          for app in Path('/Applications').glob('Xcode*.app'):
+              dev = app / 'Contents/Developer'
+              if not dev.is_dir(): continue
+              try:
+                  env = dict(os.environ, DEVELOPER_DIR=str(dev))
+                  version = subprocess.check_output(['xcodebuild', '-version'], env=env, text=True)
+                  match = re.search(r'^Xcode (\d+(?:\.\d+)*)', version, re.M)
+                  if not match: continue
+                  key = tuple(map(int, match.group(1).split('.')))
+                  if key[0] != 26: continue
+                  for sdk in ('iphoneos', 'iphonesimulator'):
+                      subprocess.check_call(['xcrun', '--sdk', sdk, '--show-sdk-path'], env=env)
+                  candidates.append((key, str(dev)))
+              except (OSError, subprocess.CalledProcessError): continue
+          if not candidates: raise SystemExit('No Xcode 26 with both iOS SDKs installed')
+          _, dev = max(candidates)
+          with open(os.environ['GITHUB_ENV'], 'a') as output:
+              output.write(f'DEVELOPER_DIR={dev}\n')
+          print('Selected', dev)
+          PY
+      - run: xcodebuild -version && xcodebuild -showsdks
       - run: npm install --no-audit --no-fund --fetch-retries=1 --fetch-timeout=60000
       - run: npm run build && npm test
       - run: python3 scripts/test_configure_platform.py -v
