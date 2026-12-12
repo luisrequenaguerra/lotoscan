@@ -1,0 +1,29 @@
+name: Prueba aislada de activación Cloudflare
+on:
+  workflow_dispatch:
+    inputs:
+      probe_id:
+        description: Identificador de prueba (no es un secreto)
+        required: true
+        type: string
+permissions: {}
+concurrency:
+  group: cloudflare-dispatch-probe
+  cancel-in-progress: false
+jobs:
+  probe:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Confirmar recepción sin consultar SELAE ni modificar datos
+        env:
+          PROBE_ID: ${{ inputs.probe_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$PROBE_ID" =~ ^cf-probe-[a-f0-9]{32}$ ]]; then
+            echo "Identificador de prueba no válido"
+            exit 1
+          fi
+          printf 'CLOUDFLARE_DISPATCH_PROBE_OK %s\n' "$PROBE_ID"
