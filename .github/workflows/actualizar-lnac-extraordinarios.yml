@@ -8,6 +8,14 @@ on:
         description: Actualizar calendario
         type: boolean
         default: false
+      cloudflare_source:
+        description: Commit del calendario observado (vacío para ejecución normal)
+        type: string
+        default: ''
+      cloudflare_keys:
+        description: Intenciones JSON observadas (vacío para ejecución normal)
+        type: string
+        default: ''
   push:
     branches: ['investigacion/lnac-automatizacion-extraordinarios']
     paths: ['.github/workflows/actualizar-lnac-extraordinarios.yml']
@@ -34,24 +42,37 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+      - name: Revalidar orden de Cloudflare con datos actuales
+        id: lnac_gate
+        env:
+          CF_SOURCE: ${{ inputs.cloudflare_source }}
+          CF_KEYS: ${{ inputs.cloudflare_keys }}
+          REFRESH: ${{ inputs.refresh }}
+        run: |
+          python3 -B scripts/validar_orden_lnac_cloudflare.py
       - name: Recuperar estado
+        if: steps.lnac_gate.outputs.allow == 'true'
         run: |
           mkdir -p /tmp/lnac-state
           cp -a datos/lotoscan/lnac/. /tmp/lnac-state/
       - name: Ejecutar ciclo selectivo sin publicación
+        if: steps.lnac_gate.outputs.allow == 'true'
         env:
           REFRESH: ${{ inputs.refresh }}
           EVENT: ${{ github.event_name }}
+          CF_SOURCE: ${{ inputs.cloudflare_source }}
         run: |
           args=()
           if test "$REFRESH" = true; then
             args+=(--refresh)
-          elif test "$EVENT" = schedule && test "$(TZ=Europe/Madrid date +%H)" -ge 10; then
+          elif { test "$EVENT" = schedule || test -n "$CF_SOURCE"; } && test "$(TZ=Europe/Madrid date +%H)" -ge 10; then
             args+=(--refresh-auto)
           fi
+          if test -n "$CF_SOURCE"; then args+=(--recuperar-ventana); fi
           python3 scripts/ciclo_lnac_extraordinarios.py --state /tmp/lnac-state --sondeo-diagnostico "${args[@]}"
           git diff --exit-code -- . ':!datos/lotoscan/control_http/estado.json'
       - name: Guardar estado de investigación
+        if: steps.lnac_gate.outputs.allow == 'true'
         run: |
           cp -a /tmp/lnac-state/. datos/lotoscan/lnac/
           git add -- datos/lotoscan/lnac/
@@ -74,14 +95,14 @@ jobs:
             git push origin HEAD:main
           fi
       - name: Sincronizar estado antes de certificar
-        if: success() && github.ref == 'refs/heads/main'
+        if: success() && github.ref == 'refs/heads/main' && steps.lnac_gate.outputs.allow == 'true'
         run: |
           test -z "$(git status --porcelain)"
           git fetch --no-tags origin main
           git merge --ff-only FETCH_HEAD
       - name: Publicar únicamente en producción
         id: lnac_publish
-        if: success() && github.ref == 'refs/heads/main'
+        if: success() && github.ref == 'refs/heads/main' && steps.lnac_gate.outputs.allow == 'true'
         run: |
           python3 scripts/publicar_extraordinarios_certificados.py --state datos/lotoscan/lnac --history resultados/lnac
           git add -- resultados/lnac/
