@@ -132,11 +132,66 @@ export async function simulateDecisions(){
   return {simulation:true,passed:checks.filter(c=>c.passed).length,total:checks.length,checks,dispatch:false,externalRequests:0};
 }
 
+
+// One isolated activation, with a durable reservation before any POST.
+// No automatic retry: an ambiguous response must be reconciled in GitHub.
+const PROBE_ID="cf-probe-5de6c2998ac5db6d5851cd5a6a129807";
+const PROBE_START=Date.parse("2026-12-12T08:40:00Z");
+const PROBE_END=Date.parse("2026-12-12T09:30:00Z");
+const PROBE_URL=API+"/actions/workflows/probar-cloudflare-dispatch.yml/dispatches";
+export function probeWindow(now){return now>=PROBE_START&&now<PROBE_END;}
+export async function sendProbe(fetcher,token){
+  try{
+    const response=await fetcher(PROBE_URL,{method:"POST",redirect:"manual",
+      headers:{Accept:"application/vnd.github+json","User-Agent":"lotoscan-probe",
+        Authorization:"Bearer "+token,"Content-Type":"application/json","X-GitHub-Api-Version":"2022-11-28"},
+      body:JSON.stringify({ref:"main",inputs:{probe_id:PROBE_ID}})});
+    const status=response.status;
+    if(response.body)await response.body.cancel();
+    return {state:status===204||status===200?"accepted":"http_review",httpStatus:status};
+  }catch{return {state:"uncertain"};}
+}
+export class DispatchProbeGate {
+  constructor(ctx,env){this.storage=ctx.storage;this.env=env;this.sql=ctx.storage.sql;}
+  async fetch(request){
+    if(request.method!=="POST"||new URL(request.url).pathname!=="/dispatch")return new Response("Not found",{status:404});
+    const result=await this.run();
+    return Response.json({probeId:PROBE_ID,...result});
+  }
+  async run(){
+    if(!probeWindow(Date.now()))return {state:"outside_window"};
+    if(!this.env.GITHUB_DISPATCH_TOKEN)return {state:"missing_dispatch_token"};
+    this.sql.exec("CREATE TABLE IF NOT EXISTS probe (id TEXT PRIMARY KEY, state TEXT NOT NULL, http_status INTEGER)");
+    const claim=this.storage.transactionSync(()=>{
+      const previous=this.sql.exec("SELECT state,http_status FROM probe WHERE id=?",PROBE_ID).toArray()[0];
+      if(previous)return {claimed:false,previous};
+      this.sql.exec("INSERT INTO probe(id,state) VALUES (?,?)",PROBE_ID,"reserved");
+      return {claimed:true};
+    });
+    if(!claim.claimed)return {state:"duplicate_blocked",previous:claim.previous.state,
+      httpStatus:claim.previous.http_status};
+    await this.storage.sync();
+    // Never dispatch after the authorized window, even following a delayed commit.
+    if(!probeWindow(Date.now()))return {state:"reservation_expired"};
+    const r=await sendProbe((url,opts)=>globalThis.fetch(url,opts),this.env.GITHUB_DISPATCH_TOKEN);
+    this.sql.exec("UPDATE probe SET state=?,http_status=? WHERE id=?",r.state,r.httpStatus??null,PROBE_ID);
+    await this.storage.sync();
+    return r;
+  }
+}
+
 // Alternate experimental entrypoint. No public endpoint and no POST.
 export default {
   async scheduled(_event,env){
     const result=await readSynchronized((url,options)=>globalThis.fetch(url,options),env.GITHUB_READ_TOKEN,Math.floor(Date.now()/1000));
     console.log(JSON.stringify({component:"lnac_sync_shadow",...result}));
+    if(probeWindow(Date.now())){
+      try{
+        const gate=env.DISPATCH_PROBE_GATE.get(env.DISPATCH_PROBE_GATE.idFromName("single-isolated-probe"));
+        const r=await gate.fetch("https://probe.invalid/dispatch",{method:"POST"});
+        console.log(JSON.stringify({component:"lnac_dispatch_probe",...await r.json()}));
+      }catch{console.log(JSON.stringify({component:"lnac_dispatch_probe",state:"gate_unavailable"}));}
+    }
     // Automatically stop the pilot at noon UTC on 12 December; real observation continues.
     if(Date.now()<Date.parse("2026-12-12T12:00:00Z")){
       try{console.log(JSON.stringify({component:"lnac_shadow_simulation",...await simulateDecisions()}));}

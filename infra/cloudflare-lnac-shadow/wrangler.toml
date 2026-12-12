@@ -16,4 +16,12 @@ head_sampling_rate = 1.0
 # Credential configured in Cloudflare; never store the secret value in Git.
 
 [secrets]
-required = ["GITHUB_READ_TOKEN"]
+required = ["GITHUB_READ_TOKEN", "GITHUB_DISPATCH_TOKEN"]
+
+[[durable_objects.bindings]]
+name = "DISPATCH_PROBE_GATE"
+class_name = "DispatchProbeGate"
+
+[[migrations]]
+tag = "probe-v1"
+new_sqlite_classes = ["DispatchProbeGate"]
