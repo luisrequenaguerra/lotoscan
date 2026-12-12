@@ -3,7 +3,7 @@ import datetime as dt
 import json
 import argparse
 from pathlib import Path
-from descubrir_calendario_lnac import discover,discover_incremental,MADRID
+from descubrir_calendario_lnac import discover,discover_incremental,MADRID,promote_nino114
 from sondeo_lnac_extraordinarios import due,reconcile
 from planificador_lnac_recuperacion_sombra import propose
 from integrar_extraordinario_lnac import process
@@ -27,6 +27,7 @@ def refresh_due(root, now, force=False):
     if force or last is None or (today-last).days>=7:return True
     try:registry=json.loads((root/'calendario.json').read_text())
     except (OSError,ValueError):return True
+    promote_nino114(registry)
     return any(row.get('kind')=='extraordinario' and row.get('status')!='publicado'
                and row.get('date') in ((today+dt.timedelta(days=1)).isoformat(),today.isoformat())
                for row in registry.get('draws',{}).values()) and last!=today
@@ -55,6 +56,7 @@ def cycle(state,root,request,now,refresh=False,clock_verified=False,recover_miss
     root.mkdir(parents=True,exist_ok=True)
     path=root/'calendario.json'
     registry=json.loads(path.read_text()) if path.exists() else {}
+    promote_nino114(registry)
     if refresh:
         (root/'ultimo-intento-descubrimiento').write_text(now.date().isoformat()+'\n')
         registry,issues=discover_incremental(registry,lambda endpoint: decode(request(endpoint)),now.date())

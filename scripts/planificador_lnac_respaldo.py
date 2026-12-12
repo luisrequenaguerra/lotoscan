@@ -9,7 +9,7 @@ import math
 from pathlib import Path
 from planificador_lnac_sombra import plan
 from planificador_lnac_recuperacion_sombra import propose
-from sondeo_lnac_extraordinarios import MADRID, MODELS, reconcile
+from sondeo_lnac_extraordinarios import MADRID, MODELS, reconcile, supported
 
 def budget_status(path, now):
     """Read-only precheck mirroring the existing SharedBudget policy.
@@ -57,10 +57,10 @@ def fallback(root, now):
         # Existing complete diagnostics first. Never require re-poll just to certify.
         for ident in p["certificates"]:
             row=rows[ident]
-            if row.get("model") in MODELS:
+            if supported(row):
                 tasks.append(dict(kind="certificate",id=ident,date=row["date"]))
         for ident,row in sorted(rows.items(), key=lambda item:(item[1]["date"],item[0])):
-            if row.get("kind")!="extraordinario" or row.get("model") not in MODELS or row.get("status")=="publicado":
+            if row.get("kind")!="extraordinario" or not supported(row) or row.get("status")=="publicado":
                 continue
             if any(t["id"]==ident for t in tasks):
                 continue

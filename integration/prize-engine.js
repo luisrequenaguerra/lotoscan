@@ -2397,6 +2397,65 @@ function prepare105(d){
 }
 function calc105(d,n,serie=null,fraccion=null){try{return prepare105(d)(n,serie,fraccion)}catch{return null}}
 
+function prepare114(d) {
+  const digits=(s,k)=>typeof s==='string' && s.length===k && /^[0-9]+$/.test(s);
+  function item(x,k,p) {
+    if(!x || !digits(x.decimo,k) || x.prize!==p) throw Error('Invalid prize');
+    return x.decimo;
+  }
+  function group(key,k,p,count) {
+    if(!Array.isArray(d[key]) || d[key].length!==count) throw Error(key);
+    const ns=d[key].map(x=>item(x,k,p));
+    if(key==='reintegros' && new Set(ns).size!==count) throw Error(key+' duplicates');
+    return ns;
+  }
+  if(!d || d.modelDraw!==114 || d.drawIdSorteo!=='1333909001' ||
+     String(d.nombreDelSorteo||'').trim().replace(/\s+/g,' ')!=='SORTEO EXTRAORDINARIO DE "EL NIÑO"' ||
+     typeof d.fechaSorteo!=='string' || d.fechaSorteo.slice(0,10)!=='2027-01-06' ||
+     d.precioDecimo!==20 || d.premioEspecial!==null) throw Error('Unsupported identity');
+  const a=item(d.primerPremio,5,20000000), b=item(d.segundoPremio,5,7500000),
+        c=group('tercerosPremios',5,2500000,1)[0];
+  const groups=[
+    ['extraccionesDeCuatroCifras',4,35000,2],
+    ['extraccionesDeTresCifras',3,10000,14],
+    ['extraccionesDeDosCifras',2,4000,5],
+    ['reintegros',1,2000,3]
+  ].map(([key,k,p,count])=>[group(key,k,p,count),p,key]);
+  if(!groups[3][0].includes(a.slice(-1)) ||
+     ['cuartosPremios','quintosPremios','extraccionesDeCincoCifras'].some(k=>!Array.isArray(d[k])||d[k].length))
+    throw Error('Unsupported structure');
+  return n=>{
+    if(!digits(n,5)) throw Error('Invalid number');
+    const hits=[];
+    const add=(category,cents)=>hits.push({category,cents});
+    [[a,20000000,100000],[b,7500000,50000],[c,2500000,31000]].forEach(([w,p,approx],i)=>{
+      if(n===w){add('principal_'+i,p);return;}
+      if(n.slice(0,3)===w.slice(0,3))add('centena_'+i,10000);
+      if([1,99999].includes((Number(n)-Number(w)+100000)%100000))add('aproximacion_'+i,approx);
+      if(i<2 && n.slice(-3)===w.slice(-3))add('terminacion3_'+i,10000);
+      if(i===0 && n.slice(-2)===w.slice(-2))add('terminacion2_'+i,10000);
+    });
+    for(const [ns,p,key] of groups)for(const s of ns)
+      if(n.endsWith(s) && !(key==='reintegros' && n===a && s===a.slice(-1)))add(key,p);
+    return {cents:hits.reduce((s,h)=>s+h.cents,0),hits};
+  };
+}
+
+function label114(category){
+ const names=['primer','segundo','tercer'];
+ const [kind,index]=category.split('_');
+ const name=names[Number(index)];
+ if(kind==='principal')return name[0].toUpperCase()+name.slice(1)+' premio';
+ if(kind==='aproximacion')return 'Aproximación al '+name+' premio';
+ if(kind==='centena')return 'Centena del '+name+' premio';
+ if(kind==='terminacion3')return 'Tres últimas cifras del '+name+' premio';
+ if(kind==='terminacion2')return 'Dos últimas cifras del primer premio';
+ return {extraccionesDeCuatroCifras:'Extracción de cuatro cifras',extraccionesDeTresCifras:'Extracción de tres cifras',extraccionesDeDosCifras:'Extracción de dos cifras',reintegros:'Reintegro'}[category];
+}
+function certified114(d){
+ if(d.lotoscan?.complete!==true||d.lotoscan?.publicationBlocked!==false||d.lotoscan?.officialContrast?.matched!==true||d.lotoscan?.officialContrast?.officialList?.matched!==true)throw Error('El Niño pendiente de certificación');
+ return prepare114(d);
+}
 function prepare113(d) {
   if (!d || d.modelDraw !== 113 || d.precioDecimo !== 20 || d.premioEspecial !== null) throw Error('Modelo 113 inválido');
   const digits=(n,k)=>typeof n==='string' && n.length===k && /^[0-9]+$/.test(n);
@@ -2495,6 +2554,7 @@ function validateOrdinaryLNAC066(d){
 }
 function registerLNAC066(d){
  if(d?.modelDraw===108){prepare108(d);const date=String(d.fechaSorteo||'').slice(0,10);if(!/^\d{4}-12-22$/.test(date))throw Error('Fecha inválida');LNAC_DRAWS_066[date]=d;return date;}
+ if(d?.modelDraw===114){certified114(d);const date=d.fechaSorteo.slice(0,10);LNAC_DRAWS_066[date]=d;return date;}
  if(d?.modelDraw===113){prepare113(d);const date=String(d.fechaSorteo||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error('Fecha no válida');LNAC_DRAWS_066[date]=d;return date;}
  if(d?.modelDraw===105){prepare105(d);const date=String(d.fechaSorteo||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error('Fecha no válida');LNAC_DRAWS_066[date]=d;return date;}
  if(d?.modelDraw===101){prepare101(d);const date=String(d.fechaSorteo||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error('Fecha no válida');LNAC_DRAWS_066[date]=d;return date;}
@@ -2512,6 +2572,7 @@ function normalizeLNACSpecialPart(x){
 }
 function calcLNAC066(d,number,series,fraction){
  if(d?.modelDraw===108){const r=calc108Core(prepare108(d),number);return {amount:r.cents/100,components:r.parts.map(([c,v])=>({label:label108(c),amount:v/100}))};}
+ if(d?.modelDraw===114){const r=certified114(d)(number);return {amount:r.cents/100,components:r.hits.map(x=>({label:label114(x.category),amount:x.cents/100}))};}
  if(d?.modelDraw===113){const r=prepare113(d)(number);if(!r)throw Error('Número incorrecto');return {amount:r.cents/100,components:r.hits.map(x=>({label:x.label,amount:x.cents/100}))};}
  if(d?.modelDraw===105){const r=prepare105(d)(number,normalizeLNACSpecialPart(series),normalizeLNACSpecialPart(fraction));if(!r)throw Error('Número, serie o fracción incorrectos');if(r.specialPending)throw Error('Indica serie y fracción para comprobar el premio especial');return {amount:r.cents/100,components:r.hits.map(x=>({label:x.label,amount:x.cents/100}))};}
  if(d?.modelDraw===101){const r=prepare101(d)(number);if(!r)throw Error('Número incorrecto');return {amount:r.cents/100,components:r.hits.map(x=>({label:x.label,amount:x.cents/100}))};}
@@ -2561,7 +2622,7 @@ function nationalIdentity(r,d){
  if(r.drawCode!==null&&r.drawCode!==undefined&&Number(r.drawCode)!==Number(String(d.drawIdSorteo).slice(-3)))return false;
  if(d.modelDraw===88&&r.productId===5||d.modelDraw===102&&r.productId===10)return false;
  if(r.printed&&!(r.estimatedUnitCents===300?d.modelDraw===88&&d.precioDecimo===3:d.modelDraw===108))return false;
- return [88,102,82,101,105,108,112,113].includes(d.modelDraw);
+ return [88,102,82,101,105,108,112,113,114].includes(d.modelDraw);
 }
 function settleNational(r,d){
  const pending=message=>({state:'pending',message,draw:null,components:[]});

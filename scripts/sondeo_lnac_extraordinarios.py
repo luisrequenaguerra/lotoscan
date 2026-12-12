@@ -7,13 +7,17 @@ import hashlib
 from pathlib import Path
 from zoneinfo import ZoneInfo
 from actualizar_resultados_130 import BASE, fetch, write_json
-from descubrir_calendario_lnac import metadata
+from descubrir_calendario_lnac import metadata,is_nino114,promote_nino114
 
 MADRID=ZoneInfo('Europe/Madrid')
-MODELS={82,101,105,112,113}
+MODELS={82,101,105,112,113,114}
+
+def supported(row):
+    return row.get('model') in MODELS and (row.get('model')!=114 or is_nino114(row))
 OFFSETS=(60,90,120,150,180,240,1440,2880)
 
 def reconcile(registry,manifest,root,audit=None):
+    promote_nino114(registry)
     audit=audit or {}
     for entry in manifest.get('draws',[]):
         path=root/entry['file'].removeprefix('./')
@@ -27,7 +31,7 @@ def reconcile(registry,manifest,root,audit=None):
     return registry
 
 def due(row,now,attempts,clock_verified=False):
-    if row.get('kind')!='extraordinario' or row.get('model') not in MODELS or row.get('status')=='publicado':
+    if row.get('kind')!='extraordinario' or not supported(row) or row.get('status')=='publicado':
         return None
     if not clock_verified:return None
     # SELAE clock is a scheduling reference, not a verified start time.
