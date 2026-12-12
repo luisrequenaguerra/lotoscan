@@ -1,7 +1,7 @@
 name: Validar lectura de decimos impresos ordinarios
 on:
   push:
-    branches: ['mejora/lectura-decimo-jueves','mejora/lectura-decimos-ordinarios']
+    branches: ['mejora/lectura-decimo-jueves','mejora/lectura-decimos-ordinarios','mejora/lectura-barras-foto-real']
   pull_request:
     branches: [main]
     paths: ['index.html','integracion-app/index.html','preview-reconocimiento/index.html','integration/prize-engine.js','tests/test_lnac_printed_thursday.js']
