@@ -103,6 +103,47 @@ function selfTest(){
  * across its recipients, rather than calculating matches for each ticket.
  * Fixtures are never written to resultados/ or treated as certified results.
  */
+function ledger(d,model){
+  const cents=new Int32Array(100000), events=new Uint16Array(100000);
+  const add=(n,p)=>{cents[n]+=p;events[n]++;};
+  const suffix=(n,mod,p,except=-1)=>{for(let x=n%mod;x<100000;x+=mod)if(x!==except)add(x,p);};
+  const principals=[d.primerPremio,d.segundoPremio,d.tercerosPremios[0]];
+  const amounts=[20000000,7500000,2500000];
+  const approx=model===114?[100000,50000,31000]:[120000,61000,0];
+  principals.forEach((v,i)=>{
+    const n=Number(v.decimo);
+    add(n,amounts[i]);
+    const first=Math.floor(n/100)*100;
+    for(let x=first;x<first+100;x++)if(x!==n)add(x,10000);
+    if(approx[i]){add((n+99999)%100000,approx[i]);add((n+1)%100000,approx[i]);}
+    if(i<2)suffix(n,1000,10000,n);
+    if(i===0)suffix(n,100,10000,n);
+  });
+  for(const [k,mod,p] of [['extraccionesDeCuatroCifras',10000,35000],['extraccionesDeTresCifras',1000,10000],['extraccionesDeDosCifras',100,4000]]){
+    for(const row of d[k])suffix(Number(row.decimo),mod,p);
+  }
+  const a=Number(principals[0].decimo);
+  for(const row of d.reintegros)suffix(Number(row.decimo),10,2000,Number(row.decimo)===a%10?a:-1);
+  return {cents,events};
+}
+
+/* Validates an actual candidate payload offline, with a second implementation
+ * and full per-number reconciliation. This is NOT official certification.
+ */
+function validate114Shadow(d){
+  const calculate=prepare114Shadow(d);
+  const expected=ledger(d,114);
+  let total=0, events=0, distinct=0, accumulated=0;
+  for(let i=0;i<100000;i++){
+    const n=String(i).padStart(5,'0'), v=calculate(n);
+    if(v.cents!==expected.cents[i]||v.hits.length!==expected.events[i])throw Error('Ledger disagreement: '+n);
+    total+=v.cents;events+=v.hits.length;
+    if(v.cents>0)distinct++;
+    if(v.hits.length>1)accumulated++;
+  }
+  if(total!==140000000||events!==37922)throw Error('Official distribution mismatch');
+  return {model:114,drawId:d.drawIdSorteo,date:d.fechaSorteo.slice(0,10),numbers:100000,totalBaseCents:total,prizeEvents:events,distinctWinningNumbers:distinct,accumulatedNumbers:accumulated,publicationAllowed:false,officialContrast:false};
+}
 function audit114(){
   const assert=require('node:assert/strict');
   const fs=require('node:fs');
@@ -125,31 +166,11 @@ function audit114(){
     reintegros:group([...new Set([a.slice(-1),'0','9','1','2'])].slice(0,3),2000)
   });
   const fixtures=[baseline,stress('00000','00001','99999'),stress('99999','99998','00000'),stress('12300','12301','12302'),stress('00123','99123','11123')];
-  function ledger(d,model){
-    const cents=new Int32Array(100000), events=new Uint16Array(100000);
-    const add=(n,p)=>{cents[n]+=p;events[n]++;};
-    const suffix=(n,mod,p,except=-1)=>{for(let x=n%mod;x<100000;x+=mod)if(x!==except)add(x,p);};
-    const principals=[d.primerPremio,d.segundoPremio,d.tercerosPremios[0]];
-    const amounts=[20000000,7500000,2500000];
-    const approx=model===114?[100000,50000,31000]:[120000,61000,0];
-    principals.forEach((v,i)=>{
-      const n=Number(v.decimo);
-      add(n,amounts[i]);
-      const first=Math.floor(n/100)*100;
-      for(let x=first;x<first+100;x++)if(x!==n)add(x,10000);
-      if(approx[i]){add((n+99999)%100000,approx[i]);add((n+1)%100000,approx[i]);}
-      if(i<2)suffix(n,1000,10000,n);
-      if(i===0)suffix(n,100,10000,n);
-    });
-    for(const [k,mod,p] of [['extraccionesDeCuatroCifras',10000,35000],['extraccionesDeTresCifras',1000,10000],['extraccionesDeDosCifras',100,4000]]){
-      for(const row of d[k])suffix(Number(row.decimo),mod,p);
-    }
-    const a=Number(principals[0].decimo);
-    for(const row of d.reintegros)suffix(Number(row.decimo),10,2000,Number(row.decimo)===a%10?a:-1);
-    return {cents,events};
-  }
   let checked=0, accumulated=0;
   for(const d of fixtures){
+    const report=validate114Shadow(d);
+    assert.equal(report.totalBaseCents,140000000);
+    assert.equal(report.publicationAllowed,false);
     const expected=ledger(d,114), calculate=prepare114Shadow(d);
     let total=0,events=0;
     for(let i=0;i<100000;i++){
@@ -198,5 +219,11 @@ function audit114(){
   console.log('MODEL_114_INDEPENDENT_AUDIT_OK',JSON.stringify({fixtures:fixtures.length,comparisons:checked,accumulatedCases:accumulated,invalidPayloads:invalid.length,totalCentsPerFixture:140000000,publicationAllowed:false}));
 }
 
-if(require.main===module){selfTest();audit114();}
-module.exports={prepare114Shadow};
+if(require.main===module){
+  if(process.argv.length===2){selfTest();audit114();}
+  else if(process.argv.length===4&&process.argv[2]==='--validate'){
+    try{console.log(JSON.stringify(validate114Shadow(JSON.parse(require('node:fs').readFileSync(process.argv[3],'utf8')))));}
+    catch(e){console.error(e.message);process.exitCode=1;}
+  }else{console.error('Usage: node lnac_modelo114_sombra.js [--validate file.json]');process.exitCode=1;}
+}
+module.exports={prepare114Shadow,validate114Shadow};
