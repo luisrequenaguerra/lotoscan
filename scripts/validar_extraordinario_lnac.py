@@ -7,8 +7,11 @@ def validate(path):
     d=json.loads(path.read_text())
     model=d['modelDraw']
     if model==114:
-        result=subprocess.run(['node',str(Path(__file__).with_name('lnac_modelo114.js')),'--validate',str(path)],capture_output=True,text=True,check=True)
-        return json.loads(result.stdout)
+        try:
+            result=subprocess.run(['node',str(Path(__file__).with_name('lnac_modelo114.js')),'--validate',str(path)],capture_output=True,text=True,check=True)
+            return json.loads(result.stdout)
+        except subprocess.CalledProcessError as exc:
+            raise ValueError('Motor 114: '+exc.stderr.strip()) from exc
     if model==112:
         calc=motor(d)
         values=[calc(f'{i:05d}') for i in range(100000)]

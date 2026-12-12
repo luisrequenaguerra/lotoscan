@@ -36,7 +36,19 @@ def contrast(d,rows):
         actual=sorted(Decimal(str(x['prize'])) for x in d.get(key,[]))
         official=sorted(Decimal(x['premio'])*100 for x in f['escrutinio'] if x['tipo']==f'Extracción de {n} cifras')
         require(actual==official,key)
-    return {'source':'SELAE fecha2','id':m['id'],'date':m['date'],'matched':True}
+    proof={'source':'SELAE fecha2','id':m['id'],'date':m['date'],'matched':True}
+    if m['model']==114:
+        # fecha2 independently confirms the main numbers and reintegro digits.
+        # Its known extraction rows carry category/amount, not suffix digits.
+        # The latter are supplied by resultados2 and verified by the full motor.
+        for label,p in [('Primer Premio',d['primerPremio']),('Segundo Premio',d['segundoPremio']),('Tercer Premio',d['tercerosPremios'][0])]:
+            amounts=[Decimal(str(x['premio']))*100 for x in f['escrutinio'] if str(x['tipo']).casefold()==label.casefold()]
+            require(amounts==[Decimal(str(p['prize']))],label+' importe')
+        require([Decimal(str(x['premio']))*100 for x in f['escrutinio'] if str(x['tipo']).casefold()=='reintegro']==[Decimal(2000)],'reintegro importe')
+        proof.update(policy='lnac114_json_v1',primarySource='SELAE resultados2',
+                     extractionDigitsSource='resultados2',extractionDigitsCrossChecked=False,
+                     extractionCountsAndAmountsCrossChecked=True,principalAmountsCrossChecked=True)
+    return proof
 
 def main():
     for model in (82,101,105,112,113):

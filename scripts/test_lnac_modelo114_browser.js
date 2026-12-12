@@ -13,8 +13,9 @@ delete d.urlListadoOficial;
 delete d.lotoscan;
 assert.throws(()=>engine.register(d));
 assert.throws(()=>engine.calc(d,'06703'));
-d.lotoscan={complete:true,publicationBlocked:false,officialContrast:{matched:true,officialList:{matched:true}}};
+d.lotoscan={complete:true,publicationBlocked:false,officialContrast:{matched:true,policy:'lnac114_json_v1',id:d.drawIdSorteo,date:'2027-01-06',extractionCountsAndAmountsCrossChecked:true,principalAmountsCrossChecked:true}};
 assert.equal(engine.register(d),'2027-01-06');
+for(const changed of [{policy:undefined},{principalAmountsCrossChecked:false},{extractionCountsAndAmountsCrossChecked:false},{id:'9999999999'},{date:'2027-01-07'},{matched:false}])assert.throws(()=>engine.register({...d,lotoscan:{...d.lotoscan,officialContrast:{...d.lotoscan.officialContrast,...changed}}}));
 const calc=prepare114(d);
 for(let i=0;i<100000;i++){
   const n=String(i).padStart(5,'0'),v=engine.calc(d,n,null,null),ref=calc(n);

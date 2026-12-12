@@ -1,8 +1,8 @@
 name: Regresion interfaz LNAC extraordinarios
 on:
   push:
-    branches: ['investigacion/lnac-automatizacion-extraordinarios','integracion/lnac-modelo114']
-    paths: ['index.html','integration/prize-engine.js','scripts/test_lnac_current_engine.js','scripts/lnac_modelo113.js','scripts/lnac_modelo114.js','scripts/test_lnac_modelo114_integrado.py','scripts/test_lnac_modelo114_browser.js','scripts/contrastar_lista_nino.py','resultados/lnac/**','.github/workflows/regresion-interfaz-lnac.yml']
+    branches: ['investigacion/lnac-automatizacion-extraordinarios','integracion/lnac-modelo114','integracion/nino114-sin-pdf']
+    paths: ['index.html','integration/prize-engine.js','scripts/test_lnac_current_engine.js','scripts/lnac_modelo113.js','scripts/lnac_modelo114.js','scripts/test_lnac_modelo114_integrado.py','scripts/test_lnac_modelo114_browser.js','scripts/contrastar_extraordinario_lnac.py','scripts/certificar_extraordinario_lnac.py','scripts/publicar_extraordinarios_certificados.py','scripts/transporte_lnac_compartido.py','scripts/validar_extraordinario_lnac.py','resultados/lnac/**','.github/workflows/regresion-interfaz-lnac.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,15 +25,13 @@ jobs:
         run: node tests/lnac/modelo105/test.js
       - if: always()
         run: node tests/lnac/modelo105/integration.js
-      - name: Instalar Poppler para ensayo PDF
-        if: always()
-        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends poppler-utils
       - name: Auditar modelo 114 sin red
         if: always()
         run: |
           sudo unshare --net -- node scripts/lnac_modelo114.js
           sudo unshare --net -- node scripts/test_lnac_modelo114_browser.js
           sudo unshare --net -- python3 -B scripts/test_lnac_modelo114_integrado.py
+          sudo unshare --net -- python3 -B scripts/certificar_extraordinario_lnac.py
           sudo unshare --net -- python3 -B scripts/test_ciclo_lnac_extraordinarios.py
           sudo unshare --net -- python3 -B scripts/test_ciclo_lnac_recuperacion.py
           sudo unshare --net -- python3 -B scripts/test_planificador_lnac_sombra.py
