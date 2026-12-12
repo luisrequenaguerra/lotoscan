@@ -36,17 +36,43 @@ const SIDE_REF="lotoscan-plan-lnac-sombra";
 const SHA=/^[a-f0-9]{40}$/;
 const KEY=/^[a-f0-9]{64}$/;
 const review=(reason,base)=>({action:"review",reason,base,keys:[],dispatch:false});
-export function synchronizedDecision(plan, head, now){
-  if(typeof head!=="string"||!SHA.test(head)||plan?.source!==head)
+function validBasis(b){
+  return b && typeof b==="object" && !Array.isArray(b) &&
+    Object.keys(b).length===3 && ["state","history","code"].every(k=>typeof b[k]==="string"&&SHA.test(b[k]));
+}
+function sameBasis(a,b){
+  return validBasis(a)&&validBasis(b)&&["state","history","code"].every(k=>a[k]===b[k]);
+}
+export function synchronizedDecision(plan, head, now, basis=null){
+  if(typeof head!=="string"||!SHA.test(head)||
+     (plan?.source!==head&&!sameBasis(plan?.basis,basis)))
     return review("source_changed");
+
   const base=decide(plan,now);
   if(base.decision==="review")return review("planner_review",base);
-  if(base.decision==="idle")return {action:"idle",base,keys:[],dispatch:false};
+  if(base.decision==="idle")return {action:"idle",base,keys:[],dispatch:false,...(plan.source!==head?{observedSource:head}:{})};
   const keys=plan.intervals.find(i=>i.start<=now&&now<i.end)?.keys;
   if(!Array.isArray(keys)||!keys.length||keys.length>32||
      new Set(keys).size!==keys.length||keys.some(k=>typeof k!=="string"||!KEY.test(k)))
     return review("missing_or_invalid_keys",base);
   return {action:"candidate",base,keys,source:head,dispatch:false};
+}
+export async function readBasis(get,head){
+  const tree=async sha=>{
+    if(!SHA.test(sha))throw Error("invalid_tree_sha");
+    const result=await get(API+"/git/trees/"+sha);
+    if(result.truncated!==false||!Array.isArray(result.tree))throw Error("invalid_tree");
+    return result.tree;
+  };
+  const entry=(items,path)=>{
+    const matches=items.filter(x=>x.path===path);
+    if(matches.length!==1||matches[0].type!=="tree"||matches[0].mode!=="040000"||!SHA.test(matches[0].sha))
+      throw Error("missing_tree");
+    return matches[0].sha;
+  };
+  const root=await tree(head), data=await tree(entry(root,"datos"));
+  const app=await tree(entry(data,"lotoscan")), history=await tree(entry(root,"resultados"));
+  return {state:entry(app,"lnac"),history:entry(history,"lnac"),code:entry(root,"scripts")};
 }
 export async function readSynchronized(fetcher, token, now){
   if(!token)return review("missing_read_token");
@@ -84,7 +110,13 @@ export async function readSynchronized(fetcher, token, now){
     const head=await get(API+"/git/ref/heads/main");
     phase="validate";
     if(head.ref!=="refs/heads/main"||head.object?.type!=="commit")return review("invalid_head");
-    return synchronizedDecision(plan,head.object.sha,now);
+    const sha=head.object.sha;
+    let basis=null;
+    if(plan?.source!==sha&&validBasis(plan?.basis)&&typeof sha==="string"&&SHA.test(sha)){
+      stage="basis";
+      basis=await readBasis(get,sha);
+    }
+    return synchronizedDecision(plan,sha,now,basis);
   }catch(error){
     // Log only bounded diagnostic categories; never headers, bodies, or exception messages.
     const message=typeof error?.message==="string"?error.message:"";
