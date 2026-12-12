@@ -19,34 +19,20 @@ def publish(state,history,request):
         manifest=json.loads((history/'manifest.json').read_text())
         if any(x['date']==row['date'] for x in manifest['draws']):continue
         raw=request('fecha2?game_id=LNAC&fecha_sorteo='+row['date'].replace('-',''))
-        if raw:
-            pdf=None
-            if row.get('model')==114:
-                from contrastar_lista_nino import official_url
-                from contrastar_extraordinario_lnac import contrast
-                try:
-                    d=json.loads(source.read_text())
-                    contrast(d,json.loads(raw))
-                    url=official_url(d)
-                except (ValueError,TypeError,KeyError,AttributeError) as exc:
-                    print('Publicación bloqueada',ident,str(exc),flush=True)
-                    continue
-                pdf=request(url)
-                if not pdf:continue
-            candidates.append((ident,row,source,raw,pdf))
+        if raw:candidates.append((ident,row,source,raw))
     # Finish all HTTP reservations before modifying the tracked archive.
-    for ident,row,source,raw,pdf in candidates:
+    for ident,row,source,raw in candidates:
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 dest=Path(tmp)/'certified'
-                entry=certify(row,source,json.loads(raw),history,dest,pdf)
+                entry=certify(row,source,json.loads(raw),history,dest)
                 name=Path(entry['file']).name
                 target=history/name
                 if target.exists():raise ValueError('Archivo existente')
                 write_json(target,json.loads((dest/name).read_text()))
                 write_json(history/'manifest.json',json.loads((dest/'manifest.json').read_text()))
                 published.append(entry)
-        except (ValueError,KeyError,TypeError) as exc:
+        except (ValueError,KeyError,TypeError,ArithmeticError,AttributeError) as exc:
             print('Publicación bloqueada',ident,str(exc),flush=True)
     return published
 
@@ -57,7 +43,7 @@ def main():
     p.add_argument('--history',required=True)
     a=p.parse_args()
     def request(endpoint):
-        raw,net=fetch(endpoint if endpoint.startswith('https://') else BASE+endpoint,retries=0)
+        raw,net=fetch(BASE+endpoint,retries=0)
         print(endpoint,net,flush=True)
         time.sleep(8)
         return raw
