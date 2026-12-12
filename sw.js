@@ -1,7 +1,7 @@
 /* LotoScan public offline shell. Bump RELEASE for every shell publication.
    The worker scope is the repository root; only the main app shell is intercepted. */
 'use strict';
-const RELEASE='2026-12-12-barras-foto-18';
+const RELEASE='2026-12-12-lnac-universal-19';
 const PREFIX='lotoscan-public-shell-';
 const CACHE=PREFIX+RELEASE,LIBS='lotoscan-public-decoders-v1';
 const root=new URL(self.registration.scope);

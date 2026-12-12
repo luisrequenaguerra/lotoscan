@@ -2611,24 +2611,33 @@ function validateNational(r){
  if(!LotoScanRules.dateOf(r?.drawDate)||r.drawCount!==1||r.subscription!==0)errors.push('Indica la fecha de un sorteo.');
  if(!Number.isInteger(r?.fractionCount)||r.fractionCount<1||r.fractionCount>10)errors.push('Cantidad de décimos inválida.');
  if(r?.printed&&String(r.drawDate||'').slice(3,4)!==r.printedYearDigit)errors.push('El año indicado no coincide con la última cifra codificada.');
+ if(r?.printed&&(r.printedDrawId!=null||r.printedModel!=null)&&(!/^\d{10}$/.test(String(r.printedDrawId||''))||String(r.printedDrawId).slice(-3)!==r.drawCode||!Number.isSafeInteger(r.printedModel)||r.printedModel<=0||!Number.isSafeInteger(r.estimatedUnitCents)||r.estimatedUnitCents<=0))errors.push('Identidad del sorteo impreso inválida.');
  if(r?.series!==null&&(!Number.isInteger(r.series)||r.series<1||r.series>9999))errors.push('Serie inválida.');
  if(r?.fractions!==null&&(!Array.isArray(r.fractions)||r.fractions.length!==r.fractionCount||new Set(r.fractions).size!==r.fractions.length||r.fractions.some(n=>!Number.isInteger(n)||n<1||n>10)))errors.push('El número de fracciones seleccionadas debe coincidir con la cantidad de décimos.');
  if(r?.amountCents!==null&&(!Number.isSafeInteger(r.amountCents)||r.amountCents<0))errors.push('Importe inválido.');
  return {ready:!errors.length,errors};
 }
 ;
+// New receipts retain official draw identity; old receipts keep their original guards.
+function printedNationalMatches(r,d){
+ if(!r.printed)return true;
+ if(r.printedDrawId!=null||r.printedModel!=null){
+  return /^\d{10}$/.test(String(r.printedDrawId||''))&&r.printedDrawId===String(d.drawIdSorteo)&&r.printedModel===d.modelDraw&&Number.isSafeInteger(r.estimatedUnitCents)&&r.estimatedUnitCents>0&&r.estimatedUnitCents===Math.round(d.precioDecimo*100);
+ }
+ return (r.estimatedUnitCents===300&&d.modelDraw===88&&d.precioDecimo===3)||(r.estimatedUnitCents===600&&d.modelDraw===102&&d.precioDecimo===6)||(r.estimatedUnitCents===2000&&d.modelDraw===108&&d.precioDecimo===20);
+}
 function nationalIdentity(r,d){
  if(!d||String(d.fechaSorteo||'').slice(0,10)!==r.drawDate||!/^\d{10}$/.test(String(d.drawIdSorteo||'')))return false;
  if(r.drawCode!==null&&r.drawCode!==undefined&&Number(r.drawCode)!==Number(String(d.drawIdSorteo).slice(-3)))return false;
  if(d.modelDraw===88&&r.productId===5||d.modelDraw===102&&r.productId===10)return false;
- if(r.printed&&!((r.estimatedUnitCents===300&&d.modelDraw===88&&d.precioDecimo===3)||(r.estimatedUnitCents===600&&d.modelDraw===102&&d.precioDecimo===6)||(r.estimatedUnitCents===2000&&d.modelDraw===108&&d.precioDecimo===20)))return false;
+ if(!printedNationalMatches(r,d))return false;
  return [88,102,82,101,105,108,112,113,114].includes(d.modelDraw);
 }
 function settleNational(r,d){
  const pending=message=>({state:'pending',message,draw:null,components:[]});
  const v=validateNational(r);if(!v.ready)return pending(v.errors.join(' '));
  if(!nationalIdentity(r,d))return pending('Sorteo sin histórico validado o identificador incompatible.');
- if(r.printed&&!((r.estimatedUnitCents===300&&d.modelDraw===88&&d.precioDecimo===3)||(r.estimatedUnitCents===600&&d.modelDraw===102&&d.precioDecimo===6)||(r.estimatedUnitCents===2000&&d.modelDraw===108&&d.precioDecimo===20)))return pending('El modelo no coincide con el décimo impreso reconocido.');
+ if(!printedNationalMatches(r,d))return pending('El modelo no coincide con el décimo impreso reconocido.');
  try{
   NationalEngine.register(d);
   // Same number, same series; an unspecified fraction is never guessed.
