@@ -3,7 +3,7 @@ function createWalletAPI(){
   'use strict';
   const KEY='lotoscan_integration_wallet_v1', LEGACY_KEY='lotoscan_tickets_v010';
   const GAMES=new Set(['euromillones','bonoloto','primitiva','eurodreams','gordo','quiniela','quinigol','lototurf','quintuple','loteria_nacional']);
-  const FIELDS=new Set('game drawDate drawCode drawCount subscription modality selections amountCents complements evidence relatedDraw multipleSize combinationCount columns pleno elige marked conditions jornada season picks number fractionCount series fractions productId estimatedUnitCents printedYearDigit printed'.split(' '));
+  const FIELDS=new Set('game drawDate drawCode drawCount subscription modality selections amountCents complements evidence relatedDraw multipleSize combinationCount columns pleno elige marked conditions jornada season picks number fractionCount series fractions productId estimatedUnitCents printedYearDigit printed printedDrawId printedModel'.split(' '));
   const object=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
   const own=(x,k)=>Object.prototype.hasOwnProperty.call(x,k);
   function jsonCopy(x,strictPrivacy=false){
@@ -84,7 +84,7 @@ function createWalletAPI(){
   function fingerprint(x){
     if(x.kind!=='receipt')return null;
     const r={...x.receipt};
-    for(const k of ['evidence','amountCents','estimatedUnitCents','combinationCount','printed','printedYearDigit'])delete r[k];
+    for(const k of ['evidence','amountCents','estimatedUnitCents','combinationCount','printed','printedYearDigit','printedDrawId','printedModel'])delete r[k];
     return canonical(r);
   }
   function append(w,record,{allowSimilar=false}={}){
