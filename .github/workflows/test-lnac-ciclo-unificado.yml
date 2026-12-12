@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 3
       - name: Verificar equivalencia de pasos productivos y cron sin red
         run: |
           python3 - <<'PY'
@@ -20,11 +20,12 @@ jobs:
           from pathlib import Path
           a='.github/workflows/actualizar-lnac-extraordinarios.yml'
           b='.github/workflows/publicar-lnac-extraordinarios.yml'
-          def old(p): return yaml.safe_load(subprocess.check_output(['git','show','HEAD^:'+p]))
+          def old(p): return yaml.safe_load(subprocess.check_output(['git','show','aef7172fab13cc46c05c20d60550d3a7a3efef97:'+p]))
           def new(p): return yaml.safe_load(Path(p).read_text())
           u,p=old(a),old(b)
           n,m=new(a),new(b)
           assert n[True]==u[True], 'schedule or manual trigger changed'
+          assert n['jobs']['diagnostic']['timeout-minutes'] >= u['jobs']['diagnostic']['timeout-minutes'] + p['jobs']['publish']['timeout-minutes']
           assert n['concurrency']==u['concurrency']
           assert n['permissions']==u['permissions']
           assert n['env']==u['env']==p['env']

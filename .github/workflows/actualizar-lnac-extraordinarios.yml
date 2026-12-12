@@ -24,7 +24,7 @@ jobs:
   diagnostic:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 21
     steps:
       - uses: actions/checkout@v5
         with:
