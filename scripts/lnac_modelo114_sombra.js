@@ -98,5 +98,105 @@ function selfTest(){
   assert.throws(()=>f('1234'));
   console.log('MODEL_114_SHADOW_OK',JSON.stringify({numbers:100000,totalBaseCents:total,prizeEvents:Object.values(counts).reduce((a,b)=>a+b,0),publicationAllowed:false}));
 }
-if(require.main===module)selfTest();
+
+/* Independent ledger audit: build a table by distributing each official prize
+ * across its recipients, rather than calculating matches for each ticket.
+ * Fixtures are never written to resultados/ or treated as certified results.
+ */
+function audit114(){
+  const assert=require('node:assert/strict');
+  const fs=require('node:fs');
+  const path=require('node:path');
+  const historical=JSON.parse(fs.readFileSync(path.join(__dirname,'../resultados/lnac/extra113_2026-01-06.json'),'utf8'));
+  const historicalBytes=JSON.stringify(historical);
+  const {prepare113}=require('./lnac_modelo113');
+  const item=(decimo,prize)=>({decimo,prize});
+  const group=(ns,p)=>ns.map(n=>item(n,p));
+  const baseline={...historical,modelDraw:114,drawIdSorteo:'1333909001',fechaSorteo:'2027-01-06T12:00:00.000Z'};
+  // Deliberately discard the archived draw's proof and links.
+  delete baseline.urlListadoOficial;
+  delete baseline.lotoscan;
+  const stress=(a,b,c)=>({...baseline,
+    primerPremio:item(a,20000000),segundoPremio:item(b,7500000),
+    tercerosPremios:group([c],2500000),
+    extraccionesDeCuatroCifras:group(['0000','9999'],35000),
+    extraccionesDeTresCifras:group(['000','001','002','009','099','100','101','102','123','345','555','890','998','999'],10000),
+    extraccionesDeDosCifras:group(['00','01','02','98','99'],4000),
+    reintegros:group([...new Set([a.slice(-1),'0','9','1','2'])].slice(0,3),2000)
+  });
+  const fixtures=[baseline,stress('00000','00001','99999'),stress('99999','99998','00000'),stress('12300','12301','12302'),stress('00123','99123','11123')];
+  function ledger(d,model){
+    const cents=new Int32Array(100000), events=new Uint16Array(100000);
+    const add=(n,p)=>{cents[n]+=p;events[n]++;};
+    const suffix=(n,mod,p,except=-1)=>{for(let x=n%mod;x<100000;x+=mod)if(x!==except)add(x,p);};
+    const principals=[d.primerPremio,d.segundoPremio,d.tercerosPremios[0]];
+    const amounts=[20000000,7500000,2500000];
+    const approx=model===114?[100000,50000,31000]:[120000,61000,0];
+    principals.forEach((v,i)=>{
+      const n=Number(v.decimo);
+      add(n,amounts[i]);
+      const first=Math.floor(n/100)*100;
+      for(let x=first;x<first+100;x++)if(x!==n)add(x,10000);
+      if(approx[i]){add((n+99999)%100000,approx[i]);add((n+1)%100000,approx[i]);}
+      if(i<2)suffix(n,1000,10000,n);
+      if(i===0)suffix(n,100,10000,n);
+    });
+    for(const [k,mod,p] of [['extraccionesDeCuatroCifras',10000,35000],['extraccionesDeTresCifras',1000,10000],['extraccionesDeDosCifras',100,4000]]){
+      for(const row of d[k])suffix(Number(row.decimo),mod,p);
+    }
+    const a=Number(principals[0].decimo);
+    for(const row of d.reintegros)suffix(Number(row.decimo),10,2000,Number(row.decimo)===a%10?a:-1);
+    return {cents,events};
+  }
+  let checked=0, accumulated=0;
+  for(const d of fixtures){
+    const expected=ledger(d,114), calculate=prepare114Shadow(d);
+    let total=0,events=0;
+    for(let i=0;i<100000;i++){
+      const n=String(i).padStart(5,'0'), v=calculate(n);
+      assert.equal(v.cents,expected.cents[i],n);
+      assert.equal(v.hits.length,expected.events[i],n);
+      total+=v.cents;events+=v.hits.length;
+      if(v.hits.length>1)accumulated++;
+      checked++;
+    }
+    assert.equal(total,140000000);
+    assert.equal(events,37922);
+    const reversed={...d};
+    for(const k of ['extraccionesDeCuatroCifras','extraccionesDeTresCifras','extraccionesDeDosCifras','reintegros'])reversed[k]=[...d[k]].reverse();
+    const permuted=prepare114Shadow(reversed);
+    for(let i=0;i<100000;i++){
+      assert.equal(permuted(String(i).padStart(5,'0')).cents,expected.cents[i]);
+      checked++;
+    }
+  }
+  // Principal amounts are base amounts, not necessarily the total payable.
+  const collision=fixtures[1], collisionCalc=prepare114Shadow(collision);
+  assert(collisionCalc('00000').cents>collision.primerPremio.prize);
+  assert(collisionCalc('00001').cents>collision.segundoPremio.prize);
+  assert(collisionCalc('99999').cents>collision.tercerosPremios[0].prize);
+  // Historical 113 remains separate: no reclassification or mutation.
+  const ref=ledger(historical,113), calc113=prepare113(historical);
+  for(let i=0;i<100000;i++){
+    assert.equal(calc113(String(i).padStart(5,'0')).cents,ref.cents[i]);
+    checked++;
+  }
+  assert.equal(ref.cents.reduce((a,b)=>a+b,0),140000000);
+  assert.equal(JSON.stringify(historical),historicalBytes);
+  assert.throws(()=>prepare114Shadow(historical));
+  assert.throws(()=>prepare113(baseline));
+  const invalid=[
+    {modelDraw:'114'},{drawIdSorteo:1333909001},{fechaSorteo:'2026-01-06'},{precioDecimo:200},
+    {primerPremio:null},{segundoPremio:baseline.primerPremio},
+    {primerPremio:item('1234',20000000)},{primerPremio:item('12345',2000000)},
+    {premioEspecial:{}},{tercerosPremios:[]},{cuartosPremios:[item('00000',1)]},
+    {extraccionesDeTresCifras:baseline.extraccionesDeTresCifras.slice(1)},
+    {extraccionesDeDosCifras:group(['00','00','01','02','03'],4000)},
+    {reintegros:group(['4','5','6'],2000)}
+  ];
+  for(const patch of invalid)assert.throws(()=>prepare114Shadow({...baseline,...patch}));
+  console.log('MODEL_114_INDEPENDENT_AUDIT_OK',JSON.stringify({fixtures:fixtures.length,comparisons:checked,accumulatedCases:accumulated,invalidPayloads:invalid.length,totalCentsPerFixture:140000000,publicationAllowed:false}));
+}
+
+if(require.main===module){selfTest();audit114();}
 module.exports={prepare114Shadow};
