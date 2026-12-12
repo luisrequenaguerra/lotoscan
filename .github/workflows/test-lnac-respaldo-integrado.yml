@@ -1,0 +1,23 @@
+name: LNAC - respaldo integrado sin red
+on:
+  push:
+    branches: ['pruebas/lnac-respaldo-integrado']
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Simular interrupción completa de Cloudflare y recuperar sorteo histórico
+        run: |
+          sudo unshare --net -- python3 -B scripts/test_planificador_lnac_respaldo.py
+          sudo unshare --net -- python3 -B scripts/test_ejecutor_lnac_sombra.py /tmp/lnac-receipts.json
+      - name: Comprobar decisión de respaldo sobre el calendario real sin red
+        run: |
+          sudo unshare --net -- python3 -B scripts/planificador_lnac_respaldo.py --at "$(date -u +%Y-%m-%dT%H:%M:%S+00:00)"
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
