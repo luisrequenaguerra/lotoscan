@@ -24,7 +24,7 @@ jobs:
   diagnostic:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 21
     steps:
       - uses: actions/checkout@v5
         with:
@@ -73,3 +73,43 @@ jobs:
             git pull --rebase --autostash origin main
             git push origin HEAD:main
           fi
+      - name: Sincronizar estado antes de certificar
+        if: success() && github.ref == 'refs/heads/main'
+        run: |
+          test -z "$(git status --porcelain)"
+          git fetch --no-tags origin main
+          git merge --ff-only FETCH_HEAD
+      - name: Publicar únicamente en producción
+        id: lnac_publish
+        if: success() && github.ref == 'refs/heads/main'
+        run: |
+          python3 scripts/publicar_extraordinarios_certificados.py --state datos/lotoscan/lnac --history resultados/lnac
+          git add -- resultados/lnac/
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Publicar extraordinarios LNAC certificados'
+          git pull --rebase --autostash origin main
+          git push origin HEAD:main
+      - name: Conservar protección HTTP tras certificación
+        if: always() && github.ref == 'refs/heads/main' && steps.lnac_publish.outcome != 'skipped'
+        run: |
+          if [ ! -f "$LOTOSCAN_HTTP_STATE" ]; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- "$LOTOSCAN_HTTP_STATE"
+          if ! git diff --cached --quiet -- "$LOTOSCAN_HTTP_STATE"; then
+            git commit -m 'LotoScan: conservar protección HTTP SELAE' -- "$LOTOSCAN_HTTP_STATE"
+            git pull --rebase --autostash origin main
+            git push origin HEAD:main
+          fi
+      - name: Regenerar planificación de observación LNAC
+        if: success() && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        timeout-minutes: 2
+        run: python3 -B scripts/publicar_plan_lnac_sombra.py
+      - name: Observar respaldo independiente sin consultas adicionales
+        if: success() && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        timeout-minutes: 1
+        run: python3 -B scripts/planificador_lnac_respaldo.py --at "$(date -u +%Y-%m-%dT%H:%M:%S+00:00)"
