@@ -12,16 +12,15 @@ function prepare114(d) {
   function group(key,k,p,count) {
     if(!Array.isArray(d[key]) || d[key].length!==count) throw Error(key);
     const ns=d[key].map(x=>item(x,k,p));
-    if(new Set(ns).size!==count) throw Error(key+' duplicates');
+    if(key==='reintegros' && new Set(ns).size!==count) throw Error(key+' duplicates');
     return ns;
   }
   if(!d || d.modelDraw!==114 || d.drawIdSorteo!=='1333909001' ||
-     d.nombreDelSorteo!=='SORTEO EXTRAORDINARIO DE "EL NIÑO"' ||
+     String(d.nombreDelSorteo||'').trim().replace(/\s+/g,' ')!=='SORTEO EXTRAORDINARIO DE "EL NIÑO"' ||
      typeof d.fechaSorteo!=='string' || d.fechaSorteo.slice(0,10)!=='2027-01-06' ||
      d.precioDecimo!==20 || d.premioEspecial!==null) throw Error('Unsupported identity');
   const a=item(d.primerPremio,5,20000000), b=item(d.segundoPremio,5,7500000),
         c=group('tercerosPremios',5,2500000,1)[0];
-  if(new Set([a,b,c]).size!==3) throw Error('Principal duplicates');
   const groups=[
     ['extraccionesDeCuatroCifras',4,35000,2],
     ['extraccionesDeTresCifras',3,10000,14],
@@ -166,7 +165,11 @@ function audit114(){
     extraccionesDeDosCifras:group(['00','01','02','98','99'],4000),
     reintegros:group([...new Set([a.slice(-1),'0','9','1','2'])].slice(0,3),2000)
   });
-  const fixtures=[baseline,stress('00000','00001','99999'),stress('99999','99998','00000'),stress('12300','12301','12302'),stress('00123','99123','11123')];
+  const repeated=stress('00000','34567','76543');
+  for(const key of ['extraccionesDeCuatroCifras','extraccionesDeTresCifras','extraccionesDeDosCifras'])repeated[key][1]={...repeated[key][0]};
+  const fixtures=[baseline,stress('00000','00001','99999'),stress('99999','99998','00000'),stress('12300','12301','12302'),stress('00123','99123','11123'),stress('00000','00000','00000'),repeated];
+  assert.equal(prepare114(repeated)('00000').hits.filter(h=>h.category==='extraccionesDeCuatroCifras').length,2);
+  assert.equal(prepare114(fixtures[5])('00000').hits.filter(h=>h.category.startsWith('principal_')).length,3);
   let checked=0, accumulated=0;
   for(const d of fixtures){
     const report=validate114(d);
@@ -213,7 +216,7 @@ function audit114(){
     {primerPremio:item('1234',20000000)},{primerPremio:item('12345',2000000)},
     {premioEspecial:{}},{tercerosPremios:[]},{cuartosPremios:[item('00000',1)]},
     {extraccionesDeTresCifras:baseline.extraccionesDeTresCifras.slice(1)},
-    {extraccionesDeDosCifras:group(['00','00','01','02','03'],4000)},
+    {extraccionesDeDosCifras:group(['00','01','02','03','4'],4000)},{reintegros:group([baseline.primerPremio.decimo.slice(-1),baseline.primerPremio.decimo.slice(-1),'1'],2000)},
     {reintegros:group(['4','5','6'],2000)}
   ];
   for(const patch of invalid)assert.throws(()=>prepare114({...baseline,...patch}));

@@ -51,6 +51,14 @@ def make_pdf(h,l,r):
     return pdf+b'trailer\n<< /Size 8 /Root 1 0 R >>\nstartxref\n'+str(xref).encode()+b'\n%%EOF\n'
 pdf=make_pdf(header,left,right)
 assert contrast_pdf(d,pdf)['matched']
+import copy
+repeat=copy.deepcopy(d)
+repeat['extraccionesDeCuatroCifras'][1]=copy.deepcopy(repeat['extraccionesDeCuatroCifras'][0])
+repeat_pdf=make_pdf(header,left,right.replace('1829 3682','1829 1829'))
+assert contrast_pdf(repeat,repeat_pdf)['matched']
+try:contrast_pdf(d,repeat_pdf)
+except ValueError:pass
+else:raise AssertionError('Multiplicidad incorrecta aceptada')
 bad_pdf=make_pdf(header,left,right.replace('1829','1828'))
 try:contrast_pdf(d,bad_pdf)
 except ValueError:pass
