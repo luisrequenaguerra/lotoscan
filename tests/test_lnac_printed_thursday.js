@@ -24,6 +24,31 @@ for(const path of ['index.html','integracion-app/index.html','preview-reconocimi
  assert.equal(context.parseNationalBarcode(fixture,null).status,'review');
  assert.equal(context.parseNationalBarcode(fixture,{draws:{}}).status,'unsupported');
  for(const bad of [code('6','100','6','02','001','01234'),code('6','102','6','02','001','01234'),code('6','101','5','02','001','01234'),code('6','101','6','00','001','01234'),code('6','101','6','11','001','01234'),code('6','101','6','02','000','01234'),code('5','101','6','02','001','01234')])assert.equal(context.parseNationalBarcode(bad).status,'unsupported',bad);
+ // Saturday fixture uses the confirmed printed layout; number and security digits are synthetic.
+ const saturday=code('5','100','6','09','001','01234');
+ const sat=context.parseNationalBarcode(saturday),sr=JSON.parse(JSON.stringify(sat.receipt));
+ assert.equal(sat.status,'review',path);assert.equal(sr.drawDate,'2026-12-12');assert.equal(sr.drawCode,'100');
+ assert.equal(sr.number,'01234');assert.equal(sr.series,1);assert.deepEqual(sr.fractions,[9]);assert.equal(sr.amountCents,600);assert.equal(sr.estimatedUnitCents,600);
+ assert(!JSON.stringify(sr).includes(saturday));
+ assert.equal(context.parseNationalBarcode(saturday,null).status,'review');
+ assert.equal(context.parseNationalBarcode(saturday,{draws:{}}).status,'unsupported');
+ const satRow=Object.values(calendar.draws).find(x=>x.date==='2026-12-12');
+ assert(satRow&&satRow.model===102&&satRow.price===6);
+ for(const wrong of [{...satRow,model:88},{...satRow,price:20},{...satRow,date:'2026-12-11'},{...satRow,status:'cancelado'}])assert.equal(context.parseNationalBarcode(saturday,{draws:{a:wrong}}).status,'unsupported');
+ assert.equal(context.parseNationalBarcode(saturday,{draws:{a:satRow,b:{...satRow,id:'9999999100'}}}).status,'unsupported');
+ for(const bad of [code('6','100','6','09','001','01234'),code('5','101','6','09','001','01234'),code('5','100','6','00','001','01234'),code('5','100','6','11','001','01234'),code('5','100','6','09','000','01234')])assert.equal(context.parseNationalBarcode(bad).status,'unsupported');
+ const thurs=context.parseNationalBarcode(code('6','099','6','01','001','01234'));
+ assert.equal(thurs.status,'review');assert.equal(thurs.receipt.drawDate,'2026-12-10');
+ const satPast=Object.entries(national).find(([date,d])=>d.modelDraw===102&&d.precioDecimo===6);
+ assert(satPast);
+ const [sdate,sd]=satPast;
+ const sp={...sr,drawDate:sdate,drawCode:String(sd.drawIdSorteo).slice(-3),printedYearDigit:sdate[3],number:sd.primerPremio.decimo};
+ const sNormal=engine.check({...sp,printed:false}),sPrinted=engine.check(sp);
+ assert.equal(sNormal.state,'won');assert.equal(sPrinted.state,'won');assert.equal(sPrinted.prize,sNormal.prize);
+ assert.equal(engine.price(sr).cents,600);
+ assert.equal(engine.check({...sp,estimatedUnitCents:300}).state,'pending');
+ assert.equal(engine.check({...sp,estimatedUnitCents:2000}).state,'pending');
+ assert.equal(engine.check({...sp,drawCode:'999'}).state,'pending');
  const christ=context.parseNationalBarcode(code('5','102','6','02','001','01234'));
  assert.equal(christ.status,'review');assert.equal(christ.receipt.drawDate,'2026-12-22');assert.equal(christ.receipt.estimatedUnitCents,2000);
  assert.equal(engine.check(r).state,'pending','future draw must not be checked');
@@ -45,5 +70,5 @@ for(const path of ['index.html','integracion-app/index.html','preview-reconocimi
   assert.equal(engine.check({...receipt,estimatedUnitCents:300}).state,'pending');
  }
  assert(html.includes("nationalCalendarRequested=true"));assert(html.includes("r.printed&&r.estimatedUnitCents===2000?'Lotería de Navidad.'"));
- console.log('OK '+path+': Thursday recognition, official calendar, leading zeros, invalid codes, Christmas, prize model guard and future draw');
+ console.log('OK '+path+': Thursday and Saturday recognition, official calendar, leading zeros, invalid codes, Christmas, prize model guard and future draw');
 }
