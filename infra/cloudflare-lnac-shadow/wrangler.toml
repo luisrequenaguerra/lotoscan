@@ -25,3 +25,7 @@ class_name = "DispatchProbeGate"
 [[migrations]]
 tag = "probe-v1"
 new_sqlite_classes = ["DispatchProbeGate"]
+
+# Explicit production switch: keep OFF until the calendar pilot is verified.
+[vars]
+LNAC_RECURRING_ENABLED = "0"

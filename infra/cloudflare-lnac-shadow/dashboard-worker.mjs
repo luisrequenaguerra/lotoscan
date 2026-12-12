@@ -223,6 +223,55 @@ export async function executePilot(storage,token,order,clock,fetcher){
   return r;
 }
 
+// Recurring dispatcher: explicitly OFF until the bounded production pilot is validated.
+// Reservations mean attempted dispatch, never completed lottery work.
+// Existing GitHub backup must remain active even after this feature is enabled.
+const RECURRING_CAP=12, RECURRING_COOLDOWN=30*60*1000, RETAIN=7*86400000;
+export function recurringOrder(result,enabled){
+  if(enabled!=="1"||result?.action!=="candidate"||
+     typeof result.source!=="string"||!SHA.test(result.source)||
+     !Array.isArray(result.keys)||result.keys.length<1||result.keys.length>32||
+     new Set(result.keys).size!==result.keys.length||
+     result.keys.some(k=>typeof k!=="string"||!KEY.test(k))||
+     !Array.isArray(result.base?.reasons)||!result.base.reasons.length||
+     result.base.reasons.some(r=>r!=="planner"&&r!=="recover"))return null;
+  return {source:result.source,keys:[...result.keys].sort()};
+}
+export async function executeRecurring(storage,token,order,enabled,clock,fetcher,revalidate){
+  const valid=recurringOrder({action:"candidate",source:order?.source,keys:order?.keys,base:{reasons:["planner"]}},enabled);
+  if(!valid||!token)return {state:"disabled_or_invalid"};
+  // Re-read the actual plan immediately before taking a durable reservation.
+  const current=recurringOrder(await revalidate(),enabled);
+  if(!current||current.source!==valid.source||JSON.stringify(current.keys)!==JSON.stringify(valid.keys))
+    return {state:"changed_before_reservation"};
+  const now=clock(), day=Math.floor(now/86400000), sql=storage.sql;
+  if(!Number.isSafeInteger(now)||now<0)return {state:"invalid_clock"};
+  sql.exec("CREATE TABLE IF NOT EXISTS recurring_keys (id TEXT PRIMARY KEY, at INTEGER NOT NULL)");
+  sql.exec("CREATE TABLE IF NOT EXISTS recurring_meta (id INTEGER PRIMARY KEY, day INTEGER NOT NULL, count INTEGER NOT NULL, last INTEGER NOT NULL, state TEXT NOT NULL)");
+  const claim=storage.transactionSync(()=>{
+    const meta=sql.exec("SELECT day,count,last,state FROM recurring_meta WHERE id=1").toArray()[0];
+    if(meta&&(now<meta.last||day<meta.day))return {state:"clock_regression"};
+    if(meta&&["reserved","uncertain","http_review"].includes(meta.state))return {state:"review_required"};
+    if(meta&&now-meta.last<RECURRING_COOLDOWN)return {state:"cooldown"};
+    const count=meta?.day===day?meta.count:0;
+    if(count>=RECURRING_CAP)return {state:"daily_cap"};
+    sql.exec("DELETE FROM recurring_keys WHERE at<?",now-RETAIN);
+    const unseen=valid.keys.filter(k=>!sql.exec("SELECT id FROM recurring_keys WHERE id=?",k).toArray().length);
+    if(!unseen.length)return {state:"already_attempted"};
+    // Reserve all currently advertised keys conservatively. Unfinished work is
+    // left to the independent backup, not repeatedly dispatched on ambiguity.
+    for(const k of unseen)sql.exec("INSERT INTO recurring_keys(id,at) VALUES (?,?)",k,now);
+    sql.exec("INSERT OR REPLACE INTO recurring_meta(id,day,count,last,state) VALUES (1,?,?,?,?)",day,count+1,now,"reserved");
+    return {state:"reserved",keys:unseen};
+  });
+  if(claim.state!=="reserved")return claim;
+  await storage.sync();
+  const r=await sendLive(fetcher,token,{source:valid.source,keys:claim.keys});
+  sql.exec("UPDATE recurring_meta SET state=? WHERE id=1",r.state);
+  await storage.sync();
+  return {...r,attempted:claim.keys.length};
+}
+
 // One isolated activation, with a durable reservation before any POST.
 // No automatic retry: an ambiguous response must be reconciled in GitHub.
 const PROBE_ID="cf-probe-5de6c2998ac5db6d5851cd5a6a129807";
@@ -250,6 +299,14 @@ export class DispatchProbeGate {
       let order;
       try{order=await request.json();}catch{return Response.json({state:"invalid_json"});}
       return Response.json(await executePilot(this.storage,this.env.GITHUB_DISPATCH_TOKEN,order,Date.now,(url,opts)=>globalThis.fetch(url,opts)));
+    }
+    if(path==="/recurring"){
+      let order;
+      try{order=await request.json();}catch{return Response.json({state:"invalid_json"});}
+      const result=await executeRecurring(this.storage,this.env.GITHUB_DISPATCH_TOKEN,order,this.env.LNAC_RECURRING_ENABLED,Date.now,
+        (url,opts)=>globalThis.fetch(url,opts),
+        ()=>readSynchronized((url,opts)=>globalThis.fetch(url,opts),this.env.GITHUB_READ_TOKEN,Math.floor(Date.now()/1000)));
+      return Response.json(result);
     }
     if(path!=="/dispatch")return new Response("Not found",{status:404});
     const result=await this.run();
@@ -289,6 +346,14 @@ export default {
         const r=await gate.fetch("https://probe.invalid/entry-pilot",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(order)});
         console.log(JSON.stringify({component:"lnac_entry_pilot",id:order.id,...await r.json()}));
       }catch{console.log(JSON.stringify({component:"lnac_entry_pilot",id:order.id,state:"gate_unavailable"}));}
+    }
+    const recurring=recurringOrder(result,env.LNAC_RECURRING_ENABLED);
+    if(recurring&&!order){
+      try{
+        const gate=env.DISPATCH_PROBE_GATE.get(env.DISPATCH_PROBE_GATE.idFromName("recurring-production"));
+        const r=await gate.fetch("https://probe.invalid/recurring",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(recurring)});
+        console.log(JSON.stringify({component:"lnac_recurring",...await r.json()}));
+      }catch{console.log(JSON.stringify({component:"lnac_recurring",state:"gate_unavailable"}));}
     }
     if(probeWindow(Date.now())){
       try{
