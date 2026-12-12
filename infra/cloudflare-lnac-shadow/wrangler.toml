@@ -1,4 +1,4 @@
-# Dedicated observation deployment branch. Enable cron only after secret setup.
+# Dedicated read-only observation deployment. No production dispatch.
 # No dispatch permissions, no public HTTP route, no paid resources.
 name = "lotoscan-lnac-observacion"
 main = "dashboard-worker.mjs"
@@ -7,10 +7,13 @@ workers_dev = false
 preview_urls = false
 
 [triggers]
-crons = []
+crons = ["*/5 * * * *"]
 
 [observability]
 enabled = true
 head_sampling_rate = 1.0
 
-# Git integration verification: observation only, cron remains disabled.
+# Credential configured in Cloudflare; never store the secret value in Git.
+
+[secrets]
+required = ["GITHUB_READ_TOKEN"]
