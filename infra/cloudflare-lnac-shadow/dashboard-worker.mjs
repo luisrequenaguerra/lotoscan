@@ -52,10 +52,15 @@ export async function readSynchronized(fetcher, token, now){
   if(!token)return review("missing_read_token");
   const headers={Accept:"application/vnd.github+json","User-Agent":"lotoscan-shadow",
     Authorization:"Bearer "+token,"X-GitHub-Api-Version":"2022-11-28"};
+  let stage="plan", phase="fetch", httpStatus;
   async function get(url,raw=false){
+    phase="fetch"; httpStatus=undefined;
     const res=await fetcher(url,{method:"GET",cache:"no-store",
       headers:{...headers,...(raw?{Accept:"application/vnd.github.raw+json"}:{})},redirect:"error"});
-    if(!res.ok||!res.body)throw Error("HTTP "+res.status);
+    httpStatus=res.status;
+    phase="response";
+    if(!res.ok||!res.body)throw Error("HTTP response");
+    phase="body";
     const reader=res.body.getReader(), chunks=[];
     let size=0;
     for(;;){
@@ -68,21 +73,30 @@ export async function readSynchronized(fetcher, token, now){
     const bytes=new Uint8Array(size);
     let at=0;
     for(const chunk of chunks){bytes.set(chunk,at);at+=chunk.byteLength;}
+    phase="decode";
     return JSON.parse(new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(bytes));
   }
   try{
     const plan=await get(API+"/contents/plan.json?ref="+SIDE_REF,true);
+    stage="head";
     const head=await get(API+"/git/ref/heads/main");
+    phase="validate";
     if(head.ref!=="refs/heads/main"||head.object?.type!=="commit")return review("invalid_head");
     return synchronizedDecision(plan,head.object.sha,now);
-  }catch{
-    return review("sync_unavailable");
+  }catch(error){
+    // Log only bounded diagnostic categories; never headers, bodies, or exception messages.
+    const message=typeof error?.message==="string"?error.message:"";
+    const kind=/illegal invocation/i.test(message)?"illegal_invocation":
+      /unsupported cache mode/i.test(message)?"unsupported_cache_mode":
+      error instanceof SyntaxError?"invalid_json":error instanceof TypeError?"type_error":"other";
+    return {...review("sync_unavailable"),diagnostic:{stage,phase,kind,
+      ...(Number.isInteger(httpStatus)?{httpStatus}:{})}};
   }
 }
 // Alternate experimental entrypoint. No public endpoint and no POST.
 export default {
   async scheduled(_event,env){
-    const result=await readSynchronized(fetch,env.GITHUB_READ_TOKEN,Math.floor(Date.now()/1000));
+    const result=await readSynchronized((url,options)=>globalThis.fetch(url,options),env.GITHUB_READ_TOKEN,Math.floor(Date.now()/1000));
     console.log(JSON.stringify({component:"lnac_sync_shadow",...result}));
   },
   async fetch(){return new Response("Not found",{status:404});}
