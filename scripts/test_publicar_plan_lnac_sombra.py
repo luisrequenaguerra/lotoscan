@@ -22,6 +22,8 @@ class SyncTests(unittest.TestCase):
         history=self.root/"resultados/lnac"
         state.mkdir(parents=True)
         history.mkdir(parents=True)
+        (self.root/"scripts").mkdir()
+        (self.root/"scripts/planner.py").write_text("# simulated planner\n")
         row=dict(id="100000",date="2026-10-12",model=82,kind="extraordinario",
                  source_time="2026-10-12T21:00:00Z",attempt_reference="2026-10-12T21:00:00Z",
                  status="programado",attempts={})
@@ -72,6 +74,13 @@ class SyncTests(unittest.TestCase):
         (self.root/"note.txt").write_text("unrelated change")
         main=self.commit("change main")
         second=publisher.publish(self.root,self.at+dt.timedelta(minutes=30))
+        self.assertEqual(second["source"],first["source"])
+        self.assertEqual(second["observed_source"],main)
+        self.assertEqual(first["commit"],second["commit"])
+        self.assertEqual(second["action"],"reused")
+        (self.root/"scripts/planner.py").write_text("# changed planner\n")
+        main=self.commit("change planner code")
+        second=publisher.publish(self.root,self.at+dt.timedelta(minutes=35))
         self.assertEqual(second["source"],main)
         self.assertNotEqual(first["commit"],second["commit"])
         original=publisher.synchronize
@@ -84,6 +93,21 @@ class SyncTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 publisher.publish(self.root,self.at+dt.timedelta(hours=13))
         self.assertEqual(self.side(),second["commit"])
+
+    def test_relevant_state_and_history(self):
+        first=publisher.publish(self.root,self.at)
+        state=self.root/"datos/lotoscan/lnac"
+        (state/"ultimo-intento-descubrimiento").write_text("2026-10-11")
+        main=self.commit("change LNAC state")
+        second=publisher.publish(self.root,self.at+dt.timedelta(minutes=5))
+        self.assertEqual(second["source"],main)
+        self.assertNotEqual(first["commit"],second["commit"])
+        (self.root/"resultados/lnac/manifest.json").write_text('{"draws":[]}\n')
+        main=self.commit("change LNAC history")
+        third=publisher.publish(self.root,self.at+dt.timedelta(minutes=10))
+        self.assertEqual(third["source"],main)
+        self.assertNotEqual(third["commit"],second["commit"])
+        self.assertEqual(len(json.loads(git(self.remote,"show",third["commit"]+":plan.json"))["basis"]),3)
 
     def test_invalid_cached_plan(self):
         p=publisher.publish(self.root,self.at)

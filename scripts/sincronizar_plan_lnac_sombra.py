@@ -15,6 +15,19 @@ from exportar_plan_lnac_sombra import export
 
 PATHS = ("datos/lotoscan/lnac", "resultados/lnac")
 MAX_BYTES = 32768
+BASIS_PATHS = {"state":"datos/lotoscan/lnac", "history":"resultados/lnac", "code":"scripts"}
+
+def relevant_basis(repo, source):
+    """Conservative tree identities: unrelated app/UI/results commits do not invalidate LNAC."""
+    basis = {}
+    for key,path in BASIS_PATHS.items():
+        spec = source + ":" + path
+        sha = git(repo, "rev-parse", "--verify", spec).decode().strip()
+        if len(sha)!=40 or any(c not in "0123456789abcdef" for c in sha) or git(repo,"cat-file","-t",sha).strip()!=b"tree":
+            raise ValueError("invalid planning basis")
+        basis[key]=sha
+    return basis
+
 
 def git(root, *args):
     return subprocess.check_output(["git", "-C", str(root), *args])
@@ -34,6 +47,7 @@ def synchronize(repo, ref, destination, now):
         with tarfile.open(fileobj=io.BytesIO(data), mode="r:") as archive:
             archive.extractall(snapshot, filter="data")
         plan = export(snapshot, now, source)
+        plan['basis'] = relevant_basis(repo, source)
         encoded = (json.dumps(plan, ensure_ascii=False, separators=(",", ":"))+"\n").encode()
     if len(encoded) > MAX_BYTES:
         raise ValueError("plan exceeds maximum size")
