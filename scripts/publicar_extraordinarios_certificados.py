@@ -11,6 +11,9 @@ def publish(state,history,request):
     candidates=[]
     for ident,row in registry.get('draws',{}).items():
         if row.get('kind')!='extraordinario' or row.get('status')=='publicado' or row.get('diagnostic',{}).get('status')!='validacion_motor_correcta':continue
+        if row.get('model')==114:
+            from descubrir_calendario_lnac import is_nino114
+            if not is_nino114(row):continue
         source=state/ident/'consolidado.json'
         if not source.exists():continue
         manifest=json.loads((history/'manifest.json').read_text())

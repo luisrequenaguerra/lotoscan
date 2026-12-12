@@ -31,7 +31,7 @@ def parse_text(d,header,left,right):
         return found[0]
     for key,amount in [('primerPremio','2.000.000'),('segundoPremio','750.000'),('tercerosPremios','250.000')]:
         p=d[key][0] if isinstance(d[key],list) else d[key]
-        found=unique(r'\b1\s+premio\s+de\s+'+re.escape(amount)+r'\s+euros\s+para\s+el\s+billete\s+numero[.\s]+([0-9]{5})\b',l,key)
+        found=unique(r'\b1\s+premio\s+de\s+'+re.escape(amount)+r'\s+(?:de\s+)?euros\s+para\s+el\s+billete\s+numero[.\s]+([0-9]{5})\b',l,key)
         check(found==p['decimo'],key+' cifras')
     for key,amount in [('primerPremio','10.000'),('segundoPremio','5.000'),('tercerosPremios','3.100')]:
         p=d[key][0] if isinstance(d[key],list) else d[key]
@@ -74,8 +74,8 @@ def contrast_pdf(d,raw):
             cmd=['pdftotext','-f','2','-l','2','-layout','-r','72']
             alltext=run(cmd+[str(p),'-'])
             split=int(w/2)
-            left=run(cmd+['-x','0','-y',str(int(h*.17)),'-W',str(split),'-H',str(int(h*.60)),str(p),'-'])
-            right=run(cmd+['-x',str(split),'-y',str(int(h*.17)),'-W',str(int(w)-split),'-H',str(int(h*.60)),str(p),'-'])
+            left=run(cmd+['-x','0','-y',str(int(h*.17)),'-W',str(split),'-H',str(int(h*.595)),str(p),'-'])
+            right=run(cmd+['-x',str(split),'-y',str(int(h*.17)),'-W',str(int(w)-split),'-H',str(int(h*.595)),str(p),'-'])
             parse_text(d,alltext,left,right)
     except (OSError,subprocess.SubprocessError) as exc:
         raise ValueError('Lista oficial no procesable: '+type(exc).__name__) from exc
