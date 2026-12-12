@@ -2453,7 +2453,7 @@ function label114(category){
  return {extraccionesDeCuatroCifras:'Extracción de cuatro cifras',extraccionesDeTresCifras:'Extracción de tres cifras',extraccionesDeDosCifras:'Extracción de dos cifras',reintegros:'Reintegro'}[category];
 }
 function certified114(d){
- if(d.lotoscan?.complete!==true||d.lotoscan?.publicationBlocked!==false||d.lotoscan?.officialContrast?.matched!==true||d.lotoscan?.officialContrast?.officialList?.matched!==true)throw Error('El Niño pendiente de certificación');
+ if(d.lotoscan?.complete!==true||d.lotoscan?.publicationBlocked!==false||d.lotoscan?.officialContrast?.matched!==true||d.lotoscan?.officialContrast?.policy!=='lnac114_json_v1'||d.lotoscan?.officialContrast?.extractionCountsAndAmountsCrossChecked!==true||d.lotoscan?.officialContrast?.principalAmountsCrossChecked!==true||d.lotoscan?.officialContrast?.id!==d.drawIdSorteo||d.lotoscan?.officialContrast?.date!==d.fechaSorteo.slice(0,10))throw Error('El Niño pendiente de certificación');
  return prepare114(d);
 }
 function prepare113(d) {
