@@ -1,0 +1,50 @@
+{
+  "id_sorteo": "1331409100",
+  "fecha_sorteo": "2026-12-12T13:00:00.000Z",
+  "tipo_sorteo": "S",
+  "primer_premio": "79584",
+  "segundo_premio": "75841",
+  "extracciones": {
+    "extraccionesDeCuatroCifras": [
+      "4308",
+      "5406",
+      "6077",
+      "7060"
+    ],
+    "extraccionesDeTresCifras": [
+      "068",
+      "140",
+      "152",
+      "179",
+      "284",
+      "371",
+      "603",
+      "794",
+      "840",
+      "926"
+    ],
+    "extraccionesDeDosCifras": [
+      "17",
+      "19",
+      "23",
+      "30",
+      "38",
+      "47",
+      "72",
+      "72",
+      "89"
+    ],
+    "reintegros": [
+      "2",
+      "4",
+      "9"
+    ]
+  },
+  "precio_decimo_original": 6.0,
+  "premios_verificados": false,
+  "publicable": false,
+  "fuente": "https://www.loteriasyapuestas.es/servicios/resultados1",
+  "contraste_fecha2": true,
+  "total_centimos": 42000000,
+  "sha256": "aaf85696ae713fea415e8695270663ec2f653a3cf89b89d87fd97c3bff9da5b6"
+}
