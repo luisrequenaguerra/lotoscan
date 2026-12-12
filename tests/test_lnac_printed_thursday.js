@@ -8,6 +8,7 @@ const engine=createPrizeEngine({national});
 const code=(prefix,draw,year,fraction,series,number)=>prefix+draw+year+fraction+series+'0'+number+'0000';
 // Synthetic number and security suffix, never a customer's real barcode.
 const fixture=code('6','101','6','02','001','01234');
+async function main(){
 for(const path of ['index.html','integracion-app/index.html','preview-reconocimiento/index.html']){
  const html=fs.readFileSync(path,'utf8');
  const start=html.indexOf('function validateNational(r)'),end=html.indexOf('function parseNationalQR(',start);
@@ -42,7 +43,7 @@ for(const path of ['index.html','integracion-app/index.html','preview-reconocimi
  const satPast=Object.entries(national).find(([date,d])=>d.modelDraw===102&&d.precioDecimo===6);
  assert(satPast);
  const [sdate,sd]=satPast;
- const sp={...sr,drawDate:sdate,drawCode:String(sd.drawIdSorteo).slice(-3),printedYearDigit:sdate[3],number:sd.primerPremio.decimo};
+ const sp={...sr,drawDate:sdate,drawCode:String(sd.drawIdSorteo).slice(-3),printedDrawId:String(sd.drawIdSorteo),printedModel:sd.modelDraw,printedYearDigit:sdate[3],number:sd.primerPremio.decimo};
  const sNormal=engine.check({...sp,printed:false}),sPrinted=engine.check(sp);
  assert.equal(sNormal.state,'won');assert.equal(sPrinted.state,'won');assert.equal(sPrinted.prize,sNormal.prize);
  assert.equal(engine.price(sr).cents,600);
@@ -55,7 +56,7 @@ for(const path of ['index.html','integracion-app/index.html','preview-reconocimi
  const past=Object.entries(national).find(([date,d])=>d.modelDraw===88&&date.startsWith('2026'));
  assert(past);
  const [date,d]=past;
- const previous={...r,drawDate:date,drawCode:String(d.drawIdSorteo).slice(-3),number:d.primerPremio.decimo};
+ const previous={...r,drawDate:date,drawCode:String(d.drawIdSorteo).slice(-3),printedDrawId:String(d.drawIdSorteo),printedModel:d.modelDraw,number:d.primerPremio.decimo};
  const normal=engine.check({...previous,printed:false});
  const printed=engine.check(previous);
  assert.equal(normal.state,'won');assert.equal(printed.state,'won');assert.equal(printed.prize,normal.prize);
@@ -65,10 +66,59 @@ for(const path of ['index.html','integracion-app/index.html','preview-reconocimi
  const christmas=Object.entries(national).find(([date,d])=>d.modelDraw===108);
  if(christmas){
   const [day,draw]=christmas;
-  const receipt={...r,drawDate:day,drawCode:String(draw.drawIdSorteo).slice(-3),printedYearDigit:day[3],number:draw.primerPremio.decimo,amountCents:null,estimatedUnitCents:2000};
+  const receipt={...r,drawDate:day,drawCode:String(draw.drawIdSorteo).slice(-3),printedDrawId:String(draw.drawIdSorteo),printedModel:draw.modelDraw,printedYearDigit:day[3],number:draw.primerPremio.decimo,amountCents:null,estimatedUnitCents:2000};
   assert.equal(engine.check(receipt).state,'won');
   assert.equal(engine.check({...receipt,estimatedUnitCents:300}).state,'pending');
  }
+ // Test every archived official edition, with synthetic digits and no private barcode.
+ const archive={draws:{}};
+ for(const [date,d] of Object.entries(national)){
+  const id=String(d.drawIdSorteo),model=d.modelDraw;
+  archive.draws[id]={id,date,model,price:d.precioDecimo,name:String(d.nombreDelSorteo||'').replace(/\s+/g,' ').trim(),status:'publicado',kind:model===88||model===102?'ordinario':model===108?'navidad':'extraordinario'};
+ }
+ const verifiedModels=new Set();
+ for(const x of Object.values(archive.draws)){
+  const raw=code(x.model===88?'6':'5',x.id.slice(-3),x.date[3],'01','001','01234');
+  const q=context.parseNationalBarcode(raw,archive);
+  assert.equal(q.status,'review',path+' '+x.date+' '+x.name);
+  const rec=JSON.parse(JSON.stringify(q.receipt)),d=national[x.date];
+  assert.equal(rec.drawDate,x.date);assert.equal(rec.printedDrawId,x.id);assert.equal(rec.printedModel,x.model);
+  assert.equal(rec.estimatedUnitCents,Math.round(x.price*100));
+  const winner={...rec,number:d.primerPremio.decimo};
+  assert.equal(engine.check(winner).state,'won',x.date);
+  assert.equal(engine.check(winner).prize,engine.check({...winner,printed:false}).prize);
+  assert.equal(engine.check({...winner,printedModel:999}).state,'pending');
+  assert.equal(engine.check({...winner,printedDrawId:'9999999'+rec.drawCode}).state,'pending');
+  assert.equal(engine.check({...winner,estimatedUnitCents:rec.estimatedUnitCents+100}).state,'pending');
+  assert(!JSON.stringify(rec).includes(raw));verifiedModels.add(x.model);
+ }
+ assert.deepEqual([...verifiedModels].sort((a,b)=>a-b),[82,88,101,102,105,108,112,113]);
+ const nino=code('5','001','7','10','055','00001');
+ const q=context.parseNationalBarcode(nino);
+ assert.equal(q.status,'review');assert.equal(q.receipt.printedModel,114);assert.equal(q.receipt.drawDate,'2027-01-06');assert.equal(q.receipt.estimatedUnitCents,2000);
+ assert.equal(context.printedNationalTitle(q.receipt),'Lotería de El Niño.');
+ assert.equal(engine.check(q.receipt).state,'pending');
+ const f={id:'1999999003',date:'2027-01-23',model:999,kind:'desconocido',price:17,name:'SORTEO EXTRAORDINARIO DE PRUEBA',status:'programado'};
+ for(const prefix of ['5','6']){
+  const future=context.parseNationalBarcode(code(prefix,'003','7','10','001','00001'),{draws:{a:f}});
+  assert.equal(future.status,'review');assert.equal(future.receipt.printedModel,999);assert.equal(future.receipt.amountCents,1700);assert.equal(engine.check(future.receipt).state,'pending');
+ }
+ assert.equal(context.parseNationalBarcode(code('5','003','7','10','001','00001'),{draws:{a:f,b:{...f,id:'1999998003'}}}).status,'unsupported');
+ const pastExtra=Object.values(archive.draws).find(x=>x.model===105);
+ const histCode=code('5',pastExtra.id.slice(-3),pastExtra.date[3],'01','001','01234');
+ const calls=[];
+ context.pickerData={national:calendar,manifest:rows};
+ context.loadPickerSources=async()=>{};
+ context.loadNational=async date=>{calls.push(date);return national[date]||null;};
+ assert.equal(context.parseNationalBarcode(histCode).status,'unsupported');
+ await context.enrichPrintedCalendar(histCode);
+ assert.equal(context.parseNationalBarcode(histCode).receipt.printedModel,105);
+ assert(calls.length>0&&calls.length<15,'bounded history requests');
+ context.pickerData={national:calendar,manifest:rows};
+ context.loadNational=async()=>null;
+ await context.enrichPrintedCalendar(histCode);
+ assert.equal(context.parseNationalBarcode(histCode).status,'unsupported','incomplete historical lookup stays unresolved');
+ context.pickerData={national:calendar,manifest:rows};
  const fallbackStart=html.indexOf('const LNAC_C128_PATTERNS='),fallbackEnd=html.indexOf('async function decodeNationalImage(',fallbackStart);
  assert(fallbackStart>=0&&fallbackEnd>fallbackStart);
  const decoder=vm.createContext({});
@@ -89,7 +139,7 @@ for(const path of ['index.html','integracion-app/index.html','preview-reconocimi
   }
   return {width:w,height:h,data:rgba};
  }
- for(const raw of [fixture,saturday,code('5','102','6','03','001','01234')]){
+ for(const raw of [fixture,saturday,nino,histCode,code('5','102','6','03','001','01234')]){
   assert.equal(decoder.readCode128(null,raster(raw)),raw,'fallback without external library');
   assert.equal(decoder.readCode128(null,raster(raw,{noise:true})),raw,'variable bar widths');
   assert.equal(decoder.readCode128(null,raster(raw,{badChecksum:true})),null,'bad checksum');
@@ -97,7 +147,10 @@ for(const path of ['index.html','integracion-app/index.html','preview-reconocimi
  }
  assert.equal(decoder.readCode128(null,raster(code('4','100','6','09','001','01234'))),null,'other prefix');
  assert(html.includes('if(!parsed)parsed=await decodeNationalImage'));
- assert(html.includes('décimos de Lotería Nacional de jueves, sábado y Navidad'));
- assert(html.includes("nationalCalendarRequested=true"));assert(html.includes("r.printed&&r.estimatedUnitCents===2000?'Lotería de Navidad.'"));
+ assert(html.includes('décimos de Lotería Nacional ordinarios y extraordinarios'));
+ assert(html.includes("nationalCalendarRequested=true"));assert(html.includes("printedNationalTitle(r)"));
  console.log('OK '+path+': Thursday and Saturday recognition, official calendar, leading zeros, invalid codes, Christmas, prize model guard and future draw');
 }
+
+}
+main().catch(e=>{console.error(e);process.exitCode=1;});
