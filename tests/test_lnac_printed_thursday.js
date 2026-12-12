@@ -69,6 +69,35 @@ for(const path of ['index.html','integracion-app/index.html','preview-reconocimi
   assert.equal(engine.check(receipt).state,'won');
   assert.equal(engine.check({...receipt,estimatedUnitCents:300}).state,'pending');
  }
+ const fallbackStart=html.indexOf('const LNAC_C128_PATTERNS='),fallbackEnd=html.indexOf('async function decodeNationalImage(',fallbackStart);
+ assert(fallbackStart>=0&&fallbackEnd>fallbackStart);
+ const decoder=vm.createContext({});
+ vm.runInContext(html.slice(fallbackStart,fallbackEnd)+'\nthis.patterns=LNAC_C128_PATTERNS;',decoder);
+ function raster(raw,{badChecksum=false,oneLine=false,noise=false}={}){
+  const values=raw.match(/../g).map(Number),check=(105+values.reduce((sum,v,i)=>sum+(i+1)*v,0)+(badChecksum?1:0))%103;
+  const row=Array(32).fill(230);let black=true,i=0;
+  for(const value of [105,...values,check,106])for(const modules of decoder.patterns[value]){
+   const width=modules*4+(noise?(i++%3)-1:0);
+   for(let j=0;j<width;j++)row.push(black?35+(noise?j%17:0):220+(noise?j%15:0));
+   black=!black;
+  }
+  row.push(...Array(32).fill(230));
+  const w=row.length,h=60,rgba=new Uint8ClampedArray(w*h*4);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   const k=(y*w+x)*4,v=y>=12&&y<48&&(!oneLine||y===24)?row[x]:230;
+   rgba[k]=rgba[k+1]=rgba[k+2]=v;rgba[k+3]=255;
+  }
+  return {width:w,height:h,data:rgba};
+ }
+ for(const raw of [fixture,saturday,code('5','102','6','03','001','01234')]){
+  assert.equal(decoder.readCode128(null,raster(raw)),raw,'fallback without external library');
+  assert.equal(decoder.readCode128(null,raster(raw,{noise:true})),raw,'variable bar widths');
+  assert.equal(decoder.readCode128(null,raster(raw,{badChecksum:true})),null,'bad checksum');
+  assert.equal(decoder.readCode128(null,raster(raw,{oneLine:true})),null,'single row insufficient');
+ }
+ assert.equal(decoder.readCode128(null,raster(code('4','100','6','09','001','01234'))),null,'other prefix');
+ assert(html.includes('if(!parsed)parsed=await decodeNationalImage'));
+ assert(html.includes('décimos de Lotería Nacional de jueves, sábado y Navidad'));
  assert(html.includes("nationalCalendarRequested=true"));assert(html.includes("r.printed&&r.estimatedUnitCents===2000?'Lotería de Navidad.'"));
  console.log('OK '+path+': Thursday and Saturday recognition, official calendar, leading zeros, invalid codes, Christmas, prize model guard and future draw');
 }
