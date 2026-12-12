@@ -1,0 +1,22 @@
+name: LNAC - recuperación productiva opt-in
+on:
+  push:
+    branches: ['optimizacion/lnac-recuperacion-productiva']
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Validar ciclo normal, recuperación acotada y respaldo sin red
+        run: |
+          sudo unshare --net -- python3 -B scripts/test_ciclo_lnac_extraordinarios.py
+          sudo unshare --net -- python3 -B scripts/test_ciclo_lnac_recuperacion.py
+          sudo unshare --net -- python3 -B scripts/test_planificador_lnac_respaldo.py
+          sudo unshare --net -- python3 -B scripts/test_ejecutor_lnac_sombra.py /tmp/lnac-receipts.json
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
