@@ -10,7 +10,7 @@ import json
 import subprocess
 import tempfile
 from pathlib import Path
-from sincronizar_plan_lnac_sombra import synchronize, resolve
+from sincronizar_plan_lnac_sombra import synchronize, resolve, relevant_basis
 
 MAIN = "refs/heads/main"
 SIDE = "refs/heads/lotoscan-plan-lnac-sombra"
@@ -35,10 +35,16 @@ def fetch_ref(repo, ref):
     git(repo, "fetch", "--no-tags", "--depth=1", "origin", ref)
     return resolve(repo, "FETCH_HEAD")
 
-def reusable(p, source, now):
+def reusable(p, source, now, basis=None):
     if not isinstance(p, dict):
         return False
-    if p.get("schema") != 1 or p.get("mode") != "shadow_only" or p.get("scope") != "lnac_extraordinarios" or p.get("source") != source:
+    if p.get("schema") != 1 or p.get("mode") != "shadow_only" or p.get("scope") != "lnac_extraordinarios":
+        return False
+    if not isinstance(p.get("source"),str) or len(p["source"])!=40 or any(c not in "0123456789abcdef" for c in p["source"]):
+        return False
+    if basis is None:
+        if p["source"]!=source:return False
+    elif p.get("basis")!=basis:
         return False
     generated, starts, expires = (p.get(k) for k in ("generated","starts","expires"))
     if any(type(x) is not int for x in (generated,starts,expires)):
@@ -71,6 +77,7 @@ def publish(repo, now):
         raise ValueError("timezone required")
     ts=int(now.timestamp())
     source=fetch_ref(repo,MAIN)
+    basis=relevant_basis(repo,source)
     old=remote_head(repo,SIDE)
     if old:
         if fetch_ref(repo,SIDE)!=old:
@@ -83,10 +90,10 @@ def publish(repo, now):
             previous=json.loads(raw) if len(raw)<=MAX_BYTES else None
         except (ValueError,UnicodeError):
             previous=None
-        if reusable(previous,source,ts):
+        if reusable(previous,source,ts,basis):
             if remote_head(repo,MAIN)!=source or remote_head(repo,SIDE)!=old:
                 raise RuntimeError("ref changed before reuse")
-            return dict(action="reused",source=source,commit=old)
+            return dict(action="reused",source=previous["source"],observed_source=source,commit=old)
     with tempfile.TemporaryDirectory() as tmp:
         target=Path(tmp)/"plan.json"
         synchronize(repo,source,target,now)
