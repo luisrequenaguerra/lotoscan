@@ -27,3 +27,21 @@ const n=d.tercerosPremios[0].decimo;
 const approx=String(Number(n)+1).padStart(5,'0');
 assert(engine.calc(d,approx).components.some(x=>x.label==='Aproximación al tercer premio'&&x.amount===310));
 console.log('MODEL_114_BROWSER_OK: 100000 parity checks, certification gate, third approximation, historical 113 retained');
+
+const {createPrizeEngine}=require('../integration/prize-engine');
+const {receipt}=require('./test_lnac_current_engine');
+const wallet=createPrizeEngine({national:{'2027-01-06':d,'2026-01-06':historical}});
+const date='2027-01-06';
+for(const num of [d.primerPremio.decimo,d.segundoPremio.decimo,d.tercerosPremios[0].decimo,approx,'00000','99999','18290','01829','06702']){
+ const result=wallet.check(receipt(date,num));
+ const expected=calc(num).cents;
+ assert.equal(result.state,expected?'won':'lost',num);
+ assert.equal(Math.round(result.prize*100),expected,num);
+}
+const multi=wallet.check(receipt(date,approx,null,null,3));
+assert.equal(Math.round(multi.prize*100),3*calc(approx).cents);
+assert.equal(wallet.price(receipt(date,approx,null,null,3)).cents,6000);
+const missing={...d,lotoscan:{...d.lotoscan,publicationBlocked:true}};
+assert.equal(createPrizeEngine({national:{[date]:missing}}).check(receipt(date,approx)).state,'pending');
+assert.equal(wallet.check({...receipt(date,approx),drawCode:'999'}).state,'pending');
+console.log('MODEL_114_WALLET_OK: real stored-ticket engine, multi-decimo, gross prize, tariff and fail-closed');
