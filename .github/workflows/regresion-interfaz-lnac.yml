@@ -1,8 +1,8 @@
 name: Regresion interfaz LNAC extraordinarios
 on:
   push:
-    branches: ['investigacion/lnac-automatizacion-extraordinarios']
-    paths: ['index.html','scripts/lnac_modelo113.js','resultados/lnac/**','.github/workflows/regresion-interfaz-lnac.yml']
+    branches: ['investigacion/lnac-automatizacion-extraordinarios','integracion/lnac-modelo114']
+    paths: ['index.html','scripts/lnac_modelo113.js','scripts/lnac_modelo114.js','scripts/test_lnac_modelo114_integrado.py','scripts/test_lnac_modelo114_browser.js','scripts/contrastar_lista_nino.py','resultados/lnac/**','.github/workflows/regresion-interfaz-lnac.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -33,7 +33,7 @@ jobs:
             if(close>=0)return chunk.slice(0,close+2);
             return chunk.split('\n')[0];
           }
-          const names=['prepare108Core','calc108Core','label108','prepare108','prepare113','calc113','registerLNAC066','calcLNAC066','lnacDrawName','prepare105','prepare101','calcLNAC82','calcLNAC112'];
+          const names=['prepare108Core','calc108Core','label108','prepare108','prepare114','label114','certified114','prepare113','calc113','registerLNAC066','calcLNAC066','lnacDrawName','prepare105','prepare101','calcLNAC82','calcLNAC112'];
           // Load declarations only, without browser startup.
           const context=vm.createContext({console,LNAC_FIXTURES_066:[]});
           const declarations=['rules108','cache108'].map(n=>{const line=source.split('\n').find(l=>l.startsWith('const '+n+'='));assert(line,n);return line;});
@@ -87,3 +87,8 @@ jobs:
         run: node tests/lnac/modelo105/test.js
       - if: always()
         run: node tests/lnac/modelo105/integration.js
+      - name: Auditar modelo 114 sin red
+        run: |
+          sudo unshare --net -- node scripts/lnac_modelo114.js
+          sudo unshare --net -- node scripts/test_lnac_modelo114_browser.js
+          git diff --exit-code
