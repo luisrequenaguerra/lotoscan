@@ -1,1 +1,1 @@
-{"schema":1,"mode":"shadow_only","scope":"lnac_extraordinarios","generated":1797035669,"starts":1797035400,"expires":1797129000,"source":"01b1d1fd38b21c9e5f33cb13fca81a265b4dcaab","step":300,"intervals":[]}
+{"schema":1,"mode":"shadow_only","scope":"lnac_extraordinarios","generated":1797065529,"starts":1797065400,"expires":1797159000,"source":"aef7172fab13cc46c05c20d60550d3a7a3efef97","step":300,"intervals":[{"start":1797152400,"end":1797159000,"reasons":["planner"],"keys":["c6a4c4a53b8deea88815571590ff80b5cc9428850a9666665fb0de0e65e530e0"]}]}
