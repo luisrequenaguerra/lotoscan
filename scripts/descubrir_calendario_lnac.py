@@ -9,8 +9,19 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 from actualizar_resultados_130 import BASE, fetch, write_json
 
-MODELS={88:'ordinario',102:'ordinario',82:'extraordinario',101:'extraordinario',105:'extraordinario',112:'extraordinario',113:'extraordinario',108:'navidad'}
+MODELS={88:'ordinario',102:'ordinario',82:'extraordinario',101:'extraordinario',105:'extraordinario',112:'extraordinario',113:'extraordinario',114:'extraordinario',108:'navidad'}
 MADRID=ZoneInfo('Europe/Madrid')
+
+def is_nino114(row):
+    return (row.get('id')=='1333909001' and row.get('date')=='2027-01-06'
+            and type(row.get('model')) is int and row['model']==114
+            and row.get('price')==20 and row.get('name')=='SORTEO EXTRAORDINARIO DE "EL NIÑO"')
+
+def promote_nino114(registry):
+    row=registry.get('draws',{}).get('1333909001')
+    if row and row.get('kind')=='desconocido' and is_nino114(row):
+        row['kind']='extraordinario'
+    return registry
 
 def identity(value):
     s=str(value or '')
@@ -24,9 +35,11 @@ def metadata(d):
     price=d.get('precioDecimo')
     if not ident or not name or type(model) is not int or type(price) not in (int,float) or not 0<price<1000:
         raise ValueError('Metadatos incompletos')
-    return dict(id=ident,date=date.isoformat(),model=model,name=name,price=price,
-                kind=MODELS.get(model,'desconocido'),source_time=d['fechaSorteo'],
-                next_id=identity(d.get('drawIdSorteoSiguiente')))
+    row=dict(id=ident,date=date.isoformat(),model=model,name=name,price=price,
+             kind=MODELS.get(model,'desconocido'),source_time=d['fechaSorteo'],
+             next_id=identity(d.get('drawIdSorteoSiguiente')))
+    if model==114 and not is_nino114(row):row['kind']='desconocido'
+    return row
 
 def discover(registry,request,today,limit=8):
     rows=dict(registry.get('draws',{}))

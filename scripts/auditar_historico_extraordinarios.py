@@ -12,7 +12,7 @@ def audit(root):
         p=root/entry['file'].removeprefix('./')
         d=json.loads(p.read_text())
         model=d.get('modelDraw')
-        if model not in (82,101,105,112,113):continue
+        if model not in (82,101,105,112,113,114):continue
         ident=str(d['drawIdSorteo'])
         assert ident not in records
         assert d['fechaSorteo'][:10]==entry['date']

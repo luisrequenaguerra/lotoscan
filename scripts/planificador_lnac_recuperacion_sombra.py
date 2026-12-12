@@ -2,7 +2,7 @@
 """Candidate late-run recovery, read-only. Not wired to any live dispatcher."""
 import datetime as dt
 import unittest
-from sondeo_lnac_extraordinarios import MADRID, MODELS, OFFSETS, due
+from sondeo_lnac_extraordinarios import MADRID, MODELS, OFFSETS, due, supported
 
 # Policy proposal: one missed slot only (the most recent), no catch-up burst,
 # and stop automatically 72 hours after the calendar reference.
@@ -17,7 +17,7 @@ def propose(row, now):
         return {"action": "none", "reason": "published"}
     if row.get("kind") == "navidad" or row.get("model") == 108:
         return {"action": "none", "reason": "independent_christmas"}
-    if row.get("kind") != "extraordinario" or row.get("model") not in MODELS:
+    if row.get("kind") != "extraordinario" or not supported(row):
         return {"action": "none", "reason": "unsupported_or_other"}
     try:
         day = dt.date.fromisoformat(row["date"])
