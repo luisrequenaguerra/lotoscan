@@ -1,4 +1,4 @@
-// LotoScan: observación solamente. Sin consultas SELAE ni dispatch.
+// LotoScan: observación y piloto acotado de entrada. Nunca consulta SELAE directamente.
 const STEP = 300;
 const HORIZON = 26 * 3600;
 const REASONS = new Set(['planner','recover','uncertain','unsupported_near','recovery_review']);
@@ -165,6 +165,64 @@ export async function simulateDecisions(){
 }
 
 
+// Bounded production-entry pilot. Existing scheduled production runner stays enabled.
+// A malformed-intent probe proves the real entry rejects work; a single real
+// calendar-refresh intent can then be attempted during its known window.
+const LIVE_URL=API+"/actions/workflows/actualizar-lnac-extraordinarios.yml/dispatches";
+const ENTRY_PROBE_START=Date.parse("2026-12-12T10:10:00Z");
+const ENTRY_PROBE_END=Date.parse("2026-12-12T11:00:00Z");
+const LIVE_START=Date.parse("2026-12-13T09:00:00Z");
+const LIVE_END=Date.parse("2026-12-13T11:00:00Z");
+const LIVE_KEY="c6a4c4a53b8deea88815571590ff80b5cc9428850a9666665fb0de0e65e530e0";
+export function pilotIntent(result,now){
+  if(now>=ENTRY_PROBE_START&&now<ENTRY_PROBE_END&&result?.action==="idle"){
+    const source=result.observedSource||result.base?.source;
+    if(typeof source==="string"&&SHA.test(source))
+      return {id:"entry-reject-v1",source,keys:[]};
+  }
+  if(now>=LIVE_START&&now<LIVE_END&&result?.action==="candidate"&&
+      typeof result.source==="string"&&SHA.test(result.source)&&
+      Array.isArray(result.keys)&&result.keys.length===1&&result.keys[0]===LIVE_KEY&&
+      result.base?.reasons?.length===1&&result.base.reasons[0]==="planner")
+    return {id:"calendar-live-v1",source:result.source,keys:[LIVE_KEY]};
+  return null;
+}
+export function validPilot(order,now){
+  if(!order||typeof order.source!=="string"||!SHA.test(order.source)||!Array.isArray(order.keys))return false;
+  return order.id==="entry-reject-v1"&&now>=ENTRY_PROBE_START&&now<ENTRY_PROBE_END&&order.keys.length===0 ||
+    order.id==="calendar-live-v1"&&now>=LIVE_START&&now<LIVE_END&&order.keys.length===1&&order.keys[0]===LIVE_KEY;
+}
+export async function sendLive(fetcher,token,order){
+  try{
+    const response=await fetcher(LIVE_URL,{method:"POST",redirect:"manual",
+      headers:{Accept:"application/vnd.github+json","User-Agent":"lotoscan-pilot",
+        Authorization:"Bearer "+token,"Content-Type":"application/json","X-GitHub-Api-Version":"2022-11-28"},
+      body:JSON.stringify({ref:"main",inputs:{refresh:false,cloudflare_source:order.source,cloudflare_keys:JSON.stringify(order.keys)}})});
+    const status=response.status;
+    if(response.body)await response.body.cancel();
+    return {state:status===204||status===200?"accepted":"http_review",httpStatus:status};
+  }catch{return {state:"uncertain"};}
+}
+export async function executePilot(storage,token,order,clock,fetcher){
+  if(!validPilot(order,clock()))return {state:"outside_or_invalid"};
+  if(!token)return {state:"missing_dispatch_token"};
+  const sql=storage.sql;
+  sql.exec("CREATE TABLE IF NOT EXISTS entry_pilot (id TEXT PRIMARY KEY, state TEXT NOT NULL, http_status INTEGER)");
+  const claim=storage.transactionSync(()=>{
+    const previous=sql.exec("SELECT state,http_status FROM entry_pilot WHERE id=?",order.id).toArray()[0];
+    if(previous)return {claimed:false,previous};
+    sql.exec("INSERT INTO entry_pilot(id,state) VALUES (?,?)",order.id,"reserved");
+    return {claimed:true};
+  });
+  if(!claim.claimed)return {state:"duplicate_blocked",previous:claim.previous.state,httpStatus:claim.previous.http_status};
+  await storage.sync();
+  if(!validPilot(order,clock()))return {state:"reservation_expired"};
+  const r=await sendLive(fetcher,token,order);
+  sql.exec("UPDATE entry_pilot SET state=?,http_status=? WHERE id=?",r.state,r.httpStatus??null,order.id);
+  await storage.sync();
+  return r;
+}
+
 // One isolated activation, with a durable reservation before any POST.
 // No automatic retry: an ambiguous response must be reconciled in GitHub.
 const PROBE_ID="cf-probe-5de6c2998ac5db6d5851cd5a6a129807";
@@ -186,7 +244,14 @@ export async function sendProbe(fetcher,token){
 export class DispatchProbeGate {
   constructor(ctx,env){this.storage=ctx.storage;this.env=env;this.sql=ctx.storage.sql;}
   async fetch(request){
-    if(request.method!=="POST"||new URL(request.url).pathname!=="/dispatch")return new Response("Not found",{status:404});
+    const path=new URL(request.url).pathname;
+    if(request.method!=="POST")return new Response("Not found",{status:404});
+    if(path==="/entry-pilot"){
+      let order;
+      try{order=await request.json();}catch{return Response.json({state:"invalid_json"});}
+      return Response.json(await executePilot(this.storage,this.env.GITHUB_DISPATCH_TOKEN,order,Date.now,(url,opts)=>globalThis.fetch(url,opts)));
+    }
+    if(path!=="/dispatch")return new Response("Not found",{status:404});
     const result=await this.run();
     return Response.json({probeId:PROBE_ID,...result});
   }
@@ -212,11 +277,19 @@ export class DispatchProbeGate {
   }
 }
 
-// Alternate experimental entrypoint. No public endpoint and no POST.
+// Cron entrypoint. No public endpoint; only the two explicitly bounded pilot orders.
 export default {
   async scheduled(_event,env){
     const result=await readSynchronized((url,options)=>globalThis.fetch(url,options),env.GITHUB_READ_TOKEN,Math.floor(Date.now()/1000));
     console.log(JSON.stringify({component:"lnac_sync_shadow",...result}));
+    const order=pilotIntent(result,Date.now());
+    if(order){
+      try{
+        const gate=env.DISPATCH_PROBE_GATE.get(env.DISPATCH_PROBE_GATE.idFromName("production-entry-pilot"));
+        const r=await gate.fetch("https://probe.invalid/entry-pilot",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(order)});
+        console.log(JSON.stringify({component:"lnac_entry_pilot",id:order.id,...await r.json()}));
+      }catch{console.log(JSON.stringify({component:"lnac_entry_pilot",id:order.id,state:"gate_unavailable"}));}
+    }
     if(probeWindow(Date.now())){
       try{
         const gate=env.DISPATCH_PROBE_GATE.get(env.DISPATCH_PROBE_GATE.idFromName("single-isolated-probe"));
