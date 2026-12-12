@@ -17,7 +17,8 @@ from transporte_sondeo_v2 import retry_seconds
 def allowed(url):
     return isinstance(url,str) and bool(re.fullmatch(
         re.escape(BASE)+r"(?:resultados1|resultados2\?idsorteo=[0-9]{6,20}|fecha2\?game_id=LNAC&fecha_sorteo=[0-9]{8}|fechav3\?game_id=LNAC&fecha_sorteo=[0-9]{8})"
-        r"|https://www\.loteriasyapuestas\.es/es/loteria-nacional/tablas-y-alambres\?drawId=[0-9]{6,20}",url))
+        r"|https://www\.loteriasyapuestas\.es/es/loteria-nacional/tablas-y-alambres\?drawId=[0-9]{6,20}"
+        r"|https://www\.loteriasyapuestas\.es/f/loterias/documentos/Loter(?:%C3%AD|%c3%ad)a%20Nacional/listas%20de%20premios/SM_LISTAOFICIAL\.A2027\.S001\.pdf",url))
 
 def protected_fetch(url,*,root=Path("."),clock=time.time,sleep=time.sleep,opener=open_once,ensure_fresh=None,persist=None):
     if not allowed(url):raise ValueError("unapproved LNAC source")
@@ -37,6 +38,7 @@ def protected_fetch(url,*,root=Path("."),clock=time.time,sleep=time.sleep,opener
         try:
             headers=dict(HEADERS)
             if "/tablas-y-alambres?" in url:headers["Accept"]="text/html"
+            if url.endswith(".pdf"):headers["Accept"]="application/pdf"
             with opener(Request(url,headers=headers),timeout=22) as response:
                 code=response.status;retry=response.headers.get("Retry-After")
                 if code==200:

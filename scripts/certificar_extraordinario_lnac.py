@@ -7,7 +7,7 @@ from preparar_publicacion_extraordinario_lnac import stage
 from descubrir_calendario_lnac import metadata
 from actualizar_resultados_130 import write_json
 
-def certify(row,source,official,root,destination):
+def certify(row,source,official,root,destination,official_pdf=None):
     raw=source.read_bytes()
     d=json.loads(raw)
     m=metadata(d)
@@ -16,6 +16,9 @@ def certify(row,source,official,root,destination):
     if row.get('diagnostic',{}).get('status')!='validacion_motor_correcta':
         raise ValueError('Consolidación no validada')
     proof=contrast(d,official)
+    if m['model']==114:
+        from contrastar_lista_nino import contrast_pdf
+        proof['officialList']=contrast_pdf(d,official_pdf)
     entry=stage(source,root,destination)
     target=destination/Path(entry['file']).name
     data=json.loads(target.read_text())

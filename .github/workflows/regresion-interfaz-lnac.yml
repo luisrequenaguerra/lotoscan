@@ -91,4 +91,5 @@ jobs:
         run: |
           sudo unshare --net -- node scripts/lnac_modelo114.js
           sudo unshare --net -- node scripts/test_lnac_modelo114_browser.js
+          sudo unshare --net -- python3 -B scripts/test_lnac_modelo114_integrado.py
           git diff --exit-code
