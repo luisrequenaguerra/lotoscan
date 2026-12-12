@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {readFileSync} from "node:fs";
-import worker,{decide,synchronizedDecision,readSynchronized} from "./dashboard-worker.mjs";
+import worker,{decide,synchronizedDecision,readSynchronized,simulateDecisions} from "./dashboard-worker.mjs";
 import {decide as originalDecide} from "./worker.mjs";
 import {synchronizedDecision as originalSync,readSynchronized as originalRead} from "./sync.mjs";
 const snapshots=["LNAC_SHADOW_SNAPSHOT","LNAC_SHADOW_SYNTHETIC","LNAC_SHADOW_FLAGGED"].map(k=>JSON.parse(readFileSync(process.env[k],"utf8")));
@@ -37,4 +37,12 @@ test("manual redirect is rejected without following or leaking credentials",asyn
   assert.equal(result.dispatch,false);
   assert.equal(result.reason,"sync_unavailable");
   assert.deepEqual(result.diagnostic,{stage:"plan",phase:"response",kind:"redirect_refused",httpStatus:302});
+});
+
+test("isolated simulation checks all nine decision paths without dispatch",async()=>{
+  const r=await simulateDecisions();
+  assert.equal(r.total,9);
+  assert.equal(r.passed,9,JSON.stringify(r.checks));
+  assert.equal(r.externalRequests,0);
+  assert.equal(r.dispatch,false);
 });

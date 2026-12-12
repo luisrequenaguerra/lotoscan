@@ -96,11 +96,52 @@ export async function readSynchronized(fetcher, token, now){
       ...(Number.isInteger(httpStatus)?{httpStatus}:{})}};
   }
 }
+// Temporary, isolated simulation; no real fetch, no writes, no dispatch.
+export async function simulateDecisions(){
+  const source="a".repeat(40), key="b".repeat(64), start=1800000000;
+  const empty={schema:1,mode:"shadow_only",scope:"lnac_extraordinarios",generated:start,starts:start,
+    expires:start+HORIZON,source,step:STEP,intervals:[]};
+  const active=(reasons,keys=[key])=>({...empty,intervals:[{start:start+STEP,end:start+2*STEP,reasons,keys}]});
+  const cases=[
+    ["before_window",active(["planner"]),source,start,"idle",null],
+    ["due",active(["planner"]),source,start+STEP,"candidate",null],
+    ["after_window",active(["planner"]),source,start+2*STEP,"idle",null],
+    ["recovery_due",active(["recover"]),source,start+STEP,"candidate",null],
+    ["unknown_model",active(["unsupported_near"]),source,start+STEP,"review","planner_review"],
+    ["stale",empty,source,empty.expires,"review","planner_review"],
+    ["changed_source",empty,"c".repeat(40),start,"review","source_changed"],
+    ["invalid_key",active(["planner"],[]),source,start+STEP,"review","missing_or_invalid_keys"],
+    ["network_failure",empty,source,start,"review","sync_unavailable"]
+  ];
+  const checks=[];
+  for(const [name,plan,head,now,expected,reason] of cases){
+    let calls=0;
+    const mock=async(url,options)=>{
+      calls++;
+      if(options.method!=="GET"||options.redirect!=="manual")throw Error("unexpected request");
+      if(name==="network_failure")throw new TypeError("synthetic network failure");
+      if(url===API+"/contents/plan.json?ref="+SIDE_REF)return new Response(JSON.stringify(plan));
+      if(url===API+"/git/ref/heads/main")return new Response(JSON.stringify({ref:"refs/heads/main",object:{type:"commit",sha:head}}));
+      throw Error("unexpected URL");
+    };
+    const r=await readSynchronized(mock,"synthetic-only",now);
+    checks.push({name,expected,actual:r.action,passed:r.action===expected&&r.dispatch===false&&
+      (reason===null||reason===r.reason)&&calls===(name==="network_failure"?1:2)&&
+      (expected!=="candidate"||r.keys?.[0]===key)});
+  }
+  return {simulation:true,passed:checks.filter(c=>c.passed).length,total:checks.length,checks,dispatch:false,externalRequests:0};
+}
+
 // Alternate experimental entrypoint. No public endpoint and no POST.
 export default {
   async scheduled(_event,env){
     const result=await readSynchronized((url,options)=>globalThis.fetch(url,options),env.GITHUB_READ_TOKEN,Math.floor(Date.now()/1000));
     console.log(JSON.stringify({component:"lnac_sync_shadow",...result}));
+    // Automatically stop the pilot at noon UTC on 12 December; real observation continues.
+    if(Date.now()<Date.parse("2026-12-12T12:00:00Z")){
+      try{console.log(JSON.stringify({component:"lnac_shadow_simulation",...await simulateDecisions()}));}
+      catch{console.log(JSON.stringify({component:"lnac_shadow_simulation",simulation:true,passed:0,total:9,reason:"simulation_error",dispatch:false}));}
+    }
   },
   async fetch(){return new Response("Not found",{status:404});}
 };
