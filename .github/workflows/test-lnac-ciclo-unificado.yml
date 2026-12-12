@@ -1,0 +1,48 @@
+name: LNAC - integración de ciclo único
+on:
+  push:
+    branches: ['optimizacion/lnac-ciclo-unificado']
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verificar equivalencia de pasos productivos y cron sin red
+        run: |
+          python3 - <<'PY'
+          import yaml, subprocess
+          from pathlib import Path
+          a='.github/workflows/actualizar-lnac-extraordinarios.yml'
+          b='.github/workflows/publicar-lnac-extraordinarios.yml'
+          def old(p): return yaml.safe_load(subprocess.check_output(['git','show','HEAD^:'+p]))
+          def new(p): return yaml.safe_load(Path(p).read_text())
+          u,p=old(a),old(b)
+          n,m=new(a),new(b)
+          assert n[True]==u[True], 'schedule or manual trigger changed'
+          assert n['concurrency']==u['concurrency']
+          assert n['permissions']==u['permissions']
+          assert n['env']==u['env']==p['env']
+          assert m[True]=={k:v for k,v in p[True].items() if k!='workflow_run'}
+          us=u['jobs']['diagnostic']['steps']; ns=n['jobs']['diagnostic']['steps']
+          ps=p['jobs']['publish']['steps']; ms=m['jobs']['publish']['steps']
+          assert ns[:len(us)]==us
+          assert [x['run'] for x in ns if x.get('name')=='Publicar únicamente en producción']==[x['run'] for x in ps if x.get('name')=='Publicar únicamente en producción']
+          assert [x['run'] for x in ns if x.get('name')=='Conservar protección HTTP tras certificación']==[x['run'] for x in ps if x.get('name')=='Conservar protección HTTP compartida']
+          assert [x['run'] for x in ns if x.get('name')=='Regenerar planificación de observación LNAC']==[x['run'] for x in ps if x.get('name')=='Regenerar planificación de observación LNAC']
+          assert ms[1:]==ps[1:]
+          assert len(n['jobs'])==1 and len(m['jobs'])==1
+          print('UNIFIED_WORKFLOW_OK: same cron, same update and certification commands, one scheduled runner, manual publication retained')
+          PY
+      - name: Simular actualización, recuperación, bloqueo y certificación
+        run: |
+          sudo unshare --net -- python3 -B scripts/test_ciclo_lnac_extraordinarios.py
+          sudo unshare --net -- python3 -B scripts/test_planificador_lnac_respaldo.py
+          sudo unshare --net -- python3 -B scripts/test_ejecutor_lnac_sombra.py /tmp/lnac-receipts.json
+          git diff --exit-code
+          test -z "$(git status --porcelain)"

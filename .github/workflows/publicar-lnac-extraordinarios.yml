@@ -1,9 +1,5 @@
 name: Publicar LNAC extraordinarios certificados
 on:
-  workflow_run:
-    workflows: ['Actualizar LNAC extraordinarios']
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
   push:
     branches: ['investigacion/lnac-automatizacion-extraordinarios']
@@ -19,13 +15,12 @@ concurrency:
   cancel-in-progress: false
 jobs:
   publish:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ github.event_name == 'workflow_run' && 'main' || github.ref_name }}
+          ref: ${{ github.ref_name }}
       - name: Configure Git for durable shared reservations
         if: github.ref == 'refs/heads/main'
         run: |
