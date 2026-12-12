@@ -1,0 +1,25 @@
+name: LNAC - sincronizar huella piloto una vez
+on:
+  push:
+    branches: ['pruebas/lnac-sincronizacion-huella']
+    paths: ['.github/workflows/sincronizar-lnac-huella-piloto.yml']
+permissions:
+  contents: write
+concurrency:
+  group: lotoscan-historico-oficial
+  cancel-in-progress: false
+jobs:
+  snapshot:
+    if: github.repository == 'luisrequenaguerra/lotoscan' && github.ref == 'refs/heads/pruebas/lnac-sincronizacion-huella'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 1
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python3 -B scripts/publicar_plan_lnac_sombra.py
+          python3 -B scripts/publicar_plan_lnac_sombra.py
