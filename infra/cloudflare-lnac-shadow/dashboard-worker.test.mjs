@@ -18,10 +18,23 @@ test("dashboard bundle is read-only and HTTP endpoint returns 404",async()=>{
   const p=snapshots[1],t=p.starts+3600;
   const mock=()=>async(url,opts)=>{
     assert.equal(opts.method,"GET");
-    assert.equal(opts.redirect,"error");
+    assert.equal(opts.redirect,"manual");
     return new Response(JSON.stringify(url.includes("/contents/")?p:{ref:"refs/heads/main",object:{type:"commit",sha:p.source}}));
   };
   assert.deepEqual(await readSynchronized(mock(),"dummy",t),await originalRead(mock(),"dummy",t));
   assert.equal((await readSynchronized(()=>{throw Error("must not fetch");},null,t)).reason,"missing_read_token");
   assert.equal((await worker.fetch()).status,404);
+});
+
+test("manual redirect is rejected without following or leaking credentials",async()=>{
+  let calls=0;
+  const result=await readSynchronized(async(url,opts)=>{
+    calls++;
+    assert.equal(opts.redirect,"manual");
+    return new Response(null,{status:302,headers:{Location:"https://example.invalid/"}});
+  },"dummy",snapshots[0].generated);
+  assert.equal(calls,1);
+  assert.equal(result.dispatch,false);
+  assert.equal(result.reason,"sync_unavailable");
+  assert.deepEqual(result.diagnostic,{stage:"plan",phase:"response",kind:"redirect_refused",httpStatus:302});
 });

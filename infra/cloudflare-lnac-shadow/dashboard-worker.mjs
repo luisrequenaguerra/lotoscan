@@ -56,9 +56,11 @@ export async function readSynchronized(fetcher, token, now){
   async function get(url,raw=false){
     phase="fetch"; httpStatus=undefined;
     const res=await fetcher(url,{method:"GET",cache:"no-store",
-      headers:{...headers,...(raw?{Accept:"application/vnd.github.raw+json"}:{})},redirect:"error"});
+      headers:{...headers,...(raw?{Accept:"application/vnd.github.raw+json"}:{})},redirect:"manual"});
     httpStatus=res.status;
     phase="response";
+    // Never follow redirects: manual is supported by this Workers compatibility date.
+    if(res.status>=300&&res.status<400)throw Error("redirect_refused");
     if(!res.ok||!res.body)throw Error("HTTP response");
     phase="body";
     const reader=res.body.getReader(), chunks=[];
@@ -86,7 +88,8 @@ export async function readSynchronized(fetcher, token, now){
   }catch(error){
     // Log only bounded diagnostic categories; never headers, bodies, or exception messages.
     const message=typeof error?.message==="string"?error.message:"";
-    const kind=/illegal invocation/i.test(message)?"illegal_invocation":
+    const kind=message==="redirect_refused"?"redirect_refused":
+      /illegal invocation/i.test(message)?"illegal_invocation":
       /unsupported cache mode/i.test(message)?"unsupported_cache_mode":
       error instanceof SyntaxError?"invalid_json":error instanceof TypeError?"type_error":"other";
     return {...review("sync_unavailable"),diagnostic:{stage,phase,kind,
