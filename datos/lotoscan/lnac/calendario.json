@@ -79,7 +79,7 @@
       "next_id": "1331909101",
       "price": 6.0,
       "source_time": "2026-12-12T13:00:00.000Z",
-      "status": "programado"
+      "status": "pendiente"
     },
     "1331909101": {
       "attempt_reference": "2026-12-17T21:00:00.000Z",
