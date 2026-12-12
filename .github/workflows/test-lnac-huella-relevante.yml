@@ -16,6 +16,6 @@ jobs:
           sudo unshare --net -- python3 -B scripts/test_publicar_plan_lnac_sombra.py
           sudo unshare --net -- python3 -B scripts/test_validar_orden_lnac_cloudflare.py
           sudo unshare --net -- python3 -B scripts/sincronizar_plan_lnac_sombra.py --ref HEAD --at 2026-12-12T10:00:00+01:00 --output /tmp/lnac-fingerprint.json
-          python3 -c 'import json; p=json.load(open("/tmp/lnac-fingerprint.json")); assert set(p["basis"])=={"state","history","code"}; print("BASIS_REAL_OK",p["basis"])'
+          sudo unshare --net -- python3 -c 'import json; p=json.load(open("/tmp/lnac-fingerprint.json")); assert set(p["basis"])=={"state","history","code"}; print("BASIS_REAL_OK",p["basis"])'
           git diff --exit-code
           test -z "$(git status --porcelain)"
