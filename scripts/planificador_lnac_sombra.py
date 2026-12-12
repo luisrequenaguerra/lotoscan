@@ -5,7 +5,7 @@ import datetime as dt
 import json
 from pathlib import Path
 from ciclo_lnac_extraordinarios import refresh_due
-from sondeo_lnac_extraordinarios import MADRID, MODELS, due, reconcile
+from sondeo_lnac_extraordinarios import MADRID, MODELS, due, reconcile, supported
 
 
 def plan(root, now):
@@ -42,7 +42,7 @@ def plan(root, now):
             elif "attempt_reference" not in row:
                 reasons.append("persist_reference")
             if row.get("kind") == "desconocido" or (
-                row.get("kind") == "extraordinario" and row.get("model") not in MODELS
+                row.get("kind") == "extraordinario" and not supported(row)
             ):
                 if row.get("status") != "publicado":
                     alerts.append({"id": ident, "date": row["date"], "model": row.get("model"),
@@ -50,7 +50,7 @@ def plan(root, now):
             slot = due(row, now, attempts, True)
             if slot is not None:
                 polls.append({"id": ident, "slot": slot})
-            if (row.get("kind") == "extraordinario" and row.get("status") != "publicado"
+            if (row.get("kind") == "extraordinario" and supported(row) and row.get("status") != "publicado"
                     and row.get("diagnostic", {}).get("status") == "validacion_motor_correcta"
                     and row["date"] not in dates and (state / ident / "consolidado.json").is_file()):
                 certificates.append(ident)

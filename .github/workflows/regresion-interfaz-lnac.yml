@@ -25,10 +25,17 @@ jobs:
         run: node tests/lnac/modelo105/test.js
       - if: always()
         run: node tests/lnac/modelo105/integration.js
+      - name: Instalar Poppler para ensayo PDF
+        if: always()
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends poppler-utils
       - name: Auditar modelo 114 sin red
         if: always()
         run: |
           sudo unshare --net -- node scripts/lnac_modelo114.js
           sudo unshare --net -- node scripts/test_lnac_modelo114_browser.js
           sudo unshare --net -- python3 -B scripts/test_lnac_modelo114_integrado.py
+          sudo unshare --net -- python3 -B scripts/test_ciclo_lnac_extraordinarios.py
+          sudo unshare --net -- python3 -B scripts/test_ciclo_lnac_recuperacion.py
+          sudo unshare --net -- python3 -B scripts/test_planificador_lnac_sombra.py
+          sudo unshare --net -- python3 -B scripts/test_planificador_lnac_respaldo.py
           git diff --exit-code

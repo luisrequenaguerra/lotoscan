@@ -80,3 +80,17 @@ def contrast_pdf(d,raw):
     except (OSError,subprocess.SubprocessError) as exc:
         raise ValueError('Lista oficial no procesable: '+type(exc).__name__) from exc
     return {'source':'SELAE lista oficial PDF','matched':True,'sha256':hashlib.sha256(raw).hexdigest(),'url':URL}
+
+def needed(state=Path('datos/lotoscan/lnac'),history=Path('resultados/lnac')):
+    import json
+    try:
+        row=json.loads((state/'calendario.json').read_text())['draws']['1333909001']
+        if not is_nino114(row) or row.get('status')=='publicado' or row.get('diagnostic',{}).get('status')!='validacion_motor_correcta':
+            return False
+        if not (state/row['id']/'consolidado.json').is_file():return False
+        return not any(x['date']==row['date'] for x in json.loads((history/'manifest.json').read_text())['draws'])
+    except (OSError,ValueError,TypeError,KeyError,AttributeError):return False
+
+if __name__=='__main__':
+    import sys
+    sys.exit(0 if sys.argv[1:]==['--needed'] and needed() else 1)
