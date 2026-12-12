@@ -29,16 +29,21 @@ for(const path of ['integracion-app/index.html','preview-reconocimiento/index.ht
  assert.equal(status('quinigol','2026-12-05',{},data,'2026-12-05'),'provisional');
  assert.equal(status('quinigol','2026-12-05',{},data,'2026-12-07'),'unknown');
  assert.equal(status('quiniela','2026-12-05',{},data,'2026-12-07'),'unknown');
- assert.equal(status('quinigol','2026-12-12',{},data,'2026-12-07'),'provisional');
+ // Freeze the pre-confirmation scenario; the real calendar is updated continuously.
+ const beforeConfirmation={variable:{jornadas:[
+  {game_id:'QGOL',jornada:31,temporada:'2026-2027',inicio:'2026-12-12',fin:'2026-12-13',estado:'por_confirmar',fuente:'avance_pdf'},
+  {game_id:'LAQU',jornada:29,temporada:'2026-2027',inicio:'2026-12-12',fin:'2026-12-13',estado:'por_confirmar',fuente:'avance_pdf'}
+ ]}};
+ assert.equal(status('quinigol','2026-12-12',{},beforeConfirmation,'2026-12-07'),'provisional');
  const moved={QGOL:{'2026-12-13':{source:{provider:'SELAE'},draw:{date:'2026-12-13',game_id:'QGOL',jornada:'31',temporada:'2026-2027'}}}};
- assert.equal(status('quinigol','2026-12-12',moved,data,'2026-12-07'),'unknown');
- assert.equal(status('quinigol','2026-12-13',moved,data,'2026-12-07'),'confirmed');
+ assert.equal(status('quinigol','2026-12-12',moved,beforeConfirmation,'2026-12-07'),'unknown');
+ assert.equal(status('quinigol','2026-12-13',moved,beforeConfirmation,'2026-12-07'),'confirmed');
  const other={QGOL:{'2026-12-13':{source:{provider:'SELAE'},draw:{date:'2026-12-13',game_id:'QGOL',jornada:'30',temporada:'2026-2027'}}}};
- assert.equal(status('quinigol','2026-12-12',other,data,'2026-12-07'),'provisional');
+ assert.equal(status('quinigol','2026-12-12',other,beforeConfirmation,'2026-12-07'),'provisional');
  const staleConfirmed={variable:{jornadas:[{game_id:'QGOL',fecha_sorteo:'2026-12-12',fuente_confirmacion:'fechav3',estado:'fecha_confirmada',jornada:31,temporada:'2026-2027'}]}};
  assert.equal(status('quinigol','2026-12-12',moved,staleConfirmed,'2026-12-07'),'unknown');
- assert.equal(status('quiniela','2026-12-12',{},data),'provisional');
- assert.equal(status('quiniela','2026-12-13',{},data),'unknown');
+ assert.equal(status('quiniela','2026-12-12',{},beforeConfirmation),'provisional');
+ assert.equal(status('quiniela','2026-12-13',{},beforeConfirmation),'unknown');
  assert.equal(status('lototurf','2026-12-09',{},{}),'unknown');
  assert.equal(status('loteria_nacional','2026-12-10',{},{}),'unknown');
  assert.equal(status('loteria_nacional','2026-02-30'),'blocked');
