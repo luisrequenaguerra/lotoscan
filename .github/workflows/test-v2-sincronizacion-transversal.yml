@@ -1,0 +1,20 @@
+name: V2 - sincronización transversal
+on:
+  push:
+    branches: ['optimizacion/v2-sincronizacion-transversal']
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          sudo unshare --net -- python3 -B scripts/test_sincronizar_v2_desde_main.py
+          sudo unshare --net -- python3 -B scripts/test_publicar_plan_v2_sombra.py
+          sudo unshare --net -- python3 -B scripts/test_control_global_workflows.py
+          git diff --exit-code
+          test -z "$(git status --porcelain)"

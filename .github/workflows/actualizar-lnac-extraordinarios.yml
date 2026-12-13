@@ -135,3 +135,8 @@ jobs:
         continue-on-error: true
         timeout-minutes: 1
         run: python3 -B scripts/planificador_lnac_respaldo.py --at "$(date -u +%Y-%m-%dT%H:%M:%S+00:00)"
+      - name: Sincronizar V2 desde main confirmado
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+        continue-on-error: true
+        timeout-minutes: 2
+        run: python3 -B scripts/sincronizar_v2_desde_main.py
