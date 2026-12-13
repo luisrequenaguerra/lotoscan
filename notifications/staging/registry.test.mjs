@@ -1,0 +1,30 @@
+import {createSubscriptionValidator,createRegistry,createD1RegistryStore} from './registry.mjs';
+async function runRegistryTests(createSubscriptionValidator,createRegistry,createD1RegistryStore){
+ let count=0;const check=x=>{if(!x)throw Error('assertion '+(count+1));count++};
+ const reject=async f=>{try{await f()}catch{return true}return false};
+ const keys={p256dh:'BA'+'A'.repeat(85),auth:'A'.repeat(22)};
+ const sub={endpoint:'https://web.push.apple.com/fixture',expirationTime:null,keys};
+ let imported=0;const validator=createSubscriptionValidator({importPublicKey:async k=>{if(k[0]!==4||k.length!==65)throw Error();imported++}});
+ check(JSON.stringify(await validator.validate(sub))===JSON.stringify(sub));check(imported===1);
+ for(const endpoint of ['http://web.push.apple.com/x','https://push.apple.com/x','https://web.push.apple.com.evil.example/x','https://web.push.apple.com@evil.example/x','https://web.push.apple.com:443/x','https://web.push.apple.com/x#fragment','https://127.0.0.1/x','https://web.push.apple.com./x','https://web.push.apple.com\\@evil.example/x','https://web.push.apple.com/','https://web.push.apple.com/x\n'])check(await reject(()=>validator.validate({...sub,endpoint})));
+ for(const invalid of [{...sub,privateName:'x'},{...sub,expirationTime:-1},{...sub,keys:{...keys,auth:'A'.repeat(21)+'B'}},{...sub,keys:{...keys,p256dh:'A'.repeat(87)}},{...sub,keys:{...keys,secret:'x'}}])check(await reject(()=>validator.validate(invalid)));
+ const invalidPoint=createSubscriptionValidator({importPublicKey:async()=>{throw Error('not on curve')}});
+ check(await reject(()=>invalidPoint.validate(sub)));
+ const rows=new Map();let seq=0,now=1000;
+ const auth={issue:async()=>{const id=String(++seq).padStart(32,'0');return {id,token:String(seq).padStart(64,'0'),credentialHash:'f'.repeat(64)}},verify:async(row,id,token,t)=>!!row&&row.id===id&&row.expires_at>t&&token===String(Number(id)).padStart(64,'0')};
+ const cipher={seal:async(value,ctx)=>{check(value.endpoint===sub.endpoint);check(ctx.purpose==='endpoint');return 'ciphertext:'+ctx.installationId}};
+ const store={insert:async row=>rows.set(row.id,row),get:async id=>rows.get(id),remove:async(id,hash,t)=>{const r=rows.get(id);return !!r&&r.credential_hash===hash&&r.expires_at>t&&rows.delete(id)}};
+ const reg=createRegistry({auth,cipher,validateSubscription:validator.validate,store,nowSeconds:()=>now});
+ const a=await reg.register(sub),b=await reg.register({...sub,expirationTime:2000000});
+ check(a.expiresAt===605800);check(b.expiresAt===2000);check(rows.size===2);
+ check(!JSON.stringify(rows.get(a.installationId)).includes(sub.endpoint));check(!Object.hasOwn(rows.get(a.installationId),'token'));check(!Object.hasOwn(a,'credentialHash'));
+ check(await reg.revoke(a.installationId,b.token)===false);check(rows.size===2);
+ check(await reg.revoke(a.installationId,a.token)===true);check(rows.size===1);
+ check(await reg.revoke(a.installationId,a.token)===false);
+ now=2000;check(await reg.revoke(b.installationId,b.token)===false);
+ check(await reject(()=>reg.register({...sub,expirationTime:2000000})));
+ const calls=[];const db={prepare:sql=>({bind:(...params)=>{calls.push({sql,params});return {run:async()=>({success:true,meta:{changes:1}}),first:async()=>({id:'fixture'})}}})};
+ const adapter=createD1RegistryStore(db);await adapter.insert(rows.get(b.installationId));check(calls[0].params.length===5);check((await adapter.get('fixture')).id==='fixture');check(await adapter.remove('fixture','hash',now));check(calls[2].params.join(',')==='fixture,hash,2000');
+ return count;
+}
+console.log('Registry assertions passed: '+await runRegistryTests(createSubscriptionValidator,createRegistry,createD1RegistryStore));

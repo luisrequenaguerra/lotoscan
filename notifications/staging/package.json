@@ -6,7 +6,7 @@
     "node": ">=22.13.0"
   },
   "scripts": {
-    "test": "node verify-deploy.mjs && node core.test.mjs && node sqlite.test.mjs",
+    "test": "node verify-deploy.mjs && node core.test.mjs && node sqlite.test.mjs && node registry.test.mjs",
     "deploy": "npm test && npx --yes wrangler@4 deploy && npx --yes wrangler@4 d1 migrations apply NOTIFICATIONS_DB --remote"
   }
 }
