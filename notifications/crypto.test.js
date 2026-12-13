@@ -1,0 +1,25 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {webcrypto}=require('node:crypto');
+const {createCrypto}=require('./crypto.js');
+(async()=>{
+ const key=()=>webcrypto.getRandomValues(new Uint8Array(32));
+ const k1=key(),k2=key(),old=createCrypto(webcrypto,new Map([['k1',k1]]),'k1');
+ const ctx={installationId:'device1',ticketId:'ticket1',revision:1,purpose:'receipt'};
+ const payload={selections:[1,2,3,4,5,6]},a=await old.seal(payload,ctx),b=await old.seal(payload,ctx);
+ assert.deepEqual(await old.open(a,ctx),payload);
+ assert.notEqual(a,b);
+ assert.ok(!a.includes('selections'));
+ for(const changed of [{installationId:'device2'},{ticketId:'ticket2'},{revision:2},{purpose:'endpoint'}])await assert.rejects(old.open(a,{...ctx,...changed}));
+ const parts=a.split('.');parts[3]=(parts[3][0]==='A'?'B':'A')+parts[3].slice(1);
+ await assert.rejects(old.open(parts.join('.'),ctx));
+ const rotated=createCrypto(webcrypto,new Map([['k1',k1],['k2',k2]]),'k2');
+ assert.deepEqual(await rotated.open(a,ctx),payload);
+ const fresh=await rotated.seal(payload,ctx);assert.ok(fresh.startsWith('v1.k2.'));
+ await assert.rejects(old.open(fresh,ctx));
+ await assert.rejects(rotated.seal('x'.repeat(16001),ctx));
+ assert.throws(()=>createCrypto(webcrypto,new Map([['k1',new Uint8Array(16)]]),'k1'));
+ const endpoint={installationId:'device1',purpose:'endpoint'};
+ assert.deepEqual(await rotated.open(await rotated.seal({token:'fake'},endpoint),endpoint),{token:'fake'});
+ console.log('14 crypto assertions passed');
+})().catch(e=>{console.error(e.message);process.exitCode=1;});
