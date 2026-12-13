@@ -2,17 +2,14 @@
 """Read-only V2 snapshot. A candidate is NOT authorization for a provider call."""
 import argparse
 import datetime as dt
-import hashlib
 import json
 from pathlib import Path
 from produccion_sondeo_v2 import load_plan_inputs, make_plan_from_inputs
 from planificador_sondeo_v2 import window
+from validar_orden_v2_cloudflare import intent
 
 STEP=300
 HORIZON=26*3600
-
-def intent(game,day,last_attempt):
-    return hashlib.sha256(json.dumps([game,day,last_attempt],separators=(',',':')).encode()).hexdigest()
 
 def observation(inputs,at):
     sports=window(at)=='closed'
