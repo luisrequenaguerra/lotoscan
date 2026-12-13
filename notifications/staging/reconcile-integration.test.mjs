@@ -30,7 +30,7 @@ const pub={keys:route.publicationKeys({code:'BONO',date,drawId}),snapshot};
 assert.equal(pub.keys.length,1);
 const miss=Array.from({length:49},(_,i)=>i+1).filter(n=>!row.result.numbers.includes(n)).slice(0,6);
 const tickets=[
- {id:'win',number:row.result.numbers,extra:row.result.reintegro},
+ {id:'win',number:[...row.result.numbers.slice(0,4),...miss.filter(n=>n!==row.result.complementary).slice(0,2)].sort((a,b)=>a-b),extra:row.result.reintegro},
  {id:'lose',number:miss,extra:(row.result.reintegro+1)%10},
  {id:'pending',number:miss,extra:(row.result.reintegro+1)%10}
 ];

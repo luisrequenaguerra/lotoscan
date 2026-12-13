@@ -36,8 +36,8 @@ function createReconciliationStore(db){
    const slots=keys.map(()=>'?').join(',');
    // Group by candidate identity, so a ticket matching both a date and a round is
    // checked once. Keyset pagination stays valid when earlier rows are deleted.
-   const sql="SELECT p.installation_id,p.ticket_id,p.revision,p.receipt_cipher FROM pending_tickets p JOIN installations i ON i.id=p.installation_id JOIN ticket_heads h ON h.installation_id=p.installation_id AND h.ticket_id=p.ticket_id AND h.revision=p.revision WHERE p.expires_at>? AND i.expires_at>? AND h.state='pending' AND EXISTS (SELECT 1 FROM draw_routes r WHERE r.installation_id=p.installation_id AND r.ticket_id=p.ticket_id AND r.revision=p.revision AND r.draw_key IN ("+slots+"))"+(cursor?" AND (p.installation_id,p.ticket_id,p.revision)>(?,?,?)":"")+" ORDER BY p.installation_id,p.ticket_id,p.revision LIMIT ?";
-   const args=[now,now,...keys,...(cursor?[cursor.installation_id,cursor.ticket_id,cursor.revision]:[]),limit];
+   const sql="WITH candidates AS (SELECT DISTINCT r.installation_id,r.ticket_id,r.revision FROM draw_routes r WHERE r.draw_key IN ("+slots+")"+(cursor?" AND (r.installation_id,r.ticket_id,r.revision)>(?,?,?)":"")+") SELECT p.installation_id,p.ticket_id,p.revision,p.receipt_cipher FROM candidates c JOIN pending_tickets p ON p.installation_id=c.installation_id AND p.ticket_id=c.ticket_id AND p.revision=c.revision JOIN installations i ON i.id=p.installation_id JOIN ticket_heads h ON h.installation_id=p.installation_id AND h.ticket_id=p.ticket_id AND h.revision=p.revision WHERE p.expires_at>? AND i.expires_at>? AND h.state='pending' ORDER BY c.installation_id,c.ticket_id,c.revision LIMIT ?";
+   const args=[...keys,...(cursor?[cursor.installation_id,cursor.ticket_id,cursor.revision]:[]),now,now,limit];
    const r=await db.prepare(sql).bind(...args).all();if(r.success!==true)throw Error('candidate query failed');return r.results;
   },
   async queue(row,now,expires){
