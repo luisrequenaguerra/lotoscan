@@ -52,3 +52,8 @@ jobs:
       - name: Maintain calendar using V2 protected budget
         run: |
           "$RUNNER_TEMP/ocr/bin/python" -B scripts/calendario_deportivo_v2.py
+      - name: Sincronizar planificación V2 de observación
+        if: success() && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        timeout-minutes: 2
+        run: /usr/bin/python3 -B scripts/publicar_plan_v2_sombra.py

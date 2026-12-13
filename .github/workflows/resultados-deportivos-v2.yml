@@ -30,6 +30,11 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
       - name: Run existing V2 only for confirmed sports slots
         run: /usr/bin/python3 -B scripts/produccion_sondeo_v2.py --solo-deportivos --output "$RUNNER_TEMP/deportivos"
+      - name: Sincronizar planificación V2 de observación
+        if: success() && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        timeout-minutes: 2
+        run: /usr/bin/python3 -B scripts/publicar_plan_v2_sombra.py
       - uses: actions/upload-artifact@v6
         if: always()
         with:
