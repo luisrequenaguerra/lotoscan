@@ -5,6 +5,7 @@ The same shared HTTP reservation is durably pushed before every request.
 import argparse
 import datetime as dt
 import json
+import os
 import re
 import tempfile
 import time
@@ -27,6 +28,7 @@ from fuente_sondeo_v2 import url,decode
 from validar_sondeo_v2 import response_candidates
 from publicacion_sondeo_v2 import candidate,HISTORY,INTERFACE,read
 from transaccion_sondeo_v2 import prepare,git
+from validar_orden_v2_cloudflare import select as select_cf
 
 STATE=Path("datos/lotoscan/control_http/estado.json")
 LEDGER=Path("datos/lotoscan/sondeo_pendientes_v2.json")
@@ -124,7 +126,8 @@ def summary_plan(p):
             "held":[{"game":g,"date":day,"reason":v} for (g,day),v in sorted(p["held"].items())]}
 
 def run_cycle(root,out,*,force=False,read_only=False,plan_only=False,at=None,
-              clock=time.time,sleep=time.sleep,opener=open_once,limit=9,sports_only=False):
+              clock=time.time,sleep=time.sleep,opener=open_once,limit=9,sports_only=False,
+              cloudflare_source='',cloudflare_keys='',cloudflare_lane=''):
     root=Path(root).resolve();out=Path(out).resolve()
     if out==root or root in out.parents:raise ValueError("output must be outside checkout")
     out.mkdir(parents=True,exist_ok=True)
@@ -134,8 +137,24 @@ def run_cycle(root,out,*,force=False,read_only=False,plan_only=False,at=None,
             "date":now.isoformat(),"published":False,"rows":[],"real_http":0}
     def report_now():write_json(out/"informe.json",report)
     report_now()
+    cf=bool(cloudflare_source or cloudflare_keys or cloudflare_lane)
+    if cf and (force or read_only or plan_only):
+        report.update(state="cloudflare_denied",gate="invalid_input")
+        print("V2_ENTRY_GATE",json.dumps({"allow":False,"reason":"invalid_input"}),flush=True)
+        report_now();return report
     if not plan_only:fresh(root)
+    if cf:sports_only=cloudflare_lane=="sports"
     p,expected,completed=make_plan(root,now,force,limit,sports_only=sports_only)
+    if cf:
+        chosen,reason=select_cf(root,now,git(root,"rev-parse","HEAD"),cloudflare_source,cloudflare_keys,cloudflare_lane,p)
+        print("V2_ENTRY_GATE",json.dumps({"allow":bool(chosen),"reason":reason,"targets":chosen or []}),flush=True)
+        report["gate"]=reason
+        if not chosen:
+            report.update(state="cloudflare_denied")
+            report_now();return report
+        # The exact validated subset is the only one eligible for live HTTP.
+        p["targets"]=chosen
+        p["fallback"]=[k for k in p["fallback"] if k in chosen]
     records=p["records"]
     report.update(summary_plan(p),window=window(now),draw_day=draw_day(now).isoformat())
     if plan_only:
@@ -270,7 +289,8 @@ def main():
     if a.at and not a.solo_plan:parser.error("--at is plan-only")
     report=run_cycle(a.root,a.output,force=a.forzar,read_only=a.solo_lectura,
                      plan_only=a.solo_plan,at=dt.datetime.fromisoformat(a.at) if a.at else None,
-                     sports_only=a.solo_deportivos)
+                     sports_only=a.solo_deportivos,cloudflare_source=os.environ.get('V2_CF_SOURCE',''),
+                     cloudflare_keys=os.environ.get('V2_CF_KEYS',''),cloudflare_lane=os.environ.get('V2_CF_LANE',''))
     print("V2_SUMMARY",json.dumps(report,ensure_ascii=False),flush=True)
     if report["state"] in ("access_denied","transport_error"):raise SystemExit(2)
 

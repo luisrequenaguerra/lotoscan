@@ -23,6 +23,18 @@ on:
         description: 'Mostrar objetivos sin ninguna petición ni escritura'
         type: boolean
         default: false
+      cloudflare_source:
+        description: 'Commit observado por Cloudflare (opcional)'
+        type: string
+        default: ''
+      cloudflare_keys:
+        description: 'Intenciones JSON exactas (opcional)'
+        type: string
+        default: ''
+      cloudflare_lane:
+        description: 'Franja general o deportiva (opcional)'
+        type: string
+        default: ''
   schedule:
     # UTC amplio para cubrir horario de verano e invierno.
     - cron: '7,37 18-22 * * *'
@@ -86,6 +98,9 @@ jobs:
           FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.forzar || false }}
           READ_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.solo_lectura || false }}
           PLAN_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.solo_plan || false }}
+          V2_CF_SOURCE: ${{ inputs.cloudflare_source }}
+          V2_CF_KEYS: ${{ inputs.cloudflare_keys }}
+          V2_CF_LANE: ${{ inputs.cloudflare_lane }}
         run: |
           FLAGS=()
           if [ "$FORCE" = "true" ]; then FLAGS+=(--forzar); fi
