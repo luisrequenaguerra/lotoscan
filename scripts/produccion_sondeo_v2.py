@@ -49,9 +49,9 @@ def persist_control(root,message,paths=(STATE,LEDGER)):
 def within_window(now):
     return window(now)!="closed"
 
-def make_plan(root,now,force=False,limit=9,sports_only=False):
+def load_plan_inputs(root):
+    """Read and validate the same archive, calendar and ledger once."""
     root=Path(root)
-    now=now.astimezone(TZ)
     legacy=read(root/LEGACY)
     records=merge_legacy(load(root/LEDGER) if (root/LEDGER).exists() else {},legacy)
     historical,completed=inventory(root)
@@ -67,6 +67,14 @@ def make_plan(root,now,force=False,limit=9,sports_only=False):
     for k,row in records.items():
         if row.get("observed_id"):remember(k,row["observed_id"])
     control=read(root/STATE)
+    return records,historical,completed,registry,expected,control
+
+def make_plan_from_inputs(inputs,now,force=False,limit=9,sports_only=False):
+    """Pure proposal from one immutable observation; never reserve or publish."""
+    now=now.astimezone(TZ)
+    records,historical,completed,registry,expected,control=inputs
+    expected=dict(expected)
+    rows=registry["jornadas"]
     until=dt.datetime.fromtimestamp(control["until"],TZ)
     p=plan(now,records,rows,completed,historical,until,limit,force=force)
     if sports_only:
@@ -107,6 +115,9 @@ def make_plan(root,now,force=False,limit=9,sports_only=False):
     for k in fallback:p["held"].pop(k,None)
     p["fallback"]=fallback
     return p,expected,completed
+
+def make_plan(root,now,force=False,limit=9,sports_only=False):
+    return make_plan_from_inputs(load_plan_inputs(root),now,force,limit,sports_only)
 
 def summary_plan(p):
     return {"targets":p["targets"],"deferred":p["deferred"],"fallback":p["fallback"],
