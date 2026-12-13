@@ -1,0 +1,28 @@
+name: V2 - sincronización inicial del calendario sombra
+on:
+  push:
+    branches: ['pruebas/v2-sincronizacion-inicial']
+    paths: ['.github/workflows/sincronizar-v2-piloto.yml']
+permissions:
+  contents: write
+concurrency:
+  group: lotoscan-historico-oficial
+  cancel-in-progress: false
+jobs:
+  snapshot:
+    if: github.repository == 'luisrequenaguerra/lotoscan' && github.ref == 'refs/heads/pruebas/v2-sincronizacion-inicial'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 1
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python3 -B scripts/publicar_plan_v2_sombra.py
+          python3 -B scripts/publicar_plan_v2_sombra.py
+          python3 -B scripts/publicar_plan_lnac_sombra.py
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
