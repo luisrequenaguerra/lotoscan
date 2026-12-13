@@ -413,9 +413,10 @@
     {
       "evidence": [
         "fixed_calendar",
-        "observed_response"
+        "observed_response",
+        "historical_identity"
       ],
-      "status": "publication_pending",
+      "status": "published_complete",
       "last_attempt": "2026-12-13T22:45:37.341264+01:00",
       "http_attempts": 2,
       "observed_id": "1331501347",
@@ -599,9 +600,10 @@
     {
       "evidence": [
         "fixed_calendar",
-        "observed_response"
+        "observed_response",
+        "historical_identity"
       ],
-      "status": "publication_pending",
+      "status": "published_complete",
       "last_attempt": "2026-12-13T22:45:29.340913+01:00",
       "http_attempts": 1,
       "observed_id": "1331505050",
@@ -1250,9 +1252,10 @@
     {
       "evidence": [
         "daily_fallback",
-        "observed_response"
+        "observed_response",
+        "historical_identity"
       ],
-      "status": "publication_pending",
+      "status": "published_complete",
       "last_attempt": "2026-12-13T22:45:45.341355+01:00",
       "http_attempts": 1,
       "observed_id": "1331503077",
@@ -1617,9 +1620,10 @@
     {
       "evidence": [
         "daily_fallback",
-        "observed_response"
+        "observed_response",
+        "historical_identity"
       ],
-      "status": "publication_pending",
+      "status": "published_complete",
       "last_attempt": "2026-12-13T22:45:53.341326+01:00",
       "http_attempts": 1,
       "observed_id": "1331508077",
