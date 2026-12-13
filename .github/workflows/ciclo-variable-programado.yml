@@ -1,11 +1,6 @@
 name: LotoScan - Ciclo variable programado (activacion explicita)
 on:
   workflow_dispatch:
-  schedule:
-    # UTC: cover late evening and early morning in both Madrid offsets.
-    - cron: '17,47 22-23,0-2 * * *'
-    # Recovery and maintenance windows, covering winter and summer.
-    - cron: '17 6,7,10,11,12,13 * * *'
 permissions:
   contents: write
 jobs:
