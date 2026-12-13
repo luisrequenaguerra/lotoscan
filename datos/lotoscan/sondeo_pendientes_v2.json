@@ -402,12 +402,22 @@
         "fixed_calendar",
         "observed_response"
       ],
-      "status": "incomplete",
-      "last_attempt": "2026-12-12T20:07:01.545058+01:00",
-      "http_attempts": 1,
+      "status": "temporary_error",
+      "last_attempt": "2026-12-13T08:57:14.558531+01:00",
+      "http_attempts": 2,
       "observed_id": "1331401346",
       "game": "BONO",
       "date": "2026-12-12"
+    },
+    {
+      "evidence": [
+        "fixed_calendar"
+      ],
+      "status": "pending",
+      "last_attempt": null,
+      "http_attempts": 0,
+      "game": "BONO",
+      "date": "2026-12-13"
     },
     {
       "evidence": [
@@ -582,6 +592,16 @@
       "observed_id": "1330805049",
       "game": "ELGR",
       "date": "2026-12-06"
+    },
+    {
+      "evidence": [
+        "fixed_calendar"
+      ],
+      "status": "pending",
+      "last_attempt": null,
+      "http_attempts": 0,
+      "game": "ELGR",
+      "date": "2026-12-13"
     },
     {
       "evidence": [
