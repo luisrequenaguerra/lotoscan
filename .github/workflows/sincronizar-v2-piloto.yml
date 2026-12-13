@@ -21,8 +21,8 @@ jobs:
       - run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          python3 -B scripts/publicar_plan_v2_sombra.py
-          python3 -B scripts/publicar_plan_v2_sombra.py
+          python3 -B scripts/sincronizar_v2_desde_main.py
+          python3 -B scripts/sincronizar_v2_desde_main.py
           python3 -B scripts/publicar_plan_lnac_sombra.py
           git diff --exit-code
           test -z "$(git status --porcelain)"
@@ -30,3 +30,5 @@ jobs:
 # Regenerate following merged V2 gate PR 192.
 
 # Regenerate following merged V2 first-check hours PR 193.
+
+# Regenerate following merged cross-workflow sync PR 194.
