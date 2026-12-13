@@ -27,11 +27,14 @@ assert.deepEqual(JSON.parse(Buffer.from(p,'base64url')), {aud:'https://web.push.
 assert.equal(await c.subtle.verify({name:'ECDSA',hash:'SHA-256'},keys.publicKey,dec(s),enc.encode(h+'.'+p)),true);
 const validator=createSubscriptionValidator({importPublicKey:raw=>c.subtle.importKey('raw',raw,{name:'ECDH',namedCurve:'P-256'},false,[])});
 let calls=0;
-const deps={webcrypto:c,validateSubscription:validator.validate,vapid,nowSeconds:()=>now,fetcher:async(url,init)=>{calls++;assert.equal(url,sub.endpoint);assert.equal(init.redirect,'error');assert.equal(init.headers['Content-Encoding'],'aes128gcm');assert.equal(init.headers.TTL,'300');assert.ok(init.body instanceof Uint8Array);return {status:201}}};
+const deps={webcrypto:c,validateSubscription:validator.validate,vapid,nowSeconds:()=>now,fetcher:async(url,init)=>{calls++;assert.equal(url,sub.endpoint);assert.equal(init.redirect,'manual');assert.equal(init.headers['Content-Encoding'],'aes128gcm');assert.equal(init.headers.TTL,'300');assert.ok(init.body instanceof Uint8Array);return {status:201}}};
 assert.deepEqual(await sendTestPush(deps,sub),{outcome:'accepted',status:201});
 await assert.rejects(sendTestPush(deps,{...sub,endpoint:'https://web.push.apple.com.evil.example/x'}));
 await assert.rejects(sendTestPush(deps,{...sub,expirationTime:now*1000}));
 assert.equal(calls,1);
 for(const [status,outcome] of [[201,'accepted'],[410,'invalid_endpoint'],[404,'invalid_endpoint'],[429,'transient'],[503,'transient'],[403,'configuration'],[400,'permanent'],[302,'permanent']])assert.equal(classifyPush(status),outcome);
 assert.deepEqual(await sendTestPush({...deps,fetcher:async()=>{throw Error('network')}},sub),{outcome:'unknown',status:null});
+let redirects=0;
+assert.deepEqual(await sendTestPush({...deps,fetcher:async(url,init)=>{redirects++;assert.equal(url,sub.endpoint);assert.equal(init.redirect,'manual');return {status:302,headers:{get:()=> 'https://evil.example.invalid'}}}},sub),{outcome:'permanent',status:302});
+assert.equal(redirects,1);
 console.log('Web Push: RFC 8291 exact vector, VAPID signature, fresh encryption, endpoint and transport checks passed (no network)');

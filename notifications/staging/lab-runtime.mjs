@@ -6,7 +6,7 @@ const enc=new TextEncoder();
 const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');
 const b64=b=>btoa(String.fromCharCode(...b)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const subject='https://luisrequenaguerra.github.io/lotoscan/';
-async function makeRuntimeTrial(env,webcrypto=crypto,fetcher=fetch){
+async function makeRuntimeTrial(env,webcrypto=crypto,fetcher=(url,init)=>globalThis.fetch(url,init)){
  const secret=env.STAGING_SECRET;
  if(env.LOTOSCAN_ENV!=='notifications-staging-v1'||!env.NOTIFICATIONS_DB||typeof secret!=='string'||!/^[a-f0-9]{64}$/.test(secret))throw Error('unavailable');
  const guard=await env.NOTIFICATIONS_DB.prepare("SELECT environment FROM notification_test_guard WHERE id=1").first();

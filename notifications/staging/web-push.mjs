@@ -64,7 +64,9 @@ async function sendTestPush({webcrypto,validateSubscription,vapid,fetcher,nowSec
  const body=await encryptPush(webcrypto,sub,enc.encode(JSON.stringify({type:'lotoscan-test',title:'LotoScan · Prueba',body:'La notificación de prueba funciona.'})));
  const authorization=await vapid.authorization(sub.endpoint,now);
  try{
-  const result=await fetcher(sub.endpoint,{method:'POST',redirect:'error',headers:{Authorization:authorization,'Content-Encoding':'aes128gcm','Content-Type':'application/octet-stream',TTL:'300',Urgency:'normal'},body});
+  // Workers compatibility dates before 2026-12-22 can reject redirect:'error'
+  // before making any network request. Manual never follows a redirect.
+  const result=await fetcher(sub.endpoint,{method:'POST',redirect:'manual',headers:{Authorization:authorization,'Content-Encoding':'aes128gcm','Content-Type':'application/octet-stream',TTL:'300',Urgency:'normal'},body});
   return {outcome:classifyPush(result.status),status:result.status};
  }catch{return {outcome:'unknown',status:null}}
 }

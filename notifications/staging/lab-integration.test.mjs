@@ -12,7 +12,7 @@ for(const p of ['0001_storage.sql','0002_revision.sql','0003_guard.sql','0004_la
 const adapter={prepare(sql){return {first:async()=>db.prepare(sql).get()??null,bind:(...args)=>({first:async()=>db.prepare(sql).get(...args)??null,run:async()=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}})})}}};
 const env={LOTOSCAN_ENV:'notifications-staging-v1',STAGING_SECRET:'a'.repeat(64),NOTIFICATIONS_DB:adapter};
 let sent=0;
-const fetcher=async(url,init)=>{sent++;assert.equal(url,'https://web.push.apple.com/synthetic-lab');assert.equal(init.redirect,'error');assert.equal(init.headers['Content-Encoding'],'aes128gcm');assert.match(init.headers.Authorization,/^vapid t=/);assert.ok(init.body.length>103);return {status:201}};
+const fetcher=async(url,init)=>{sent++;assert.equal(url,'https://web.push.apple.com/synthetic-lab');assert.equal(init.redirect,'manual');assert.equal(init.headers['Content-Encoding'],'aes128gcm');assert.match(init.headers.Authorization,/^vapid t=/);assert.ok(init.body.length>103);return {status:201}};
 const http=createLabHttp({makeTrial:e=>makeRuntimeTrial(e,crypto,fetcher),assets,emptyBody:hasNonEmptyBody});
 const origin='https://lotoscan-notifications-staging.luis-requena-guerra.workers.dev';
 async function request(path,{admin=false,data,method='POST',authorization}={}){
