@@ -1,0 +1,43 @@
+function createPagesPublicationReader({release,fetcher,timeoutSignal=()=>AbortSignal.timeout(8000),decodeJson=bytes=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}){
+ const repo='luisrequenaguerra/lotoscan';
+ const api='https://api.github.com/repos/'+repo+'/actions/runs?event=dynamic&status=success&branch=main&head_sha=';
+ const live='https://luisrequenaguerra.github.io/lotoscan/';
+ const raw='https://raw.githubusercontent.com/'+repo+'/';
+ const maxFor=p=>p==='resultados/selae-interfaz.json'?4194304:p==='resultados/hipica-complementaria.json'?1048576:p==='resultados/lnac/manifest.json'||/^resultados\/lnac\/\d{10}\.json$/.test(p)?262144:0;
+ if(typeof release!=='string'||!/^[a-f0-9]{40}$/.test(release)||typeof fetcher!=='function')throw Error('invalid release scope');
+ async function read(url,max,isApi=false){
+  const res=await fetcher(url,{method:'GET',redirect:'error',cache:'no-store',signal:timeoutSignal(),headers:{'Accept':isApi?'application/vnd.github+json':'application/json','User-Agent':'LotoScan-publication-staging'}});
+  if(res?.status!==200||res.redirected===true||!res.body)throw Error('publication read failed');
+  const reader=res.body.getReader(), chunks=[];let n=0,finished=false;
+  try{
+   for(let i=0;i<4096;i++){
+    const {done,value}=await reader.read();
+    if(done){finished=true;break}
+    if(!(value instanceof Uint8Array)||n+value.length>max)throw Error('publication exceeds bound');
+    chunks.push(value);n+=value.length;
+   }
+   if(!finished||!n)throw Error('incomplete publication');
+   const out=new Uint8Array(n);let offset=0;
+   for(const chunk of chunks){out.set(chunk,offset);offset+=chunk.length}
+   return out;
+  }finally{if(!finished){try{await reader.cancel()}catch{}}reader.releaseLock()}
+ }
+ let proof;
+ async function checkDeployment(){
+  const data=decodeJson(await read(api+release+'&per_page=5',524288,true));
+  if(!Array.isArray(data?.workflow_runs)||data.workflow_runs.length>5||!data.workflow_runs.some(r=>r?.path==='dynamic/pages/pages-build-deployment'&&r.event==='dynamic'&&r.status==='completed'&&r.conclusion==='success'&&r.head_branch==='main'&&r.head_sha===release&&r.repository?.full_name===repo&&r.head_repository?.full_name===repo&&Number.isSafeInteger(r.id)&&r.id>0))throw Error('deployment not verified');
+ }
+ async function readPublishedArtifact(requestedRelease,path,max){
+  const limit=typeof path==='string'?maxFor(path):0;
+  if(requestedRelease!==release||!limit||!Number.isSafeInteger(max)||max<1||max>limit)throw Error('invalid artifact scope');
+  // One metadata request per short-lived reader. Recreate on every retry.
+  proof??=checkDeployment();await proof;
+  // Verify immutable Git bytes AND the currently served public artifact. A
+  // newer deploy or stale CDN response can cause a safe rejection.
+  const [expected,served]=await Promise.all([read(raw+release+'/'+path,max),read(live+path,max)]);
+  if(expected.length!==served.length||expected.some((b,i)=>b!==served[i]))throw Error('served artifact differs from deployment');
+  return served;
+ }
+ return Object.freeze({readPublishedArtifact});
+}
+export {createPagesPublicationReader};
