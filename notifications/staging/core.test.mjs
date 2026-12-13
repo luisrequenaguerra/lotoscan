@@ -1,4 +1,4 @@
-import {createStagingWorker} from './core.mjs';
+import {createStagingWorker,hasNonEmptyBody} from './core.mjs';
 async function runStagingTests(createStagingWorker){
  const secret='a'.repeat(64), now=1800000000;
  const request={method:'POST',path:'/internal/smoke',authorization:'Bearer '+secret,hasBody:false,hasQuery:false};
@@ -18,6 +18,21 @@ async function runStagingTests(createStagingWorker){
  [{...request,method:'GET'},{},404],[{...request,path:'/register'},{},404],[{...request,hasQuery:true},{},404],[{...request,hasBody:true},{},404]
  ]){a=setup();out=await a.worker.handle(req,{...a.env,...envOverride});check(out.status===expected);check(a.db.calls===0)}
  for(const mode of ['guard','throw','duplicate','cleanup']){a=setup(mode);out=await a.worker.handle(request,a.env);check(out.status===500);check(!JSON.stringify(out).includes('private internal error'));if(mode==='guard')check(a.db.batches===0)}
+ // Test lazy body inspection only after authentication and route checks.
+ let reads=0;
+ const stream=(chunks)=>({getReader:()=>({read:async()=>{reads++;return chunks.length?{done:false,value:chunks.shift()}:{done:true}},releaseLock(){}})});
+ a=setup();out=await a.worker.handle({...request,hasBody:()=>hasNonEmptyBody(stream([]))},a.env);
+ check(out.status===200);check(reads===1);
+ a=setup();out=await a.worker.handle({...request,hasBody:()=>hasNonEmptyBody(stream([new Uint8Array(0)]))},a.env);
+ check(out.status===200);
+ a=setup();out=await a.worker.handle({...request,hasBody:()=>hasNonEmptyBody(stream([new Uint8Array([1])]))},a.env);
+ check(out.status===404);check(a.db.calls===0);
+ a=setup();out=await a.worker.handle({...request,authorization:null,hasBody:()=>{throw Error('must not inspect')}},a.env);
+ check(out.status===401);check(a.db.calls===0);
+ a=setup();out=await a.worker.handle({...request,path:'/',hasBody:()=>{throw Error('must not inspect')}},a.env);
+ check(out.status===404);check(a.db.calls===0);
+ a=setup();out=await a.worker.handle({...request,hasBody:()=>hasNonEmptyBody(null)},a.env);
+ check(out.status===200);
  return count;
 }
 console.log('Staging assertions passed: '+await runStagingTests(createStagingWorker));

@@ -39,10 +39,27 @@ function createStagingWorker({randomId,nowSeconds}){
   // Never mount production routes or accept customer data.
   if(env?.LOTOSCAN_ENV!=='notifications-staging-v1'||!validSecret(env?.STAGING_SECRET)||!env?.NOTIFICATIONS_DB)return response(503,{ok:false,error:'unavailable'});
   if(!authorized(request.authorization,env.STAGING_SECRET))return response(401,{ok:false,error:'unauthorized'});
-  if(request.method!=='POST'||request.path!=='/internal/smoke'||request.hasQuery||request.hasBody)return response(404,{ok:false,error:'not_found'});
-  try{const result=await smoke(env.NOTIFICATIONS_DB);return response(result.ok?200:500,result)}
+  if(request.method!=='POST'||request.path!=='/internal/smoke'||request.hasQuery)return response(404,{ok:false,error:'not_found'});
+  try{
+   const nonEmpty=typeof request.hasBody==='function'?await request.hasBody():request.hasBody;
+   if(nonEmpty!==false)return response(404,{ok:false,error:'not_found'});
+   const result=await smoke(env.NOTIFICATIONS_DB);return response(result.ok?200:500,result)}
   catch{return response(500,{ok:false,error:'smoke_failed'})}
  }
  return Object.freeze({handle});
 }
-export {createStagingWorker};
+async function hasNonEmptyBody(body){
+ if(body===null)return false;
+ const reader=body.getReader();
+ try{
+  // Some HTTP clients represent an empty POST as a non-null empty stream.
+  // Never buffer an arbitrary request body; reject on the first non-empty chunk.
+  for(let i=0;i<8;i++){
+   const {done,value}=await reader.read();
+   if(done)return false;
+   if(!(value instanceof Uint8Array)||value.byteLength>0)return true;
+  }
+  return true;
+ }finally{try{reader.releaseLock()}catch{}}
+}
+export {createStagingWorker,hasNonEmptyBody};
