@@ -1,0 +1,19 @@
+{
+  "id": "/lab/",
+  "name": "LotoScan · Pruebas",
+  "short_name": "LotoScan Lab",
+  "start_url": "/lab/",
+  "scope": "/lab/",
+  "display": "standalone",
+  "background_color": "#f6f3e9",
+  "theme_color": "#747d57",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "/lab/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
