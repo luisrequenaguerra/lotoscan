@@ -8,7 +8,7 @@ from unittest.mock import patch
 from planificador_sondeo_v2 import FIXED, TZ, migrate, plan, record_attempt
 from pendientes_sondeo_v2 import load, save
 
-START = dt.datetime(2026, 12, 1, 20, 7, tzinfo=TZ)
+START = dt.datetime(2026, 12, 1, 22, 7, tzinfo=TZ)
 OLD = ("BONO", "2026-11-30")
 UNKNOWN = ("LAQU", "2026-11-29")
 DONE = ("BONO", "2026-11-29")

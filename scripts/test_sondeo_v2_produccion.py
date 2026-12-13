@@ -18,7 +18,7 @@ ROOT=Path(__file__).resolve().parents[1]
 # historical date that may already have been published on main.
 LATEST=max(read(ROOT/INTERFACE)["games"]["BONO"])
 DAY=(dt.date.fromisoformat(LATEST)+dt.timedelta(days=1)).isoformat()
-NOW=dt.datetime.combine(dt.date.fromisoformat(DAY),dt.time(20,7),TZ)
+NOW=dt.datetime.combine(dt.date.fromisoformat(DAY),dt.time(22,7),TZ)
 
 class Response:
     status=200

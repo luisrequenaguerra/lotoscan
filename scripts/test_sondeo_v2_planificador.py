@@ -10,7 +10,7 @@ from pendientes_sondeo_v2 import save, load, merge_legacy, decode
 from preparar_calendario_inicial import seed
 
 ROOT=Path(__file__).resolve().parents[1]
-NOW=dt.datetime(2026,12,1,20,7,tzinfo=TZ)
+NOW=dt.datetime(2026,12,1,22,7,tzinfo=TZ)
 
 class Planner(unittest.TestCase):
     def setUp(self):
