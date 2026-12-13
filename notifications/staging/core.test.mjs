@@ -1,0 +1,23 @@
+import {createStagingWorker} from './core.mjs';
+async function runStagingTests(createStagingWorker){
+ const secret='a'.repeat(64), now=1800000000;
+ const request={method:'POST',path:'/internal/smoke',authorization:'Bearer '+secret,hasBody:false,hasQuery:false};
+ let count=0;
+ const makeDb=(mode='ok')=>({
+  calls:0,batches:0,statements:[],
+  prepare(sql){this.calls++;return {first:async()=>mode==='guard'?null:{environment:'lotoscan-notifications-staging-v1'},bind:(...params)=>({sql,params})}},
+  async batch(statements){this.batches++;this.statements=statements;if(mode==='throw')throw Error('private internal error');const r=statements.map(()=>({success:true,results:[]}));r[9].results=[{notices:mode==='duplicate'?2:1,pending:0,routes:0,head:'closed',other_pending:1}];r[11].results=[{remaining:mode==='cleanup'?1:0}];return r}
+ });
+ function setup(mode){const db=makeDb(mode);let n=0;const worker=createStagingWorker({randomId:()=>String(++n).padStart(32,'0'),nowSeconds:()=>now});return {db,worker,env:{LOTOSCAN_ENV:'notifications-staging-v1',STAGING_SECRET:secret,NOTIFICATIONS_DB:db}}}
+ const check=(ok)=>{if(!ok)throw Error('Assertion '+(count+1));count++};
+ let a=setup();let out=await a.worker.handle(request,a.env);
+ check(out.status===200);check(Object.values(out.body.checks).every(Boolean));check(a.db.batches===1&&a.db.statements.length===12);check(a.db.statements[10].sql.startsWith('DELETE FROM installations'));
+ for(const [req,envOverride,expected] of [
+ [request,{LOTOSCAN_ENV:'production'},503],[request,{STAGING_SECRET:''},503],[request,{NOTIFICATIONS_DB:null},503],
+ [{...request,authorization:'Bearer '+'b'.repeat(64)},{},401],[{...request,authorization:null},{},401],
+ [{...request,method:'GET'},{},404],[{...request,path:'/register'},{},404],[{...request,hasQuery:true},{},404],[{...request,hasBody:true},{},404]
+ ]){a=setup();out=await a.worker.handle(req,{...a.env,...envOverride});check(out.status===expected);check(a.db.calls===0)}
+ for(const mode of ['guard','throw','duplicate','cleanup']){a=setup(mode);out=await a.worker.handle(request,a.env);check(out.status===500);check(!JSON.stringify(out).includes('private internal error'));if(mode==='guard')check(a.db.batches===0)}
+ return count;
+}
+console.log('Staging assertions passed: '+await runStagingTests(createStagingWorker));
