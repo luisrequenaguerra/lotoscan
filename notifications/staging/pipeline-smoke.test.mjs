@@ -10,7 +10,7 @@ const db=new DatabaseSync(':memory:');
 db.exec('PRAGMA foreign_keys=ON');
 for(const p of ['0001_storage.sql','0002_revision.sql','0003_guard.sql','0004_lab_trial.sql','0005_deliveries.sql'])db.exec(readFileSync(new URL('migrations/'+p,import.meta.url),'utf8'));
 const adapter={prepare(sql){
- return {first:async()=>db.prepare(sql).get()??null,bind:(...args)=>({sql,args,first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({success:true,results:db.prepare(sql).all(...args)}),run:async()=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}})})};
+ return {first:async()=>db.prepare(sql).get()??null,bind:(...args)=>({sql,args,first:async()=>db.prepare(sql).get(...args)??null,all:async()=>{const before=db.prepare('SELECT total_changes() n').get().n;const results=db.prepare(sql).all(...args);return {success:true,results,meta:{changes:db.prepare('SELECT total_changes() n').get().n-before}}},run:async()=>{const before=db.prepare('SELECT total_changes() n').get().n;db.prepare(sql).run(...args);return {success:true,meta:{changes:db.prepare('SELECT total_changes() n').get().n-before}}}})};
 },async batch(stmts){db.exec('BEGIN');try{const results=stmts.map(s=>({success:true,meta:{changes:Number(db.prepare(s.sql).run(...s.args).changes)}}));db.exec('COMMIT');return results}catch(e){db.exec('ROLLBACK');throw e}}};
 const now=1800000000;
 db.prepare("INSERT INTO installations VALUES ('unrelated',?,'web','synthetic',?)").run('0'.repeat(64),now+900);

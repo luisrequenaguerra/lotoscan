@@ -15,12 +15,14 @@ const enc=new TextEncoder();
 const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');
 const deps={wallet,...prize,...service,policy};
 function createPipelineSmoke(webcrypto,nowSeconds){
- return async function pipelineSmoke(db){
+ return async function pipelineSmoke(db,report=()=>{}){
+  report('guard');
   const guard=await db.prepare("SELECT environment FROM notification_test_guard WHERE id=1").first();
   if(guard?.environment!=='lotoscan-notifications-staging-v1')throw Error('missing staging guard');
   const now=nowSeconds();if(!Number.isSafeInteger(now)||now<120)throw Error('clock');
   const id='smoke_'+hex(webcrypto.getRandomValues(new Uint8Array(16)));
   const deliveryId='smoke_'+hex(webcrypto.getRandomValues(new Uint8Array(16)));
+  report('publication');
   const bytes=enc.encode(JSON.stringify(historicalFixture));
   const publicationKey=webcrypto.getRandomValues(new Uint8Array(32));
   const ops=await publicationCrypto(webcrypto,publicationKey);
@@ -37,6 +39,7 @@ function createPipelineSmoke(webcrypto,nowSeconds){
   let rejectsTamper=false;
   try{await gate.accept({...event,issuedAt:now-1},signature)}catch{rejectsTamper=true}
   const published=await gate.accept(event,signature);
+  report('engine');
   const engine=prize.createPrizeEngine(published.snapshot),svc=service.createWalletService(wallet,engine);
   const project=projection.createProjection(engine),routes=routing.createRouting(engine);
   const checker=s=>batch.createBatchChecker(deps,s);
@@ -64,20 +67,24 @@ function createPipelineSmoke(webcrypto,nowSeconds){
   }
   let inserted=false,checks={};
   try{
+   report('fixture_write');
    const result=await db.batch(writes);
    inserted=Array.isArray(result)&&result.length===writes.length&&result.every(x=>x.success===true);
    if(!inserted)throw Error('fixture write failed');
    const expected=checker(published.snapshot).check(records);
    const scoped=createReconciliationStore(db,id);
    const rec=createReconciler({store:scoped,openReceipt:cipher.open,makeChecker:checker,nowSeconds:()=>now});
+   report('reconcile');
    const incomplete=await rec.page({...published,snapshot:{games:{},national:{}}});
    const settled=await rec.page(published);
    const repeated=await rec.page(published);
+   report('grouping');
    const deliveries=createDeliveryStore(db);
    // Advance only the test clock; no cron, timer or actual 2-minute wait.
    const tooEarly=await deliveries.claim(id,deliveryId,now);
    const group=await deliveries.claim(id,deliveryId,now+120);
    const verified=group?await deliveries.inspect(id,group.id,now+120):null;
+   report('verification');
    const pending=await q("SELECT count(*) AS n FROM pending_tickets WHERE installation_id=?",id).first();
    const notices=await q("SELECT count(*) AS n FROM notices WHERE installation_id=?",id).first();
    checks={
@@ -92,9 +99,10 @@ function createPipelineSmoke(webcrypto,nowSeconds){
   }finally{
    if(inserted){
     const removed=await q("DELETE FROM installations WHERE id=?",id).run();
-    if(removed.success!==true||removed.meta?.changes!==1)throw Error('cleanup failed');
+    if(removed.success!==true){report('cleanup');throw Error('cleanup failed');}
    }
   }
+  report('cleanup');
   const remaining=await q("SELECT (SELECT count(*) FROM installations WHERE id=?)+(SELECT count(*) FROM pending_tickets WHERE installation_id=?)+(SELECT count(*) FROM notices WHERE installation_id=?)+(SELECT count(*) FROM ticket_heads WHERE installation_id=?)+(SELECT count(*) FROM draw_routes WHERE installation_id=?)+(SELECT count(*) FROM notification_deliveries WHERE installation_id=?) AS n",id,id,id,id,id,id).first();
   checks.cleanup=remaining?.n===0;
   return {ok:Object.values(checks).every(Boolean),checks};

@@ -5,7 +5,7 @@ import {createDeliveryStore} from './delivery-store.mjs';
 const db=new DatabaseSync(':memory:');
 db.exec('PRAGMA foreign_keys=ON');
 for(const p of ['0001_storage.sql','0002_revision.sql','0003_guard.sql','0004_lab_trial.sql','0005_deliveries.sql'])db.exec(readFileSync(new URL('migrations/'+p,import.meta.url),'utf8'));
-const adapter={prepare(sql){return {bind:(...args)=>({first:async()=>db.prepare(sql).get(...args)??null,run:async()=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}})})}}};
+const adapter={prepare(sql){return {bind:(...args)=>({first:async()=>db.prepare(sql).get(...args)??null,all:async()=>{const before=db.prepare('SELECT total_changes() n').get().n;const results=db.prepare(sql).all(...args);return {success:true,results,meta:{changes:db.prepare('SELECT total_changes() n').get().n-before}}}})}}};
 const store=createDeliveryStore(adapter);
 const now=1800000000;
 for(const id of ['a','b','c'])db.prepare("INSERT INTO installations VALUES (?,?,'web','synthetic',?)").run(id,'0'.repeat(64),now+3600);

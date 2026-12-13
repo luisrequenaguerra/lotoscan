@@ -13,7 +13,7 @@ async function runTests(createReconciler,createReconciliationStore){
  const c=await rec.page(pub);check(c.stats.queued===0);check(c.stats.examined===4);
  for(const p of [{...pub,keys:[]},{...pub,keys:['bad']},{...pub,keys:[pub.keys[0],pub.keys[0]]}]){let rejected=false;try{await rec.page(p)}catch{rejected=true}check(rejected)}
  let rejected=false;try{await rec.page(pub,{installation_id:'a',ticket_id:'b',revision:0})}catch{rejected=true}check(rejected);
- const calls=[];const db={prepare:sql=>({bind:(...args)=>{calls.push({sql,args});return {all:async()=>({success:true,results:[]}),run:async()=>({success:true,meta:{changes:1}})}}})};
+ const calls=[];const db={prepare:sql=>({bind:(...args)=>{calls.push({sql,args});return {all:async()=>({success:true,results:sql.includes('RETURNING')?[{ticket_id:args[3]}]:[],meta:{changes:4}})}}})};
  const s=createReconciliationStore(db);await s.candidates(pub.keys,null,1000,26);check(calls[0].args.join(',')==='BONO:date:2026-12-12,1000,1000,26');
  await s.candidates(pub.keys,{installation_id:'test',ticket_id:'024',revision:1},1000,26);check(calls[1].args.join(',')==='BONO:date:2026-12-12,test,024,1,1000,1000,26');
  check(await s.queue(r(1,'won'),1000,87400));check(calls[2].args.join(',')==='1000,87400,test,001,1,won,1000,1000');

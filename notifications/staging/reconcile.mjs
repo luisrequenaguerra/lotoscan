@@ -45,9 +45,9 @@ function createReconciliationStore(db, installationId=null){
    if(installationId!==null&&row.installation_id!==installationId)throw Error('out of scope');
    // The existing triggers atomically consume pending ciphertext and routes.
    // Recheck head, revision, expiration and ciphertext after asynchronous checking.
-   const sql="INSERT INTO notices(installation_id,ticket_id,revision,ready_at,expires_at) SELECT p.installation_id,p.ticket_id,p.revision,?,? FROM pending_tickets p JOIN installations i ON i.id=p.installation_id JOIN ticket_heads h ON h.installation_id=p.installation_id AND h.ticket_id=p.ticket_id AND h.revision=p.revision WHERE p.installation_id=? AND p.ticket_id=? AND p.revision=? AND p.receipt_cipher=? AND p.expires_at>? AND i.expires_at>? AND h.state='pending' ON CONFLICT(installation_id,ticket_id,revision) DO NOTHING";
-   const r=await db.prepare(sql).bind(now,expires,row.installation_id,row.ticket_id,row.revision,row.receipt_cipher,now,now).run();
-   if(r.success!==true)throw Error('queue failed');return r.meta?.changes===1;
+   const sql="INSERT INTO notices(installation_id,ticket_id,revision,ready_at,expires_at) SELECT p.installation_id,p.ticket_id,p.revision,?,? FROM pending_tickets p JOIN installations i ON i.id=p.installation_id JOIN ticket_heads h ON h.installation_id=p.installation_id AND h.ticket_id=p.ticket_id AND h.revision=p.revision WHERE p.installation_id=? AND p.ticket_id=? AND p.revision=? AND p.receipt_cipher=? AND p.expires_at>? AND i.expires_at>? AND h.state='pending' ON CONFLICT(installation_id,ticket_id,revision) DO NOTHING RETURNING ticket_id";
+   const r=await db.prepare(sql).bind(now,expires,row.installation_id,row.ticket_id,row.revision,row.receipt_cipher,now,now).all();
+   if(r.success!==true||!Array.isArray(r.results)||r.results.length>1)throw Error('queue failed');return r.results.length===1&&r.results[0].ticket_id===row.ticket_id;
   }
  });
 }

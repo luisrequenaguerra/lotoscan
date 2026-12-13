@@ -53,6 +53,9 @@ async function runStagingTests(createStagingWorker){
  for(const bad of [{...pipeline,authorization:null},{...pipeline,method:'GET'},{...pipeline,hasBody:true},{...pipeline,hasQuery:true}])check((await pw.handle(bad,a.env)).status>=400);
  check(pipelineCalls===1);
  check((await a.worker.handle(pipeline,a.env)).status===404);
+ const diagnostic=createStagingWorker({randomId:()=>'',nowSeconds:()=>now,pipelineSmoke:async(db,report)=>{report('grouping');report('private details');throw Error('private data')}});
+ const failed=await diagnostic.handle(pipeline,a.env);
+ check(failed.status===500&&failed.body.phase==='grouping'&&!JSON.stringify(failed).includes('private'));
  return count;
 }
 console.log('Staging assertions passed: '+await runStagingTests(createStagingWorker));
