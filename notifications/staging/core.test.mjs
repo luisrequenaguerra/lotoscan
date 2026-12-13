@@ -33,6 +33,18 @@ async function runStagingTests(createStagingWorker){
  check(out.status===404);check(a.db.calls===0);
  a=setup();out=await a.worker.handle({...request,hasBody:()=>hasNonEmptyBody(null)},a.env);
  check(out.status===200);
+ // Registry smoke is only accessible after the same authenticated empty-POST gate.
+ let registryCalls=0;
+ const rw=createStagingWorker({randomId:()=>'',nowSeconds:()=>now,registrySmoke:async db=>{registryCalls++;return {ok:true,checks:{fixture:true}}}});
+ a=setup();
+ const route={...request,path:'/internal/registry-smoke'};
+ check((await rw.handle(route,a.env)).status===200);
+ check(registryCalls===1);
+ for(const bad of [{...route,authorization:null},{...route,method:'GET'},{...route,hasBody:true},{...route,hasQuery:true}]){
+  check((await rw.handle(bad,a.env)).status>=400);
+ }
+ check(registryCalls===1);
+ check((await a.worker.handle(route,a.env)).status===404);
  return count;
 }
 console.log('Staging assertions passed: '+await runStagingTests(createStagingWorker));
