@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {webcrypto as crypto} from 'node:crypto';
+import {makeRuntimeTrial} from './lab-runtime.mjs';
+import {createLabHttp,readJsonBounded} from './lab-http.mjs';
+import {hasNonEmptyBody} from './core.mjs';
+import {assets} from './lab-assets.mjs';
+const db=new DatabaseSync(':memory:');
+db.exec('PRAGMA foreign_keys=ON');
+for(const p of ['0001_storage.sql','0002_revision.sql','0003_guard.sql','0004_lab_trial.sql'])db.exec(readFileSync(new URL('migrations/'+p,import.meta.url),'utf8'));
+const adapter={prepare(sql){return {first:async()=>db.prepare(sql).get()??null,bind:(...args)=>({first:async()=>db.prepare(sql).get(...args)??null,run:async()=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}})})}}};
+const env={LOTOSCAN_ENV:'notifications-staging-v1',STAGING_SECRET:'a'.repeat(64),NOTIFICATIONS_DB:adapter};
+let sent=0;
+const fetcher=async(url,init)=>{sent++;assert.equal(url,'https://web.push.apple.com/synthetic-lab');assert.equal(init.redirect,'error');assert.equal(init.headers['Content-Encoding'],'aes128gcm');assert.match(init.headers.Authorization,/^vapid t=/);assert.ok(init.body.length>103);return {status:201}};
+const http=createLabHttp({makeTrial:e=>makeRuntimeTrial(e,crypto,fetcher),assets,emptyBody:hasNonEmptyBody});
+const origin='https://lotoscan-notifications-staging.luis-requena-guerra.workers.dev';
+async function request(path,{admin=false,data,method='POST',authorization}={}){
+ const r=new Request(origin+path,{method,headers:{...(admin?{Authorization:authorization??'Bearer '+env.STAGING_SECRET}:{Origin:origin}),...(data===undefined?{}:{'Content-Type':'application/json'})},...(data===undefined?{}:{body:JSON.stringify(data)})});
+ return http.handle({method:r.method,path,hasQuery:false,authorization:r.headers.get('authorization'),origin:r.headers.get('origin'),urlOrigin:origin,contentType:r.headers.get('content-type'),body:r.body,readJson:()=>readJsonBounded(r.body)},env);
+}
+assert.equal((await request('/lab/',{method:'GET'})).status,200);
+assert.equal((await request('/internal/lab-setup',{admin:true,authorization:'wrong'})).status,401);
+const a=await request('/internal/lab-setup',{admin:true});assert.equal(a.status,200,JSON.stringify(a));assert.match(a.body.invite,/^[a-f0-9]{32}$/);
+assert.equal((await request('/internal/lab-setup',{admin:true})).status,409);
+const cfg=await request('/lab/api/config',{data:{invite:a.body.invite}});assert.equal(cfg.status,200);assert.equal(Buffer.from(cfg.body.publicKey,'base64url').length,65);
+const pair=await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveBits']);
+const subscription={endpoint:'https://web.push.apple.com/synthetic-lab',expirationTime:null,keys:{p256dh:Buffer.from(await crypto.subtle.exportKey('raw',pair.publicKey)).toString('base64url'),auth:Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64url')}};
+assert.equal((await request('/lab/api/enroll',{data:{invite:a.body.invite,subscription}})).status,200);
+const row=db.prepare('SELECT * FROM push_lab_trial').get();assert.equal(row.invite_hash,'');assert.ok(row.private_cipher.startsWith('v1.lab1.'));assert.ok(row.subscription_cipher.startsWith('v1.lab1.'));assert.ok(!JSON.stringify(row).includes(subscription.endpoint));
+assert.equal((await request('/lab/api/config',{data:{invite:a.body.invite}})).status,403);
+assert.equal((await request('/lab/api/enroll',{data:{invite:a.body.invite,subscription}})).status,403);
+const results=await Promise.all([request('/internal/lab-send',{admin:true}),request('/internal/lab-send',{admin:true})]);assert.equal(results.filter(x=>x.body.ok).length,1,JSON.stringify(results));assert.equal(sent,1);
+const closed=db.prepare('SELECT * FROM push_lab_trial').get();assert.equal(closed.state,'finished');assert.equal(closed.private_cipher,'');assert.equal(closed.subscription_cipher,null);
+assert.equal((await request('/internal/lab-clear',{admin:true})).status,200);
+assert.equal(db.prepare('SELECT count(*) AS n FROM push_lab_trial').get().n,0);
+db.close();
+console.log('Lab integrated SQLite, Web Crypto and HTTP test passed; one mock push; no external network');
