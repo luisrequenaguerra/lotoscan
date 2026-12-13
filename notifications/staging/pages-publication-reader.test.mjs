@@ -38,6 +38,8 @@ async function runTests(createReader,encode,decode){
   f=fixture(opts);await rejects(()=>f.reader.readPublishedArtifact(release,path,3));
  }
  f=fixture();check(decode(await f.reader.readPublishedArtifact(release,'resultados/lnac/1234567890.json',100))==='abc');
+ f=fixture();check(decode(await f.reader.readPublishedArtifact(release,'resultados/lnac/extra82_2026-12-06.json',100))==='abc');
+ await rejects(()=>f.reader.readPublishedArtifact(release,'resultados/lnac/extra999_2026-12-06.json',100));
  return passed;
 }
 console.log('Pages publication reader: '+await runTests(createPagesPublicationReader,s=>new TextEncoder().encode(s),b=>new TextDecoder().decode(b))+' checks');

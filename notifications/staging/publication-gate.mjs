@@ -1,3 +1,4 @@
+import {nationalArtifactPath,nationalArtifactIdentity} from './national-publication-path.mjs';
 function createPublicationGate({verifySignature,hashBytes,decodeJson,readPublishedArtifact,publicationKeys,nowSeconds}){
  const codes=new Set(['BONO','LAPR','EMIL','EDMS','ELGR','LAQU','QGOL','LOTU','QUPL','LNAC']);
  const hex=(x,n)=>typeof x==='string'&&x.length===n&&/^[a-f0-9]+$/.test(x);
@@ -34,10 +35,11 @@ function createPublicationGate({verifySignature,hashBytes,decodeJson,readPublish
   let snapshot;
   if(e.code==='LNAC'){
    const manifest=await checkedArtifact(e.release,'resultados/lnac/manifest.json',e.digest,262144);
-   const path='resultados/lnac/'+e.drawId+'.json';
-   if(!Array.isArray(manifest.draws)||manifest.draws.filter(d=>d?.date===e.date).length!==1||!manifest.draws.some(d=>d?.date===e.date&&d.file==='./'+path))throw Error('national draw not published');
+   const entries=Array.isArray(manifest.draws)?manifest.draws.filter(d=>d?.date===e.date):[];
+   if(entries.length!==1)throw Error('national draw not published');
+   const path=nationalArtifactPath(entries[0],e.date,e.drawId);
    const row=await checkedArtifact(e.release,path,e.supplementDigest,262144);
-   if(row.drawIdSorteo!==e.drawId||typeof row.fechaSorteo!=='string'||row.fechaSorteo.slice(0,10)!==e.date||![88,102,82,101,105,108,112,113,114].includes(row.modelDraw)||!object(row.primerPremio))throw Error('national identity mismatch');
+   if(!nationalArtifactIdentity(row,path,e.date,e.drawId))throw Error('national identity mismatch');
    snapshot={games:{},national:{[e.date]:row}};
   }else{
    const data=await checkedArtifact(e.release,'resultados/selae-interfaz.json',e.digest,4194304);

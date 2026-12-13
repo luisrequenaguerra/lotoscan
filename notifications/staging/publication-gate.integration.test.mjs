@@ -35,6 +35,15 @@ const n=cryptoOps.decodeJson(manifest).draws[0],file=n.file.slice(2),bytes=read(
 const e={...base,code:'LNAC',date:n.date,drawId:draw.drawIdSorteo,digest:await cryptoOps.hashBytes(manifest),supplementDigest:await cryptoOps.hashBytes(bytes)};
 const sig=await sign(gate.signedText(e));
 assert.equal((await gate.accept(e,sig)).snapshot.national[n.date].drawIdSorteo,e.drawId);
+let extras=0;
+for(const item of cryptoOps.decodeJson(manifest).draws.filter(x=>x.file.includes('/extra'))){
+ const bytes=read(item.file.slice(2)),draw=cryptoOps.decodeJson(bytes);
+ const extra={...base,code:'LNAC',date:item.date,drawId:draw.drawIdSorteo,digest:await cryptoOps.hashBytes(manifest),supplementDigest:await cryptoOps.hashBytes(bytes)};
+ assert.equal((await gate.accept(extra,await sign(gate.signedText(extra)))).snapshot.national[item.date].modelDraw,draw.modelDraw);
+ extras++;
+}
+assert.ok(extras>0);
+console.log('National extraordinary manifests verified: '+extras);
 published=false;await assert.rejects(gate.accept(e,sig));published=true;
 tamper=true;await assert.rejects(gate.accept(e,sig));tamper=false;
 const before=reads;await assert.rejects(gate.accept(e,'0'.repeat(64)));assert.equal(reads,before);
