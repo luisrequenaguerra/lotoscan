@@ -8,11 +8,11 @@ import {hasNonEmptyBody} from './core.mjs';
 import {assets} from './lab-assets.mjs';
 const db=new DatabaseSync(':memory:');
 db.exec('PRAGMA foreign_keys=ON');
-for(const p of ['0001_storage.sql','0002_revision.sql','0003_guard.sql','0004_lab_trial.sql'])db.exec(readFileSync(new URL('migrations/'+p,import.meta.url),'utf8'));
-const adapter={prepare(sql){return {first:async()=>db.prepare(sql).get()??null,bind:(...args)=>({first:async()=>db.prepare(sql).get(...args)??null,run:async()=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}})})}}};
+for(const p of ['0001_storage.sql','0002_revision.sql','0003_guard.sql','0004_lab_trial.sql','0005_deliveries.sql'])db.exec(readFileSync(new URL('migrations/'+p,import.meta.url),'utf8'));
+const adapter={prepare(sql){return {first:async()=>db.prepare(sql).get()??null,bind:(...args)=>({sql,args,first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({success:true,results:db.prepare(sql).all(...args)}),run:async()=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}})})}},async batch(stmts){db.exec('BEGIN');try{const r=stmts.map(s=>({success:true,meta:{changes:Number(db.prepare(s.sql).run(...s.args).changes)}}));db.exec('COMMIT');return r}catch(e){db.exec('ROLLBACK');throw e}}};
 const env={LOTOSCAN_ENV:'notifications-staging-v1',STAGING_SECRET:'a'.repeat(64),NOTIFICATIONS_DB:adapter};
-let sent=0;
-const fetcher=async(url,init)=>{sent++;assert.equal(url,'https://web.push.apple.com/synthetic-lab');assert.equal(init.redirect,'manual');assert.equal(init.headers['Content-Encoding'],'aes128gcm');assert.match(init.headers.Authorization,/^vapid t=/);assert.ok(init.body.length>103);return {status:201}};
+let sent=0,lastBody;
+const fetcher=async(url,init)=>{sent++;lastBody=init.body;assert.equal(url,'https://web.push.apple.com/synthetic-lab');assert.equal(init.redirect,'manual');assert.equal(init.headers['Content-Encoding'],'aes128gcm');assert.match(init.headers.Authorization,/^vapid t=/);assert.ok(init.body.length>103);return {status:201}};
 const http=createLabHttp({makeTrial:e=>makeRuntimeTrial(e,crypto,fetcher),assets,emptyBody:hasNonEmptyBody});
 const origin='https://lotoscan-notifications-staging.luis-requena-guerra.workers.dev';
 async function request(path,{admin=false,data,method='POST',authorization}={}){
@@ -34,5 +34,20 @@ const results=await Promise.all([request('/internal/lab-send',{admin:true}),requ
 const closed=db.prepare('SELECT * FROM push_lab_trial').get();assert.equal(closed.state,'finished');assert.equal(closed.private_cipher,'');assert.equal(closed.subscription_cipher,null);
 assert.equal((await request('/internal/lab-clear',{admin:true})).status,200);
 assert.equal(db.prepare('SELECT count(*) AS n FROM push_lab_trial').get().n,0);
+const g=await request('/internal/lab-setup',{admin:true});assert.equal(g.status,200);
+assert.equal((await request('/lab/api/enroll',{data:{invite:g.body.invite,subscription}})).status,200);
+const grouped=await Promise.all([request('/internal/lab-send-grouped',{admin:true}),request('/internal/lab-send-grouped',{admin:true})]);
+assert.equal(grouped.filter(x=>x.body.ok).length,1,JSON.stringify(grouped));assert.equal(grouped.find(x=>x.body.ok).body.groupedCount,2);assert.equal(sent,2);
+// Decrypt the actual outgoing encrypted payload with the synthetic device key.
+const salt=lastBody.slice(0,16),sender=lastBody.slice(21,86),peer=await crypto.subtle.importKey('raw',sender,{name:'ECDH',namedCurve:'P-256'},false,[]);
+const secret=new Uint8Array(await crypto.subtle.deriveBits({name:'ECDH',public:peer},pair.privateKey,256));
+const enc=new TextEncoder(),concat=(...p)=>new Uint8Array(Buffer.concat(p));
+const hk=async(ikm,salt,info,n)=>new Uint8Array(await crypto.subtle.deriveBits({name:'HKDF',hash:'SHA-256',salt,info},await crypto.subtle.importKey('raw',ikm,'HKDF',false,['deriveBits']),n*8));
+const ikm=await hk(secret,Buffer.from(subscription.keys.auth,'base64url'),concat(enc.encode('WebPush: info\0'),Buffer.from(subscription.keys.p256dh,'base64url'),sender),32);
+const cek=await hk(ikm,salt,enc.encode('Content-Encoding: aes128gcm\0'),16),iv=await hk(ikm,salt,enc.encode('Content-Encoding: nonce\0'),12);
+const plaintext=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv},await crypto.subtle.importKey('raw',cek,'AES-GCM',false,['decrypt']),lastBody.slice(86)));
+assert.equal(plaintext.at(-1),2);assert.deepEqual(JSON.parse(new TextDecoder().decode(plaintext.slice(0,-1))),{type:'lotoscan-grouped-test',count:2});
+for(const t of ['installations','pending_tickets','draw_routes','notices','ticket_heads','notification_deliveries'])assert.equal(db.prepare('SELECT count(*) n FROM '+t).get().n,0);
+assert.equal((await request('/internal/lab-clear',{admin:true})).status,200);
 db.close();
-console.log('Lab integrated SQLite, Web Crypto and HTTP test passed; one mock push; no external network');
+console.log('Lab integrated SQLite, Web Crypto and HTTP test passed; two mock pushes including decrypted grouped payload; no external network');

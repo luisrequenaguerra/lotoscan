@@ -56,12 +56,13 @@ function classifyPush(status){
  return 'permanent';
 }
 // Only intended for one explicitly authorized test device. No retry or public route.
-async function sendTestPush({webcrypto,validateSubscription,vapid,fetcher,nowSeconds},subscription){
+async function sendTestPush({webcrypto,validateSubscription,vapid,fetcher,nowSeconds},subscription,count=null){
+ if(count!==null&&count!==2)throw Error('invalid grouped lab count');
  const sub=await validateSubscription(subscription),now=nowSeconds();
  if(!Number.isSafeInteger(now)||now<0||sub.expirationTime!==null&&sub.expirationTime<=now*1000)throw Error('expired subscription');
  const url=new URL(sub.endpoint);
  if(url.protocol!=='https:'||url.port||url.username||url.password||url.hash||!url.hostname.endsWith('.push.apple.com'))throw Error('unsupported transport');
- const body=await encryptPush(webcrypto,sub,enc.encode(JSON.stringify({type:'lotoscan-test',title:'LotoScan · Prueba',body:'La notificación de prueba funciona.'})));
+ const body=await encryptPush(webcrypto,sub,enc.encode(JSON.stringify(count===null?{type:'lotoscan-test',title:'LotoScan · Prueba',body:'La notificación de prueba funciona.'}:{type:'lotoscan-grouped-test',count})));
  const authorization=await vapid.authorization(sub.endpoint,now);
  try{
   // Workers compatibility dates before 2026-12-22 can reject redirect:'error'

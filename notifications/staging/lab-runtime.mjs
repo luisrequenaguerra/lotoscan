@@ -2,6 +2,7 @@ import cryptoModule from '../crypto.js';
 import {createSubscriptionValidator} from './registry.mjs';
 import {createLabStore,createTrial} from './lab-trial.mjs';
 import {createVapid,sendTestPush} from './web-push.mjs';
+import {createPipelineSmoke} from './pipeline-smoke.mjs';
 const enc=new TextEncoder();
 const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');
 const b64=b=>btoa(String.fromCharCode(...b)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
@@ -22,6 +23,6 @@ async function makeRuntimeTrial(env,webcrypto=crypto,fetcher=(url,init)=>globalT
  return createTrial({store:createLabStore(env.NOTIFICATIONS_DB),nowSeconds,randomHex:n=>hex(webcrypto.getRandomValues(new Uint8Array(n))),
  digest:async s=>hex(new Uint8Array(await webcrypto.subtle.digest('SHA-256',enc.encode('lotoscan-lab-invite:'+s)))),
  makeKeys:async()=>{const pair=await webcrypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);return {privateJwk:await webcrypto.subtle.exportKey('jwk',pair.privateKey),publicKey:b64(new Uint8Array(await webcrypto.subtle.exportKey('raw',pair.publicKey)))}},
- cipher,validateSubscription:validator.validate,send:async(jwk,sub)=>sendTestPush({webcrypto,validateSubscription:validator.validate,vapid:await createVapid(webcrypto,jwk,subject),fetcher,nowSeconds},sub)});
+ cipher,validateSubscription:validator.validate,prepareGrouped:()=>createPipelineSmoke(webcrypto,nowSeconds)(env.NOTIFICATIONS_DB),send:async(jwk,sub,count)=>sendTestPush({webcrypto,validateSubscription:validator.validate,vapid:await createVapid(webcrypto,jwk,subject),fetcher,nowSeconds},sub,count)});
 }
 export {makeRuntimeTrial};

@@ -10,7 +10,7 @@ function createLabStore(db){
   clear:()=>change("DELETE FROM push_lab_trial WHERE slot=1")
  };
 }
-function createTrial({store,nowSeconds,randomHex,digest,makeKeys,cipher,validateSubscription,send}){
+function createTrial({store,nowSeconds,randomHex,digest,makeKeys,cipher,validateSubscription,send,prepareGrouped}){
  const result=(status,body)=>({status,body});
  const same=(a,b)=>{if(typeof a!=='string'||typeof b!=='string'||a.length!==64||b.length!==64)return false;let d=0;for(let i=0;i<64;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0};
  const validInvite=x=>typeof x==='string'&&/^[a-f0-9]{32}$/.test(x);
@@ -44,21 +44,31 @@ function createTrial({store,nowSeconds,randomHex,digest,makeKeys,cipher,validate
   const ok=await store.enroll(r.id,r.invite_hash,sealed,now());
   return ok?result(200,{ok:true}):result(409,{ok:false,error:'invitation_used'});
  }
- async function deliver(){
+ async function deliver(grouped=false){
+  if(grouped&&typeof prepareGrouped!=='function')return result(503,{ok:false,error:'grouped_unavailable'});
   const t=now(),r=await store.get();
   if(!r||r.state!=='enrolled'||r.expires_at<=t)return result(409,{ok:false,error:'no_enrolled_trial'});
   // Claim once BEFORE any network call. No automatic retry after uncertain outcome.
   if(!await store.claim(r.id,t))return result(409,{ok:false,error:'already_claimed'});
-  let delivery={outcome:'configuration',status:null};
+  let delivery={outcome:'configuration',status:null},count=null;
   try{
    const privateJwk=await cipher.open(r.private_cipher,ctx(r.id,'endpoint'));
    const sub=await cipher.open(r.subscription_cipher,{installationId:r.id,ticketId:'lab-subscription',revision:1,purpose:'receipt'});
-   delivery=await send(privateJwk,sub);
+   if(grouped){
+    const checked=await prepareGrouped();
+    if(checked?.ok!==true||checked.groupedCount!==2)throw Error('grouped fixture rejected');
+    count=checked.groupedCount;
+   }
+   if(now()>=r.expires_at)throw Error('trial expired');
+   // A concurrent administrator clear invalidates the claimed slot.
+   const active=await store.get();
+   if(active?.id!==r.id||active.state!=='claimed')throw Error('trial revoked');
+   delivery=await send(privateJwk,sub,count);
   }catch{}
   await store.finish(r.id);
-  return result(200,{ok:delivery.outcome==='accepted',outcome:delivery.outcome,providerStatus:delivery.status});
+  return result(200,{ok:delivery.outcome==='accepted',outcome:delivery.outcome,providerStatus:delivery.status,...(grouped?{groupedCount:count}: {})});
  }
  async function clear(){await store.clear();return result(200,{ok:true})}
- return Object.freeze({setup,config,enroll,deliver,clear});
+ return Object.freeze({setup,config,enroll,deliver,deliverGrouped:()=>deliver(true),clear});
 }
 export {createLabStore,createTrial};

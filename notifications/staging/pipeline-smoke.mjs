@@ -65,7 +65,7 @@ function createPipelineSmoke(webcrypto,nowSeconds){
    const sealed=await cipher.seal(p,{installationId:id,ticketId:item.id,revision:1,purpose:'receipt'});
    writes.push(q("INSERT INTO ticket_heads VALUES (?,?,1,'pending')",id,item.id),q("INSERT INTO pending_tickets VALUES (?,?,1,?,?)",id,item.id,sealed,now+900),q("INSERT INTO draw_routes VALUES (?,?,?,1)",keys[0],id,item.id));
   }
-  let inserted=false,checks={};
+  let inserted=false,checks={},groupedCount=0;
   try{
    report('fixture_write');
    const result=await db.batch(writes);
@@ -84,6 +84,7 @@ function createPipelineSmoke(webcrypto,nowSeconds){
    const tooEarly=await deliveries.claim(id,deliveryId,now);
    const group=await deliveries.claim(id,deliveryId,now+120);
    const verified=group?await deliveries.inspect(id,group.id,now+120):null;
+   groupedCount=verified?.count??0;
    report('verification');
    const pending=await q("SELECT count(*) AS n FROM pending_tickets WHERE installation_id=?",id).first();
    const notices=await q("SELECT count(*) AS n FROM notices WHERE installation_id=?",id).first();
@@ -105,7 +106,8 @@ function createPipelineSmoke(webcrypto,nowSeconds){
   report('cleanup');
   const remaining=await q("SELECT (SELECT count(*) FROM installations WHERE id=?)+(SELECT count(*) FROM pending_tickets WHERE installation_id=?)+(SELECT count(*) FROM notices WHERE installation_id=?)+(SELECT count(*) FROM ticket_heads WHERE installation_id=?)+(SELECT count(*) FROM draw_routes WHERE installation_id=?)+(SELECT count(*) FROM notification_deliveries WHERE installation_id=?) AS n",id,id,id,id,id,id).first();
   checks.cleanup=remaining?.n===0;
-  return {ok:Object.values(checks).every(Boolean),checks};
+  const ok=Object.values(checks).every(Boolean);
+  return {ok,checks,groupedCount:ok?groupedCount:0};
  };
 }
 export {createPipelineSmoke};

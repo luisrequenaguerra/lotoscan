@@ -1,5 +1,5 @@
 function createLabHttp({makeTrial,assets,emptyBody}){
- const adminPaths={'/internal/lab-setup':'setup','/internal/lab-send':'deliver','/internal/lab-clear':'clear'};
+ const adminPaths={'/internal/lab-setup':'setup','/internal/lab-send':'deliver','/internal/lab-send-grouped':'deliverGrouped','/internal/lab-clear':'clear'};
  const clientPaths={'/lab/api/config':'config','/lab/api/enroll':'enroll'};
  const secretOk=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
  function auth(header,secret){if(!secretOk(secret)||typeof header!=='string'||!header.startsWith('Bearer ')||!secretOk(header.slice(7)))return false;let d=0;for(let i=0;i<64;i++)d|=secret.charCodeAt(i)^header.charCodeAt(i+7);return d===0}

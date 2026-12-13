@@ -8,10 +8,15 @@ async function runReceiverTests(installLabReceiver){
  installLabReceiver(self);
  const assert=x=>{if(!x)throw Error('Receiver assertion failed')};let n=0;
  const check=x=>{assert(x);n++};
- check(Object.keys(handlers).sort().join(',')==='notificationclick,push');
+ check(Object.keys(handlers).sort().join(',')==='activate,install,message,notificationclick,push');
  const event={waitUntil:p=>{waiting=p},data:{json(){throw Error('untrusted payload must be ignored')}}};
  handlers.push(event);await waiting;
  check(shown.length===1);check(shown[0][0]==='LotoScan · Prueba');check(shown[0][1].body==='La notificación de prueba funciona.');
+ handlers.push({...event,data:{json:()=>({type:'lotoscan-grouped-test',count:2})}});await waiting;
+ check(shown[1][1].body==='Tienes 2 boletos de prueba comprobados. Abre LotoScan Lab.');
+ handlers.push({...event,data:{json:()=>({type:'lotoscan-grouped-test',count:2,body:'private'})}});await waiting;
+ check(shown[2][1].body==='La notificación de prueba funciona.');
+ let version;handlers.message({data:'lab-version',ports:[{postMessage:v=>{version=v}}]});check(version==='grouped-v1');
  const click={waitUntil:p=>{waiting=p},notification:{close:()=>closed++,data:{url:'https://evil.example.invalid'}}};
  windows=[{url:origin+'/other',focus:async()=>{throw Error('not a lab window')}}];
  handlers.notificationclick(click);await waiting;

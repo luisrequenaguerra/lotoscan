@@ -7,7 +7,7 @@ async function trialTests(createTrial){
  const boxes=new Map();
  const cipher={seal:async(v,ctx)=>{const k='cipher'+(++seq);boxes.set(k,{v,ctx:JSON.stringify(ctx)});return k},open:async(k,ctx)=>{const o=boxes.get(k);if(o.ctx!==JSON.stringify(ctx))throw Error();return o.v}};
  const sub={endpoint:'https://web.push.apple.com/test',expirationTime:null,keys:{}};
- const trial=createTrial({store,nowSeconds:()=>now,randomHex:n=>String(++seq).padStart(n*2,'0'),digest:async x=>x+x,makeKeys:async()=>({privateJwk:{d:'private'},publicKey:'public'}),cipher,validateSubscription:async s=>{if(s!==sub)throw Error();return s},send:async(k,s)=>{check(k.d==='private'&&s===sub);sends++;return {outcome:'accepted',status:201}}});
+ const trial=createTrial({store,nowSeconds:()=>now,randomHex:n=>String(++seq).padStart(n*2,'0'),digest:async x=>x+x,makeKeys:async()=>({privateJwk:{d:'private'},publicKey:'public'}),cipher,validateSubscription:async s=>{if(s!==sub)throw Error();return s},prepareGrouped:async()=>({ok:true,groupedCount:2}),send:async(k,s,count)=>{check(k.d==='private'&&s===sub);sends++;return {outcome:'accepted',status:201}}});
  check((await trial.deliver()).status===409);
  const a=await trial.setup();check(a.status===200);check(a.body.expiresAt===2800);check(!JSON.stringify(row).includes('"d":"private"'));check((await trial.setup()).status===409);
  check((await trial.config('bad')).status===403);check((await trial.config(a.body.invite)).body.publicKey==='public');
@@ -17,6 +17,9 @@ async function trialTests(createTrial){
  const deliveries=await Promise.all([trial.deliver(),trial.deliver()]);
  check(deliveries.filter(x=>x.body.ok).length===1);check(sends===1);check(row.private_cipher===''&&row.subscription_cipher===null);check((await trial.deliver()).status===409);
  check((await trial.clear()).body.ok);check(row===null);
+ const grouped=await trial.setup();check((await trial.enroll(grouped.body.invite,sub)).status===200);
+ const g=await Promise.all([trial.deliverGrouped(),trial.deliverGrouped()]);check(g.filter(x=>x.body.ok).length===1);check(g.find(x=>x.body.ok).body.groupedCount===2);check(sends===2);
+ await trial.clear();
  const b=await trial.setup();now=2801;check((await trial.config(b.body.invite)).status===403);check((await trial.enroll(b.body.invite,sub)).status===403);check((await trial.setup()).status===200);
  return checks;
 }
