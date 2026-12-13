@@ -1,0 +1,23 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {webcrypto}=require('node:crypto');
+const {createInstallationAuth}=require('./installation-auth.js');
+(async()=>{
+ const auth=createInstallationAuth(webcrypto),a=await auth.issue(),b=await auth.issue();
+ const row={id:a.id,credential_hash:a.credentialHash,expires_at:1000};
+ assert.match(a.id,/^[a-f0-9]{32}$/);
+ assert.match(a.token,/^[a-f0-9]{64}$/);
+ assert.notEqual(a.id,b.id);
+ assert.notEqual(a.token,b.token);
+ assert.notEqual(a.token,a.credentialHash);
+ assert.equal(await auth.verify(row,a.id,a.token,999),true);
+ assert.equal(await auth.verify(row,b.id,a.token,999),false);
+ assert.equal(await auth.verify(row,a.id,b.token,999),false);
+ assert.equal(await auth.verify(row,a.id,a.token,1000),false);
+ assert.equal(await auth.verify(null,a.id,a.token,999),false);
+ assert.equal(await auth.verify(row,a.id,'invalid',999),false);
+ assert.equal(await auth.verify({...row,credential_hash:'0'.repeat(64)},a.id,a.token,999),false);
+ assert.equal(await auth.verify({...row,expires_at:NaN},a.id,a.token,999),false);
+ assert.equal(await auth.verify(row,a.id,a.token,-1),false);
+ console.log('14 installation authentication assertions passed');
+})().catch(e=>{console.error(e.message);process.exitCode=1;});
