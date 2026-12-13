@@ -68,3 +68,8 @@ jobs:
             git pull --rebase --autostash origin main
             git push origin HEAD:main
           fi
+      - name: Sincronizar V2 desde main confirmado
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+        continue-on-error: true
+        timeout-minutes: 2
+        run: python3 -B scripts/sincronizar_v2_desde_main.py

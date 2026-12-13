@@ -30,7 +30,10 @@ class GlobalControlTests(unittest.TestCase):
                 for job in doc['jobs'].values():
                     checkout=next(x for x in job['steps'] if x.get('uses','').startswith('actions/checkout@'))
                     self.assertIn('github.ref_name',checkout['with']['ref'])
-                    step=job['steps'][-1]
+                    # Snapshot publication can follow durable preservation.
+                    preserve=[s for s in job['steps'] if 'git add -- "$LOTOSCAN_HTTP_STATE"' in s.get('run','')]
+                    self.assertTrue(preserve)
+                    step=preserve[-1]
                     self.assertIn('always()',step['if'])
                     self.assertIn("refs/heads/main",step['if'])
                     self.assertIn('git push origin HEAD:main',step['run'])
@@ -41,7 +44,7 @@ class GlobalControlTests(unittest.TestCase):
             path=str(Path(temp)/'state.json')
             env={**os.environ,'LOTOSCAN_HTTP_STATE':path,'PYTHONPATH':str(ROOT/'scripts')}
             def run(source):
-                subprocess.run([sys.executable,'-c',source],env=env,check=True)
+                subprocess.run([sys.executable,'-B','-c',source],env=env,check=True)
             prefix="import os; from control_peticiones_selae import Control; p=os.environ['LOTOSCAN_HTTP_STATE']; "
             for status in (403,406,429):
                 Path(path).unlink(missing_ok=True)
