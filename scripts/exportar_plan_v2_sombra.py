@@ -7,13 +7,18 @@ from pathlib import Path
 from produccion_sondeo_v2 import load_plan_inputs, make_plan_from_inputs
 from planificador_sondeo_v2 import window
 from validar_orden_v2_cloudflare import intent
+from planificador_lnac_respaldo import budget_capacity
 
 STEP=300
 HORIZON=26*3600
 
 def observation(inputs,at):
     sports=window(at)=='closed'
-    p,_,_=make_plan_from_inputs(inputs,at,sports_only=sports)
+    # Do not advertise more intents than the committed rolling HTTP budget
+    # can support at this slot. A partially attempted batch must not consume
+    # Cloudflare's durable dedupe keys for work already known to be deferred.
+    _,capacity=budget_capacity(inputs[-1],at.timestamp())
+    p,_,_=make_plan_from_inputs(inputs,at,limit=capacity,sports_only=sports)
     targets=[{'game':g,'date':d,'key':intent(g,d,p['records'][(g,d)]['last_attempt'])}
              for g,d in p['targets']]
     return {'lane':'sports' if sports else 'general','targets':targets,
