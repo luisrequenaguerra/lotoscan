@@ -1616,11 +1616,13 @@
     },
     {
       "evidence": [
-        "daily_fallback"
+        "daily_fallback",
+        "observed_response"
       ],
-      "status": "temporary_error",
+      "status": "publication_pending",
       "last_attempt": "2026-12-13T22:45:53.341326+01:00",
       "http_attempts": 1,
+      "observed_id": "1331508077",
       "game": "QUPL",
       "date": "2026-12-13"
     }
