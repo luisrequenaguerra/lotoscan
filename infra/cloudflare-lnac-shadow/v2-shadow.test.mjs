@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {decideV2,readV2Synchronized,recurringOrder,pilotIntent} from "./dashboard-worker.mjs";
-const head="a".repeat(40),old="b".repeat(40),start=1800000000;
+const head="c".repeat(40),old="d".repeat(40),start=1800000000;
 const ids=Object.fromEntries(["code","history","interface","calendar","pending","legacy","http","data","app","results","control"].map((k,i)=>[k,(i+1).toString(16).repeat(40)]));
 const basis=Object.fromEntries(["code","history","interface","calendar","pending","legacy","http"].map(k=>[k,ids[k]]));
 const target={game:"BONO",date:"2026-12-13",key:"f".repeat(64)};
