@@ -1,0 +1,36 @@
+name: LNAC - validar respaldo de frecuencia reducida
+on:
+  push:
+    branches: ['optimizacion/lnac-respaldo-cuatro']
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Validar cambio mínimo y recuperación sin Cloudflare
+        run: |
+          python3 - <<'PY'
+          import subprocess,yaml
+          from pathlib import Path
+          path='.github/workflows/actualizar-lnac-extraordinarios.yml'
+          old=yaml.safe_load(subprocess.check_output(['git','show','HEAD^:'+path]))
+          new=yaml.safe_load(Path(path).read_text())
+          assert new[True]['schedule']==[{'cron':'17 3,9,15,21 * * *'}]
+          old[True]['schedule']=new[True]['schedule']
+          for step in old['jobs']['diagnostic']['steps']:
+              if step.get('name')=='Ejecutar ciclo selectivo sin publicación':
+                  step['run']=step['run'].replace('if test -n "$CF_SOURCE"; then args+=(--recuperar-ventana); fi','if test "$EVENT" = schedule || test -n "$CF_SOURCE"; then args+=(--recuperar-ventana); fi')
+          assert old==new
+          print('BACKUP_MINIMAL_DIFF_OK: 4 daily schedules and bounded recovery; all other guards unchanged')
+          PY
+          sudo unshare --net -- python3 -B scripts/test_ciclo_lnac_recuperacion.py
+          sudo unshare --net -- python3 -B scripts/test_planificador_lnac_respaldo.py
+          sudo unshare --net -- python3 -B scripts/test_validar_orden_lnac_cloudflare.py
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
