@@ -4386,6 +4386,135 @@
           "endpoint": "fechav3",
           "provider": "SELAE"
         }
+      },
+      "2026-12-12": {
+        "draw": {
+          "date": "2026-12-12",
+          "game_id": "BONO",
+          "id_sorteo": "1331401346",
+          "jornada": null,
+          "temporada": null
+        },
+        "issues": [],
+        "prizes": [
+          {
+            "amount_eur": "0",
+            "category_code": 1,
+            "category_label": "1ª  (6 Aciertos) ",
+            "product": "BONO",
+            "raw": {
+              "categoria": 1,
+              "ganadores": "0",
+              "premio": "0",
+              "tipo": "1ª  (6 Aciertos) "
+            },
+            "raw_amount": "0",
+            "winners": "0",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "81282.86",
+            "category_code": 2,
+            "category_label": "2ª  (5 Aciertos + C) ",
+            "product": "BONO",
+            "raw": {
+              "categoria": 2,
+              "ganadores": "2",
+              "premio": "81282,86",
+              "tipo": "2ª  (5 Aciertos + C) "
+            },
+            "raw_amount": "81282,86",
+            "winners": "2",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "864.71",
+            "category_code": 3,
+            "category_label": "3ª  (5 Aciertos) ",
+            "product": "BONO",
+            "raw": {
+              "categoria": 3,
+              "ganadores": "94",
+              "premio": "864,71",
+              "tipo": "3ª  (5 Aciertos) "
+            },
+            "raw_amount": "864,71",
+            "winners": "94",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "26.9",
+            "category_code": 4,
+            "category_label": "4ª  (4 Aciertos) ",
+            "product": "BONO",
+            "raw": {
+              "categoria": 4,
+              "ganadores": "4533",
+              "premio": "26,9",
+              "tipo": "4ª  (4 Aciertos) "
+            },
+            "raw_amount": "26,9",
+            "winners": "4533",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "4",
+            "category_code": 5,
+            "category_label": "5ª  (3 Aciertos) ",
+            "product": "BONO",
+            "raw": {
+              "categoria": 5,
+              "ganadores": "85102",
+              "premio": "4",
+              "tipo": "5ª  (3 Aciertos) "
+            },
+            "raw_amount": "4",
+            "winners": "85102",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "0.5",
+            "category_code": 6,
+            "category_label": "Reintegro",
+            "product": "BONO",
+            "raw": {
+              "categoria": 6,
+              "ganadores": "514933",
+              "premio": "0,5",
+              "tipo": "Reintegro"
+            },
+            "raw_amount": "0,5",
+            "winners": "514933",
+            "winners_europe": null
+          }
+        ],
+        "result": {
+          "complementary": 5,
+          "dream": null,
+          "elige8": null,
+          "joker": null,
+          "key_number": null,
+          "millon": null,
+          "numbers": [
+            2,
+            6,
+            25,
+            36,
+            39,
+            44
+          ],
+          "pleno_15": null,
+          "quiniela_signs": [],
+          "quinigol_scores": [],
+          "races": [],
+          "raw_combination": "02 - 06 - 25 - 36 - 39 - 44 C(05) R(2)",
+          "reintegro": 2,
+          "stars": []
+        },
+        "source": {
+          "endpoint": "fechav3",
+          "provider": "SELAE"
+        }
       }
     },
     "EDMS": {
@@ -12966,6 +13095,261 @@
           "quinigol_scores": [],
           "races": [],
           "raw_combination": "02 - 11 - 16 - 27 - 45 - 48 C(21) R(2)",
+          "reintegro": 2,
+          "stars": []
+        },
+        "source": {
+          "endpoint": "fechav3",
+          "provider": "SELAE"
+        }
+      },
+      "2026-12-12": {
+        "draw": {
+          "date": "2026-12-12",
+          "game_id": "LAPR",
+          "id_sorteo": "1331404149",
+          "jornada": null,
+          "temporada": null
+        },
+        "issues": [],
+        "prizes": [
+          {
+            "amount_eur": "0",
+            "category_code": 1,
+            "category_label": "Especial (6 Aciertos + R) ",
+            "product": "LAPR",
+            "raw": {
+              "categoria": 1,
+              "ganadores": "0",
+              "premio": "0",
+              "tipo": "Especial (6 Aciertos + R) "
+            },
+            "raw_amount": "0",
+            "winners": "0",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "621636.23",
+            "category_code": 2,
+            "category_label": "1ª (6 Aciertos) ",
+            "product": "LAPR",
+            "raw": {
+              "categoria": 2,
+              "ganadores": "2",
+              "premio": "621636,23",
+              "tipo": "1ª (6 Aciertos) "
+            },
+            "raw_amount": "621636,23",
+            "winners": "2",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "201611.75",
+            "category_code": 3,
+            "category_label": "2ª (5 Aciertos + C) ",
+            "product": "LAPR",
+            "raw": {
+              "categoria": 3,
+              "ganadores": "1",
+              "premio": "201611,75",
+              "tipo": "2ª (5 Aciertos + C) "
+            },
+            "raw_amount": "201611,75",
+            "winners": "1",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "2887.67",
+            "category_code": 4,
+            "category_label": "3ª (5 Aciertos) ",
+            "product": "LAPR",
+            "raw": {
+              "categoria": 4,
+              "ganadores": "128",
+              "premio": "2887,67",
+              "tipo": "3ª (5 Aciertos) "
+            },
+            "raw_amount": "2887,67",
+            "winners": "128",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "68.86",
+            "category_code": 5,
+            "category_label": "4ª (4 Aciertos) ",
+            "product": "LAPR",
+            "raw": {
+              "categoria": 5,
+              "ganadores": "7808",
+              "premio": "68,86",
+              "tipo": "4ª (4 Aciertos) "
+            },
+            "raw_amount": "68,86",
+            "winners": "7808",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "8",
+            "category_code": 6,
+            "category_label": "5ª (3 Aciertos) ",
+            "product": "LAPR",
+            "raw": {
+              "categoria": 6,
+              "ganadores": "155974",
+              "premio": "8",
+              "tipo": "5ª (3 Aciertos) "
+            },
+            "raw_amount": "8",
+            "winners": "155974",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "1",
+            "category_code": 7,
+            "category_label": "Reintegro",
+            "product": "LAPR",
+            "raw": {
+              "categoria": 7,
+              "ganadores": "993140",
+              "premio": "1",
+              "tipo": "Reintegro"
+            },
+            "raw_amount": "1",
+            "winners": "993140",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "1000000",
+            "category_code": "1",
+            "category_label": "1ª (todas las cifras)",
+            "product": "JOKER",
+            "raw": {
+              "ganadores": 0,
+              "orden_escrutinio": "1",
+              "premio": "1000000",
+              "tipo": "1ª (todas las cifras)"
+            },
+            "raw_amount": "1000000",
+            "winners": 0,
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "10000",
+            "category_code": "2",
+            "category_label": "2ª (6 primeras o últimas cifras)",
+            "product": "JOKER",
+            "raw": {
+              "ganadores": 3,
+              "orden_escrutinio": "2",
+              "premio": "10000",
+              "tipo": "2ª (6 primeras o últimas cifras)"
+            },
+            "raw_amount": "10000",
+            "winners": 3,
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "1000",
+            "category_code": "3",
+            "category_label": "3ª (5 primeras o últimas cifras)",
+            "product": "JOKER",
+            "raw": {
+              "ganadores": 14,
+              "orden_escrutinio": "3",
+              "premio": "1000",
+              "tipo": "3ª (5 primeras o últimas cifras)"
+            },
+            "raw_amount": "1000",
+            "winners": 14,
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "300",
+            "category_code": "4",
+            "category_label": "4ª (4 primeras o últimas cifras)",
+            "product": "JOKER",
+            "raw": {
+              "ganadores": 152,
+              "orden_escrutinio": "4",
+              "premio": "300",
+              "tipo": "4ª (4 primeras o últimas cifras)"
+            },
+            "raw_amount": "300",
+            "winners": 152,
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "50",
+            "category_code": "5",
+            "category_label": "5ª (3 primeras o últimas cifras)",
+            "product": "JOKER",
+            "raw": {
+              "ganadores": 1748,
+              "orden_escrutinio": "5",
+              "premio": "50",
+              "tipo": "5ª (3 primeras o últimas cifras)"
+            },
+            "raw_amount": "50",
+            "winners": 1748,
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "5",
+            "category_code": "6",
+            "category_label": "6ª (2 primeras o últimas cifras)",
+            "product": "JOKER",
+            "raw": {
+              "ganadores": 17569,
+              "orden_escrutinio": "6",
+              "premio": "5",
+              "tipo": "6ª (2 primeras o últimas cifras)"
+            },
+            "raw_amount": "5",
+            "winners": 17569,
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "1",
+            "category_code": "7",
+            "category_label": "7ª (primera o última cifra)",
+            "product": "JOKER",
+            "raw": {
+              "ganadores": 167946,
+              "orden_escrutinio": "7",
+              "premio": "1",
+              "tipo": "7ª (primera o última cifra)"
+            },
+            "raw_amount": "1",
+            "winners": 167946,
+            "winners_europe": null
+          }
+        ],
+        "result": {
+          "complementary": 40,
+          "dream": null,
+          "elige8": null,
+          "joker": {
+            "activo": "1",
+            "bote_joker": 1000000,
+            "combinacion": "8153095",
+            "gameid": "LAJO",
+            "relsorteoid_asociado": "1331410149"
+          },
+          "key_number": null,
+          "millon": null,
+          "numbers": [
+            6,
+            32,
+            36,
+            37,
+            42,
+            45
+          ],
+          "pleno_15": null,
+          "quiniela_signs": [],
+          "quinigol_scores": [],
+          "races": [],
+          "raw_combination": "06 - 32 - 36 - 37 - 42 - 45 C(40) R(2)",
           "reintegro": 2,
           "stars": []
         },
