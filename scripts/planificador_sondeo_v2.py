@@ -11,6 +11,16 @@ VARIABLE = {"LAQU","QGOL","LOTU","QUPL"}
 SPORTS = {"LAQU","QGOL"}
 GAMES = set(FIXED) | VARIABLE
 
+# Provisional earliest same-day checks, Madrid time, NOT publication promises.
+# SELAE's usual live schedule (reviewed 2026-12-13):
+# https://www.loteriasyapuestas.es/es/sorteos-en-directo
+# BONO and EMIL broadcast 21:30; LAPR, EDMS and ELGR 21:40.
+# BONO real pilot at 21:40 returned incomplete. Use a 20-minute initial
+# margin for fixed games, then learn from actual valid scrutiny observations.
+FIXED_FIRST_CHECK = {"BONO": time(21,50), "EMIL": time(21,50),
+                     "LAPR": time(22), "EDMS": time(22), "ELGR": time(22)}
+
+
 def key(game, day):
     if game not in GAMES:
         raise ValueError("juego desconocido")
@@ -125,6 +135,8 @@ def plan(now, records, calendar, completed, historical, blocked_until=None,
             held[k] = "morning_already_attempted"
         elif k in attempts and now.timestamp()-attempts[k].timestamp() < 1800:
             held[k] = "cooldown"
+        elif not force and g in FIXED_FIRST_CHECK and d == now.date().isoformat() and now.time() < FIXED_FIRST_CHECK[g]:
+            held[k] = "before_first_check"
         elif g in VARIABLE and "confirmed_calendar" in row["evidence"] and k not in scheduled:
             held[k] = "calendar_slot_not_due"
         else:
