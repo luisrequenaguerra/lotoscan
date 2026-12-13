@@ -1,0 +1,86 @@
+{
+  "anyo": "2026",
+  "apuestas": "112039",
+  "cdc": "13315",
+  "combinacion": " MM - 0M - 11 - 22 - 11 - M0",
+  "dia_semana": "domingo",
+  "escrutinio": [
+    {
+      "categoria": 1,
+      "ganadores": "0",
+      "premio": "0",
+      "tipo": "1ª  (6 Aciertos) "
+    },
+    {
+      "categoria": 2,
+      "ganadores": "4",
+      "premio": "2520,88",
+      "tipo": "2ª  (5 Aciertos) "
+    },
+    {
+      "categoria": 3,
+      "ganadores": "351",
+      "premio": "25,54",
+      "tipo": "3ª  (4 Aciertos) "
+    },
+    {
+      "categoria": 4,
+      "ganadores": "7337",
+      "premio": "1,22",
+      "tipo": "4ª  (3 Aciertos) "
+    },
+    {
+      "categoria": 5,
+      "ganadores": "28778",
+      "premio": "0",
+      "tipo": "5ª  (2 Aciertos) "
+    }
+  ],
+  "fecha_sorteo": "2026-12-13 22:57:00",
+  "fondo_bote": "17715",
+  "game_id": "QGOL",
+  "id_sorteo": "1331507084",
+  "jornada": "31",
+  "partidos": [
+    {
+      "local": "Levante",
+      "marcador": "3 - 3",
+      "signo": "M-M",
+      "visitante": "Alavés"
+    },
+    {
+      "local": "Málaga",
+      "marcador": "0 - 6",
+      "signo": "0-M",
+      "visitante": "Barcelona"
+    },
+    {
+      "local": "Betis",
+      "marcador": "1 - 1",
+      "signo": "1-1",
+      "visitante": "Racing Santander"
+    },
+    {
+      "local": "At. Madrid",
+      "marcador": "2 - 2",
+      "signo": "2-2",
+      "visitante": "Valencia"
+    },
+    {
+      "local": "Deportivo",
+      "marcador": "1 - 1",
+      "signo": "1-1",
+      "visitante": "Athletic Club"
+    },
+    {
+      "local": "Real Madrid",
+      "marcador": "5 - 0",
+      "signo": "M-0",
+      "visitante": "Osasuna"
+    }
+  ],
+  "premio_bote": "30000",
+  "premios": "61621",
+  "recaudacion": "112039",
+  "temporada": "2026-2027"
+}
