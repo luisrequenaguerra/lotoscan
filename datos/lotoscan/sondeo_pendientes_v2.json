@@ -1429,9 +1429,9 @@
         "confirmed_calendar",
         "observed_response"
       ],
-      "status": "incomplete",
-      "last_attempt": "2026-12-13T23:30:36.539429+01:00",
-      "http_attempts": 1,
+      "status": "temporary_error",
+      "last_attempt": "2026-12-14T00:05:27.396330+01:00",
+      "http_attempts": 2,
       "observed_id": "1331507084",
       "game": "QGOL",
       "date": "2026-12-13"
