@@ -34,7 +34,7 @@ async function encryptPush(c,sub,plaintext){
  return encryptRecord(c,sub,plaintext,pair,c.getRandomValues(new Uint8Array(16)));
 }
 async function createVapid(c,jwk,subject){
- if(jwk?.kty!=='EC'||jwk.crv!=='P-256'||typeof jwk.d!=='string'||typeof subject!=='string'||!/^mailto:[^@\s]+@[^@\s]+$/.test(subject))throw Error('invalid VAPID configuration');
+ if(jwk?.kty!=='EC'||jwk.crv!=='P-256'||typeof jwk.d!=='string'||typeof subject!=='string'||!(/^mailto:[^@\s]+@[^@\s]+$/.test(subject)||subject==='https://luisrequenaguerra.github.io/lotoscan/'))throw Error('invalid VAPID configuration');
  const x=unb64(jwk.x,32),y=unb64(jwk.y,32);unb64(jwk.d,32);
  const key=await c.subtle.importKey('jwk',{kty:'EC',crv:'P-256',x:jwk.x,y:jwk.y,d:jwk.d},{name:'ECDSA',namedCurve:'P-256'},false,['sign']);
  const publicKey=b64(concat(new Uint8Array([4]),x,y));
