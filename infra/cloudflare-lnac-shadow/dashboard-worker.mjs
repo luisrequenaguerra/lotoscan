@@ -347,6 +347,58 @@ export async function executeRecurring(storage,token,order,enabled,clock,fetcher
   return {...r,attempted:claim.keys.length};
 }
 
+// V2 bounded pilot: one deliberately invalid order, then at most one
+// real Bonoloto intent in the existing evening window. No recurring dispatch.
+const V2_PILOT_URL=API+"/actions/workflows/sondeo-nocturno-selectivo.yml/dispatches";
+const V2_REJECT_START=Date.parse("2026-12-13T10:15:00Z");
+const V2_REJECT_END=Date.parse("2026-12-13T11:30:00Z");
+const V2_LIVE_START=Date.parse("2026-12-13T20:40:00Z");
+const V2_LIVE_END=Date.parse("2026-12-13T21:30:00Z");
+export function v2PilotOrder(r,now){
+  if(r?.scope!=="v2"||r.dispatch!==false||typeof r.source!=="string"||!SHA.test(r.source))return null;
+  if(now>=V2_REJECT_START&&now<V2_REJECT_END&&r.action==="idle")
+    return {id:"v2-reject-20261213",source:r.source,keys:[],lane:"general"};
+  if(now>=V2_LIVE_START&&now<V2_LIVE_END&&r.action==="candidate"&&r.lane==="general"){
+    const matches=r.targets?.filter(t=>t.game==="BONO"&&t.date==="2026-12-13")||[];
+    if(matches.length===1&&typeof matches[0].key==="string"&&KEY.test(matches[0].key))
+      return {id:"v2-bono-20261213",source:r.source,keys:[matches[0].key],lane:"general"};
+  }
+  return null;
+}
+export async function executeV2Pilot(storage,token,order,clock,fetcher,revalidate){
+  if(!token||!order)return {state:"disabled_or_invalid"};
+  const current=v2PilotOrder(await revalidate(),clock());
+  const equal=(a,b)=>a&&b&&a.id===b.id&&a.source===b.source&&a.lane===b.lane&&JSON.stringify(a.keys)===JSON.stringify(b.keys);
+  if(!equal(current,order))return {state:"changed_before_reservation"};
+  const sql=storage.sql;
+  sql.exec("CREATE TABLE IF NOT EXISTS v2_entry_pilot (id TEXT PRIMARY KEY, state TEXT NOT NULL, http_status INTEGER)");
+  const claimed=storage.transactionSync(()=>{
+    const existing=sql.exec("SELECT state FROM v2_entry_pilot WHERE id=?",current.id).toArray()[0];
+    if(existing)return false;
+    sql.exec("INSERT INTO v2_entry_pilot(id,state) VALUES (?,?)",current.id,"reserved");
+    return true;
+  });
+  if(!claimed)return {state:"duplicate_blocked"};
+  await storage.sync();
+  const now=clock();
+  const inWindow=current.id==="v2-reject-20261213"?now>=V2_REJECT_START&&now<V2_REJECT_END:now>=V2_LIVE_START&&now<V2_LIVE_END;
+  if(!inWindow)return {state:"reservation_expired"};
+  let result;
+  try{
+    const response=await fetcher(V2_PILOT_URL,{method:"POST",redirect:"manual",
+      headers:{Accept:"application/vnd.github+json","User-Agent":"lotoscan-v2-pilot",
+        Authorization:"Bearer "+token,"Content-Type":"application/json","X-GitHub-Api-Version":"2022-11-28"},
+      body:JSON.stringify({ref:"main",inputs:{forzar:false,solo_lectura:false,solo_plan:false,
+        cloudflare_source:current.source,cloudflare_keys:JSON.stringify(current.keys),cloudflare_lane:current.lane}})});
+    const status=response.status;
+    if(response.body)await response.body.cancel();
+    result={state:status===204||status===200?"accepted":"http_review",httpStatus:status};
+  }catch{result={state:"uncertain"};}
+  sql.exec("UPDATE v2_entry_pilot SET state=?,http_status=? WHERE id=?",result.state,result.httpStatus??null,current.id);
+  await storage.sync();
+  return result;
+}
+
 // One isolated activation, with a durable reservation before any POST.
 // No automatic retry: an ambiguous response must be reconciled in GitHub.
 const PROBE_ID="cf-probe-5de6c2998ac5db6d5851cd5a6a129807";
@@ -382,6 +434,13 @@ export class DispatchProbeGate {
         (url,opts)=>globalThis.fetch(url,opts),
         ()=>readSynchronized((url,opts)=>globalThis.fetch(url,opts),this.env.GITHUB_READ_TOKEN,Math.floor(Date.now()/1000)));
       return Response.json(result);
+    }
+    if(path==="/v2-entry-pilot"){
+      let order;
+      try{order=await request.json();}catch{return Response.json({state:"invalid_json"});}
+      return Response.json(await executeV2Pilot(this.storage,this.env.GITHUB_DISPATCH_TOKEN,order,Date.now,
+        (url,opts)=>globalThis.fetch(url,opts),
+        ()=>readV2Synchronized((url,opts)=>globalThis.fetch(url,opts),this.env.GITHUB_READ_TOKEN,Math.floor(Date.now()/1000))));
     }
     if(path!=="/dispatch")return new Response("Not found",{status:404});
     const result=await this.run();
@@ -441,6 +500,14 @@ export default {
     try{
       const v2=await readV2Synchronized((url,options)=>globalThis.fetch(url,options),env.GITHUB_READ_TOKEN,Math.floor(Date.now()/1000));
       console.log(JSON.stringify({component:"v2_sync_shadow",...v2,dispatch:false}));
+      const pilot=v2PilotOrder(v2,Date.now());
+      if(pilot){
+        try{
+          const gate=env.DISPATCH_PROBE_GATE.get(env.DISPATCH_PROBE_GATE.idFromName("v2-production-pilot"));
+          const r=await gate.fetch("https://probe.invalid/v2-entry-pilot",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(pilot)});
+          console.log(JSON.stringify({component:"v2_entry_pilot",id:pilot.id,...await r.json()}));
+        }catch{console.log(JSON.stringify({component:"v2_entry_pilot",id:pilot.id,state:"gate_unavailable"}));}
+      }
     }catch{console.log(JSON.stringify({component:"v2_sync_shadow",action:"review",reason:"observer_error",dispatch:false}));}
     // Automatically stop the pilot at noon UTC on 12 December; real observation continues.
     if(Date.now()<Date.parse("2026-12-12T12:00:00Z")){
