@@ -145,6 +145,32 @@
       "price": 20.0,
       "source_time": "2027-01-06T12:00:00.000Z",
       "status": "programado"
+    },
+    "1334009002": {
+      "attempt_reference": "2027-01-07T21:00:00.000Z",
+      "attempts": {},
+      "date": "2027-01-07",
+      "id": "1334009002",
+      "kind": "ordinario",
+      "model": 88,
+      "name": "SORTEO DEL JUEVES",
+      "next_id": "1334709003",
+      "price": 3.0,
+      "source_time": "2027-01-07T21:00:00.000Z",
+      "status": "programado"
+    },
+    "1334709003": {
+      "attempt_reference": "2027-01-14T21:00:00.000Z",
+      "attempts": {},
+      "date": "2027-01-14",
+      "id": "1334709003",
+      "kind": "ordinario",
+      "model": 88,
+      "name": "SORTEO DEL JUEVES",
+      "next_id": "1334909004",
+      "price": 3.0,
+      "source_time": "2027-01-14T21:00:00.000Z",
+      "status": "programado"
     }
   },
   "version": 1

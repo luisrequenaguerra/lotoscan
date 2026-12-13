@@ -61,5 +61,14 @@
     "motor_validated": true,
     "official_independent_verified": false,
     "sha256": "7cc24fe92e419781b28390c2ec888d9d8e589f15bcd6e2b25513cdfd92e06d35"
+  },
+  "1330809098": {
+    "date": "2026-12-06",
+    "economic_consistency": true,
+    "file": "./resultados/lnac/extra82_2026-12-06.json",
+    "model": 82,
+    "motor_validated": true,
+    "official_independent_verified": false,
+    "sha256": "4a4c34ea07fcc7b95c09da62aa73d4b231deae1bf314daea863aed37e6269c18"
   }
 }
