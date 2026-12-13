@@ -1,5 +1,5 @@
-# Dedicated read-only observation deployment. No production dispatch.
-# No dispatch permissions, no public HTTP route, no paid resources.
+# LNAC selective scheduling and production dispatch.
+# No public HTTP route; separate least-privilege GitHub credentials.
 name = "lotoscan-lnac-observacion"
 main = "dashboard-worker.mjs"
 compatibility_date = "2026-12-11"
@@ -26,6 +26,6 @@ class_name = "DispatchProbeGate"
 tag = "probe-v1"
 new_sqlite_classes = ["DispatchProbeGate"]
 
-# Explicit production switch: keep OFF until the calendar pilot is verified.
+# Enabled after verified production calendar pilot 49090149538. Independent GitHub backup remains.
 [vars]
-LNAC_RECURRING_ENABLED = "0"
+LNAC_RECURRING_ENABLED = "1"
