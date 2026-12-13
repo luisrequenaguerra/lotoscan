@@ -41,7 +41,9 @@ class Production(unittest.TestCase):
         self.assertLessEqual(len(p["targets"]),9)
         self.assertFalse(any(g in ("LAQU","QGOL","LOTU","QUPL") and d<DAY and (g,d) not in expected for g,d in p["targets"]))
         p,_,_=make_plan(work,NOW.replace(hour=12))
-        self.assertFalse(p["targets"])
+        # A confirmed sports recovery may be due outside the general window.
+        self.assertTrue(all(g in ("LAQU","QGOL") for g,d in p["targets"]))
+        self.assertEqual(p["fallback"],[])
     def local_repo(self):
         tmp=tempfile.TemporaryDirectory();self.addCleanup(tmp.cleanup)
         base=Path(tmp.name)
