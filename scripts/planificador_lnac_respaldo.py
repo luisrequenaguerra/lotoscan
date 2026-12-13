@@ -11,29 +11,36 @@ from planificador_lnac_sombra import plan
 from planificador_lnac_recuperacion_sombra import propose
 from sondeo_lnac_extraordinarios import MADRID, MODELS, reconcile, supported
 
-def budget_status(path, now):
-    """Read-only precheck mirroring the existing SharedBudget policy.
-    A positive result is not a reservation. The live transport must recheck.
+def budget_capacity(state, now):
+    """Pure conservative projection of the existing global HTTP policy.
+
+    Return the guard reason and how many requests fit in the rolling hour.
+    A positive capacity is not a reservation. The live transport rechecks.
     """
-    s = json.loads(path.read_text())
+    s = state
     def stamp(v):
         return type(v) in (int, float) and math.isfinite(v) and v >= 0
     last, until = s["last"], s["until"]
     ledger = s.get("reservations_v2", [])
-    if not stamp(last) or not stamp(until) or not isinstance(ledger, list):
+    if not stamp(now) or not stamp(last) or not stamp(until) or not isinstance(ledger, list):
         raise ValueError("invalid HTTP state")
     if not all(stamp(v) for v in ledger) or ledger != sorted(ledger) or (ledger and ledger[-1] > last):
         raise ValueError("invalid HTTP ledger")
-    if now < until: return "circuit_open"
-    if now < last: return "clock_regression"
+    if now < until: return "circuit_open", 0
+    if now < last: return "clock_regression", 0
     if last and now-last < 3600 and "reservations_v2" not in s:
-        return "legacy_accounting_unknown"
+        return "legacy_accounting_unknown", 0
     if last > (ledger[-1] if ledger else 0) and now-last < 3600:
-        return "unaccounted_legacy_attempt"
-    if sum(now-t < 3600 for t in ledger) >= 9:
-        return "global_budget_exhausted"
-    if now < last+8: return "spacing"
-    return "available"
+        return "unaccounted_legacy_attempt", 0
+    remaining = max(0, 9-sum(now-t < 3600 for t in ledger))
+    if not remaining:
+        return "global_budget_exhausted", 0
+    if now < last+8: return "spacing", 0
+    return "available", remaining
+
+def budget_status(path, now):
+    """Read-only precheck; keep the existing LNAC/V2 entry contract."""
+    return budget_capacity(json.loads(path.read_text()), now)[0]
 
 def fallback(root, now):
     if now.utcoffset() is None: raise ValueError("timezone required")
