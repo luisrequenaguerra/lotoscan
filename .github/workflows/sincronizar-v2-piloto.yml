@@ -28,3 +28,5 @@ jobs:
           test -z "$(git status --porcelain)"
 
 # Regenerate following merged V2 gate PR 192.
+
+# Regenerate following merged V2 first-check hours PR 193.
