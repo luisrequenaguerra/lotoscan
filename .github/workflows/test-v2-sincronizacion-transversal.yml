@@ -12,9 +12,12 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - run: |
+      - env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
           sudo unshare --net -- python3 -B scripts/test_sincronizar_v2_desde_main.py
           sudo unshare --net -- python3 -B scripts/test_publicar_plan_v2_sombra.py
           sudo unshare --net -- python3 -B scripts/test_control_global_workflows.py
           git diff --exit-code
+          git status --porcelain
           test -z "$(git status --porcelain)"
