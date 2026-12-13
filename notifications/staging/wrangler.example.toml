@@ -1,0 +1,12 @@
+# Intentionally not deployable until explicitly configured. No production bindings.
+name = "lotoscan-notifications-staging"
+main = "worker.mjs"
+compatibility_date = "2026-12-13"
+workers_dev = false
+preview_urls = false
+[vars]
+LOTOSCAN_ENV = "notifications-staging-v1"
+[[d1_databases]]
+binding = "NOTIFICATIONS_DB"
+database_name = "lotoscan-notifications-staging"
+database_id = "REPLACE_WITH_NEW_STAGING_DATABASE_UUID"
