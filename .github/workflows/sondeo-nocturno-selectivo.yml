@@ -92,6 +92,11 @@ jobs:
           if [ "$READ_ONLY" = "true" ]; then FLAGS+=(--solo-lectura); fi
           if [ "$PLAN_ONLY" = "true" ]; then FLAGS+=(--solo-plan); fi
           /usr/bin/python3 -B scripts/produccion_sondeo_v2.py --output "$RUNNER_TEMP/sondeo-v2" "${FLAGS[@]}"
+      - name: Sincronizar planificación V2 de observación
+        if: success() && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        timeout-minutes: 2
+        run: /usr/bin/python3 -B scripts/publicar_plan_v2_sombra.py
       - uses: actions/upload-artifact@v6
         if: always()
         with:
