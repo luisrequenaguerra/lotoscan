@@ -30,17 +30,19 @@ function createReconciler({store,openReceipt,makeChecker,nowSeconds}){
  }
  return Object.freeze({page});
 }
-function createReconciliationStore(db){
+function createReconciliationStore(db, installationId=null){
+ if(installationId!==null&&(typeof installationId!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(installationId)))throw Error('invalid reconciliation scope');
  return Object.freeze({
   async candidates(keys,cursor,now,limit){
    const slots=keys.map(()=>'?').join(',');
    // Group by candidate identity, so a ticket matching both a date and a round is
    // checked once. Keyset pagination stays valid when earlier rows are deleted.
-   const sql="WITH candidates AS (SELECT DISTINCT r.installation_id,r.ticket_id,r.revision FROM draw_routes r WHERE r.draw_key IN ("+slots+")"+(cursor?" AND (r.installation_id,r.ticket_id,r.revision)>(?,?,?)":"")+") SELECT p.installation_id,p.ticket_id,p.revision,p.receipt_cipher FROM candidates c JOIN pending_tickets p ON p.installation_id=c.installation_id AND p.ticket_id=c.ticket_id AND p.revision=c.revision JOIN installations i ON i.id=p.installation_id JOIN ticket_heads h ON h.installation_id=p.installation_id AND h.ticket_id=p.ticket_id AND h.revision=p.revision WHERE p.expires_at>? AND i.expires_at>? AND h.state='pending' ORDER BY c.installation_id,c.ticket_id,c.revision LIMIT ?";
-   const args=[...keys,...(cursor?[cursor.installation_id,cursor.ticket_id,cursor.revision]:[]),now,now,limit];
+   const sql="WITH candidates AS (SELECT DISTINCT r.installation_id,r.ticket_id,r.revision FROM draw_routes r WHERE r.draw_key IN ("+slots+")"+(installationId!==null?" AND r.installation_id=?":"")+(cursor?" AND (r.installation_id,r.ticket_id,r.revision)>(?,?,?)":"")+") SELECT p.installation_id,p.ticket_id,p.revision,p.receipt_cipher FROM candidates c JOIN pending_tickets p ON p.installation_id=c.installation_id AND p.ticket_id=c.ticket_id AND p.revision=c.revision JOIN installations i ON i.id=p.installation_id JOIN ticket_heads h ON h.installation_id=p.installation_id AND h.ticket_id=p.ticket_id AND h.revision=p.revision WHERE p.expires_at>? AND i.expires_at>? AND h.state='pending' ORDER BY c.installation_id,c.ticket_id,c.revision LIMIT ?";
+   const args=[...keys,...(installationId!==null?[installationId]:[]),...(cursor?[cursor.installation_id,cursor.ticket_id,cursor.revision]:[]),now,now,limit];
    const r=await db.prepare(sql).bind(...args).all();if(r.success!==true)throw Error('candidate query failed');return r.results;
   },
   async queue(row,now,expires){
+   if(installationId!==null&&row.installation_id!==installationId)throw Error('out of scope');
    // The existing triggers atomically consume pending ciphertext and routes.
    // Recheck head, revision, expiration and ciphertext after asynchronous checking.
    const sql="INSERT INTO notices(installation_id,ticket_id,revision,ready_at,expires_at) SELECT p.installation_id,p.ticket_id,p.revision,?,? FROM pending_tickets p JOIN installations i ON i.id=p.installation_id JOIN ticket_heads h ON h.installation_id=p.installation_id AND h.ticket_id=p.ticket_id AND h.revision=p.revision WHERE p.installation_id=? AND p.ticket_id=? AND p.revision=? AND p.receipt_cipher=? AND p.expires_at>? AND i.expires_at>? AND h.state='pending' ON CONFLICT(installation_id,ticket_id,revision) DO NOTHING";

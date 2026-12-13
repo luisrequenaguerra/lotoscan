@@ -45,6 +45,14 @@ async function runStagingTests(createStagingWorker){
  }
  check(registryCalls===1);
  check((await a.worker.handle(route,a.env)).status===404);
+ // Pipeline smoke uses the same administrator-only route gate.
+ let pipelineCalls=0;
+ const pw=createStagingWorker({randomId:()=>'',nowSeconds:()=>now,pipelineSmoke:async()=>{pipelineCalls++;return {ok:true,checks:{fixture:true}}}});
+ const pipeline={...request,path:'/internal/pipeline-smoke'};
+ check((await pw.handle(pipeline,a.env)).status===200);
+ for(const bad of [{...pipeline,authorization:null},{...pipeline,method:'GET'},{...pipeline,hasBody:true},{...pipeline,hasQuery:true}])check((await pw.handle(bad,a.env)).status>=400);
+ check(pipelineCalls===1);
+ check((await a.worker.handle(pipeline,a.env)).status===404);
  return count;
 }
 console.log('Staging assertions passed: '+await runStagingTests(createStagingWorker));

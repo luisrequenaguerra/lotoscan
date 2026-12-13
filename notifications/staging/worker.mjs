@@ -4,8 +4,10 @@ import {createLabHttp,readJsonBounded} from './lab-http.mjs';
 import {makeRuntimeTrial} from './lab-runtime.mjs';
 import {assets} from './lab-assets.mjs';
 const lab=createLabHttp({makeTrial:makeRuntimeTrial,assets,emptyBody:hasNonEmptyBody});
+import {createPipelineSmoke} from './pipeline-smoke.mjs';
+const pipelineSmoke=createPipelineSmoke(crypto,()=>Math.floor(Date.now()/1000));
 const registrySmoke=createRegistrySmoke(crypto,()=>Math.floor(Date.now()/1000));
-const worker=createStagingWorker({randomId:()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join(''),nowSeconds:()=>Math.floor(Date.now()/1000),registrySmoke});
+const worker=createStagingWorker({randomId:()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join(''),nowSeconds:()=>Math.floor(Date.now()/1000),registrySmoke,pipelineSmoke});
 export default {async fetch(request,env){
  const url=new URL(request.url);
  const labResult=await lab.handle({method:request.method,path:url.pathname,hasQuery:url.search!=='',authorization:request.headers.get('authorization'),origin:request.headers.get('origin'),urlOrigin:url.origin,contentType:request.headers.get('content-type'),body:request.body,readJson:()=>readJsonBounded(request.body)},env);
