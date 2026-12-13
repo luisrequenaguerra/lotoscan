@@ -1,0 +1,36 @@
+import {createPublicationGate} from './publication-gate.mjs';
+async function runPublicationTests(createPublicationGate){
+ const digest='a'.repeat(64),supplement='b'.repeat(64),sig='c'.repeat(64),release='1'.repeat(40),now=1800000000;
+ const e={v:1,release,code:'BONO',date:'2026-12-12',drawId:'1331401346',round:null,season:null,digest,supplementDigest:null,issuedAt:now};
+ const row={draw:{date:e.date,game_id:'BONO',id_sorteo:e.drawId},issues:[],source:{provider:'SELAE'},result:{numbers:[2,6,25,36,39,44]},prizes:[{}]};
+ const normalized={provider:'SELAE',schema_version:'1',games:{BONO:{[e.date]:row,'2026-12-11':{history:true}}}};
+ let calls=0,checks=0,current=normalized,auth=true,actualDigest=digest;
+ let docs=new Map([[1,normalized]]);
+ const paths=[];
+ const gate=createPublicationGate({verifySignature:async(t,s)=>auth&&s===sig&&t.includes('lotoscan-published-result-v1'),hashBytes:async b=>b[0]===2?supplement:actualDigest,decodeJson:b=>docs.get(b[0]),readPublishedArtifact:async(r,p,m)=>{calls++;paths.push(p);if(r!==release)throw Error();docs.set(1,current);return new Uint8Array([p.endsWith('1331409100.json')||p.includes('hipica')?2:1])},publicationKeys:e=>[e.code+':date:'+e.date,...(e.round?[e.code+':round:'+e.season+':'+e.round]:[])],nowSeconds:()=>now});
+ const check=x=>{if(!x)throw Error('publication assertion '+(checks+1));checks++};
+ const reject=async(event=e,signature=sig)=>{try{await gate.accept(event,signature)}catch{return true}return false};
+ const a=await gate.accept(e,sig);
+ check(a.id===release+':BONO:'+e.drawId);check(a.keys[0]==='BONO:date:2026-12-12');check(a.snapshot.games.BONO['2026-12-11'].history===true);check(paths[0]==='resultados/selae-interfaz.json');
+ check(gate.signedText(e)===gate.signedText(Object.fromEntries(Object.entries(e).reverse())));
+ const before=calls;
+ for(const bad of [{...e,url:'https://evil.invalid'},{...e,date:'2026-02-30'},{...e,release:'main'},{...e,issuedAt:now-86401},{...e,issuedAt:now+61},{...e,round:'1'},{...e,digest:'not-a-digest'},{...e,supplementDigest:supplement},{...e,code:'NOPE'}])check(await reject(bad));
+ check(await reject(e,'0'.repeat(64)));auth=false;check(await reject());auth=true;check(calls===before);
+ actualDigest='f'.repeat(64);check(await reject());actualDigest=digest;
+ current={...normalized,games:{BONO:{[e.date]:{...row,issues:['incomplete']}}}};check(await reject());
+ current={...normalized,games:{BONO:{[e.date]:{...row,draw:{...row.draw,id_sorteo:'0000000000'}}}}};check(await reject());
+ current={...normalized,games:{BONO:{[e.date]:{...row,prizes:[]}}}};check(await reject());
+ const sport={...e,code:'LAQU',round:'28',season:'2026-2027'};
+ current={...normalized,games:{LAQU:{[e.date]:{...row,draw:{...row.draw,game_id:'LAQU',jornada:'28',temporada:'2026-2027'}}}}};
+ check((await gate.accept(sport,sig)).keys.length===2);check(await reject({...sport,round:'29'}));
+ const horse={...e,code:'LOTU',supplementDigest:supplement};
+ current={...normalized,games:{LOTU:{[e.date]:{...row,draw:{...row.draw,game_id:'LOTU'}}}}};docs.set(2,{fixture:true});
+ check((await gate.accept(horse,sig)).snapshot.hipica.fixture===true);check(paths.at(-1)==='resultados/hipica-complementaria.json');
+ const national={...e,code:'LNAC',drawId:'1331409100',supplementDigest:supplement};
+ current={draws:[{date:e.date,file:'./resultados/lnac/1331409100.json'}]};
+ docs.set(2,{drawIdSorteo:national.drawId,fechaSorteo:e.date+'T13:00:00.000Z',modelDraw:102,primerPremio:{}});
+ check((await gate.accept(national,sig)).snapshot.national[e.date].modelDraw===102);check(paths.at(-1)==='resultados/lnac/1331409100.json');
+ current={draws:[{date:e.date,file:'https://evil.invalid/x'}]};check(await reject(national));
+ return checks;
+}
+console.log('Publication gate assertions: '+await runPublicationTests(createPublicationGate));
