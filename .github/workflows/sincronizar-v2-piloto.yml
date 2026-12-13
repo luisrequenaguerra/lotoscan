@@ -26,3 +26,5 @@ jobs:
           python3 -B scripts/publicar_plan_lnac_sombra.py
           git diff --exit-code
           test -z "$(git status --porcelain)"
+
+# Regenerate following merged V2 gate PR 192.
