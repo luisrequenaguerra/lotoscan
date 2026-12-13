@@ -74,7 +74,82 @@ export async function readBasis(get,head){
   const app=await tree(entry(data,"lotoscan")), history=await tree(entry(root,"resultados"));
   return {state:entry(app,"lnac"),history:entry(history,"lnac"),code:entry(root,"scripts")};
 }
-export async function readSynchronized(fetcher, token, now){
+// V2 observation only. The LNAC dispatch functions never consume these results.
+const V2_SIDE="lotoscan-plan-v2-sombra";
+const V2_BASIS=["code","history","interface","calendar","pending","legacy","http"];
+const V2_GAMES=new Set(["BONO","LAPR","EMIL","EDMS","ELGR","LAQU","QGOL","LOTU","QUPL"]);
+function validV2Basis(b){
+  return b&&typeof b==="object"&&!Array.isArray(b)&&Object.keys(b).length===V2_BASIS.length&&V2_BASIS.every(k=>typeof b[k]==="string"&&SHA.test(b[k]));
+}
+function validDate(s){
+  if(typeof s!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;
+  const t=Date.parse(s+"T00:00:00Z");
+  return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===s;
+}
+export function decideV2(p,head,now,basis=null){
+  const reject=reason=>({action:"review",reason,scope:"v2",dispatch:false});
+  if(!p||p.schema!==1||p.mode!=="shadow_only"||p.scope!=="v2"||
+     p.dispatch!==false||p.real_http!==0||typeof p.source!=="string"||!SHA.test(p.source)||
+     !validV2Basis(p.basis)||p.step!==STEP||
+     ![p.generated,p.starts,p.expires,now].every(Number.isSafeInteger)||
+     p.starts%STEP!==0||p.generated<p.starts||p.generated>=p.starts+STEP||
+     p.expires!==p.starts+HORIZON||!Array.isArray(p.intervals)||p.intervals.length>HORIZON/STEP)
+    return reject("invalid_plan");
+  if(now<p.generated||now>=p.expires)return reject("stale_plan");
+  if(typeof head!=="string"||!SHA.test(head)||
+     (p.source!==head&&(!validV2Basis(basis)||!V2_BASIS.every(k=>basis[k]===p.basis[k]))))
+    return reject("source_changed");
+  let previous=p.starts,active=null;
+  for(const i of p.intervals){
+    if(!i||![i.start,i.end].every(Number.isSafeInteger)||i.start%STEP!==0||i.end%STEP!==0||
+       i.start<previous||i.end<=i.start||i.end>p.expires||!["general","sports"].includes(i.lane)||
+       !Number.isSafeInteger(i.deferred)||i.deferred<0||
+       !Array.isArray(i.targets)||i.targets.length<1||i.targets.length>9)
+      return reject("invalid_interval");
+    const keys=new Set(),draws=new Set();
+    for(const t of i.targets){
+      if(!t||!V2_GAMES.has(t.game)||!validDate(t.date)||typeof t.key!=="string"||!KEY.test(t.key)||
+         keys.has(t.key)||draws.has(t.game+":"+t.date)||
+         (i.lane==="sports"&&!["LAQU","QGOL"].includes(t.game)))return reject("invalid_target");
+      keys.add(t.key);draws.add(t.game+":"+t.date);
+    }
+    previous=i.end;
+    if(i.start<=now&&now<i.end)active=i;
+  }
+  return {scope:"v2",action:active?"candidate":"idle",source:head,observedSource:p.source,
+    generated:p.generated,expires:p.expires,dispatch:false,
+    ...(active?{lane:active.lane,targets:active.targets,deferred:active.deferred}:{})};
+}
+export async function readV2Basis(get,head){
+  const tree=async sha=>{
+    if(typeof sha!=="string"||!SHA.test(sha))throw Error("invalid_tree_sha");
+    const r=await get(API+"/git/trees/"+sha);
+    if(r.truncated!==false||!Array.isArray(r.tree))throw Error("invalid_tree");
+    return r.tree;
+  };
+  const entry=(items,path,type)=>{
+    const matches=items.filter(x=>x.path===path);
+    const mode=type==="tree"?"040000":"100644";
+    if(matches.length!==1||matches[0].type!==type||matches[0].mode!==mode||
+       typeof matches[0].sha!=="string"||!SHA.test(matches[0].sha))throw Error("missing_tree_entry");
+    return matches[0].sha;
+  };
+  const root=await tree(head),data=await tree(entry(root,"datos","tree"));
+  const app=await tree(entry(data,"lotoscan","tree"));
+  const results=await tree(entry(root,"resultados","tree"));
+  const control=await tree(entry(app,"control_http","tree"));
+  return {code:entry(root,"scripts","tree"),history:entry(app,"historico_oficial","tree"),
+    interface:entry(results,"selae-interfaz.json","blob"),calendar:entry(app,"calendario_variable.json","blob"),
+    pending:entry(app,"sondeo_pendientes_v2.json","blob"),legacy:entry(app,"sondeo_pendientes.json","blob"),
+    http:entry(control,"estado.json","blob")};
+}
+export async function readV2Synchronized(fetcher,token,now){
+  // Separate result type and scope; always read-only.
+  return readSynchronized(fetcher,token,now,"v2");
+}
+
+export async function readSynchronized(fetcher, token, now, scope="lnac"){
+  const v2=scope==="v2";
   if(!token)return review("missing_read_token");
   const headers={Accept:"application/vnd.github+json","User-Agent":"lotoscan-shadow",
     Authorization:"Bearer "+token,"X-GitHub-Api-Version":"2022-11-28"};
@@ -95,7 +170,7 @@ export async function readSynchronized(fetcher, token, now){
       const {done,value}=await reader.read();
       if(done)break;
       size+=value.byteLength;
-      if(size>32768){await reader.cancel();throw Error("oversize");}
+      if(size>(v2&&stage==="plan"?131072:32768)){await reader.cancel();throw Error("oversize");}
       chunks.push(value);
     }
     const bytes=new Uint8Array(size);
@@ -105,18 +180,18 @@ export async function readSynchronized(fetcher, token, now){
     return JSON.parse(new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(bytes));
   }
   try{
-    const plan=await get(API+"/contents/plan.json?ref="+SIDE_REF,true);
+    const plan=await get(API+"/contents/plan.json?ref="+(v2?V2_SIDE:SIDE_REF),true);
     stage="head";
     const head=await get(API+"/git/ref/heads/main");
     phase="validate";
     if(head.ref!=="refs/heads/main"||head.object?.type!=="commit")return review("invalid_head");
     const sha=head.object.sha;
     let basis=null;
-    if(plan?.source!==sha&&validBasis(plan?.basis)&&typeof sha==="string"&&SHA.test(sha)){
+    if(plan?.source!==sha&&(v2?validV2Basis(plan?.basis):validBasis(plan?.basis))&&typeof sha==="string"&&SHA.test(sha)){
       stage="basis";
-      basis=await readBasis(get,sha);
+      basis=await (v2?readV2Basis:readBasis)(get,sha);
     }
-    return synchronizedDecision(plan,sha,now,basis);
+    return v2?decideV2(plan,sha,now,basis):synchronizedDecision(plan,sha,now,basis);
   }catch(error){
     // Log only bounded diagnostic categories; never headers, bodies, or exception messages.
     const message=typeof error?.message==="string"?error.message:"";
@@ -362,6 +437,11 @@ export default {
         console.log(JSON.stringify({component:"lnac_dispatch_probe",...await r.json()}));
       }catch{console.log(JSON.stringify({component:"lnac_dispatch_probe",state:"gate_unavailable"}));}
     }
+    // Observe V2 independently. No result from this path can call a dispatcher.
+    try{
+      const v2=await readV2Synchronized((url,options)=>globalThis.fetch(url,options),env.GITHUB_READ_TOKEN,Math.floor(Date.now()/1000));
+      console.log(JSON.stringify({component:"v2_sync_shadow",...v2,dispatch:false}));
+    }catch{console.log(JSON.stringify({component:"v2_sync_shadow",action:"review",reason:"observer_error",dispatch:false}));}
     // Automatically stop the pilot at noon UTC on 12 December; real observation continues.
     if(Date.now()<Date.parse("2026-12-12T12:00:00Z")){
       try{console.log(JSON.stringify({component:"lnac_shadow_simulation",...await simulateDecisions()}));}

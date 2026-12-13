@@ -1,0 +1,15 @@
+name: Cloudflare - lectura V2 independiente
+on:
+  push:
+    branches: ['pruebas/cloudflare-v2-observacion']
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: sudo unshare --net -- node --test infra/cloudflare-lnac-shadow/basis.test.mjs infra/cloudflare-lnac-shadow/entry-pilot.test.mjs infra/cloudflare-lnac-shadow/recurring.test.mjs infra/cloudflare-lnac-shadow/v2-shadow.test.mjs
