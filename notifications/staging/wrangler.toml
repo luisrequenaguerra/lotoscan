@@ -1,0 +1,12 @@
+# Only connect to a NEW Worker named lotoscan-notifications-staging.
+# No production routes, preview URLs, cron or live secrets.
+name = "lotoscan-notifications-staging"
+main = "worker.mjs"
+compatibility_date = "2026-12-13"
+workers_dev = false
+preview_urls = false
+[vars]
+LOTOSCAN_ENV = "notifications-staging-v1"
+[[d1_databases]]
+binding = "NOTIFICATIONS_DB"
+migrations_dir = "migrations"
