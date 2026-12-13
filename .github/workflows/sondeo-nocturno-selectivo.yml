@@ -36,12 +36,9 @@ on:
         type: string
         default: ''
   schedule:
-    # UTC amplio para cubrir horario de verano e invierno.
-    - cron: '7,37 18-22 * * *'
-    # Midnight winter; summer is covered by the 22 UTC slot above.
-    - cron: '7 23 * * *'
-    # Morning recovery only, Madrid 08:00-10:30; one attempt per draw.
-    - cron: '7 6-9 * * *'
+    # Independent backup: 08:17/09:17, 22:17/23:17, 23:17/00:17 Madrid.
+    # UTC slots remain inside the existing local windows in both seasons.
+    - cron: '17 7,21,22 * * *'
 permissions:
   contents: write
 env:

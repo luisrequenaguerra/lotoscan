@@ -1,0 +1,20 @@
+name: V2 - respaldo independiente cuatro activaciones
+on:
+  push:
+    branches: ['optimizacion/v2-respaldo-cuatro']
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: |
+          sudo unshare --net -- python3 -B scripts/test_v2_respaldo_cuatro.py
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_sondeo_v2*.py' -v
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
