@@ -399,6 +399,82 @@ export async function executeV2Pilot(storage,token,order,clock,fetcher,revalidat
   return result;
 }
 
+// V2 recurring production dispatch. Separate durable ledger from LNAC and
+// the two historical pilots. GitHub remains the authority for actual work.
+const V2_CAP=18, V2_COOLDOWN=30*60*1000;
+const madridClock=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Madrid",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+export function v2RecurringOrder(r,enabled,now){
+  if(enabled!=="1"||r?.scope!=="v2"||r.action!=="candidate"||r.dispatch!==false||
+     typeof r.source!=="string"||!SHA.test(r.source)||!["general","sports"].includes(r.lane)||
+     !Number.isSafeInteger(now)||!Number.isSafeInteger(r.generated)||!Number.isSafeInteger(r.expires)||
+     now<r.generated*1000||now>=r.expires*1000||
+     !Array.isArray(r.targets)||!r.targets.length||r.targets.length>9)return null;
+  const keys=new Set(),draws=new Set();
+  for(const t of r.targets){
+    if(!t||!V2_GAMES.has(t.game)||!validDate(t.date)||typeof t.key!=="string"||!KEY.test(t.key)||
+       keys.has(t.key)||draws.has(t.game+":"+t.date)||
+       (r.lane==="sports"&&!["LAQU","QGOL"].includes(t.game)))return null;
+    keys.add(t.key);draws.add(t.game+":"+t.date);
+  }
+  // Provisional lower bound for today's Bonoloto only: the real 21:40 pilot
+  // returned incomplete data. Do not delay older recovery draws or other games.
+  // This is a conservative dispatcher filter, not an official publication time.
+  const parts=Object.fromEntries(madridClock.formatToParts(new Date(now)).map(p=>[p.type,p.value]));
+  const today=parts.year+"-"+parts.month+"-"+parts.day;
+  const minute=Number(parts.hour)*60+Number(parts.minute);
+  const selected=r.targets.filter(t=>!(t.game==="BONO"&&t.date===today&&minute<21*60+50)).map(t=>t.key).sort();
+  if(!selected.length)return null;
+  return {source:r.source,lane:r.lane,keys:selected,expires:r.expires};
+}
+export async function executeV2Recurring(storage,token,order,enabled,clock,fetcher,revalidate){
+  if(enabled!=="1"||!token||!order)return {state:"disabled_or_invalid"};
+  const current=v2RecurringOrder(await revalidate(),enabled,clock());
+  if(!current||current.source!==order.source||current.lane!==order.lane||
+     current.expires!==order.expires||JSON.stringify(current.keys)!==JSON.stringify(order.keys))
+    return {state:"changed_before_reservation"};
+  const now=clock(), day=Math.floor(now/86400000),sql=storage.sql;
+  if(!Number.isSafeInteger(now)||now<0||now>=current.expires*1000)return {state:"expired_or_invalid_clock"};
+  sql.exec("CREATE TABLE IF NOT EXISTS v2_recurring_keys (id TEXT PRIMARY KEY, at INTEGER NOT NULL)");
+  sql.exec("CREATE TABLE IF NOT EXISTS v2_recurring_meta (id INTEGER PRIMARY KEY, day INTEGER NOT NULL, count INTEGER NOT NULL, last INTEGER NOT NULL, state TEXT NOT NULL)");
+  const claim=storage.transactionSync(()=>{
+    const meta=sql.exec("SELECT day,count,last,state FROM v2_recurring_meta WHERE id=1").toArray()[0];
+    if(meta&&(now<meta.last||day<meta.day))return {state:"clock_regression"};
+    if(meta&&["reserved","uncertain","http_review"].includes(meta.state))return {state:"review_required"};
+    if(meta&&now-meta.last<V2_COOLDOWN)return {state:"cooldown"};
+    const count=meta?.day===day?meta.count:0;
+    if(count>=V2_CAP)return {state:"daily_cap"};
+    sql.exec("DELETE FROM v2_recurring_keys WHERE at<?",now-RETAIN);
+    const unseen=current.keys.filter(k=>!sql.exec("SELECT id FROM v2_recurring_keys WHERE id=?",k).toArray().length);
+    if(!unseen.length)return {state:"already_attempted"};
+    for(const k of unseen)sql.exec("INSERT INTO v2_recurring_keys(id,at) VALUES (?,?)",k,now);
+    sql.exec("INSERT OR REPLACE INTO v2_recurring_meta(id,day,count,last,state) VALUES (1,?,?,?,?)",day,count+1,now,"reserved");
+    return {state:"reserved",keys:unseen};
+  });
+  if(claim.state!=="reserved")return claim;
+  await storage.sync();
+  // Refuse to send a reservation that aged while being durably committed.
+  const sentAt=clock();
+  if(sentAt<now||sentAt-now>=STEP*1000||sentAt>=current.expires*1000){
+    sql.exec("UPDATE v2_recurring_meta SET state=? WHERE id=1","expired");
+    await storage.sync();
+    return {state:"reservation_expired"};
+  }
+  let result;
+  try{
+    const response=await fetcher(V2_PILOT_URL,{method:"POST",redirect:"manual",
+      headers:{Accept:"application/vnd.github+json","User-Agent":"lotoscan-v2-recurring",
+        Authorization:"Bearer "+token,"Content-Type":"application/json","X-GitHub-Api-Version":"2022-11-28"},
+      body:JSON.stringify({ref:"main",inputs:{forzar:false,solo_lectura:false,solo_plan:false,
+        cloudflare_source:current.source,cloudflare_keys:JSON.stringify(claim.keys),cloudflare_lane:current.lane}})});
+    const status=response.status;
+    if(response.body)await response.body.cancel();
+    result={state:status===204||status===200?"accepted":"http_review",httpStatus:status};
+  }catch{result={state:"uncertain"};}
+  sql.exec("UPDATE v2_recurring_meta SET state=? WHERE id=1",result.state);
+  await storage.sync();
+  return {...result,attempted:claim.keys.length,lane:current.lane};
+}
+
 // One isolated activation, with a durable reservation before any POST.
 // No automatic retry: an ambiguous response must be reconciled in GitHub.
 const PROBE_ID="cf-probe-5de6c2998ac5db6d5851cd5a6a129807";
@@ -439,6 +515,13 @@ export class DispatchProbeGate {
       let order;
       try{order=await request.json();}catch{return Response.json({state:"invalid_json"});}
       return Response.json(await executeV2Pilot(this.storage,this.env.GITHUB_DISPATCH_TOKEN,order,Date.now,
+        (url,opts)=>globalThis.fetch(url,opts),
+        ()=>readV2Synchronized((url,opts)=>globalThis.fetch(url,opts),this.env.GITHUB_READ_TOKEN,Math.floor(Date.now()/1000))));
+    }
+    if(path==="/v2-recurring"){
+      let order;
+      try{order=await request.json();}catch{return Response.json({state:"invalid_json"});}
+      return Response.json(await executeV2Recurring(this.storage,this.env.GITHUB_DISPATCH_TOKEN,order,this.env.V2_RECURRING_ENABLED,Date.now,
         (url,opts)=>globalThis.fetch(url,opts),
         ()=>readV2Synchronized((url,opts)=>globalThis.fetch(url,opts),this.env.GITHUB_READ_TOKEN,Math.floor(Date.now()/1000))));
     }
@@ -496,7 +579,7 @@ export default {
         console.log(JSON.stringify({component:"lnac_dispatch_probe",...await r.json()}));
       }catch{console.log(JSON.stringify({component:"lnac_dispatch_probe",state:"gate_unavailable"}));}
     }
-    // Observe V2 independently. No result from this path can call a dispatcher.
+    // Observe V2 independently; the explicit switch permits bounded recurring dispatch.
     try{
       const v2=await readV2Synchronized((url,options)=>globalThis.fetch(url,options),env.GITHUB_READ_TOKEN,Math.floor(Date.now()/1000));
       console.log(JSON.stringify({component:"v2_sync_shadow",...v2,dispatch:false}));
@@ -507,6 +590,14 @@ export default {
           const r=await gate.fetch("https://probe.invalid/v2-entry-pilot",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(pilot)});
           console.log(JSON.stringify({component:"v2_entry_pilot",id:pilot.id,...await r.json()}));
         }catch{console.log(JSON.stringify({component:"v2_entry_pilot",id:pilot.id,state:"gate_unavailable"}));}
+      }
+      const v2Order=v2RecurringOrder(v2,env.V2_RECURRING_ENABLED,Date.now());
+      if(v2Order&&!pilot){
+        try{
+          const gate=env.DISPATCH_PROBE_GATE.get(env.DISPATCH_PROBE_GATE.idFromName("v2-recurring-production"));
+          const r=await gate.fetch("https://probe.invalid/v2-recurring",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(v2Order)});
+          console.log(JSON.stringify({component:"v2_recurring",...await r.json()}));
+        }catch{console.log(JSON.stringify({component:"v2_recurring",state:"gate_unavailable"}));}
       }
     }catch{console.log(JSON.stringify({component:"v2_sync_shadow",action:"review",reason:"observer_error",dispatch:false}));}
     // Automatically stop the pilot at noon UTC on 12 December; real observation continues.

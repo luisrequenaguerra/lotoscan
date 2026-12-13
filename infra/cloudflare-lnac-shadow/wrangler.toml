@@ -29,3 +29,5 @@ new_sqlite_classes = ["DispatchProbeGate"]
 # Enabled after verified production calendar pilot 49090149538. Independent GitHub backup remains.
 [vars]
 LNAC_RECURRING_ENABLED = "1"
+# Enabled after production V2 pilot 49161066488; all GitHub V2 schedules remain.
+V2_RECURRING_ENABLED = "1"
