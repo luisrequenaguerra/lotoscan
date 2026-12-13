@@ -9,4 +9,6 @@ preview_urls = false
 LOTOSCAN_ENV = "notifications-staging-v1"
 [[d1_databases]]
 binding = "NOTIFICATIONS_DB"
+database_id = "3f1c9228-54b0-43d0-b73a-82744cb19a7b"
+database_name = "lotoscan-notifications-staging-notifications-db"
 migrations_dir = "migrations"

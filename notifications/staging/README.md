@@ -29,3 +29,6 @@ Tras el primer despliegue comprobar el nombre del Worker y de la nueva base, las
 Pendientes: registro autenticado, reconciliación de boletos, publicación validada, outbox durable con leases, Web Push de prueba, pruebas de seguridad y carga en D1 real. No usar datos de usuarios reales hasta que pasen los controles de seguridad.
 
 Fuentes: https://developers.cloudflare.com/workers/wrangler/configuration/#automatic-provisioning ; https://developers.cloudflare.com/workers/ci-cd/builds/configuration/ ; https://developers.cloudflare.com/d1/reference/migrations/ ; https://developers.cloudflare.com/d1/worker-api/d1-database/ .
+
+## Primer despliegue (13/12/2026)
+El panel de Luis muestra la versión 6bc7cf29 activa y las siete tablas esperadas más sqlite_sequence. Se fija el UUID de D1 copiado por Luis. El nombre se deriva de la convención de aprovisionamiento de Wrangler (nombre del Worker + binding en minúsculas con guiones); confirmar en el panel o log si difiere. El verificador exige la ID exacta. La ruta workers.dev sigue deshabilitada en configuración; no se ha ejecutado aún el smoke remoto ni confirmado la nueva compilación de este cambio.
