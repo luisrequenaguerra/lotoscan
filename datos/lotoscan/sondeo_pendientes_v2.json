@@ -1249,11 +1249,13 @@
     },
     {
       "evidence": [
-        "daily_fallback"
+        "daily_fallback",
+        "observed_response"
       ],
-      "status": "temporary_error",
+      "status": "publication_pending",
       "last_attempt": "2026-12-13T22:45:45.341355+01:00",
       "http_attempts": 1,
+      "observed_id": "1331503077",
       "game": "LOTU",
       "date": "2026-12-13"
     },
