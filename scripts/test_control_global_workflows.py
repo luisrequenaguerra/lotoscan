@@ -44,7 +44,7 @@ class GlobalControlTests(unittest.TestCase):
             path=str(Path(temp)/'state.json')
             env={**os.environ,'LOTOSCAN_HTTP_STATE':path,'PYTHONPATH':str(ROOT/'scripts')}
             def run(source):
-                subprocess.run([sys.executable,'-c',source],env=env,check=True)
+                subprocess.run([sys.executable,'-B','-c',source],env=env,check=True)
             prefix="import os; from control_peticiones_selae import Control; p=os.environ['LOTOSCAN_HTTP_STATE']; "
             for status in (403,406,429):
                 Path(path).unlink(missing_ok=True)
