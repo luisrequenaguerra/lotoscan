@@ -30,7 +30,8 @@ function createReconciler({store,openReceipt,makeChecker,nowSeconds}){
  }
  return Object.freeze({page});
 }
-function createReconciliationStore(db, installationId=null){
+function createReconciliationStore(db, installationId=null, lease=null){
+ if(lease!==null&&(!/^[a-f0-9]{40}$/.test(lease.release)||typeof lease.draw_key!=='string'||!/^[a-f0-9]{32}$/.test(lease.lease_token)||!Number.isSafeInteger(lease.attempts)||lease.attempts<1))throw Error('invalid reconciliation lease');
  if(installationId!==null&&(typeof installationId!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(installationId)))throw Error('invalid reconciliation scope');
  return Object.freeze({
   async candidates(keys,cursor,now,limit){
@@ -45,8 +46,8 @@ function createReconciliationStore(db, installationId=null){
    if(installationId!==null&&row.installation_id!==installationId)throw Error('out of scope');
    // The existing triggers atomically consume pending ciphertext and routes.
    // Recheck head, revision, expiration and ciphertext after asynchronous checking.
-   const sql="INSERT INTO notices(installation_id,ticket_id,revision,ready_at,expires_at) SELECT p.installation_id,p.ticket_id,p.revision,?,? FROM pending_tickets p JOIN installations i ON i.id=p.installation_id JOIN ticket_heads h ON h.installation_id=p.installation_id AND h.ticket_id=p.ticket_id AND h.revision=p.revision WHERE p.installation_id=? AND p.ticket_id=? AND p.revision=? AND p.receipt_cipher=? AND p.expires_at>? AND i.expires_at>? AND h.state='pending' ON CONFLICT(installation_id,ticket_id,revision) DO NOTHING RETURNING ticket_id";
-   const r=await db.prepare(sql).bind(now,expires,row.installation_id,row.ticket_id,row.revision,row.receipt_cipher,now,now).all();
+   const sql="INSERT INTO notices(installation_id,ticket_id,revision,ready_at,expires_at) SELECT p.installation_id,p.ticket_id,p.revision,?,? FROM pending_tickets p JOIN installations i ON i.id=p.installation_id JOIN ticket_heads h ON h.installation_id=p.installation_id AND h.ticket_id=p.ticket_id AND h.revision=p.revision WHERE p.installation_id=? AND p.ticket_id=? AND p.revision=? AND p.receipt_cipher=? AND p.expires_at>? AND i.expires_at>? AND h.state='pending'"+(lease===null?"":" AND EXISTS(SELECT 1 FROM publication_jobs j JOIN publication_batches b ON b.release=j.release WHERE j.release=? AND j.draw_key=? AND j.lease_token=? AND j.attempts=? AND j.state='leased' AND j.lease_until>? AND b.state='active' AND b.superseded_by IS NULL)")+" ON CONFLICT(installation_id,ticket_id,revision) DO NOTHING RETURNING ticket_id";
+   const r=await db.prepare(sql).bind(now,expires,row.installation_id,row.ticket_id,row.revision,row.receipt_cipher,now,now,...(lease===null?[]:[lease.release,lease.draw_key,lease.lease_token,lease.attempts,now])).all();
    if(r.success!==true||!Array.isArray(r.results)||r.results.length>1)throw Error('queue failed');return r.results.length===1&&r.results[0].ticket_id===row.ticket_id;
   }
  });

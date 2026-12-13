@@ -3,6 +3,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {createPublicationQueue} from './publication-queue.mjs';
 const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');db.exec(readFileSync(new URL('migrations/0006_publication_queue.sql',import.meta.url),'utf8'));
+db.exec(readFileSync(new URL('migrations/0007_publication_replacement.sql',import.meta.url),'utf8'));
 const adapter={prepare(sql){return {bind:(...args)=>({first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({success:true,results:db.prepare(sql).all(...args)})})}}};
 let queue=createPublicationQueue(adapter);
 const a='a'.repeat(40),b='b'.repeat(40),c='c'.repeat(40),now=1800000000;

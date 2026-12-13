@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {createPublicationQueue} from './publication-queue.mjs';
+const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');
+for(const f of ['0006_publication_queue.sql','0007_publication_replacement.sql'])db.exec(readFileSync(new URL('migrations/'+f,import.meta.url),'utf8'));
+const adapter={prepare(sql){return {bind:(...args)=>({first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({success:true,results:db.prepare(sql).all(...args)})})}}};
+const queue=createPublicationQueue(adapter),a='a'.repeat(40),b='b'.repeat(40),c='c'.repeat(40),now=1800000000;
+const evt=(release,code,drawId)=>({key:code+':2026-12-13',kind:'new',draft:{v:1,release,code,date:'2026-12-13',drawId,round:null,season:null,digest:'d'.repeat(64),supplementDigest:null}});
+const blocked={key:'LOTU:2026-12-13',drawId:'1331503077',reason:'result_quality'};
+const plan=(to,events,blockedRows=[blocked])=>({from:a,to,events,blocked:blockedRows,conflicts:[]});
+const p=plan(b,[evt(b,'BONO','1331501347')]),next=plan(c,[evt(c,'BONO','1331501347'),evt(c,'ELGR','1331505050')]);
+await queue.initialize(a);await queue.submit(p,now);const job=await queue.claim('1'.repeat(32),now);
+assert.equal(await queue.owns(job,now),true);
+await assert.rejects(queue.replaceActive(b,next,now+1));assert.equal(await queue.active(),b);
+await assert.rejects(queue.replaceActive(b,plan(c,[]),now+120));assert.equal(await queue.active(),b);
+await assert.rejects(queue.replaceActive(b,plan(c,next.events,[]),now+120));assert.equal(await queue.active(),b);
+assert.equal(await queue.replaceActive(b,next,now+120),true);assert.equal(await queue.active(),c);assert.equal(await queue.checkpoint(),a);
+assert.equal(await queue.owns(job,now+120),false);assert.equal(await queue.finish(b),false);
+assert.equal((await queue.submit(p,now+120)).state,'superseded');
+assert.equal(await queue.progress(job,{stats:{errors:0},nextCursor:null},now+120),false);
+for(let i=0;i<2;i++){const j=await queue.claim(String(i+2).repeat(32),now+121);assert.equal(j.release,c);assert.equal(await queue.progress(j,{stats:{errors:0},nextCursor:null},now+121),true)}
+assert.equal(await queue.finish(c),true);assert.equal(await queue.checkpoint(),c);
+assert.equal(db.prepare('SELECT superseded_by FROM publication_batches WHERE release=?').get(b).superseded_by,c);
+db.close();console.log('Publication replacement SQLite: coverage, leases, replay, checkpoint verified');
