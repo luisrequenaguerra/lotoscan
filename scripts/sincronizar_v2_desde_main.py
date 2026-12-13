@@ -10,10 +10,23 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from publicar_plan_lnac_sombra import git, fetch_ref, MAIN
+from publicar_plan_lnac_sombra import git, fetch_ref, remote_head, MAIN
+
+def publish_checkout(checkout):
+    env=dict(os.environ,PYTHONDONTWRITEBYTECODE='1',
+             GIT_AUTHOR_NAME='github-actions[bot]',GIT_COMMITTER_NAME='github-actions[bot]',
+             GIT_AUTHOR_EMAIL='41898282+github-actions[bot]@users.noreply.github.com',
+             GIT_COMMITTER_EMAIL='41898282+github-actions[bot]@users.noreply.github.com')
+    subprocess.run([sys.executable,'-B',str(checkout/'scripts/publicar_plan_v2_sombra.py')],cwd=checkout,env=env,check=True)
 
 def refresh(repo):
     repo=Path(repo).resolve()
+    # Normal successful runs already have a clean, current checkout.
+    # Avoid a redundant worktree and fetch on this common path.
+    head=git(repo,'rev-parse','HEAD').decode().strip()
+    if not git(repo,'status','--porcelain') and remote_head(repo,MAIN)==head:
+        publish_checkout(repo)
+        return
     source=fetch_ref(repo,MAIN)
     with tempfile.TemporaryDirectory(prefix='v2-committed-') as tmp:
         checkout=Path(tmp)/'snapshot'
@@ -21,11 +34,7 @@ def refresh(repo):
         try:
             if git(checkout,'rev-parse','HEAD').decode().strip()!=source or git(checkout,'status','--porcelain'):
                 raise RuntimeError('invalid committed checkout')
-            env=dict(os.environ,PYTHONDONTWRITEBYTECODE='1',
-                     GIT_AUTHOR_NAME='github-actions[bot]',GIT_COMMITTER_NAME='github-actions[bot]',
-                     GIT_AUTHOR_EMAIL='41898282+github-actions[bot]@users.noreply.github.com',
-                     GIT_COMMITTER_EMAIL='41898282+github-actions[bot]@users.noreply.github.com')
-            subprocess.run([sys.executable,'-B',str(checkout/'scripts/publicar_plan_v2_sombra.py')],cwd=checkout,env=env,check=True)
+            publish_checkout(checkout)
         finally:
             git(repo,'worktree','remove','--force',str(checkout))
 

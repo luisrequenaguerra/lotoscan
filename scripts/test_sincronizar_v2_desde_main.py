@@ -3,6 +3,7 @@ import json
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from sincronizar_v2_desde_main import refresh
 from publicar_plan_lnac_sombra import git
@@ -46,6 +47,10 @@ class CommittedRefreshTests(unittest.TestCase):
         before=self.state();refresh(self.work)
         self.assertEqual(self.state(),before)
         self.assertEqual((self.work/'data.txt').read_text(),'uncommitted-local')
+    def test_clean_current_fast_path(self):
+        with patch('sincronizar_v2_desde_main.fetch_ref',side_effect=AssertionError('unnecessary fetch')):
+            refresh(self.other)
+        self.assertFalse(git(self.other,'status','--porcelain'))
     def test_failure_does_not_change_main_or_leave_worktree(self):
         (self.other/'scripts/publicar_plan_v2_sombra.py').write_text('raise RuntimeError("simulated failure")')
         self.commit(self.other)
