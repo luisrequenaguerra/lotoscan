@@ -34,3 +34,5 @@ jobs:
 # Regenerate following merged cross-workflow sync PR 194.
 
 # Regenerate following merged V2 HTTP forecast PR 195.
+
+# Refresh after GHA Drive parser production fix PR 197 and validated race archive.
