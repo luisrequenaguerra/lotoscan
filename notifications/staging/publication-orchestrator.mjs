@@ -10,7 +10,7 @@ function createPublicationOrchestrator({queue,nowSeconds,randomToken,authenticat
    const job=await queue.claim(randomToken(),nowSeconds());if(!job)break;
    let phase='publication';
    try{
-    const publication=await authenticateDraft(job.draft);
+    const publication=await authenticateDraft(job.draft,job);
     if(publication?.id!==job.release+':'+job.draft.code+':'+job.draft.drawId)throw Error('wrong publication');
     if(!await queue.owns(job,nowSeconds())){out.stale++;continue}
     phase='reconciliation';

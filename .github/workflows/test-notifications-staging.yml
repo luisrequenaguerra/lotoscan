@@ -523,3 +523,60 @@ jobs:
           assert.deepEqual(after,{ok:true,pilot:'attested-queue-pilot',diagnosticVersion:6,checkpoint:before.checkpoint,active:target,attestations:1,queued:att.plan.events.length,installations:0,pending:0,notices:0,deliveries:0});
           console.log(JSON.stringify({ok:true,release:target,attestations:1,queued:after.queued,replayDuplicate:true,checkpointUnchanged:true,processed:false}));
           JS
+  attested-remote-process-pilot:
+    if: >-
+      github.ref == 'refs/heads/feature/notificaciones-personales' &&
+      github.event_name == 'push' &&
+      github.event.head_commit.message == 'feat(notifications): process remote attested batch using durable evidence'
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Process stored attested release and confirm durable completion
+        env:
+          PUBLICATION_INTAKE_KEY: ${{ secrets.PUBLICATION_INTAKE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {webcrypto} from 'node:crypto';
+          import {intakeCrypto,readIntakeBytes} from './notifications/staging/publication-intake-crypto.mjs';
+          const signer=await intakeCrypto(webcrypto,process.env.PUBLICATION_INTAKE_KEY);
+          async function call(op){
+           const ts=String(Math.floor(Date.now()/1000)),bytes=new TextEncoder().encode(JSON.stringify({v:1,op}));
+           const sig=await signer.sign(ts,bytes);
+           const r=await fetch('https://lotoscan-notifications-staging.luis-requena-guerra.workers.dev/internal/publication-v1',{method:'POST',redirect:'manual',signal:AbortSignal.timeout(30000),headers:{'Content-Type':'application/json','X-LotoScan-Timestamp':ts,'X-LotoScan-Signature':sig},body:bytes});
+           const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await readIntakeBytes(r.body)));
+           if(r.status!==200||data?.ok!==true){console.error('ATTESTED_PROCESS_HTTP',r.status);throw Error('process rejected')}
+           return data;
+          }
+          let s;
+          for(let i=0;i<8;i++){
+           s=await call('status');
+           if(s.diagnosticVersion===7)break;
+           if(i===7)throw Error('deployment not ready');
+           await new Promise(resolve=>setTimeout(resolve,10000));
+          }
+          const target='96b4a56d05b45a2efc00e14aafe45129c1bcf7d3',base='0dd0ca8ff1be5b3823fd407402fb032dcf0bfff9';
+          function proof(p){
+           assert.equal(p.pilot,'attested-process-pilot');assert.equal(p.diagnosticVersion,7);assert.equal(p.release,target);assert.equal(p.events,1);
+           assert.equal(p.leased,0);assert.equal(p.errors,0);
+           for(const k of ['installations','pending','notices','deliveries'])assert.equal(p[k],0);
+           assert.ok(p.done===0||p.done===1);assert.equal(p.queued,1-p.done);
+           assert.equal(p.checkpoint,p.done===1?target:base);assert.equal(p.active,p.done===1?null:target);
+          }
+          proof(s);
+          if(s.done===0){
+           s=await call('tick');console.log('ATTESTED_PROCESS_TICK',JSON.stringify(s.result));assert.deepEqual(s.result,{pages:1,failed:0,stale:0,finished:1});proof(s);assert.equal(s.done,1);
+          }
+          const replay=await call('tick');proof(replay);assert.equal(replay.done,1);assert.deepEqual(replay.result,{pages:0,failed:0,stale:0,finished:0});
+          const after=await call('status');proof(after);assert.equal(after.done,1);
+          console.log(JSON.stringify({ok:true,release:target,processed:1,checkpointAdvanced:true,replayNoop:true,installations:0,notices:0,deliveries:0}));
+          JS

@@ -1,3 +1,4 @@
+import {createAttestedRuntimeReader} from './publication-attested-runtime-reader.mjs';
 import wallet from '../../integration/wallet-v1.js';
 import prize from '../../integration/prize-engine.js';
 import service from '../../integration/wallet-service.js';
@@ -28,11 +29,11 @@ async function makePublicationRuntime(env,webcrypto=crypto,fetcher=(url,init)=>g
  const cipher=crypt.createCrypto(webcrypto,new Map([['receipt1',raw(keys[1])]]),'receipt1');
  const route=routing.createRouting(null),queue=createPublicationQueue(db),enc=new TextEncoder();
  const orchestrator=createPublicationOrchestrator({queue,nowSeconds,randomToken:()=>hex(webcrypto.getRandomValues(new Uint8Array(16))),
-  authenticateDraft:async draft=>{
+  authenticateDraft:async (draft,job)=>{
    // Re-check served bytes each job. Avoid a cache across publications.
    const pilot=env.PUBLICATION_PILOT_MODE==='process-pilot';
    if(pilot&&draft.release!==pilotTarget)throw Error('wrong pilot publication');
-   const reader=pilot?createPilotReader(fetcher):createPagesPublicationReader({release:draft.release,fetcher});
+   const reader=pilot?createPilotReader(fetcher):env.PUBLICATION_PILOT_MODE==='attested-process-pilot'?await createAttestedRuntimeReader({db,job,fetcher,nowSeconds}):createPagesPublicationReader({release:draft.release,fetcher});
    const gate=createPublicationGate({...ops,publicationKeys:route.publicationKeys,nowSeconds,readPublishedArtifact:reader.readPublishedArtifact});
    const event={...draft,issuedAt:nowSeconds()};
    const signature=hex(new Uint8Array(await webcrypto.subtle.sign('HMAC',signer,enc.encode(gate.signedText(event)))));
