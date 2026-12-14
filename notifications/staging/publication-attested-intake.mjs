@@ -12,8 +12,8 @@ function createAttestedIntake({store,verify,verifyArtifacts,nowSeconds}){
   try{
    const replay=await store.replay(body,now);
    if(replay)return result(200,{ok:true,...replay});
-   // Until replacement attestation is implemented, never supersede active work.
-   if(await store.active()!==null)return err(409,'publication_pending');
+   const active=await store.active(),supersedes=body.proof.supersedes??null;
+   if(active!==supersedes)return err(409,active===null?'replacement_stale':'publication_pending');
    if(await store.checkpoint()!==body.plan.from)return err(409,'checkpoint_changed');
    try{if(await verifyArtifacts(body)!==true)return err(503,'publication_unavailable')}catch{return err(503,'publication_unavailable')}
    const submitted=await store.submit(body,nowSeconds());

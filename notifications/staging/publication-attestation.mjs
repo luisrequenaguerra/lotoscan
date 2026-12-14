@@ -11,9 +11,10 @@ function deploymentEvidence(run,release){
  return {provider:'github-pages',repository,branch:'main',release,runId:run.id,completedAt:run.updated_at};
 }
 function assertAttestation(body,nowSeconds){
- if(!Number.isSafeInteger(nowSeconds)||nowSeconds<0||!shape(body,'op,plan,proof,v')||body.v!==2||body.op!=='submit'||!shape(body.plan,'blocked,conflicts,events,from,to')||!shape(body.proof,'artifacts,base,branch,completedAt,provider,release,repository,runId'))throw Error('invalid attestation');
+ if(!Number.isSafeInteger(nowSeconds)||nowSeconds<0||!shape(body,'op,plan,proof,v')||body.v!==2||body.op!=='submit'||!shape(body.plan,'blocked,conflicts,events,from,to')||!(shape(body.proof,'artifacts,base,branch,completedAt,provider,release,repository,runId')||shape(body.proof,'artifacts,base,branch,completedAt,provider,release,repository,runId,supersedes')))throw Error('invalid attestation');
  const {plan,proof:p}=body;
  if(p.provider!=='github-pages'||p.repository!==repository||p.branch!=='main'||p.base!==plan.from||p.release!==plan.to||!sha(p.base)||!sha(p.release)||!Number.isSafeInteger(p.runId)||p.runId<1||!iso(p.completedAt)||Date.parse(p.completedAt)>nowSeconds*1000+60000||!shape(p.artifacts,'hipica,national,normal')||!Object.values(p.artifacts).every(digest))throw Error('invalid attestation proof');
+ if(Object.hasOwn(p,'supersedes')&&(!sha(p.supersedes)||p.supersedes===p.base||p.supersedes===p.release))throw Error('invalid supersession proof');
  createPublicationQueue(null).validatePlan(plan,nowSeconds);
  for(const item of plan.events){
   const d=item.draft;
