@@ -55,7 +55,10 @@ jobs:
           git merge-base --is-ancestor "$BASE" "$TARGET"
           node notifications/staging/pages-plan-cli.mjs "$BASE" "$TARGET"
   publisher-status-pilot:
-    if: github.ref == 'refs/heads/feature/notificaciones-personales' && (vars.LOTOSCAN_PUBLISHER_PILOT == 'status' || (github.event_name == 'push' && github.event.head_commit.message == 'test(notifications): verify signed publisher status once'))
+    if: >-
+      github.ref == 'refs/heads/feature/notificaciones-personales' &&
+      (vars.LOTOSCAN_PUBLISHER_PILOT == 'status' ||
+      (github.event_name == 'push' && github.event.head_commit.message == 'test(notifications): retry signed publisher status once'))
     needs: published-dry-run
     runs-on: ubuntu-latest
     timeout-minutes: 3
