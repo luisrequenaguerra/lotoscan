@@ -3,14 +3,14 @@ import {publicationArtifactLimit} from './publication-artifact-limits.mjs';
 function createPagesPlanBuilder({planner,readCommitArtifact,isAncestor,makeReader,hashBytes,decodeJson,nationalArtifactPath}){
  const hex=s=>typeof s==='string'&&/^[a-f0-9]{40}$/.test(s);
  const root='resultados/selae-interfaz.json',hip='resultados/hipica-complementaria.json',manifest='resultados/lnac/manifest.json';
- async function buildVerified(from,to,attested=false,nowSeconds=null,supersedes=null){
+ async function buildVerified(from,to,attested=false,nowSeconds=null,supersedes=null,carry=[]){
   if(!hex(from)||!hex(to)||from===to||!await isAncestor(from,to))throw Error('invalid publication ancestry');
   if(supersedes!==null&&(!attested||!hex(supersedes)||supersedes===from||supersedes===to||!await isAncestor(from,supersedes)||!await isAncestor(supersedes,to)))throw Error('invalid replacement ancestry');
   const reader=makeReader(to);const deployment=await reader.assertPublished();
   const evidence=attested?deploymentEvidence(deployment,to):null;
   const previous=await planner.index(from,p=>readCommitArtifact(from,p));
   const current=await planner.index(to,p=>readCommitArtifact(to,p));
-  const plan=planner.plan(previous,current);
+  const plan=planner.plan(previous,current,carry);
   if(plan.conflicts.length)throw Error('publication conflicts require review');
   if(plan.events.length>128||plan.blocked.length>128)throw Error('publication work exceeds staging bound');
   // Validate exactly the bytes served, once per shared artifact, even for
@@ -44,6 +44,6 @@ function createPagesPlanBuilder({planner,readCommitArtifact,isAncestor,makeReade
   const artifacts={normal:await hashBytes(await verified(root,4194304)),hipica:await hashBytes(await verified(hip,1048576)),national:await hashBytes(await verified(manifest,262144))};
   return makeAttestation(plan,supersedes===null?evidence:{...evidence,supersedes},artifacts,nowSeconds);
  }
- return Object.freeze({build:(from,to)=>buildVerified(from,to),buildAttested:(from,to,nowSeconds,supersedes=null)=>buildVerified(from,to,true,nowSeconds,supersedes)});
+ return Object.freeze({build:(from,to)=>buildVerified(from,to),buildAttested:(from,to,nowSeconds,supersedes=null,carry=[])=>buildVerified(from,to,true,nowSeconds,supersedes,carry)});
 }
 export {createPagesPlanBuilder};

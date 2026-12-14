@@ -23,6 +23,18 @@ function createAttestationStore(db){
   if(r.results.length===1){if(r.results[0].release!==f.release)throw Error('attestation write mismatch');return {state:'active',duplicate:false}}
   return replay(body,now);
  }
- return Object.freeze({checkpoint:queue.checkpoint,active:queue.active,replay,submit});
+ async function planningStatus(){
+  // One consistent read, no scan of historical batches.
+  const row=await db.prepare("SELECT c.release AS checkpoint,b.release AS active,COALESCE(p.blocked_json,'[]') AS checkpoint_blocked,COALESCE(b.blocked_json,'[]') AS active_blocked FROM publication_checkpoint c LEFT JOIN publication_batches p ON p.release=c.release AND p.state='done' LEFT JOIN publication_batches b ON b.state='active' AND b.superseded_by IS NULL WHERE c.id=1").first();
+  if(!row)return {checkpoint:null,active:null,carry:[]};
+  const carry=new Map();
+  for(const item of [...JSON.parse(row.checkpoint_blocked),...JSON.parse(row.active_blocked)]){
+   if(!item||typeof item.key!=='string'||!/^(BONO|LAPR|EMIL|EDMS|ELGR|LAQU|QGOL|LOTU|QUPL|LNAC):\d{4}-\d{2}-\d{2}$/.test(item.key)||typeof item.drawId!=='string'||!/^\d{10}$/.test(item.drawId)||!['result_quality','sports_identity','horse_complement_missing'].includes(item.reason)||carry.has(item.key)&&carry.get(item.key).drawId!==item.drawId)throw Error('invalid blocked checkpoint');
+   carry.set(item.key,item);
+  }
+  if(carry.size>256)throw Error('blocked carry exceeds bound');
+  return {checkpoint:row.checkpoint,active:row.active,carry:[...carry.values()].sort((a,b)=>a.key.localeCompare(b.key))};
+ }
+ return Object.freeze({checkpoint:queue.checkpoint,active:queue.active,replay,submit,planningStatus});
 }
 export {createAttestationStore};

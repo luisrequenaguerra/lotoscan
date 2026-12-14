@@ -57,17 +57,21 @@ function createPublicationPlanner({hashBytes,decodeJson,encodeText,nationalArtif
   }
   return {release,rows};
  }
- function plan(previous,current){
+ function plan(previous,current,carry=[]){
   if(!previous||!(previous.rows instanceof Map)||!current||!(current.rows instanceof Map)||!hex(previous.release,40)||!hex(current.release,40))throw Error('explicit baseline required');
+  if(!Array.isArray(carry)||carry.length>256)throw Error('invalid blocked carry');
+  const required=new Map();
+  for(const item of carry){if(!item||typeof item.key!=='string'||typeof item.drawId!=='string'||!/^\d{10}$/.test(item.drawId)||!['result_quality','sports_identity','horse_complement_missing'].includes(item.reason)||required.has(item.key)&&required.get(item.key)!==item.drawId)throw Error('invalid blocked carry');required.set(item.key,item.drawId);}
   const events=[],blocked=[],conflicts=[];
   for(const [key,old] of previous.rows){
    const next=current.rows.get(key);
    if(!next||next.drawId!==old.drawId)conflicts.push({key,reason:next?'identity_changed':'draw_removed'});
   }
+  for(const [key,ident] of required){const row=current.rows.get(key);if(!row||row.drawId!==ident){if(!conflicts.some(c=>c.key===key))conflicts.push({key,reason:row?'identity_changed':'draw_removed'});}}
   for(const [key,row] of current.rows){
    const old=previous.rows.get(key);
    if(old&&old.drawId!==row.drawId)continue;
-   if(old&&old.fingerprint===row.fingerprint)continue;
+   if(old&&old.fingerprint===row.fingerprint&&!required.has(key))continue;
    if(row.reason){blocked.push({key,drawId:row.drawId,reason:row.reason});continue}
    const {code,date,drawId,round,season,digest,supplementDigest}=row;
    events.push({key,kind:old?'updated':'new',draft:{v:1,release:current.release,code,date,drawId,round,season,digest,supplementDigest}});
