@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {createDeliveryStore} from './delivery-store.mjs';
 import {createDispatchStore} from './dispatch-store.mjs';
 const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');
-for(const p of ['0001_storage.sql','0002_revision.sql','0003_guard.sql','0005_deliveries.sql','0006_publication_queue.sql','0007_publication_replacement.sql','0008_dispatch.sql','0009_subscription_renewal.sql','0010_notice_corrections.sql'])db.exec(readFileSync(new URL('migrations/'+p,import.meta.url),'utf8'));
+for(const p of ['0001_storage.sql','0002_revision.sql','0003_guard.sql','0005_deliveries.sql','0006_publication_queue.sql','0007_publication_replacement.sql','0008_dispatch.sql','0009_subscription_renewal.sql','0010_notice_corrections.sql','0011_notice_recheck.sql'])db.exec(readFileSync(new URL('migrations/'+p,import.meta.url),'utf8'));
 const adapter={prepare(sql){return {first:async()=>db.prepare(sql).get()??null,bind:(...args)=>({sql,args,first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({success:true,results:db.prepare(sql).all(...args)}),run:async()=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}})})}},batch:async statements=>{db.exec('BEGIN');try{const r=statements.map(s=>({success:true,results:db.prepare(s.sql).all(...s.args)}));db.exec('COMMIT');return r}catch(e){db.exec('ROLLBACK');throw e}}};
 import {webcrypto} from 'node:crypto';
 import wallet from '../../integration/wallet-v1.js';
@@ -66,6 +66,7 @@ clock++;assert.deepEqual(await cycle.run(env),{publication:'idle',delivery:'sent
 assert.deepEqual(await cycle.run(env),{publication:'idle',delivery:'idle'});assert.equal(pushes,1);assert.equal(reads,6);
 assert.equal(db.prepare("SELECT count(*) n FROM notices WHERE status='sent'").get().n,2);
 assert.equal(db.prepare('SELECT count(*) n FROM draw_routes').get().n,1);
+assert.equal(db.prepare('SELECT count(*) n FROM notice_recheck_receipts').get().n,0);
 assert.equal((await queue.submit(plan,clock)).duplicate,true);assert.deepEqual(await cycle.run(env),{publication:'idle',delivery:'idle'});
 assert.equal(pushes,1);assert.equal(reads,6);
 db.close();console.log('Full notification cycle: real runtime, crypto, engine and SQLite; simulated publication mismatch, durable retry, grouping, provider acceptance and replay verified');
