@@ -13,7 +13,7 @@ async function compare(fetcher,from,to){
  const bytes=await readIntakeBytes(r.body),d=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
  return d.status==='ahead'&&d.base_commit?.sha===from&&d.merge_base_commit?.sha===from&&Number.isSafeInteger(d.ahead_by)&&d.ahead_by>0&&d.behind_by===0;
 }
-async function handlePublicationHttp(request,env,{webcrypto=crypto,fetcher=(url,init)=>globalThis.fetch(url,init),nowSeconds=()=>Math.floor(Date.now()/1000)}={}){
+async function handlePublicationHttp(request,env,{webcrypto=crypto,fetcher=(url,init)=>globalThis.fetch(url,init),nowSeconds=()=>Math.floor(Date.now()/1000),onAccepted=()=>{}}={}){
  const url=new URL(request.url);
  if(url.pathname!=='/internal/publication-v1')return null;
  const err=(status,error)=>response(status,{ok:false,error});
@@ -31,7 +31,7 @@ async function handlePublicationHttp(request,env,{webcrypto=crypto,fetcher=(url,
   const guard=await db.prepare("SELECT environment FROM notification_test_guard WHERE id=1").first();
   if(guard?.environment!=='lotoscan-notifications-staging-v1')return err(503,'unavailable');
   const intake=createPublicationIntake({queue:createPublicationQueue(db),nowSeconds,verify,decodeJson:b=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(b)),isAncestor:(a,b)=>compare(fetcher,a,b),verifyPublished:release=>createPagesPublicationReader({release,fetcher}).assertPublished()});
-  const result=await intake.handle({timestamp,signature,bytes});return response(result.status,result.body);
+  const result=await intake.handle({timestamp,signature,bytes});onAccepted(result);return response(result.status,result.body);
  }catch{return err(503,'publication_unavailable')}
 }
 export {handlePublicationHttp,compare};
