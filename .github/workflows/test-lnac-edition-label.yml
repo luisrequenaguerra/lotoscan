@@ -1,0 +1,21 @@
+name: LNAC - nombre de sorteo futuro en cartera
+on:
+  push:
+    branches: ['interfaz/lnac-nombre-sorteo-programado']
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          sudo unshare --net -- node tests/test_lnac_edition_label.js
+          sudo unshare --net -- node tests/test_lnac_printed_thursday.js
+          sudo unshare --net -- node tests/test_unified_calendar.js
+          sudo unshare --net -- node tests/test_integration_offline.js
+          node --check integration/app-shell.js
+          node --check sw.js
