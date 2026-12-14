@@ -20,7 +20,7 @@ const worker=createStagingWorker({randomId,nowSeconds,registrySmoke,pipelineSmok
 const execution=createPublicationExecution({makeRuntime:makePublicationRuntime,report:r=>console.log('publication-execution',JSON.stringify(r))});
 const cycle=createNotificationCycle({makePublication:makePublicationRuntime,makeDelivery:makeDeliveryRuntime,nowSeconds,report:r=>console.log('notification-cycle',JSON.stringify(r))});
 const cleanup=createNotificationCleanup({nowSeconds,report:r=>console.log('notification-cleanup',JSON.stringify(r))});
-export default {async scheduled(event,env,ctx){if(event.cron==='17 4 * * *'){ctx.waitUntil(cleanup.run(env));return}ctx.waitUntil(env.NOTIFICATION_CYCLE_ENABLED==='1'?cycle.run(env):execution.run(env));},async fetch(request,env,ctx){
+export default {async scheduled(event,env,ctx){if(event.cron==='17 4 * * *'){ctx.waitUntil(cleanup.run(env));return}if(event.cron!=='* * * * *'||env.NOTIFICATION_RECOVERY_ENABLED!=='1')return;ctx.waitUntil(env.NOTIFICATION_CYCLE_ENABLED==='1'?cycle.run(env):execution.run(env));},async fetch(request,env,ctx){
  const publication=await handlePublicationHttp(request,env,{onAccepted:result=>env.NOTIFICATION_CYCLE_ENABLED==='1'?cycle.afterIntake(result,env,ctx):execution.afterIntake(result,env,ctx)});if(publication)return publication;
  const url=new URL(request.url);
  const labResult=await lab.handle({method:request.method,path:url.pathname,hasQuery:url.search!=='',authorization:request.headers.get('authorization'),origin:request.headers.get('origin'),urlOrigin:url.origin,contentType:request.headers.get('content-type'),body:request.body,readJson:()=>readJsonBounded(request.body)},env);

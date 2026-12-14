@@ -8,13 +8,15 @@ for(const p of ['0001_storage.sql','0002_revision.sql','0003_guard.sql','0005_de
 const adapter={prepare(sql){return {first:async()=>db.prepare(sql).get()??null,bind:(...args)=>({sql,args,first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({success:true,results:db.prepare(sql).all(...args)})})}},batch:async statements=>{db.exec('BEGIN');try{const r=statements.map(s=>({success:true,results:db.prepare(s.sql).all(...s.args)}));db.exec('COMMIT');return r}catch(e){db.exec('ROLLBACK');throw e}}};
 import {createNotificationCycle} from './notification-cycle.mjs';
 import {createPublicationQueue} from './publication-queue.mjs';
-let clock=1800000000,pubs=0,sends=0,logs=[];
-const env={LOTOSCAN_ENV:'notifications-staging-v1',NOTIFICATION_CYCLE_ENABLED:'1',PUBLICATION_INTAKE_ENABLED:'1',PUBLICATION_EXECUTION_ENABLED:'1',PERSONAL_DELIVERY_ENABLED:'1',NOTIFICATIONS_DB:adapter};
+let clock=1800000000,pubs=0,sends=0,logs=[],probes=0;
+const counted={...adapter,prepare(sql){probes++;return adapter.prepare(sql)}};
+const env={LOTOSCAN_ENV:'notifications-staging-v1',NOTIFICATION_CYCLE_ENABLED:'1',PUBLICATION_INTAKE_ENABLED:'1',PUBLICATION_EXECUTION_ENABLED:'1',PERSONAL_DELIVERY_ENABLED:'1',NOTIFICATIONS_DB:counted};
 const queue=createPublicationQueue(adapter),a='a'.repeat(40),b='b'.repeat(40);
 await queue.initialize(a);
 const x=createNotificationCycle({nowSeconds:()=>clock,report:r=>logs.push(r),makePublication:async()=>({tick:async n=>{assert.equal(n,1);pubs++;await queue.finish(b);return {pages:0,failed:0,stale:0,finished:1}}}),makeDelivery:async()=>({tick:async()=>{sends++;return {outcome:'sent'}}})});
 assert.equal(await x.run({...env,NOTIFICATION_CYCLE_ENABLED:'0'}),null);
-assert.deepEqual(await x.run(env),{publication:'idle',delivery:'idle'});assert.equal(pubs+sends,0);
+assert.equal(probes,0);
+assert.deepEqual(await x.run(env),{publication:'idle',delivery:'idle'});assert.equal(pubs+sends,0);assert.equal(probes,1);
 const draft={v:1,release:b,code:'BONO',date:'2026-12-12',drawId:'1234567890',round:null,season:null,digest:'c'.repeat(64),supplementDigest:null};
 await queue.submit({from:a,to:b,events:[{key:'BONO:2026-12-12',kind:'new',draft}],blocked:[],conflicts:[]},clock);
 const job=await queue.claim('d'.repeat(32),clock);await queue.fail(job,'publication',clock);
