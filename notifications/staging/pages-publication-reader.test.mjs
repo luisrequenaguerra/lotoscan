@@ -21,7 +21,7 @@ async function runTests(createReader,encode,decode){
  check(decode(await f.reader.readPublishedArtifact(release,path,100))==='abc');
  check(decode(await f.reader.readPublishedArtifact(release,supp,100))==='abc');
  check(f.calls.length===5&&f.calls.filter(c=>c.url.startsWith('https://api.github.com/')).length===1);
- check(f.calls.every(c=>c.init.redirect==='error'&&c.init.cache==='no-store'&&c.init.method==='GET'));
+ check(f.calls.every(c=>c.init.redirect==='manual'&&c.init.cache==='no-store'&&c.init.method==='GET'));
  check(f.calls[0].url.includes('head_sha='+release));
  check(f.calls.some(c=>c.url==='https://raw.githubusercontent.com/'+repo+'/'+release+'/'+path));
  check(f.calls.some(c=>c.url==='https://luisrequenaguerra.github.io/lotoscan/'+path));

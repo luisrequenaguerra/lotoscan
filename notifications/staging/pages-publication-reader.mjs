@@ -6,7 +6,7 @@ function createPagesPublicationReader({release,fetcher,timeoutSignal=()=>AbortSi
  const maxFor=p=>p==='resultados/selae-interfaz.json'?4194304:p==='resultados/hipica-complementaria.json'?1048576:p==='resultados/lnac/manifest.json'||/^resultados\/lnac\/(?:\d{10}|extra(?:82|101|105|108|112|113|114)_\d{4}-\d{2}-\d{2})\.json$/.test(p)?262144:0;
  if(typeof release!=='string'||!/^[a-f0-9]{40}$/.test(release)||typeof fetcher!=='function')throw Error('invalid release scope');
  async function read(url,max,isApi=false){
-  const res=await fetcher(url,{method:'GET',redirect:'error',cache:'no-store',signal:timeoutSignal(),headers:{'Accept':isApi?'application/vnd.github+json':'application/json','User-Agent':'LotoScan-publication-staging'}});
+  const res=await fetcher(url,{method:'GET',redirect:'manual',cache:'no-store',signal:timeoutSignal(),headers:{'Accept':isApi?'application/vnd.github+json':'application/json','User-Agent':'LotoScan-publication-staging'}});
   if(res?.status!==200||res.redirected===true||!res.body)throw Error('publication read failed');
   const reader=res.body.getReader(), chunks=[];let n=0,finished=false;
   try{
@@ -31,13 +31,14 @@ function createPagesPublicationReader({release,fetcher,timeoutSignal=()=>AbortSi
   const limit=typeof path==='string'?maxFor(path):0;
   if(requestedRelease!==release||!limit||!Number.isSafeInteger(max)||max<1||max>limit)throw Error('invalid artifact scope');
   // One metadata request per short-lived reader. Recreate on every retry.
-  proof??=checkDeployment();await proof;
+  await assertPublished();
   // Verify immutable Git bytes AND the currently served public artifact. A
   // newer deploy or stale CDN response can cause a safe rejection.
   const [expected,served]=await Promise.all([read(raw+release+'/'+path,max),read(live+path,max)]);
   if(expected.length!==served.length||expected.some((b,i)=>b!==served[i]))throw Error('served artifact differs from deployment');
   return served;
  }
- return Object.freeze({readPublishedArtifact});
+ async function assertPublished(){proof??=checkDeployment();await proof;}
+ return Object.freeze({readPublishedArtifact,assertPublished});
 }
 export {createPagesPublicationReader};
