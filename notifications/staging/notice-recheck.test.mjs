@@ -14,12 +14,13 @@ await queue.initialize(a);
 function fixture(id,keys){
  db.prepare("INSERT INTO installations VALUES (?,?,'web','synthetic',?)").run(id,'0'.repeat(64),now+3600);
  db.prepare("INSERT INTO ticket_heads VALUES (?,'t',1,'pending')").run(id);
- db.prepare("INSERT INTO pending_tickets VALUES (?,'t',1,'cipher-'+?,?)").run(id,id,now+3600);
+ db.prepare("INSERT INTO pending_tickets VALUES (?,'t',1,?,?)").run(id,'cipher-'+id,now+3600);
  for(const key of keys)db.prepare("INSERT INTO draw_routes VALUES (?,?,'t',1)").run(key,id);
  db.prepare("INSERT INTO notices(installation_id,ticket_id,revision,ready_at,expires_at) VALUES (?,'t',1,?,?)").run(id,now-200,now+3600);
 }
 fixture('changed',['BONO:date:2026-12-12']);fixture('inflight',['BONO:date:2026-12-12']);fixture('unrelated',['EDMS:date:2026-12-14']);fixture('sports',['LAQU:round:2026-2027:15']);
 assert.equal(db.prepare('SELECT count(*) n FROM notice_recheck_receipts').get().n,4);
+assert.deepEqual(db.prepare('SELECT installation_id,receipt_cipher FROM notice_recheck_receipts ORDER BY installation_id').all().map(r=>[r.installation_id,r.receipt_cipher]),['changed','inflight','sports','unrelated'].map(id=>[id,'cipher-'+id]));
 assert.equal(db.prepare('SELECT count(*) n FROM pending_tickets').get().n,0);
 await group.claim('inflight','d1',now);const job=await store.reserve('1'.repeat(32),now),auth=await store.authorize(job,now);assert.ok(auth);
 await group.claim('changed','d2',now);
