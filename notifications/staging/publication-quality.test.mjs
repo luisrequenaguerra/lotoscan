@@ -21,7 +21,9 @@ const [a,b]=pair,original={[a]:rows[a],[b]:rows[b]},deps={wallet,...prize,...ser
 const engine=prize.createPrizeEngine({games:{EDMS:original}}),svc=service.createWalletService(wallet,engine);
 const adapted=svc.adaptLegacy({game:'eurodreams',date:a,number:rows[a].result.numbers,extra:rows[a].result.dream});
 assert.equal(adapted.ready,true);
-const receipt={...adapted.receipt,drawCount:2};
+// A Monday/Thursday pass requires the weekly subscription flag, not just a count.
+const receipt={...adapted.receipt,drawCount:2,subscription:1};
+assert.equal(engine.validate(receipt).ready,true);
 assert.deepEqual(engine.dates(receipt),pair);
 const record=svc.make({id:'synthetic-pass',receipt,origin:'manual',createdAt:'2026-12-01T00:00:00Z'});
 const key=webcrypto.getRandomValues(new Uint8Array(32)),ops=await publicationCrypto(webcrypto,key);
