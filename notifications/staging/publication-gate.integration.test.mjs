@@ -1,3 +1,4 @@
+import {drawQuality} from './publication-quality.mjs';
 import assert from 'node:assert/strict';
 import {webcrypto as c} from 'node:crypto';
 import {readFileSync} from 'node:fs';
@@ -25,7 +26,7 @@ for(const [code,rows] of Object.entries(data.games)){
  const row=Object.values(rows).at(-1),d=row.draw;
  const e={...base,code,date:d.date,drawId:d.id_sorteo,digest:await cryptoOps.hashBytes(normalized),round:d.jornada,season:d.temporada,supplementDigest:['LOTU','QUPL'].includes(code)?await cryptoOps.hashBytes(hipica):null};
  const signature=await sign(gate.signedText(e));
- if(row.issues.length){await assert.rejects(gate.accept(e,signature));blockedIssues++;continue;}
+ if(drawQuality(code,d.date,row,cryptoOps.decodeJson(hipica)[d.date])!==null){await assert.rejects(gate.accept(e,signature));blockedIssues++;continue;}
  const verified=await gate.accept(e,signature);
  assert.ok(verified.snapshot.games[code][d.date]);assert.equal(verified.keys.length,['LAQU','QGOL'].includes(code)?2:1);
  accepted++;

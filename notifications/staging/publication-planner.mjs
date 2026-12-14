@@ -1,3 +1,4 @@
+import {drawQuality} from './publication-quality.mjs';
 import {publicationArtifactLimit} from './publication-artifact-limits.mjs';
 function createPublicationPlanner({hashBytes,decodeJson,encodeText,nationalArtifactPath,nationalArtifactIdentity}){
  const codes=['BONO','LAPR','EMIL','EDMS','ELGR','LAQU','QGOL','LOTU','QUPL'];
@@ -38,12 +39,9 @@ function createPublicationPlanner({hashBytes,decodeJson,encodeText,nationalArtif
    for(const [day,row] of Object.entries(game)){
     const d=row?.draw;
     if(d?.date!==day||d?.game_id!==code)throw Error('normalized identity mismatch');
-    let reason=null;
-    if(row.source?.provider!=='SELAE'||!Array.isArray(row.issues)||row.issues.length||!object(row.result)||!Array.isArray(row.prizes)||!row.prizes.length)reason='result_quality';
     const round=sports(code)?d.jornada:null,season=sports(code)?d.temporada:null;
-    if(sports(code)&&(typeof round!=='string'||!/^[1-9]\d{0,2}$/.test(round)||typeof season!=='string'||!/^\d{4}-\d{4}$/.test(season)||Number(season.slice(5))!==Number(season.slice(0,4))+1))reason='sports_identity';
     const extra=horses(code)?horse.data[day]??null:null;
-    if(horses(code)&&(!object(extra)||extra.date!==day))reason=reason||'horse_complement_missing';
+    const reason=drawQuality(code,day,row,extra);
     await add(code,day,d.id_sorteo,round,season,[row,extra],normal.digest,horses(code)?horse.digest:null,reason);
    }
   }

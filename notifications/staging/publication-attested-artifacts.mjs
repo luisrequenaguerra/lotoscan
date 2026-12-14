@@ -1,3 +1,4 @@
+import {drawQuality} from './publication-quality.mjs';
 // Independent verification after the receiving intake authenticates the
 // complete v2 payload. Never use an unsigned request as deployment evidence.
 import {assertAttestation} from './publication-attestation.mjs';
@@ -39,7 +40,10 @@ function createAttestedArtifactVerifier({webcrypto=crypto,fetcher,nowSeconds=()=
     continue;
    }
    const row=normal.games[d.code]?.[d.date];
-   if(row?.draw?.date!==d.date||row.draw.game_id!==d.code||row.draw.id_sorteo!==d.drawId||row.source?.provider!=='SELAE'||!Array.isArray(row.issues)||row.issues.length||!object(row.result)||!Array.isArray(row.prizes)||!row.prizes.length)throw Error('attested draw quality or identity');
+   const reason=drawQuality(d.code,d.date,row,horses[d.date]);
+   if(reason==='horse_complement_missing')throw Error('attested horse complement missing');
+   if(reason==='sports_identity')throw Error('attested sports identity');
+   if(reason!==null||row.draw.id_sorteo!==d.drawId)throw Error('attested draw quality or identity');
    if(['LAQU','QGOL'].includes(d.code)&&(row.draw.jornada!==d.round||row.draw.temporada!==d.season))throw Error('attested sports identity');
    if(['LOTU','QUPL'].includes(d.code)&&(!object(horses[d.date])||horses[d.date].date!==d.date))throw Error('attested horse complement missing');
   }

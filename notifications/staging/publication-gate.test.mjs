@@ -11,7 +11,7 @@ async function runPublicationTests(createPublicationGate){
  const check=x=>{if(!x)throw Error('publication assertion '+(checks+1));checks++};
  const reject=async(event=e,signature=sig)=>{try{await gate.accept(event,signature)}catch{return true}return false};
  const a=await gate.accept(e,sig);
- check(a.id===release+':BONO:'+e.drawId);check(a.keys[0]==='BONO:date:2026-12-12');check(a.snapshot.games.BONO['2026-12-11'].history===true);check(paths[0]==='resultados/selae-interfaz.json');
+ check(a.id===release+':BONO:'+e.drawId);check(a.keys[0]==='BONO:date:2026-12-12');check(!Object.hasOwn(a.snapshot.games.BONO,'2026-12-11'));check(paths[0]==='resultados/selae-interfaz.json');
  check(gate.signedText(e)===gate.signedText(Object.fromEntries(Object.entries(e).reverse())));
  const before=calls;
  for(const bad of [{...e,url:'https://evil.invalid'},{...e,date:'2026-02-30'},{...e,release:'main'},{...e,issuedAt:now-86401},{...e,issuedAt:now+61},{...e,round:'1'},{...e,digest:'not-a-digest'},{...e,supplementDigest:supplement},{...e,code:'NOPE'}])check(await reject(bad));
@@ -24,8 +24,8 @@ async function runPublicationTests(createPublicationGate){
  current={...normalized,games:{LAQU:{[e.date]:{...row,draw:{...row.draw,game_id:'LAQU',jornada:'28',temporada:'2026-2027'}}}}};
  check((await gate.accept(sport,sig)).keys.length===2);check(await reject({...sport,round:'29'}));
  const horse={...e,code:'LOTU',supplementDigest:supplement};
- current={...normalized,games:{LOTU:{[e.date]:{...row,draw:{...row.draw,game_id:'LOTU'}}}}};docs.set(2,{fixture:true});
- check((await gate.accept(horse,sig)).snapshot.hipica.fixture===true);check(paths.at(-1)==='resultados/hipica-complementaria.json');
+ current={...normalized,games:{LOTU:{[e.date]:{...row,draw:{...row.draw,game_id:'LOTU'}}}}};docs.set(2,{[e.date]:{date:e.date,fixture:true}});
+ check((await gate.accept(horse,sig)).snapshot.hipica[e.date].fixture===true);check(paths.at(-1)==='resultados/hipica-complementaria.json');
  const national={...e,code:'LNAC',drawId:'1331409100',supplementDigest:supplement};
  current={draws:[{date:e.date,file:'./resultados/lnac/1331409100.json'}]};
  docs.set(2,{drawIdSorteo:national.drawId,fechaSorteo:e.date+'T13:00:00.000Z',modelDraw:102,primerPremio:{}});

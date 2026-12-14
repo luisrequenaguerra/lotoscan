@@ -1,3 +1,4 @@
+import {normalizedQuality,qualityHistory} from './publication-quality.mjs';
 import {publicationArtifactLimit} from './publication-artifact-limits.mjs';
 import {nationalArtifactPath,nationalArtifactIdentity} from './national-publication-path.mjs';
 function createPublicationGate({verifySignature,hashBytes,decodeJson,readPublishedArtifact,publicationKeys,nowSeconds}){
@@ -45,12 +46,15 @@ function createPublicationGate({verifySignature,hashBytes,decodeJson,readPublish
   }else{
    const data=await checkedArtifact(e.release,'resultados/selae-interfaz.json',e.digest,4194304);
    const row=data.games?.[e.code]?.[e.date],d=row?.draw;
-   if(data.provider!=='SELAE'||data.schema_version!=='1'||!object(data.games)||row?.source?.provider!=='SELAE'||d?.date!==e.date||d?.game_id!==e.code||d?.id_sorteo!==e.drawId||!Array.isArray(row.issues)||row.issues.length!==0||!object(row.result)||!Array.isArray(row.prizes)||row.prizes.length===0)throw Error('normalized draw identity or quality mismatch');
+   if(data.provider!=='SELAE'||data.schema_version!=='1'||!object(data.games)||normalizedQuality(e.code,e.date,row)!==null||d?.id_sorteo!==e.drawId)throw Error('normalized draw identity or quality mismatch');
    if(sports(e.code)&&(d.jornada!==e.round||d.temporada!==e.season))throw Error('sports identity mismatch');
-   // Retain same-game history for multi-draw passes; the shared engine checks
-   // every draw and complement. This is not a second prize validator.
-   snapshot={games:{[e.code]:data.games[e.code]},national:{}};
-   if(horses(e.code))snapshot.hipica=await checkedArtifact(e.release,'resultados/hipica-complementaria.json',e.supplementDigest,1048576);
+   // Every day of a pass must meet the same quality boundary as its trigger.
+   // Incomplete historical rows cannot settle a ticket indirectly.
+   const hipica=horses(e.code)?await checkedArtifact(e.release,'resultados/hipica-complementaria.json',e.supplementDigest,1048576):null;
+   const history=qualityHistory(e.code,data.games[e.code],hipica);
+   if(!Object.hasOwn(history,e.date))throw Error('publication complement incomplete');
+   snapshot={games:{[e.code]:history},national:{}};
+   if(hipica)snapshot.hipica=Object.fromEntries(Object.keys(history).map(day=>[day,hipica[day]]));
   }
   // An ID for future durable idempotency, not itself a replay database.
   return {id:e.release+':'+e.code+':'+e.drawId,keys,snapshot};
