@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {requiredCoverage} from './ticket-coverage.mjs';
+import {createSubscriptionLifetime} from './subscription-lifetime.mjs';
+const day=86400,sec=s=>Date.parse(s+'T00:00:00Z')/1000,now=sec('2026-11-01');
+const policy=createSubscriptionLifetime({days:90,renewWithinDays:14});
+const through=requiredCoverage(['2026-12-22'],now);
+assert.equal(through,sec('2026-12-26'));
+assert.ok(through<policy.expiresAt(now,{expirationTime:null}));
+assert.ok(through>policy.expiresAt(now,{expirationTime:sec('2026-12-20')*1000}));
+assert.equal(requiredCoverage(['2026-12-22','2026-12-28'],now),sec('2027-01-01'));
+assert.equal(requiredCoverage(['2026-10-01'],now),now+day);
+for(const dates of [[],['2026-02-30'],['2026-13-01'],['2026-12-22T00:00:00Z'],null])assert.equal(requiredCoverage(dates,now),null);
+console.log('Ticket coverage: Christmas without reopening, multi-draw, provider expiry, delayed results and invalid dates verified');

@@ -1,6 +1,6 @@
 // Internal staging service. No public route; caller must use a trusted snapshot
 // for projection/routing/eligibility and arrange reconciliation of late writes.
-function createTicketRegistry({db,auth,cipher,project,ticketKeys,isPending,nowSeconds,snapshotRelease=null}){
+function createTicketRegistry({db,auth,cipher,project,ticketKeys,isPending,nowSeconds,snapshotRelease=null,requiredCoverage=null}){
  const q=(sql,...args)=>db.prepare(sql).bind(...args);
  if(snapshotRelease!==null&&(typeof snapshotRelease!=='string'||!/^[a-f0-9]{40}$/.test(snapshotRelease)))throw Error('invalid snapshot release');
  const fence=snapshotRelease===null?'':' AND EXISTS(SELECT 1 FROM publication_checkpoint WHERE id=1 AND release=?) AND NOT EXISTS(SELECT 1 FROM publication_batches WHERE state=\'active\' AND superseded_by IS NULL)';
@@ -23,11 +23,16 @@ function createTicketRegistry({db,auth,cipher,project,ticketKeys,isPending,nowSe
   const keys=ticketKeys(projected);
   if(!Array.isArray(keys)||keys.length<1||keys.length>31||new Set(keys).size!==keys.length||keys.some(k=>typeof k!=='string'||!/^[A-Z]{4}:(?:date:\d{4}-\d{2}-\d{2}|round:\d{4}-\d{4}:\d{1,3})$/.test(k)))return 'unsupported';
   if(!await isPending(projected))return await current()?'not_pending':'retry_publication';
+  // A ticket must not be reported as protected if its device registration
+  // expires before the draw and a short publication grace period.
+  const through=requiredCoverage===null?null:requiredCoverage(projected.drawDates,clock());
+  if(requiredCoverage!==null&&(!Number.isSafeInteger(through)||through>row.expires_at))return 'coverage_insufficient';
   const head=await q("SELECT revision FROM ticket_heads WHERE installation_id=? AND ticket_id=?",id,ticketId).first();
   if(head&&head.revision>=revision)return 'stale';
   const sealed=await cipher.seal(projected,{installationId:id,ticketId,revision,purpose:'receipt'});
   const now=clock(),expiry=row.expires_at;
   if(expiry<=now)return 'unauthorized';
+  if(requiredCoverage!==null){const updated=requiredCoverage(projected.drawDates,now);if(!Number.isSafeInteger(updated)||updated>expiry)return 'coverage_insufficient'}
   // Every write is fenced by the authenticated installation's current hash
   // and expiry. One transaction; any duplicate pending insert rolls it back.
   const statements=[

@@ -4,6 +4,7 @@ import service from '../../integration/wallet-service.js';
 import policy from '../policy.js';
 import projection from '../receipt-projection.js';
 import routing from '../routing.js';
+import {requiredCoverage} from './ticket-coverage.mjs';
 import {createTicketRegistry} from './ticket-registry.mjs';
 // Internal only. trustedSnapshot MUST be a complete, verified server-side
 // snapshot, not an HTTP body, partial publication or unverified client cache.
@@ -20,6 +21,6 @@ function createEngineTicketRegistry({db,auth,cipher,trustedSnapshot,snapshotRele
   // remains eligible only when the engine identifies outstanding draws.
   return result?.state==='pending'||(['won','lost','matched_unpaid'].includes(result?.state)&&(result.partialTotal===true||result.jokerPending===true||result.mainPending===true||result.days?.some(d=>d.state==='pending')===true));
  }
- return createTicketRegistry({db,auth,cipher,project:project.project,ticketKeys:routes.ticketKeys,isPending,nowSeconds,snapshotRelease});
+ return createTicketRegistry({db,auth,cipher,project:project.project,ticketKeys:routes.ticketKeys,isPending,nowSeconds,snapshotRelease,requiredCoverage});
 }
 export {createEngineTicketRegistry};

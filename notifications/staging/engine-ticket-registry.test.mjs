@@ -9,7 +9,7 @@ const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');
 for(const p of ['0001_storage.sql','0002_revision.sql','0005_deliveries.sql','0006_publication_queue.sql','0007_publication_replacement.sql','0008_dispatch.sql'])db.exec(readFileSync(new URL('migrations/'+p,import.meta.url),'utf8'));
 const adapter={prepare(sql){return {bind:(...args)=>({sql,args,first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({success:true,results:db.prepare(sql).all(...args)})})}},batch:async statements=>{db.exec('BEGIN');try{const r=statements.map(s=>({success:true,results:db.prepare(s.sql).all(...s.args)}));db.exec('COMMIT');return r}catch(e){db.exec('ROLLBACK');throw e}}};
 const auth=authModule.createInstallationAuth(webcrypto),a=await auth.issue(),b=await auth.issue(),now=1800000000;
-for(const i of [a,b])db.prepare("INSERT INTO installations VALUES (?,?,'web','fixture',?)").run(i.id,i.credentialHash,now+600);
+for(const i of [a,b])db.prepare("INSERT INTO installations VALUES (?,?,'web','fixture',?)").run(i.id,i.credentialHash,now+(i===a?90*86400:600));
 const cipher=cryptoModule.createCrypto(webcrypto,new Map([['receipt1',webcrypto.getRandomValues(new Uint8Array(32))]]),'receipt1');
 import wallet from '../../integration/wallet-v1.js';
 import prize from '../../integration/prize-engine.js';
@@ -32,6 +32,8 @@ const make=(trustedSnapshot,snapshotRelease)=>createEngineTicketRegistry({db:ada
 const reg=make(empty,releaseA),settledReg=make(published,releaseB);
 const req=(id,day)=>({installationId:a.id,token:a.token,ticketId:id,revision:1,record:record(id,day)});
 assert.equal(await settledReg.put(req('already-final',date)),'retry_publication');
+assert.equal(await reg.put({...req('short',next),installationId:b.id,token:b.token}),'coverage_insufficient');
+assert.equal(db.prepare("SELECT count(*) n FROM ticket_heads WHERE installation_id=?").get(b.id).n,0);
 assert.equal(await reg.put(req('first',date)),'registered');
 assert.equal(await reg.put(req('second',date)),'registered');
 assert.equal(await reg.put(req('later',next)),'registered');
