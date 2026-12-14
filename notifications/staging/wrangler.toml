@@ -1,5 +1,5 @@
 # Only connect to a NEW Worker named lotoscan-notifications-staging.
-# Temporary authorized read-only pilot: workers.dev only; no preview URLs, cron or production routes.
+# Temporary authorized bounded queue pilot: workers.dev only; no preview URLs, cron or production routes.
 name = "lotoscan-notifications-staging"
 main = "publisher-status-worker.mjs"
 compatibility_date = "2026-12-13"
@@ -7,7 +7,7 @@ workers_dev = true
 preview_urls = false
 [vars]
 LOTOSCAN_ENV = "notifications-staging-v1"
-PUBLICATION_PILOT_MODE = "status"
+PUBLICATION_PILOT_MODE = "queue-pilot"
 PUBLICATION_INTAKE_ENABLED = "1"
 [[d1_databases]]
 binding = "NOTIFICATIONS_DB"
