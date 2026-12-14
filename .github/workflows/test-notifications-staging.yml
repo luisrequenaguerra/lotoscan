@@ -454,3 +454,72 @@ jobs:
           assert.deepEqual(await call({v:1,op:'status'}),before);
           console.log(JSON.stringify({ok:true,release:target,events:after.events,blocked:after.blocked,migrationReady:true,checkpointUnchanged:true,submitted:false,attestations:0}));
           JS
+  attested-remote-queue-pilot:
+    if: >-
+      github.ref == 'refs/heads/feature/notificaciones-personales' &&
+      github.event_name == 'push' &&
+      github.event.head_commit.message == 'feat(notifications): store one general attested publication in remote D1'
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Store verified general publication and prove exact replay
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLICATION_INTAKE_KEY: ${{ secrets.PUBLICATION_INTAKE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {execFileSync} from 'node:child_process';
+          import {webcrypto} from 'node:crypto';
+          import {intakeCrypto,readIntakeBytes} from './notifications/staging/publication-intake-crypto.mjs';
+          import {makePagesPlanBuilder} from './notifications/staging/pages-plan-cli.mjs';
+          import {createCiPublicationFetcher} from './notifications/staging/ci-publication-fetcher.mjs';
+          const signer=await intakeCrypto(webcrypto,process.env.PUBLICATION_INTAKE_KEY);
+          async function call(body){
+           const ts=String(Math.floor(Date.now()/1000)),bytes=new TextEncoder().encode(JSON.stringify(body));
+           assert.ok(bytes.length<=98304);
+           const sig=await signer.sign(ts,bytes);
+           const r=await fetch('https://lotoscan-notifications-staging.luis-requena-guerra.workers.dev/internal/publication-v1',{method:'POST',redirect:'manual',signal:AbortSignal.timeout(30000),headers:{'Content-Type':'application/json','X-LotoScan-Timestamp':ts,'X-LotoScan-Signature':sig},body:bytes});
+           const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await readIntakeBytes(r.body)));
+           if(![200,202].includes(r.status)||data?.ok!==true){
+            const allowed=['not_found','unavailable','unauthorized','publication_unavailable','attested_queue_only','pilot_plan_only','checkpoint_changed','invalid_attestation','attestation_conflict','publication_pending'];
+            console.error('ATTESTED_QUEUE_HTTP',r.status,allowed.includes(data?.error)?data.error:'unclassified');
+            throw Error('queue pilot rejected');
+           }
+           return {status:r.status,data};
+          }
+          let before;
+          for(let i=0;i<8;i++){
+           before=(await call({v:1,op:'status'})).data;
+           if(before.diagnosticVersion===6)break;
+           if(i===7)throw Error('queue deployment not ready');
+           await new Promise(resolve=>setTimeout(resolve,10000));
+          }
+          assert.equal(before.pilot,'attested-queue-pilot');
+          assert.equal(before.checkpoint,'0dd0ca8ff1be5b3823fd407402fb032dcf0bfff9');
+          for(const k of ['installations','pending','notices','deliveries'])assert.equal(before[k],0);
+          assert.equal(before.attestations,before.active===null?0:1);
+          const runs=JSON.parse(execFileSync('gh',['api','repos/luisrequenaguerra/lotoscan/actions/runs?branch=main&per_page=10'],{encoding:'utf8'})).workflow_runs;
+          const target=before.active??runs.find(r=>r.path==='dynamic/pages/pages-build-deployment'&&r.event==='dynamic'&&r.status==='completed'&&r.conclusion==='success'&&r.head_branch==='main'&&r.repository?.full_name==='luisrequenaguerra/lotoscan'&&r.head_repository?.full_name==='luisrequenaguerra/lotoscan')?.head_sha;
+          assert.match(target,/^[a-f0-9]{40}$/);assert.notEqual(target,before.checkpoint);
+          const fetcher=createCiPublicationFetcher({fetcher:globalThis.fetch,token:process.env.GH_TOKEN,wait:ms=>new Promise(resolve=>setTimeout(resolve,ms)),report:message=>console.error(message)});
+          const att=await makePagesPlanBuilder(fetcher).buildAttested(before.checkpoint,target,Math.floor(Date.now()/1000));
+          assert.ok(att.plan.events.length>=1&&att.plan.events.length<=8);assert.equal(att.plan.blocked.length,0);
+          const first=await call(att);
+          assert.equal(first.status,before.active===null?202:200);
+          assert.deepEqual(first.data,{ok:true,state:'active',duplicate:before.active!==null});
+          const replay=await call(att);assert.equal(replay.status,200);assert.deepEqual(replay.data,{ok:true,state:'active',duplicate:true});
+          const after=(await call({v:1,op:'status'})).data;
+          assert.deepEqual(after,{ok:true,pilot:'attested-queue-pilot',diagnosticVersion:6,checkpoint:before.checkpoint,active:target,attestations:1,queued:att.plan.events.length,installations:0,pending:0,notices:0,deliveries:0});
+          console.log(JSON.stringify({ok:true,release:target,attestations:1,queued:after.queued,replayDuplicate:true,checkpointUnchanged:true,processed:false}));
+          JS

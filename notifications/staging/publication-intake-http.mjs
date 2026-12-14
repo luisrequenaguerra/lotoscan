@@ -1,3 +1,4 @@
+import {attestedQueuePilot} from './publication-attested-queue-pilot.mjs';
 import {attestedReadPilot} from './publication-attested-read-pilot.mjs';
 import {processPilot} from './publication-process-pilot.mjs';
 import {base as pilotBase,target as pilotTarget,validPilotPlan,provePlan,pilotProof,pilotAncestry,createPilotReader} from './publication-queue-pilot.mjs';
@@ -45,6 +46,10 @@ async function handlePublicationHttp(request,env,{webcrypto=crypto,fetcher=(url,
   if(env.PUBLICATION_PILOT_MODE==='status'){
    let body;try{body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}catch{return err(400,'invalid_request')}
    if(!body||Object.keys(body).sort().join(',')!=='op,v'||body.v!==1||body.op!=='status')return err(403,'status_only');
+  }
+  if(env.PUBLICATION_PILOT_MODE==='attested-queue-pilot'){
+   let body;try{body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}catch{return err(400,'invalid_request')}
+   const result=await attestedQueuePilot(body,env,{webcrypto,fetcher,nowSeconds,verify,timestamp,signature,bytes});return response(result.status,result.body);
   }
   if(env.PUBLICATION_PILOT_MODE==='attested-read-pilot'){
    let body;try{body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}catch{return err(400,'invalid_request')}
