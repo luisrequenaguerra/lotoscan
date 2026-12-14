@@ -1,3 +1,4 @@
+import {publicationArtifactLimit} from './publication-artifact-limits.mjs';
 // Read-only dry run. Run in a full Git checkout with the two commits available.
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
@@ -8,7 +9,7 @@ import {createPagesPublicationReader} from './pages-publication-reader.mjs';
 import {createPagesPlanBuilder} from './pages-plan-builder.mjs';
 const cwd=fileURLToPath(new URL('../../',import.meta.url));
 const sha=s=>typeof s==='string'&&/^[a-f0-9]{40}$/.test(s);
-const allowed=p=>p==='resultados/selae-interfaz.json'||p==='resultados/hipica-complementaria.json'||p==='resultados/lnac/manifest.json'||/^resultados\/lnac\/(?:\d{10}|extra(?:82|101|105|108|112|113|114)_\d{4}-\d{2}-\d{2})\.json$/.test(p);
+const allowed=p=>publicationArtifactLimit(p)>0;
 const git=args=>execFileSync('git',args,{cwd,maxBuffer:4194304+1024,timeout:15000,stdio:['ignore','pipe','pipe']});
 function commit(s){if(!sha(s)||git(['cat-file','-t',s]).toString().trim()!=='commit')throw Error('invalid git commit');}
 const hashBytes=async b=>createHash('sha256').update(b).digest('hex');

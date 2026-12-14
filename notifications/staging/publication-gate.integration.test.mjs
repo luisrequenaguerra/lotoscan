@@ -40,6 +40,7 @@ for(const item of cryptoOps.decodeJson(manifest).draws.filter(x=>x.file.includes
  const bytes=read(item.file.slice(2)),draw=cryptoOps.decodeJson(bytes);
  const extra={...base,code:'LNAC',date:item.date,drawId:draw.drawIdSorteo,digest:await cryptoOps.hashBytes(manifest),supplementDigest:await cryptoOps.hashBytes(bytes)};
  assert.equal((await gate.accept(extra,await sign(gate.signedText(extra)))).snapshot.national[item.date].modelDraw,draw.modelDraw);
+ if(draw.modelDraw===108)assert.ok(bytes.length>262144,'Christmas fixture must cover former limit');
  extras++;
 }
 assert.ok(extras>0);

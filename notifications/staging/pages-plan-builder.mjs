@@ -1,3 +1,4 @@
+import {publicationArtifactLimit} from './publication-artifact-limits.mjs';
 function createPagesPlanBuilder({planner,readCommitArtifact,isAncestor,makeReader,hashBytes,decodeJson,nationalArtifactPath}){
  const hex=s=>typeof s==='string'&&/^[a-f0-9]{40}$/.test(s);
  const root='resultados/selae-interfaz.json',hip='resultados/hipica-complementaria.json',manifest='resultados/lnac/manifest.json';
@@ -28,7 +29,8 @@ function createPagesPlanBuilder({planner,readCommitArtifact,isAncestor,makeReade
    if(d.code==='LNAC'){
     const entries=m.draws.filter(x=>x.date===d.date);
     if(entries.length!==1)throw Error('national manifest mismatch');
-    const bytes=await verified(nationalArtifactPath(entries[0],d.date,d.drawId),262144);
+    const path=nationalArtifactPath(entries[0],d.date,d.drawId);
+    const bytes=await verified(path,publicationArtifactLimit(path));
     if(await hashBytes(bytes)!==d.supplementDigest||await hashBytes(await verified(manifest,262144))!==d.digest)throw Error('national digest mismatch');
    }else{
     if(await hashBytes(await verified(root,4194304))!==d.digest)throw Error('draw digest mismatch');

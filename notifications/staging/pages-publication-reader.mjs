@@ -1,9 +1,10 @@
+import {publicationArtifactLimit} from './publication-artifact-limits.mjs';
 function createPagesPublicationReader({release,fetcher,timeoutSignal=()=>AbortSignal.timeout(8000),decodeJson=bytes=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}){
  const repo='luisrequenaguerra/lotoscan';
  const api='https://api.github.com/repos/'+repo+'/actions/runs?event=dynamic&status=success&branch=main&head_sha=';
  const live='https://luisrequenaguerra.github.io/lotoscan/';
  const raw='https://raw.githubusercontent.com/'+repo+'/';
- const maxFor=p=>p==='resultados/selae-interfaz.json'?4194304:p==='resultados/hipica-complementaria.json'?1048576:p==='resultados/lnac/manifest.json'||/^resultados\/lnac\/(?:\d{10}|extra(?:82|101|105|108|112|113|114)_\d{4}-\d{2}-\d{2})\.json$/.test(p)?262144:0;
+ const maxFor=publicationArtifactLimit;
  if(typeof release!=='string'||!/^[a-f0-9]{40}$/.test(release)||typeof fetcher!=='function')throw Error('invalid release scope');
  async function read(url,max,isApi=false){
   const res=await fetcher(url,{method:'GET',redirect:'manual',cache:'no-store',signal:timeoutSignal(),headers:{'Accept':isApi?'application/vnd.github+json':'application/json','User-Agent':'LotoScan-publication-staging'}});

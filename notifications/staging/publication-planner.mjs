@@ -1,3 +1,4 @@
+import {publicationArtifactLimit} from './publication-artifact-limits.mjs';
 function createPublicationPlanner({hashBytes,decodeJson,encodeText,nationalArtifactPath,nationalArtifactIdentity}){
  const codes=['BONO','LAPR','EMIL','EDMS','ELGR','LAQU','QGOL','LOTU','QUPL'];
  const root='resultados/selae-interfaz.json',hip='resultados/hipica-complementaria.json',manifest='resultados/lnac/manifest.json';
@@ -50,7 +51,7 @@ function createPublicationPlanner({hashBytes,decodeJson,encodeText,nationalArtif
   for(const entry of national.data.draws){
    const day=entry?.date;if(!date(day))throw Error('invalid national date');
    const path=nationalArtifactPath(entry,day);
-   const item=await read(reader,path,262144),d=item.data;
+   const item=await read(reader,path,publicationArtifactLimit(path)),d=item.data;
    if(!nationalArtifactIdentity(d,path,day,d.drawIdSorteo))throw Error('national identity mismatch');
    await add('LNAC',day,d.drawIdSorteo,null,null,d,national.digest,item.digest,null);
   }

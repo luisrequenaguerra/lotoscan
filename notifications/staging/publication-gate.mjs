@@ -1,3 +1,4 @@
+import {publicationArtifactLimit} from './publication-artifact-limits.mjs';
 import {nationalArtifactPath,nationalArtifactIdentity} from './national-publication-path.mjs';
 function createPublicationGate({verifySignature,hashBytes,decodeJson,readPublishedArtifact,publicationKeys,nowSeconds}){
  const codes=new Set(['BONO','LAPR','EMIL','EDMS','ELGR','LAQU','QGOL','LOTU','QUPL','LNAC']);
@@ -38,7 +39,7 @@ function createPublicationGate({verifySignature,hashBytes,decodeJson,readPublish
    const entries=Array.isArray(manifest.draws)?manifest.draws.filter(d=>d?.date===e.date):[];
    if(entries.length!==1)throw Error('national draw not published');
    const path=nationalArtifactPath(entries[0],e.date,e.drawId);
-   const row=await checkedArtifact(e.release,path,e.supplementDigest,262144);
+   const row=await checkedArtifact(e.release,path,e.supplementDigest,publicationArtifactLimit(path));
    if(!nationalArtifactIdentity(row,path,e.date,e.drawId))throw Error('national identity mismatch');
    snapshot={games:{},national:{[e.date]:row}};
   }else{

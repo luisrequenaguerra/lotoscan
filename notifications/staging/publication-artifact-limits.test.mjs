@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {publicationArtifactLimit as max} from './publication-artifact-limits.mjs';
+assert.equal(max('resultados/lnac/extra108_2025-12-22.json'),1048576);
+assert.equal(max('resultados/lnac/1331409100.json'),1048576);
+assert.equal(max('resultados/lnac/extra82_2026-12-06.json'),262144);
+assert.equal(max('resultados/lnac/manifest.json'),262144);
+assert.equal(max('resultados/selae-interfaz.json'),4194304);
+assert.equal(max('resultados/hipica-complementaria.json'),1048576);
+for(const p of ['https://example.com/x','resultados/lnac/../extra108_2025-12-22.json','resultados/lnac/extra999_2026-12-22.json','resultados/lnac/extra108_2025-12-22.json?x',null])assert.equal(max(p),0);
+console.log('Publication artifact limits: Christmas and numeric-ID files bounded at 1 MiB; invalid paths rejected');
