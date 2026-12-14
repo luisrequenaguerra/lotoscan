@@ -5,7 +5,8 @@ for(const [a,b] of [['../storage.sql','migrations/0001_storage.sql'],['../revisi
 }
 const config=readFileSync(new URL('wrangler.toml',import.meta.url),'utf8');
 assert.match(config,/^name = "lotoscan-notifications-staging"$/m);
-assert.match(config,/^workers_dev = false$/m);
+assert.match(config,/^workers_dev = true$/m);
+assert.match(config,/^main = "publisher-status-worker.mjs"$/m);
 assert.match(config,/^preview_urls = false$/m);
 assert.match(config,/^binding = "NOTIFICATIONS_DB"$/m);
 assert.match(config,/^database_id = "3f1c9228-54b0-43d0-b73a-82744cb19a7b"$/m);
@@ -17,4 +18,7 @@ assert.match(config,/^PUBLICATION_INTAKE_ENABLED = "1"$/m);
 const worker=readFileSync(new URL('worker.mjs',import.meta.url),'utf8');
 assert.doesNotMatch(worker,/pilot-key-generation|pilotKeyGeneration/);
 assert.match(worker,/PUBLICATION_PILOT_MODE==='status'/);
+const entry=readFileSync(new URL('publisher-status-worker.mjs',import.meta.url),'utf8');
+assert.doesNotMatch(entry,/scheduled\s*\(|lab-runtime|core\.mjs|delivery-runtime|pilot-key-generation/);
+assert.match(entry,/PUBLICATION_PILOT_MODE!=='status'/);
 console.log('Staging migration copies and isolation settings verified');

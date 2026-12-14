@@ -27,4 +27,12 @@ assert.equal((await call({v:1,op:'status',extra:1})).status,403);
 const worker=createStagingWorker({randomId:()=> 'f'.repeat(32),nowSeconds:()=>now});
 for(const p of ['generate-pilot-keys','generate-pilot-key/intake','generate-pilot-key/signing','generate-pilot-key/receipt'])assert.equal((await worker.handle({method:'POST',path:'/internal/'+p,authorization:'Bearer '+env.STAGING_SECRET,hasBody:false,hasQuery:false},env)).status,404);
 assert.equal(wakes,0);assert.equal(db.prepare('SELECT count(*) n FROM publication_jobs').get().n,0);
+const {createStatusWorker}=await import('./publisher-status-worker.mjs');
+let handled=0;const publicWorker=createStatusWorker(async()=>{handled++;return new Response('{}',{status:200})});
+const base='https://lotoscan-notifications-staging.luis-requena-guerra.workers.dev';
+for(const path of ['/','/internal/generate-pilot-key/intake','/internal/initialize-publication','/internal/smoke','/lab']){
+ assert.equal((await publicWorker.fetch(new Request(base+path),env)).status,404);
+}
+assert.equal((await publicWorker.fetch(new Request(base+'/internal/publication-v1'),{...env,PUBLICATION_PILOT_MODE:'wrong'})).status,404);
+assert.equal(handled,0);assert.equal((await publicWorker.fetch(new Request(base+'/internal/publication-v1'),env)).status,200);assert.equal(handled,1);assert.equal(publicWorker.scheduled,undefined);
 db.close();console.log('Publisher status pilot: real HMAC, read-only checkpoint, invalid signature and submit rejection, key routes removed');

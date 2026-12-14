@@ -1,0 +1,12 @@
+// Temporary public entrypoint for signed, read-only status verification.
+// No admin/lab routes, schedule, enrollment or delivery imports.
+import {handlePublicationHttp} from './publication-intake-http.mjs';
+const notFound=()=>new Response('{"ok":false,"error":"not_found"}',{status:404,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
+function createStatusWorker(handle=handlePublicationHttp){
+ return {async fetch(request,env){
+  if(env?.LOTOSCAN_ENV!=='notifications-staging-v1'||env.PUBLICATION_PILOT_MODE!=='status'||env.PUBLICATION_INTAKE_ENABLED!=='1'||new URL(request.url).pathname!=='/internal/publication-v1')return notFound();
+  return await handle(request,env)??notFound();
+ }};
+}
+export {createStatusWorker};
+export default createStatusWorker();
