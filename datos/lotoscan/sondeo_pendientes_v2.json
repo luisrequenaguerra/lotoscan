@@ -557,9 +557,9 @@
       "evidence": [
         "fixed_calendar"
       ],
-      "status": "pending",
-      "last_attempt": null,
-      "http_attempts": 0,
+      "status": "temporary_error",
+      "last_attempt": "2026-12-14T22:00:28.948645+01:00",
+      "http_attempts": 1,
       "game": "EDMS",
       "date": "2026-12-14"
     },
