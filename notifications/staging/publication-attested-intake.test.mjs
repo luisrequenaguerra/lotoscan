@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {webcrypto} from 'node:crypto';
+import {makeAttestation,deploymentEvidence} from './publication-attestation.mjs';
+import {createPublicationQueue} from './publication-queue.mjs';
+import {createAttestationStore} from './publication-attestation-store.mjs';
+import {createAttestedIntake} from './publication-attested-intake.mjs';
+import {intakeCrypto} from './publication-intake-crypto.mjs';
+const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');
+for(const f of ['0006_publication_queue.sql','0007_publication_replacement.sql','0012_publication_attestations.sql'])db.exec(readFileSync(new URL('migrations/'+f,import.meta.url),'utf8'));
+const adapter={prepare(sql){return {bind:(...args)=>({first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({success:true,results:db.prepare(sql).all(...args)})})}}};
+const base='a'.repeat(40),release='b'.repeat(40),next='c'.repeat(40),now=1800000000,repo='luisrequenaguerra/lotoscan',normal='d'.repeat(64),hipica='e'.repeat(64),national='f'.repeat(64);
+const queue=createPublicationQueue(adapter),store=createAttestationStore(adapter),crypto=await intakeCrypto(webcrypto,'a'.repeat(64));
+await queue.initialize(base);
+function fixture(from,to,runId){
+ const plan={from,to,blocked:[],conflicts:[],events:[{key:'BONO:2026-12-14',kind:'new',draft:{v:1,release:to,code:'BONO',date:'2026-12-14',drawId:'1331601348',digest:normal,supplementDigest:null,round:null,season:null}}]};
+ const evidence=deploymentEvidence({id:runId,path:'dynamic/pages/pages-build-deployment',event:'dynamic',status:'completed',conclusion:'success',head_branch:'main',head_sha:to,repository:{full_name:repo},head_repository:{full_name:repo},updated_at:'2026-12-14T21:01:28Z'},to);
+ return makeAttestation(plan,evidence,{normal,hipica,national},now);
+}
+let verifications=0,available=false;
+const intake=createAttestedIntake({store,verify:crypto.verify,nowSeconds:()=>now,verifyArtifacts:async()=>{verifications++;return available}});
+async function call(body,{wrong=false,ts=String(now)}={}){
+ const bytes=new TextEncoder().encode(JSON.stringify(body)),signature=wrong?'0'.repeat(64):await crypto.sign(ts,bytes);
+ return intake.handle({timestamp:ts,signature,bytes});
+}
+const a=fixture(base,release,123),b=fixture(base,next,124);
+assert.equal((await call(a,{wrong:true})).status,401);
+assert.equal((await call(a,{ts:String(now-301)})).status,401);
+assert.equal((await call({...a,proof:{...a.proof,release:next}})).status,400);
+assert.equal(verifications,0);
+assert.equal((await call(a)).status,503);
+assert.equal(db.prepare('SELECT count(*) n FROM publication_attestations').get().n,0);
+assert.equal(db.prepare('SELECT count(*) n FROM publication_batches').get().n,0);
+available=true;
+assert.deepEqual(await call(a),{status:202,body:{ok:true,state:'active',duplicate:false}});
+assert.equal(db.prepare('SELECT count(*) n FROM publication_attestations').get().n,1);
+assert.equal(db.prepare('SELECT count(*) n FROM publication_jobs').get().n,1);
+assert.deepEqual(await call(a),{status:200,body:{ok:true,state:'active',duplicate:true}});
+assert.equal((await call(b)).body.error,'publication_pending');
+const mismatch=structuredClone(a);mismatch.proof.runId++;
+assert.equal((await call(mismatch)).body.error,'attestation_conflict');
+assert.equal(verifications,2);
+assert.throws(()=>db.prepare('UPDATE publication_attestations SET created_at=0').run());
+const job=await queue.claim('1'.repeat(32),now);
+assert.equal(await queue.progress(job,{stats:{errors:0},nextCursor:null},now),true);
+assert.equal(await queue.finish(release),true);
+assert.deepEqual(await call(a),{status:200,body:{ok:true,state:'done',duplicate:true}});
+assert.equal((await call(b)).body.error,'checkpoint_changed');
+const c=fixture(release,next,125);
+// A failure inside the batch creation rolls back the attestation itself.
+db.exec("CREATE TRIGGER reject_test_batch BEFORE INSERT ON publication_batches WHEN NEW.release='"+next+"' BEGIN SELECT RAISE(ABORT,'test failure'); END;");
+assert.equal((await call(c)).status,409);
+assert.equal(db.prepare('SELECT count(*) n FROM publication_attestations').get().n,1);
+assert.equal(await queue.active(),null);assert.equal(await queue.checkpoint(),release);
+db.exec('DROP TRIGGER reject_test_batch');
+assert.equal((await call(c)).status,202);
+assert.equal(db.prepare('SELECT count(*) n FROM publication_attestations').get().n,2);
+assert.equal(db.prepare('SELECT count(*) n FROM publication_jobs').get().n,2);
+db.close();console.log('Attested intake: real HMAC, atomic SQLite proof and queue, replay, stale baseline, active work and rollback verified');
