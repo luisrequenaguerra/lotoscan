@@ -1,0 +1,37 @@
+import {createPublicationIntake} from './publication-intake.mjs';
+import {intakeCrypto,readIntakeBytes} from './publication-intake-crypto.mjs';
+import {createPublicationQueue} from './publication-queue.mjs';
+import {createPagesPublicationReader} from './pages-publication-reader.mjs';
+const repo='luisrequenaguerra/lotoscan',origin='https://lotoscan-notifications-staging.luis-requena-guerra.workers.dev';
+const sha=s=>typeof s==='string'&&/^[a-f0-9]{40}$/.test(s);
+const response=(status,body)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+async function compare(fetcher,from,to){
+ if(!sha(from)||!sha(to)||from===to)return false;
+ const r=await fetcher('https://api.github.com/repos/'+repo+'/compare/'+from+'...'+to+'?per_page=1',{redirect:'manual',signal:AbortSignal.timeout(8000),headers:{Accept:'application/vnd.github+json','User-Agent':'LotoScan-publication-staging'}});
+ if(r.status!==200||r.redirected)throw Error('compare unavailable');
+ // Only a bounded API response, never follow pagination or external links.
+ const bytes=await readIntakeBytes(r.body),d=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+ return d.status==='ahead'&&d.base_commit?.sha===from&&d.merge_base_commit?.sha===from&&Number.isSafeInteger(d.ahead_by)&&d.ahead_by>0&&d.behind_by===0;
+}
+async function handlePublicationHttp(request,env,{webcrypto=crypto,fetcher=(url,init)=>globalThis.fetch(url,init),nowSeconds=()=>Math.floor(Date.now()/1000)}={}){
+ const url=new URL(request.url);
+ if(url.pathname!=='/internal/publication-v1')return null;
+ const err=(status,error)=>response(status,{ok:false,error});
+ if(url.origin!==origin||url.search||env?.PUBLICATION_INTAKE_ENABLED!=='1'||env.LOTOSCAN_ENV!=='notifications-staging-v1'||!env.NOTIFICATIONS_DB)return err(404,'not_found');
+ if(request.method!=='POST'||request.headers.get('content-type')!=='application/json'||request.headers.has('origin'))return err(405,'method_not_allowed');
+ const keys=[env.PUBLICATION_INTAKE_KEY,env.PUBLICATION_SIGNING_KEY,env.RECEIPT_ENCRYPTION_KEY,env.STAGING_SECRET];
+ if(new Set(keys).size!==4||keys.some(k=>typeof k!=='string'||!/^[a-f0-9]{64}$/.test(k)))return err(503,'unavailable');
+ const timestamp=request.headers.get('x-lotoscan-timestamp'),signature=request.headers.get('x-lotoscan-signature');
+ if(!timestamp||!/^[1-9]\d{0,12}$/.test(timestamp)||Math.abs(nowSeconds()-Number(timestamp))>300||!signature||!/^[a-f0-9]{64}$/.test(signature))return err(401,'unauthorized');
+ let bytes;try{bytes=await readIntakeBytes(request.body)}catch{return err(400,'invalid_body')}
+ try{
+  const {verify}=await intakeCrypto(webcrypto,keys[0]);const db=env.NOTIFICATIONS_DB;
+  // No D1 work until HMAC has authenticated the exact payload.
+  if(!await verify(timestamp,bytes,signature))return err(401,'unauthorized');
+  const guard=await db.prepare("SELECT environment FROM notification_test_guard WHERE id=1").first();
+  if(guard?.environment!=='lotoscan-notifications-staging-v1')return err(503,'unavailable');
+  const intake=createPublicationIntake({queue:createPublicationQueue(db),nowSeconds,verify,decodeJson:b=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(b)),isAncestor:(a,b)=>compare(fetcher,a,b),verifyPublished:release=>createPagesPublicationReader({release,fetcher}).assertPublished()});
+  const result=await intake.handle({timestamp,signature,bytes});return response(result.status,result.body);
+ }catch{return err(503,'publication_unavailable')}
+}
+export {handlePublicationHttp,compare};

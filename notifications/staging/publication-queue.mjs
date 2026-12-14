@@ -61,6 +61,6 @@ function createPublicationQueue(db){
   const args=leaseArgs(job,now);
   return !!await q("SELECT 1 AS valid FROM publication_jobs j JOIN publication_batches b ON b.release=j.release WHERE j.release=? AND j.draw_key=? AND j.state='leased' AND j.lease_token=? AND j.attempts=? AND j.lease_until>? AND b.state='active' AND b.superseded_by IS NULL",...args).first();
  }
- return Object.freeze({checkpoint,initialize,submit,claim,progress,fail,finish,active,replaceActive,owns});
+ return Object.freeze({checkpoint,initialize,submit,claim,progress,fail,finish,active,replaceActive,owns,validatePlan});
 }
 export {createPublicationQueue};

@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {webcrypto} from 'node:crypto';
+import {intakeCrypto,readIntakeBytes} from './publication-intake-crypto.mjs';
+const a=await intakeCrypto(webcrypto,'a'.repeat(64)),b=await intakeCrypto(webcrypto,'b'.repeat(64));
+const body=new TextEncoder().encode('{"v":1,"op":"status"}'),t='1800000000',s=await a.sign(t,body);
+assert.equal(await a.verify(t,body,s),true);assert.equal(await b.verify(t,body,s),false);assert.equal(await a.verify('1800000001',body,s),false);
+const changed=body.slice();changed[0]^=1;assert.equal(await a.verify(t,changed,s),false);
+assert.deepEqual(await readIntakeBytes(new Response(body).body),body);
+await assert.rejects(readIntakeBytes(new Response(new Uint8Array(98305)).body));
+await assert.rejects(intakeCrypto(webcrypto,'bad'));
+console.log('Intake HMAC, tampering and body bounds verified');
