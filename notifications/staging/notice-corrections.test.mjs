@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {createDeliveryStore} from './delivery-store.mjs';
+import {createDispatchStore} from './dispatch-store.mjs';
+const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');
+for(const p of ['0001_storage.sql','0002_revision.sql','0003_guard.sql','0005_deliveries.sql','0006_publication_queue.sql','0007_publication_replacement.sql','0008_dispatch.sql','0009_subscription_renewal.sql','0010_notice_corrections.sql'])db.exec(readFileSync(new URL('migrations/'+p,import.meta.url),'utf8'));
+const adapter={prepare(sql){return {first:async()=>db.prepare(sql).get()??null,bind:(...args)=>({sql,args,first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({success:true,results:db.prepare(sql).all(...args)}),run:async()=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}})})}},batch:async statements=>{db.exec('BEGIN');try{const r=statements.map(s=>({success:true,results:db.prepare(s.sql).all(...s.args)}));db.exec('COMMIT');return r}catch(e){db.exec('ROLLBACK');throw e}}};
+import {createPublicationQueue} from './publication-queue.mjs';
+const now=1800000000,queue=createPublicationQueue(adapter),group=createDeliveryStore(adapter),store=createDispatchStore(adapter,{publicationFence:true});
+const a='a'.repeat(40),b='b'.repeat(40),c='c'.repeat(40);
+await queue.initialize(a);
+function fixture(id,keys){
+ db.prepare("INSERT INTO installations VALUES (?,?,'web','synthetic',?)").run(id,'0'.repeat(64),now+3600);
+ db.prepare("INSERT INTO ticket_heads VALUES (?,'t',1,'pending')").run(id);
+ db.prepare("INSERT INTO pending_tickets VALUES (?,'t',1,'synthetic',?)").run(id,now+3600);
+ for(const key of keys)db.prepare("INSERT INTO draw_routes VALUES (?,?,'t',1)").run(key,id);
+ db.prepare("INSERT INTO notices(installation_id,ticket_id,revision,ready_at,expires_at) VALUES (?,'t',1,?,?)").run(id,now-200,now+3600);
+}
+fixture('changed',['BONO:date:2026-12-12']);fixture('pass',['LAPR:date:2026-12-10','LAPR:date:2026-12-12']);fixture('unrelated',['EDMS:date:2026-12-14']);fixture('sports',['LAQU:round:2026-2027:15']);fixture('legacy',[]);
+assert.equal(db.prepare('SELECT count(*) n FROM notice_draw_routes').get().n,5);
+assert.equal(db.prepare('SELECT count(*) n FROM pending_tickets').get().n,0);
+await group.claim('changed','d1',now);const job=await store.reserve('1'.repeat(32),now),auth=await store.authorize(job,now);assert.equal(await store.beforeSend(job,auth,now),true);
+const item=(code,date,id)=>({key:code+':'+date,kind:'updated',draft:{v:1,release:b,code,date,drawId:id,digest:'d'.repeat(64),round:null,season:null,supplementDigest:null}});
+await queue.submit({from:a,to:b,events:[item('BONO','2026-12-12','1234567890'),item('LAPR','2026-12-10','1234567891')],blocked:[{key:'LAQU:2026-12-13',drawId:'1234567892',reason:'sports_identity'}],conflicts:[]},now);
+assert.equal(await store.beforeSend(job,auth,now),false);
+assert.equal(await store.cancelBeforeSend(job,now),true);
+const states=Object.fromEntries(db.prepare('SELECT installation_id,status FROM notices').all().map(r=>[r.installation_id,r.status]));
+assert.deepEqual(states,{changed:'cancelled',pass:'cancelled',unrelated:'queued',sports:'cancelled',legacy:'cancelled'});
+assert.equal(db.prepare('SELECT count(*) n FROM notice_draw_routes').get().n,1);
+assert.equal(db.prepare('SELECT count(*) n FROM pending_tickets').get().n,0);
+await group.claim('unrelated','d2',now);const other=await store.reserve('2'.repeat(32),now),otherAuth=await store.authorize(other,now);
+assert.equal(await store.beforeSend(other,otherAuth,now),false);
+assert.equal(await store.cancelBeforeSend(other,now),true);
+assert.equal(db.prepare("SELECT delivery_id FROM notices WHERE installation_id='unrelated'").get().delivery_id,null);
+for(let i=0;i<2;i++){const j=await queue.claim(String(i+3).repeat(32),now);await queue.progress(j,{nextCursor:null,stats:{errors:0}},now)}
+assert.equal(await queue.finish(b),true);
+await group.claim('unrelated','d3',now);const final=await store.reserve('5'.repeat(32),now),finalAuth=await store.authorize(final,now);
+assert.equal(await store.beforeSend(final,finalAuth,now),true);assert.equal(await store.settle(final,'sent',now,null,finalAuth),true);
+assert.equal(db.prepare('SELECT count(*) n FROM notice_draw_routes').get().n,0);
+await queue.submit({from:b,to:c,events:[],blocked:[],conflicts:[]},now);assert.equal(await queue.finish(c),true);
+assert.equal(db.prepare("SELECT status FROM notices WHERE installation_id='unrelated'").get().status,'sent');
+db.close();console.log('Notice corrections: exact date, multi-draw, blocked sports, legacy suppression, final preflight and route cleanup verified');

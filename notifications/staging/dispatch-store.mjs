@@ -1,5 +1,5 @@
 // Staging only. No network or automatic invocation.
-function createDispatchStore(db){
+function createDispatchStore(db,{publicationFence=false}={}){
  const q=(sql,...args)=>db.prepare(sql).bind(...args);
  async function rows(sql,...args){const r=await q(sql,...args).all();if(r.success!==true||!Array.isArray(r.results))throw Error('dispatch storage');return r.results}
  const eligible="member_count>0 AND member_count=(SELECT count(*) FROM notices n JOIN ticket_heads h ON h.installation_id=n.installation_id AND h.ticket_id=n.ticket_id AND h.revision=n.revision WHERE n.delivery_id=notification_deliveries.id AND n.installation_id=notification_deliveries.installation_id AND n.status='queued' AND n.expires_at>? AND h.state='closed') AND EXISTS(SELECT 1 FROM installations i WHERE i.id=notification_deliveries.installation_id AND i.platform='web' AND i.expires_at>?)";
@@ -18,8 +18,9 @@ function createDispatchStore(db){
   const out=await db.batch(statements);if(out.some(x=>x.success!==true))throw Error('dispatch cancellation');return null;
  }
  async function beforeSend(job,authorized,now){
+  const publicationClear=publicationFence?" AND NOT EXISTS(SELECT 1 FROM publication_batches WHERE state='active' AND superseded_by IS NULL)":"";
   if(authorized?.id!==job.id||authorized.installationId!==job.installation_id||typeof authorized.endpointCipher!=='string')return false;
-  const r=await q("SELECT id FROM notification_deliveries WHERE id=? AND state='dispatching' AND dispatch_token=? AND attempts=? AND dispatch_until>? AND member_count=? AND (SELECT endpoint_cipher FROM installations WHERE id=notification_deliveries.installation_id)=? AND "+eligible,job.id,job.dispatch_token,job.attempts,now+15,authorized.count,authorized.endpointCipher,now,now).first();
+  const r=await q("SELECT id FROM notification_deliveries WHERE id=? AND state='dispatching' AND dispatch_token=? AND attempts=? AND dispatch_until>? AND member_count=? AND (SELECT endpoint_cipher FROM installations WHERE id=notification_deliveries.installation_id)=? AND "+eligible+publicationClear,job.id,job.dispatch_token,job.attempts,now+15,authorized.count,authorized.endpointCipher,now,now).first();
   return !!r;
  }
  async function cancelBeforeSend(job,now){

@@ -16,7 +16,7 @@ async function makeDeliveryRuntime(env,webcrypto=crypto,fetcher=(url,init)=>glob
  const cipher=crypt.createCrypto(webcrypto,new Map([['endpoint1',raw]]),'endpoint1');
  const validator=createSubscriptionValidator({importPublicKey:raw=>webcrypto.subtle.importKey('raw',raw,{name:'ECDH',namedCurve:'P-256'},false,[])});
  const vapid=await createVapid(webcrypto,JSON.parse(env.PERSONAL_VAPID_JWK),env.PERSONAL_VAPID_SUBJECT);
- const pump=createPersonalDeliveryPump({db,openSubscription:(value,id)=>cipher.open(value,{installationId:id,purpose:'endpoint'}),pushDeps:{webcrypto,validateSubscription:validator.validate,vapid,nowSeconds,fetcher:(url,init)=>fetcher(url,{...init,signal:AbortSignal.timeout(10000)})},nowSeconds,randomToken:()=>hex(webcrypto.getRandomValues(new Uint8Array(16)))});
+ const pump=createPersonalDeliveryPump({db,publicationFence:true,openSubscription:(value,id)=>cipher.open(value,{installationId:id,purpose:'endpoint'}),pushDeps:{webcrypto,validateSubscription:validator.validate,vapid,nowSeconds,fetcher:(url,init)=>fetcher(url,{...init,signal:AbortSignal.timeout(10000)})},nowSeconds,randomToken:()=>hex(webcrypto.getRandomValues(new Uint8Array(16)))});
  return Object.freeze({publicKey:vapid.publicKey,tick:pump.tick});
 }
 export {makeDeliveryRuntime};
