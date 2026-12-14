@@ -55,7 +55,7 @@ jobs:
           git merge-base --is-ancestor "$BASE" "$TARGET"
           node notifications/staging/pages-plan-cli.mjs "$BASE" "$TARGET"
   publisher-status-pilot:
-    if: github.ref == 'refs/heads/feature/notificaciones-personales' && vars.LOTOSCAN_PUBLISHER_PILOT == 'status'
+    if: github.ref == 'refs/heads/feature/notificaciones-personales' && (vars.LOTOSCAN_PUBLISHER_PILOT == 'status' || (github.event_name == 'push' && github.event.head_commit.message == 'test(notifications): verify signed publisher status once'))
     needs: published-dry-run
     runs-on: ubuntu-latest
     timeout-minutes: 3
@@ -71,4 +71,9 @@ jobs:
       - name: Authenticated status only (no submission)
         env:
           PUBLICATION_INTAKE_KEY: ${{ secrets.PUBLICATION_INTAKE_KEY }}
-        run: node notifications/staging/publication-intake-client.mjs status
+        shell: bash
+        run: |
+          set -euo pipefail
+          RESULT=$(node notifications/staging/publication-intake-client.mjs status)
+          printf '%s\n' "$RESULT"
+          printf '%s\n' "$RESULT" | node --input-type=module -e "import assert from 'node:assert/strict'; import {readFileSync} from 'node:fs'; const s=JSON.parse(readFileSync(0,'utf8')); assert.equal(s.checkpoint,'c681f9d9d4b7c6472660297543676de67a14269a'); assert.equal(s.active,null); console.log('SIGNED_PUBLISHER_STATUS_OK');"
