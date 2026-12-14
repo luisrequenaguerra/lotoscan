@@ -7,6 +7,8 @@ on:
       - 'datos/lotoscan/fuentes_hipicas.json'
       - 'scripts/test_hipica_sin_espera.js'
       - 'scripts/evidencia_gha_pdf.py'
+      - 'scripts/planificar_reintento_hipica.py'
+      - 'scripts/test_gha_drive.py'
       - '.github/workflows/evidencia-hipica.yml'
   workflow_run:
     workflows: ['LotoScan - Sondeo nocturno V2']
@@ -21,10 +23,9 @@ on:
         default: ''
   schedule:
     - cron: '55 7 * * *'
-    # Extra recovery for jornada 77 only. The local date/year guard below
-    # prevents these annual cron expressions from running on other years.
-    - cron: '53 19,21 13-15 12 *'
-    - cron: '23 9 14-15 12 *'
+    # Monday follow-up, only if Sunday's configured meeting is still incomplete.
+    # Madrid 10:30 and 12:30 winter / 11:30 and 13:30 summer.
+    - cron: '30 9,11 * * 1'
 permissions:
   contents: read
 jobs:
@@ -82,26 +83,21 @@ jobs:
           REQUESTED_DATE: ${{ inputs.fecha || '' }}
         run: |
           python3 - <<'PY'
-          import datetime as dt,os,json
+          import datetime as dt,os,json,sys
           from pathlib import Path
           from zoneinfo import ZoneInfo
+          sys.path.insert(0,"scripts")
+          from planificar_reintento_hipica import recovery
           now=dt.datetime.now(ZoneInfo("Europe/Madrid"))
-          extra=os.environ["SCHEDULE"] in ("53 19,21 13-15 12 *","23 9 14-15 12 *")
-          enabled=not extra or dt.date(2026,12,13)<=now.date()<=dt.date(2026,12,15)
-          needs_pdf=False
-          if enabled:
-              cfg=json.loads(Path("datos/lotoscan/fuentes_hipicas.json").read_text())
-              games=json.loads(Path("resultados/selae-interfaz.json").read_text())["games"]
-              archive=json.loads(Path("resultados/hipica-complementaria.json").read_text())
-              explicit=os.environ["REQUESTED_DATE"]
-              for date,source in cfg.items():
-                  if source.get("venue")!="Gran Hipódromo de Andalucía":continue
-                  if explicit and date!=explicit or not explicit and not 0<=(now.date()-dt.date.fromisoformat(date)).days<=2:continue
-                  required={1,2,3,4,5} if date in games["QUPL"] else {4} if date in games["LOTU"] else set()
-                  if required-{int(i) for i in archive.get(date,{}).get("final",{})}:needs_pdf=True
+          cfg=json.loads(Path("datos/lotoscan/fuentes_hipicas.json").read_text())
+          games=json.loads(Path("resultados/selae-interfaz.json").read_text())["games"]
+          archive=json.loads(Path("resultados/hipica-complementaria.json").read_text())
+          p=recovery(now.date(),os.environ["SCHEDULE"],os.environ["REQUESTED_DATE"],cfg,games,archive)
           with open(os.environ["GITHUB_OUTPUT"],"a") as f:
-              f.write("enabled="+str(enabled).lower()+"\n")
-              f.write("needs_pdf="+str(needs_pdf).lower()+"\n")
+              f.write("enabled="+str(p["enabled"]).lower()+"\n")
+              f.write("needs_pdf="+str(p["needs_pdf"]).lower()+"\n")
+              f.write("retry_date="+p["retry_date"]+"\n")
+          print("HIPICA_RECOVERY_PLAN",json.dumps(p),flush=True)
           PY
       - name: Ensure PDF text extractor
         if: steps.recovery.outputs.needs_pdf == 'true'
@@ -110,9 +106,12 @@ jobs:
         if: steps.recovery.outputs.enabled == 'true'
         env:
           REQUESTED_DATE: ${{ inputs.fecha || '' }}
+          RETRY_DATE: ${{ steps.recovery.outputs.retry_date }}
         run: |
           if [ -n "$REQUESTED_DATE" ]; then
             python3 -B scripts/actualizar_evidencia_hipica.py --date "$REQUESTED_DATE" --require-success
+          elif [ -n "$RETRY_DATE" ]; then
+            python3 -B scripts/actualizar_evidencia_hipica.py --date "$RETRY_DATE"
           else
             python3 -B scripts/actualizar_evidencia_hipica.py
           fi
