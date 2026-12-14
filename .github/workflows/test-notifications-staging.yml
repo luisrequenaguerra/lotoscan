@@ -58,7 +58,7 @@ jobs:
     if: >-
       github.ref == 'refs/heads/feature/notificaciones-personales' &&
       (vars.LOTOSCAN_PUBLISHER_PILOT == 'status' ||
-      (github.event_name == 'push' && github.event.head_commit.message == 'test(notifications): diagnose publisher connection without exposing credentials'))
+      (github.event_name == 'push' && github.event.head_commit.message == 'test(notifications): verify corrected public status route'))
     needs: published-dry-run
     runs-on: ubuntu-latest
     timeout-minutes: 3
