@@ -8,7 +8,10 @@ const lab=createLabHttp({makeTrial:makeRuntimeTrial,assets,emptyBody:hasNonEmpty
 import {createPipelineSmoke} from './pipeline-smoke.mjs';
 const pipelineSmoke=createPipelineSmoke(crypto,()=>Math.floor(Date.now()/1000));
 const registrySmoke=createRegistrySmoke(crypto,()=>Math.floor(Date.now()/1000));
-const worker=createStagingWorker({randomId:()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join(''),nowSeconds:()=>Math.floor(Date.now()/1000),registrySmoke,pipelineSmoke});
+import {createPublicationDbSmoke} from './publication-db-smoke.mjs';
+const randomId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+const nowSeconds=()=>Math.floor(Date.now()/1000);
+const worker=createStagingWorker({randomId,nowSeconds,registrySmoke,pipelineSmoke,publicationDbSmoke:createPublicationDbSmoke(randomId,nowSeconds)});
 export default {async fetch(request,env){
  const publication=await handlePublicationHttp(request,env);if(publication)return publication;
  const url=new URL(request.url);
