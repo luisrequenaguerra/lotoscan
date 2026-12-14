@@ -9,7 +9,7 @@ const response=(status,body)=>new Response(JSON.stringify(body),{status,headers:
 async function compare(fetcher,from,to){
  if(!sha(from)||!sha(to)||from===to)return false;
  const r=await fetcher('https://api.github.com/repos/'+repo+'/compare/'+from+'...'+to+'?per_page=1',{redirect:'manual',signal:AbortSignal.timeout(8000),headers:{Accept:'application/vnd.github+json','User-Agent':'LotoScan-publication-staging'}});
- if(r.status!==200||r.redirected)throw Error('compare unavailable');
+ if(r.status!==200||r.redirected)throw Error('compare HTTP '+(Number.isInteger(r.status)&&r.status>=100&&r.status<=599?r.status:'unknown'));
  // Only a bounded API response, never follow pagination or external links.
  const bytes=await readIntakeBytes(r.body),d=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
  return d.status==='ahead'&&d.base_commit?.sha===from&&d.merge_base_commit?.sha===from&&Number.isSafeInteger(d.ahead_by)&&d.ahead_by>0&&d.behind_by===0;
@@ -26,15 +26,18 @@ async function handlePublicationHttp(request,env,{webcrypto=crypto,fetcher=(url,
  const timestamp=request.headers.get('x-lotoscan-timestamp'),signature=request.headers.get('x-lotoscan-signature');
  if(!timestamp||!/^[1-9]\d{0,12}$/.test(timestamp)||Math.abs(nowSeconds()-Number(timestamp))>300||!signature||!/^[a-f0-9]{64}$/.test(signature))return err(401,'unauthorized');
  let bytes;try{bytes=await readIntakeBytes(request.body)}catch{return err(400,'invalid_body')}
+ let authenticated=false,phase='authentication';
  try{
   const {verify}=await intakeCrypto(webcrypto,keys[0]);const db=env.NOTIFICATIONS_DB;
   // No D1 work until HMAC has authenticated the exact payload.
   if(!await verify(timestamp,bytes,signature))return err(401,'unauthorized');
+  authenticated=true;phase='configuration';
   // Only an authenticated publisher can see the configuration checks. Never return values or fingerprints.
   if(new Set(keys).size!==4||keys.some(k=>!validKey(k))){
    if(env.PUBLICATION_PILOT_MODE==='status')return response(503,{ok:false,error:'configuration_invalid',checks:{intake:validKey(keys[0]),signing:validKey(keys[1]),receipt:validKey(keys[2]),staging:validKey(keys[3]),distinct:new Set(keys).size===4}});
    return err(503,'unavailable');
   }
+  phase='guard';
   const guard=await db.prepare("SELECT environment FROM notification_test_guard WHERE id=1").first();
   if(guard?.environment!=='lotoscan-notifications-staging-v1')return err(503,env.PUBLICATION_PILOT_MODE==='status'?'staging_guard_missing':'unavailable');
   if(env.PUBLICATION_PILOT_MODE==='status'){
@@ -44,14 +47,23 @@ async function handlePublicationHttp(request,env,{webcrypto=crypto,fetcher=(url,
   let pilotReader;
   if(env.PUBLICATION_PILOT_MODE==='queue-pilot'){
    let body;try{body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}catch{return err(400,'invalid_request')}
+   phase='queue_state';
    const proof=await pilotProof(db);
-   if(body?.v===1&&body.op==='status'&&Object.keys(body).sort().join(',')==='op,v')return response(200,{ok:true,checkpoint:pilotBase,active:proof.batches?pilotTarget:null,pilot:'queue-pilot',proof});
+   if(body?.v===1&&body.op==='status'&&Object.keys(body).sort().join(',')==='op,v')return response(200,{ok:true,checkpoint:pilotBase,active:proof.batches?pilotTarget:null,pilot:'queue-pilot',diagnosticVersion:2,proof});
    if(!body||Object.keys(body).sort().join(',')!=='op,plan,v'||body.v!==1||body.op!=='submit'||!validPilotPlan(body.plan))return err(403,'pilot_plan_only');
    // Authenticate publication bytes independently before the first durable write.
-   if(proof.batches===0){pilotReader=createPagesPublicationReader({release:pilotTarget,fetcher});await provePlan(body.plan,pilotReader,webcrypto);}
+   if(proof.batches===0){phase='artifact';pilotReader=createPagesPublicationReader({release:pilotTarget,fetcher});await provePlan(body.plan,pilotReader,webcrypto);}
   }
-  const intake=createPublicationIntake({queue:createPublicationQueue(db),nowSeconds,verify,decodeJson:b=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(b)),isAncestor:(a,b)=>compare(fetcher,a,b),verifyPublished:release=>(pilotReader??createPagesPublicationReader({release,fetcher})).assertPublished()});
+  phase='intake';
+  const intake=createPublicationIntake({queue:createPublicationQueue(db),nowSeconds,verify,decodeJson:b=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(b)),isAncestor:async(a,b)=>{phase='ancestry';const valid=await compare(fetcher,a,b);phase='intake';return valid},verifyPublished:async release=>{phase='deployment';await (pilotReader??createPagesPublicationReader({release,fetcher})).assertPublished();phase='intake'}});
   const result=await intake.handle({timestamp,signature,bytes});onAccepted(result);return response(result.status,result.body);
- }catch{return err(503,'publication_unavailable')}
+ }catch(e){
+  if(authenticated&&env.PUBLICATION_PILOT_MODE==='queue-pilot'){
+   const msg=typeof e?.message==='string'?e.message:'';
+   const allowed=/^(?:publication read failed: (?:github-api|github-raw|github-pages) HTTP (?:[1-5][0-9]{2}|unknown)(?: redirected| no-body)?|compare HTTP (?:[1-5][0-9]{2}|unknown)|deployment not verified|publication exceeds bound|incomplete publication|served artifact differs from deployment|pilot artifact mismatch|pilot artifact contract|pilot plan not permitted|unexpected pilot state|invalid body|fetch failed|The operation was aborted|The operation was aborted due to timeout)$/;
+   return response(503,{ok:false,error:'publication_unavailable',phase,detail:allowed.test(msg)?msg:'unclassified'});
+  }
+  return err(503,'publication_unavailable');
+ }
 }
 export {handlePublicationHttp,compare};
