@@ -1,0 +1,24 @@
+import wallet from '../../integration/wallet-v1.js';
+import prize from '../../integration/prize-engine.js';
+import service from '../../integration/wallet-service.js';
+import policy from '../policy.js';
+import projection from '../receipt-projection.js';
+import routing from '../routing.js';
+import {createTicketRegistry} from './ticket-registry.mjs';
+// Internal only. trustedSnapshot MUST be a complete, verified server-side
+// snapshot, not an HTTP body, partial publication or unverified client cache.
+// The caller must fence registration against publication progress before use.
+function createEngineTicketRegistry({db,auth,cipher,trustedSnapshot,nowSeconds}){
+ if(!trustedSnapshot||typeof trustedSnapshot.games!=='object'||!trustedSnapshot.games||typeof trustedSnapshot.national!=='object'||!trustedSnapshot.national)throw Error('missing trusted snapshot');
+ const engine=prize.createPrizeEngine(trustedSnapshot),svc=service.createWalletService(wallet,engine);
+ const project=projection.createProjection(engine),routes=routing.createRouting(engine);
+ function isPending(record){
+  const result=svc.checkRecord(record);
+  if(policy.classifyCheck(result,record.drawDates)!==null)return false;
+  // Do not register tickets explicitly requiring review. A partial pass
+  // remains eligible only when the engine identifies outstanding draws.
+  return result?.state==='pending'||(['won','lost','matched_unpaid'].includes(result?.state)&&(result.partialTotal===true||result.jokerPending===true||result.mainPending===true||result.days?.some(d=>d.state==='pending')===true));
+ }
+ return createTicketRegistry({db,auth,cipher,project:project.project,ticketKeys:routes.ticketKeys,isPending,nowSeconds});
+}
+export {createEngineTicketRegistry};
