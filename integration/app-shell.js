@@ -159,7 +159,7 @@
    const result=svc.checkRecord(record),adapted=legacy?svc.adaptLegacy(r):null;
    const display=legacy?(adapted.ready?adapted.receipt:{game:r.game,modality:r.modality}):r;
    const v=validate(display),combinations=cardPreview(display,result,legacy?r:null,v.ready?(v.combinationCount??v.count):null);
-   return {id:i+1,recordId:record.id,combinations,game,date:String(r.drawDate??r.date??''),number,entries:legacy?r.entries:r.selections?.length?r.selections:r.columns,series:Number.isInteger(Number(r.series))&&r.series!=null?Number(r.series):null,fraction:legacy&&Number.isInteger(Number(r.fraction))&&r.fraction!=null?Number(r.fraction):!legacy&&r.fractions?.length===1?r.fractions[0]:null,code:String(r.drawCode??r.code??''),result};
+   return {id:i+1,recordId:record.id,combinations,game,nationalName:game==='loteria_nacional'?nationalEditionName(display,national[display.drawDate]??null):'',date:String(r.drawDate??r.date??''),number,entries:legacy?r.entries:r.selections?.length?r.selections:r.columns,series:Number.isInteger(Number(r.series))&&r.series!=null?Number(r.series):null,fraction:legacy&&Number.isInteger(Number(r.fraction))&&r.fraction!=null?Number(r.fraction):!legacy&&r.fractions?.length===1?r.fractions[0]:null,code:String(r.drawCode??r.code??''),result};
   });
  }
  async function mutate(fn){
@@ -308,7 +308,7 @@
    if(list.some(x=>x.game!=='loteria_nacional'))await getHistory().catch(()=>{});
    if(list.some(x=>['lototurf','quintuple','quintuple_plus'].includes(x.game)))await getArchive();
    const dates=[...new Set(list.filter(x=>x.game==='loteria_nacional'&&/^\d{4}-\d{2}-\d{2}$/.test(x.drawDate)).map(x=>x.drawDate))];
-   if(dates.length){const rows=await getManifest();for(let i=0;i<dates.length;i+=4)await Promise.all(dates.slice(i,i+4).map(d=>getNational(d,rows)));}
+   if(dates.length){await loadPickerSources('loteria_nacional').catch(()=>{});const rows=await getManifest();for(let i=0;i<dates.length;i+=4)await Promise.all(dates.slice(i,i+4).map(d=>getNational(d,rows)));}
   }finally{activeReads--;}
  }
  const stateLabel=x=>x?.state==='won'?'Premiado':x?.state==='lost'?'No premiado':x?.state==='matched_unpaid'?'Coincidencia sin premio abonable':x?.state==='review'?'Revisar boleto':'Pendiente de comprobar';
