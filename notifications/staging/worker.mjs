@@ -1,3 +1,4 @@
+import {createActivationCheck} from './activation-check.mjs';
 import {createNotificationCleanup} from './notification-cleanup.mjs';
 import {makeDeliveryRuntime} from './delivery-runtime.mjs';
 import {createNotificationCycle} from './notification-cycle.mjs';
@@ -16,7 +17,7 @@ const registrySmoke=createRegistrySmoke(crypto,()=>Math.floor(Date.now()/1000));
 import {createPublicationDbSmoke} from './publication-db-smoke.mjs';
 const randomId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
 const nowSeconds=()=>Math.floor(Date.now()/1000);
-const worker=createStagingWorker({randomId,nowSeconds,registrySmoke,pipelineSmoke,publicationDbSmoke:createPublicationDbSmoke(randomId,nowSeconds)});
+const worker=createStagingWorker({randomId,nowSeconds,registrySmoke,pipelineSmoke,publicationDbSmoke:createPublicationDbSmoke(randomId,nowSeconds),activationCheck:createActivationCheck(nowSeconds)});
 const execution=createPublicationExecution({makeRuntime:makePublicationRuntime,report:r=>console.log('publication-execution',JSON.stringify(r))});
 const cycle=createNotificationCycle({makePublication:makePublicationRuntime,makeDelivery:makeDeliveryRuntime,nowSeconds,report:r=>console.log('notification-cycle',JSON.stringify(r))});
 const cleanup=createNotificationCleanup({nowSeconds,report:r=>console.log('notification-cleanup',JSON.stringify(r))});

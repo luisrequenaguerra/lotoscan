@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {createDeliveryStore} from './delivery-store.mjs';
+import {createDispatchStore} from './dispatch-store.mjs';
+const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');
+for(const p of ['0001_storage.sql','0002_revision.sql','0003_guard.sql','0005_deliveries.sql','0006_publication_queue.sql','0007_publication_replacement.sql','0008_dispatch.sql','0009_subscription_renewal.sql','0010_notice_corrections.sql','0011_notice_recheck.sql'])db.exec(readFileSync(new URL('migrations/'+p,import.meta.url),'utf8'));
+const adapter={prepare(sql){return {first:async()=>db.prepare(sql).get()??null,bind:(...args)=>({sql,args,first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({success:true,results:db.prepare(sql).all(...args)}),run:async()=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}})})}},batch:async statements=>{db.exec('BEGIN');try{const r=statements.map(s=>({success:true,results:db.prepare(s.sql).all(...s.args)}));db.exec('COMMIT');return r}catch(e){db.exec('ROLLBACK');throw e}}};
+import {createActivationCheck} from './activation-check.mjs';
+import {createStagingWorker} from './core.mjs';
+const now=1800000000,secret='a'.repeat(64),env={LOTOSCAN_ENV:'notifications-staging-v1',STAGING_SECRET:secret,NOTIFICATIONS_DB:adapter};
+const worker=createStagingWorker({nowSeconds:()=>now,randomId:()=> 'f'.repeat(32),activationCheck:createActivationCheck(()=>now)});
+const req={method:'POST',path:'/internal/activation-check',authorization:'Bearer '+secret,hasBody:false,hasQuery:false};
+assert.equal((await worker.handle({...req,authorization:'Bearer '+'b'.repeat(64)},env)).status,401);
+assert.equal((await worker.handle({...req,hasBody:true},env)).status,404);
+assert.equal((await worker.handle({...req,method:'GET'},env)).status,404);
+for(let n=0;n<2;n++){const r=await worker.handle(req,env);assert.equal(r.status,200);assert.ok(Object.values(r.body.checks).every(Boolean))}
+db.prepare("INSERT INTO publication_checkpoint VALUES (1,?)").run('a'.repeat(40));
+assert.equal((await worker.handle(req,env)).body.checks.emptyPublication,false);
+assert.equal(db.prepare("SELECT release FROM publication_checkpoint").get().release,'a'.repeat(40));
+db.exec("DELETE FROM publication_checkpoint; DROP TRIGGER notice_recheck_terminal");
+assert.equal((await worker.handle(req,env)).body.checks.schema,false);
+db.exec('DELETE FROM notification_test_guard');
+assert.equal((await worker.handle(req,env)).status,500);
+db.close();console.log('Activation check: authenticated, read-only, complete schema, empty staging and refusal of existing state verified');
