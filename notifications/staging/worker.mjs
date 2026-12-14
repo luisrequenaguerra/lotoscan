@@ -1,3 +1,5 @@
+import {makeDeliveryRuntime} from './delivery-runtime.mjs';
+import {createNotificationCycle} from './notification-cycle.mjs';
 import {makePublicationRuntime} from './publication-runtime.mjs';
 import {createPublicationExecution} from './publication-execution.mjs';
 import {handlePublicationHttp} from './publication-intake-http.mjs';
@@ -15,8 +17,9 @@ const randomId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.to
 const nowSeconds=()=>Math.floor(Date.now()/1000);
 const worker=createStagingWorker({randomId,nowSeconds,registrySmoke,pipelineSmoke,publicationDbSmoke:createPublicationDbSmoke(randomId,nowSeconds)});
 const execution=createPublicationExecution({makeRuntime:makePublicationRuntime,report:r=>console.log('publication-execution',JSON.stringify(r))});
-export default {async scheduled(event,env,ctx){ctx.waitUntil(execution.run(env));},async fetch(request,env,ctx){
- const publication=await handlePublicationHttp(request,env,{onAccepted:result=>execution.afterIntake(result,env,ctx)});if(publication)return publication;
+const cycle=createNotificationCycle({makePublication:makePublicationRuntime,makeDelivery:makeDeliveryRuntime,nowSeconds,report:r=>console.log('notification-cycle',JSON.stringify(r))});
+export default {async scheduled(event,env,ctx){ctx.waitUntil(env.NOTIFICATION_CYCLE_ENABLED==='1'?cycle.run(env):execution.run(env));},async fetch(request,env,ctx){
+ const publication=await handlePublicationHttp(request,env,{onAccepted:result=>env.NOTIFICATION_CYCLE_ENABLED==='1'?cycle.afterIntake(result,env,ctx):execution.afterIntake(result,env,ctx)});if(publication)return publication;
  const url=new URL(request.url);
  const labResult=await lab.handle({method:request.method,path:url.pathname,hasQuery:url.search!=='',authorization:request.headers.get('authorization'),origin:request.headers.get('origin'),urlOrigin:url.origin,contentType:request.headers.get('content-type'),body:request.body,readJson:()=>readJsonBounded(request.body)},env);
  if(labResult)return new Response(labResult.type==='application/json'?JSON.stringify(labResult.body):labResult.body,{status:labResult.status,headers:{'Content-Type':labResult.type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}});
