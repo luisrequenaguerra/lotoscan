@@ -6,6 +6,7 @@ import batch from '../batch-checker.js';
 import routing from '../routing.js';
 import crypt from '../crypto.js';
 import {createPublicationGate,publicationCrypto} from './publication-gate.mjs';
+import {target as pilotTarget,createPilotReader} from './publication-queue-pilot.mjs';
 import {createPagesPublicationReader} from './pages-publication-reader.mjs';
 import {createPublicationQueue} from './publication-queue.mjs';
 import {createReconciliationStore,createReconciler} from './reconcile.mjs';
@@ -29,7 +30,9 @@ async function makePublicationRuntime(env,webcrypto=crypto,fetcher=(url,init)=>g
  const orchestrator=createPublicationOrchestrator({queue,nowSeconds,randomToken:()=>hex(webcrypto.getRandomValues(new Uint8Array(16))),
   authenticateDraft:async draft=>{
    // Re-check served bytes each job. Avoid a cache across publications.
-   const reader=createPagesPublicationReader({release:draft.release,fetcher});
+   const pilot=env.PUBLICATION_PILOT_MODE==='process-pilot';
+   if(pilot&&draft.release!==pilotTarget)throw Error('wrong pilot publication');
+   const reader=pilot?createPilotReader(fetcher):createPagesPublicationReader({release:draft.release,fetcher});
    const gate=createPublicationGate({...ops,publicationKeys:route.publicationKeys,nowSeconds,readPublishedArtifact:reader.readPublishedArtifact});
    const event={...draft,issuedAt:nowSeconds()};
    const signature=hex(new Uint8Array(await webcrypto.subtle.sign('HMAC',signer,enc.encode(gate.signedText(event)))));

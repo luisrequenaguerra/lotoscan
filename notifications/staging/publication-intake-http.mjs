@@ -1,3 +1,4 @@
+import {processPilot} from './publication-process-pilot.mjs';
 import {base as pilotBase,target as pilotTarget,validPilotPlan,provePlan,pilotProof,pilotAncestry,createPilotReader} from './publication-queue-pilot.mjs';
 import {createPublicationIntake} from './publication-intake.mjs';
 import {intakeCrypto,readIntakeBytes} from './publication-intake-crypto.mjs';
@@ -44,6 +45,10 @@ async function handlePublicationHttp(request,env,{webcrypto=crypto,fetcher=(url,
    let body;try{body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}catch{return err(400,'invalid_request')}
    if(!body||Object.keys(body).sort().join(',')!=='op,v'||body.v!==1||body.op!=='status')return err(403,'status_only');
   }
+  if(env.PUBLICATION_PILOT_MODE==='process-pilot'){
+   phase='process';let body;try{body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}catch{return err(400,'invalid_request')}
+   const result=await processPilot(body,env,webcrypto,fetcher,nowSeconds);return response(result.status,result.body);
+  }
   let pilotReader;
   if(env.PUBLICATION_PILOT_MODE==='queue-pilot'){
    let body;try{body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}catch{return err(400,'invalid_request')}
@@ -58,9 +63,9 @@ async function handlePublicationHttp(request,env,{webcrypto=crypto,fetcher=(url,
   const intake=createPublicationIntake({queue:createPublicationQueue(db),nowSeconds,verify,decodeJson:b=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(b)),isAncestor:async(a,b)=>{phase='ancestry';const valid=env.PUBLICATION_PILOT_MODE==='queue-pilot'?pilotAncestry(a,b):await compare(fetcher,a,b);phase='intake';return valid},verifyPublished:async release=>{phase='deployment';if(env.PUBLICATION_PILOT_MODE==='queue-pilot'&&release!==pilotTarget)throw Error('deployment not verified');await (pilotReader??(env.PUBLICATION_PILOT_MODE==='queue-pilot'?createPilotReader(fetcher):createPagesPublicationReader({release,fetcher}))).assertPublished();phase='intake'}});
   const result=await intake.handle({timestamp,signature,bytes});onAccepted(result);return response(result.status,result.body);
  }catch(e){
-  if(authenticated&&env.PUBLICATION_PILOT_MODE==='queue-pilot'){
+  if(authenticated&&['queue-pilot','process-pilot'].includes(env.PUBLICATION_PILOT_MODE)){
    const msg=typeof e?.message==='string'?e.message:'';
-   const allowed=/^(?:publication read failed: (?:github-api|github-raw|github-pages) HTTP (?:[1-5][0-9]{2}|unknown)(?: redirected| no-body)?|compare HTTP (?:[1-5][0-9]{2}|unknown)|deployment not verified|publication exceeds bound|incomplete publication|served artifact differs from deployment|pilot artifact mismatch|pilot artifact contract|pilot plan not permitted|unexpected pilot state|invalid body|fetch failed|The operation was aborted|The operation was aborted due to timeout)$/;
+   const allowed=/^(?:publication read failed: (?:github-api|github-raw|github-pages) HTTP (?:[1-5][0-9]{2}|unknown)(?: redirected| no-body)?|compare HTTP (?:[1-5][0-9]{2}|unknown)|deployment not verified|publication exceeds bound|incomplete publication|served artifact differs from deployment|pilot artifact mismatch|pilot artifact contract|pilot plan not permitted|unexpected pilot state|unexpected process pilot state|invalid body|fetch failed|The operation was aborted|The operation was aborted due to timeout)$/;
    return response(503,{ok:false,error:'publication_unavailable',phase,detail:allowed.test(msg)?msg:'unclassified'});
   }
   return err(503,'publication_unavailable');

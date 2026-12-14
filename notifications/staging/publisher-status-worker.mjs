@@ -1,10 +1,10 @@
-// Temporary public entrypoint for signed, status and one fixed publication queue pilot.
+// Temporary public entrypoint for signed, status and one fixed publication queue/process pilot.
 // No admin/lab routes, schedule, enrollment or delivery imports.
 import {handlePublicationHttp} from './publication-intake-http.mjs';
 const notFound=()=>new Response('{"ok":false,"error":"not_found"}',{status:404,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
 function createStatusWorker(handle=handlePublicationHttp){
  return {async fetch(request,env){
-  if(env?.LOTOSCAN_ENV!=='notifications-staging-v1'||!['status','queue-pilot'].includes(env.PUBLICATION_PILOT_MODE)||env.PUBLICATION_INTAKE_ENABLED!=='1'||new URL(request.url).pathname!=='/internal/publication-v1')return notFound();
+  if(env?.LOTOSCAN_ENV!=='notifications-staging-v1'||!['status','queue-pilot','process-pilot'].includes(env.PUBLICATION_PILOT_MODE)||env.PUBLICATION_INTAKE_ENABLED!=='1'||new URL(request.url).pathname!=='/internal/publication-v1')return notFound();
   return await handle(request,env)??notFound();
  }};
 }
