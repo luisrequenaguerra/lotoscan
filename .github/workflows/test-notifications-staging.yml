@@ -1,0 +1,55 @@
+name: Notificaciones - validacion aislada
+on:
+  push:
+    branches:
+      - feature/notificaciones-personales
+    paths:
+      - 'notifications/**'
+      - '.github/workflows/test-notifications-staging.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: notifications-staging-tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  offline:
+    if: github.ref == 'refs/heads/feature/notificaciones-personales'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Run isolated notification suite
+        working-directory: notifications/staging
+        run: npm test
+  published-dry-run:
+    if: github.ref == 'refs/heads/feature/notificaciones-personales'
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Read latest successful Pages deployment and compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE=bf9a27a25cb2221fe1bfdc36d7035e08b1b8fbcd
+          TARGET=$(gh api 'repos/luisrequenaguerra/lotoscan/actions/runs?event=dynamic&status=success&branch=main&per_page=5' --jq '[.workflow_runs[] | select(.path=="dynamic/pages/pages-build-deployment" and .head_branch=="main" and .conclusion=="success")][0].head_sha')
+          [[ "$TARGET" =~ ^[a-f0-9]{40}$ ]]
+          git cat-file -e "$BASE^{commit}"
+          git cat-file -e "$TARGET^{commit}"
+          git merge-base --is-ancestor "$BASE" "$TARGET"
+          node notifications/staging/pages-plan-cli.mjs "$BASE" "$TARGET"
