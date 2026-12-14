@@ -1,4 +1,4 @@
-import {base as pilotBase,target as pilotTarget,validPilotPlan,provePlan,pilotProof} from './publication-queue-pilot.mjs';
+import {base as pilotBase,target as pilotTarget,validPilotPlan,provePlan,pilotProof,pilotAncestry,createPilotReader} from './publication-queue-pilot.mjs';
 import {createPublicationIntake} from './publication-intake.mjs';
 import {intakeCrypto,readIntakeBytes} from './publication-intake-crypto.mjs';
 import {createPublicationQueue} from './publication-queue.mjs';
@@ -49,13 +49,13 @@ async function handlePublicationHttp(request,env,{webcrypto=crypto,fetcher=(url,
    let body;try{body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}catch{return err(400,'invalid_request')}
    phase='queue_state';
    const proof=await pilotProof(db);
-   if(body?.v===1&&body.op==='status'&&Object.keys(body).sort().join(',')==='op,v')return response(200,{ok:true,checkpoint:pilotBase,active:proof.batches?pilotTarget:null,pilot:'queue-pilot',diagnosticVersion:2,proof});
+   if(body?.v===1&&body.op==='status'&&Object.keys(body).sort().join(',')==='op,v')return response(200,{ok:true,checkpoint:pilotBase,active:proof.batches?pilotTarget:null,pilot:'queue-pilot',diagnosticVersion:3,proof});
    if(!body||Object.keys(body).sort().join(',')!=='op,plan,v'||body.v!==1||body.op!=='submit'||!validPilotPlan(body.plan))return err(403,'pilot_plan_only');
    // Authenticate publication bytes independently before the first durable write.
-   if(proof.batches===0){phase='artifact';pilotReader=createPagesPublicationReader({release:pilotTarget,fetcher});await provePlan(body.plan,pilotReader,webcrypto);}
+   if(proof.batches===0){phase='artifact';pilotReader=createPilotReader(fetcher);await provePlan(body.plan,pilotReader,webcrypto);}
   }
   phase='intake';
-  const intake=createPublicationIntake({queue:createPublicationQueue(db),nowSeconds,verify,decodeJson:b=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(b)),isAncestor:async(a,b)=>{phase='ancestry';const valid=await compare(fetcher,a,b);phase='intake';return valid},verifyPublished:async release=>{phase='deployment';await (pilotReader??createPagesPublicationReader({release,fetcher})).assertPublished();phase='intake'}});
+  const intake=createPublicationIntake({queue:createPublicationQueue(db),nowSeconds,verify,decodeJson:b=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(b)),isAncestor:async(a,b)=>{phase='ancestry';const valid=env.PUBLICATION_PILOT_MODE==='queue-pilot'?pilotAncestry(a,b):await compare(fetcher,a,b);phase='intake';return valid},verifyPublished:async release=>{phase='deployment';if(env.PUBLICATION_PILOT_MODE==='queue-pilot'&&release!==pilotTarget)throw Error('deployment not verified');await (pilotReader??(env.PUBLICATION_PILOT_MODE==='queue-pilot'?createPilotReader(fetcher):createPagesPublicationReader({release,fetcher}))).assertPublished();phase='intake'}});
   const result=await intake.handle({timestamp,signature,bytes});onAccepted(result);return response(result.status,result.body);
  }catch(e){
   if(authenticated&&env.PUBLICATION_PILOT_MODE==='queue-pilot'){

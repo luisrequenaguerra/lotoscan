@@ -41,18 +41,21 @@ for(const path of ['/','/internal/generate-pilot-key/intake','/internal/initiali
 }
 assert.equal((await publicWorker.fetch(new Request(base+'/internal/publication-v1'),{...env,PUBLICATION_PILOT_MODE:'wrong'})).status,404);
 assert.equal(handled,0);assert.equal((await publicWorker.fetch(new Request(base+'/internal/publication-v1'),env)).status,200);assert.equal(handled,1);assert.equal(publicWorker.scheduled,undefined);
-const {target,validPilotPlan}=await import('./publication-queue-pilot.mjs');
+const {target,validPilotPlan,pilotAncestry,createPilotReader}=await import('./publication-queue-pilot.mjs');
 const day='2026-12-14',ids={BONO:'1331601348',EDMS:'1331614100'},games=Object.fromEntries(Object.entries(ids).map(([code,id])=>[code,{[day]:{draw:{date:day,game_id:code,id_sorteo:id},source:{provider:'SELAE'},issues:[],result:{},prizes:[{}]}}]));
 const bytes=new TextEncoder().encode(JSON.stringify({provider:'SELAE',schema_version:'1',games})),digest=Array.from(new Uint8Array(await webcrypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
 const plan={from:pilotBaseline,to:target,conflicts:[],blocked:[],events:Object.entries(ids).map(([code,drawId])=>({key:code+':'+day,kind:'new',draft:{v:1,release:target,code,date:day,drawId,digest,round:null,season:null,supplementDigest:null}}))};
 assert.equal(validPilotPlan(plan),true);
 assert.equal(validPilotPlan({...plan,events:plan.events.slice(0,1)}),false);
-const repo='luisrequenaguerra/lotoscan';
+assert.equal(pilotAncestry(pilotBaseline,target),true);
+assert.equal(pilotAncestry(pilotBaseline,'f'.repeat(40)),false);
+let apiCalls=0,artifactCalls=0;
 options.fetcher=async url=>{
- if(url.includes('/compare/'))return Response.json({status:'ahead',base_commit:{sha:pilotBaseline},merge_base_commit:{sha:pilotBaseline},ahead_by:8,behind_by:0});
- if(url.includes('/actions/runs'))return Response.json({workflow_runs:[{id:123,path:'dynamic/pages/pages-build-deployment',event:'dynamic',status:'completed',conclusion:'success',head_branch:'main',head_sha:target,repository:{full_name:repo},head_repository:{full_name:repo}}]});
- return new Response(bytes);
+ if(url.startsWith('https://api.github.com/')){apiCalls++;throw Error('unexpected API call')}
+ artifactCalls++;return new Response(bytes);
 };
+await assert.rejects(createPilotReader(options.fetcher).readPublishedArtifact('f'.repeat(40),'resultados/selae-interfaz.json',4194304));
+
 const queueMode={PUBLICATION_PILOT_MODE:'queue-pilot'};
 r=await call({v:1,op:'status'},false,queueMode);assert.equal(r.status,200);assert.equal((await r.json()).proof.jobs,0);
 assert.equal((await call({v:1,op:'submit',plan:{...plan,to:'f'.repeat(40)}},false,queueMode)).status,403);
@@ -61,6 +64,7 @@ r=await call({v:1,op:'submit',plan:bad},false,queueMode);assert.equal(r.status,5
 assert.equal(db.prepare('SELECT count(*) n FROM publication_jobs').get().n,0);
 r=await call({v:1,op:'submit',plan},false,queueMode);assert.equal(r.status,202);assert.deepEqual(await r.json(),{ok:true,state:'active',duplicate:false});
 r=await call({v:1,op:'submit',plan},false,queueMode);assert.equal(r.status,200);assert.equal((await r.json()).duplicate,true);
-r=await call({v:1,op:'status'},false,queueMode);assert.deepEqual(await r.json(),{ok:true,checkpoint:pilotBaseline,active:target,pilot:'queue-pilot',diagnosticVersion:2,proof:{batches:1,jobs:2,expectedJobs:2,installations:0,notices:0,deliveries:0}});
+r=await call({v:1,op:'status'},false,queueMode);assert.deepEqual(await r.json(),{ok:true,checkpoint:pilotBaseline,active:target,pilot:'queue-pilot',diagnosticVersion:3,proof:{batches:1,jobs:2,expectedJobs:2,installations:0,notices:0,deliveries:0}});
 assert.equal((await publicWorker.fetch(new Request(base+'/internal/publication-v1'),{...env,...queueMode})).status,200);
+assert.equal(apiCalls,0);assert.equal(artifactCalls,4);
 db.close();console.log('Publisher status pilot: real HMAC, read-only checkpoint, invalid signature and submit rejection, key routes removed');

@@ -147,7 +147,7 @@ jobs:
     if: >-
       github.ref == 'refs/heads/feature/notificaciones-personales' &&
       github.event_name == 'push' &&
-      github.event.head_commit.message == 'fix(notifications): diagnose and retry isolated queue submission'
+      github.event.head_commit.message == 'fix(notifications): use audited fixed publication proof without worker API calls'
     needs: offline
     runs-on: ubuntu-latest
     timeout-minutes: 8
@@ -201,7 +201,7 @@ jobs:
           let before;
           for(let i=0;i<6;i++){
            before=(await call({v:1,op:'status'})).data;
-           if(before.diagnosticVersion===2)break;
+           if(before.diagnosticVersion===3)break;
            if(i===5)throw Error('diagnostic deployment not ready');
            await new Promise(resolve=>setTimeout(resolve,10000));
           }

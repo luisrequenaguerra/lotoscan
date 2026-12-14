@@ -1,5 +1,16 @@
+import {createPagesPublicationReader} from './pages-publication-reader.mjs';
 // One release only, no user data, no processing and no delivery.
 const base='c681f9d9d4b7c6472660297543676de67a14269a',target='0dd0ca8ff1be5b3823fd407402fb032dcf0bfff9',day='2026-12-14';
+// Operator-audited exact evidence, never accepted from a request.
+// GH run 49391655870: completed/success, main, exact target, deploy job passed.
+// GitHub compare: base is merge base, ahead 8, behind 0.
+// CI 49394931745 independently verified this exact plan and public bytes.
+// This exemption from repeated API metadata calls must not be used for new releases.
+const auditedProof=Object.freeze({base,target,run:49391655870,completedAt:'2026-12-14T21:01:28Z',ahead:8});
+const pilotAncestry=(a,b)=>a===auditedProof.base&&b===auditedProof.target;
+function createPilotReader(fetcher){
+ return createPagesPublicationReader({release:auditedProof.target,fetcher,verifyDeployment:async release=>release===auditedProof.target});
+}
 const ids=Object.freeze({BONO:'1331601348',EDMS:'1331614100'});
 function validPilotPlan(p){
  return p?.from===base&&p.to===target&&Array.isArray(p.events)&&p.events.length===2&&Array.isArray(p.blocked)&&p.blocked.length===0&&Array.isArray(p.conflicts)&&p.conflicts.length===0&&new Set(p.events.map(e=>e?.draft?.code)).size===2&&p.events.every(e=>{
@@ -22,4 +33,4 @@ async function pilotProof(db){
  if(!row||row.checkpoint!==base||row.installations!==0||row.notices!==0||row.deliveries!==0||!((row.batches===0&&row.jobs===0&&row.expectedBatch===0)||(row.batches===1&&row.jobs===2&&row.expectedJobs===2&&row.expectedBatch===1)))throw Error('unexpected pilot state');
  return {batches:row.batches,jobs:row.jobs,expectedJobs:row.expectedJobs,installations:row.installations,notices:row.notices,deliveries:row.deliveries};
 }
-export {base,target,validPilotPlan,provePlan,pilotProof};
+export {base,target,validPilotPlan,provePlan,pilotProof,pilotAncestry,createPilotReader,auditedProof};

@@ -1,5 +1,5 @@
 import {publicationArtifactLimit} from './publication-artifact-limits.mjs';
-function createPagesPublicationReader({release,fetcher,timeoutSignal=()=>AbortSignal.timeout(8000),decodeJson=bytes=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}){
+function createPagesPublicationReader({release,fetcher,timeoutSignal=()=>AbortSignal.timeout(8000),decodeJson=bytes=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)),verifyDeployment=null}){
  const repo='luisrequenaguerra/lotoscan';
  const api='https://api.github.com/repos/'+repo+'/actions/runs?event=dynamic&status=success&branch=main&head_sha=';
  const live='https://luisrequenaguerra.github.io/lotoscan/';
@@ -29,6 +29,8 @@ function createPagesPublicationReader({release,fetcher,timeoutSignal=()=>AbortSi
  }
  let proof;
  async function checkDeployment(){
+  // An explicitly injected trusted deployment verifier is for the fixed audited pilot only.
+  if(verifyDeployment!==null){if(await verifyDeployment(release)!==true)throw Error('deployment not verified');return;}
   const data=decodeJson(await read(api+release+'&per_page=5',524288,true));
   const matches=r=>r?.path==='dynamic/pages/pages-build-deployment'&&r.event==='dynamic'&&r.status==='completed'&&r.conclusion==='success'&&r.head_branch==='main'&&r.head_sha===release&&r.repository?.full_name===repo&&r.head_repository?.full_name===repo&&Number.isSafeInteger(r.id)&&r.id>0;
   if(!Array.isArray(data?.workflow_runs)||data.workflow_runs.length>5)throw Error('deployment not verified');
