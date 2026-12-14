@@ -48,7 +48,7 @@ jobs:
         run: |
           set -euo pipefail
           BASE=bf9a27a25cb2221fe1bfdc36d7035e08b1b8fbcd
-          TARGET=$(gh api 'repos/luisrequenaguerra/lotoscan/actions/runs?event=dynamic&status=success&branch=main&per_page=5' --jq '[.workflow_runs[] | select(.path=="dynamic/pages/pages-build-deployment" and .head_branch=="main" and .conclusion=="success")][0].head_sha')
+          TARGET=$(gh api 'repos/luisrequenaguerra/lotoscan/actions/runs?branch=main&per_page=10' --jq '[.workflow_runs[] | select(.path=="dynamic/pages/pages-build-deployment" and .event=="dynamic" and .status=="completed" and .head_branch=="main" and .conclusion=="success" and .repository.full_name=="luisrequenaguerra/lotoscan" and .head_repository.full_name=="luisrequenaguerra/lotoscan")][0].head_sha')
           [[ "$TARGET" =~ ^[a-f0-9]{40}$ ]]
           git cat-file -e "$BASE^{commit}"
           git cat-file -e "$TARGET^{commit}"
@@ -105,7 +105,7 @@ jobs:
     if: >-
       github.ref == 'refs/heads/feature/notificaciones-personales' &&
       github.event_name == 'push' &&
-      github.event.head_commit.message == 'test(notifications): prove EuroDreams publication from real checkpoint'
+      github.event.head_commit.message == 'fix(notifications): verify recent Pages deployment despite filtered index lag'
     needs: offline
     runs-on: ubuntu-latest
     timeout-minutes: 8

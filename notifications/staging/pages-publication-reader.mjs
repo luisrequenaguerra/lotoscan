@@ -30,7 +30,16 @@ function createPagesPublicationReader({release,fetcher,timeoutSignal=()=>AbortSi
  let proof;
  async function checkDeployment(){
   const data=decodeJson(await read(api+release+'&per_page=5',524288,true));
-  if(!Array.isArray(data?.workflow_runs)||data.workflow_runs.length>5||!data.workflow_runs.some(r=>r?.path==='dynamic/pages/pages-build-deployment'&&r.event==='dynamic'&&r.status==='completed'&&r.conclusion==='success'&&r.head_branch==='main'&&r.head_sha===release&&r.repository?.full_name===repo&&r.head_repository?.full_name===repo&&Number.isSafeInteger(r.id)&&r.id>0))throw Error('deployment not verified');
+  const matches=r=>r?.path==='dynamic/pages/pages-build-deployment'&&r.event==='dynamic'&&r.status==='completed'&&r.conclusion==='success'&&r.head_branch==='main'&&r.head_sha===release&&r.repository?.full_name===repo&&r.head_repository?.full_name===repo&&Number.isSafeInteger(r.id)&&r.id>0;
+  if(!Array.isArray(data?.workflow_runs)||data.workflow_runs.length>5)throw Error('deployment not verified');
+  if(data.workflow_runs.some(matches))return;
+  // Filtered GitHub Actions indexes may lag the unfiltered branch listing.
+  // Only an empty filtered result permits a bounded independent lookup.
+  if(data.workflow_runs.length===0){
+   const recent=decodeJson(await read('https://api.github.com/repos/'+repo+'/actions/runs?branch=main&per_page=10',1048576,true));
+   if(Array.isArray(recent?.workflow_runs)&&recent.workflow_runs.length<=10&&recent.workflow_runs.some(matches))return;
+  }
+  throw Error('deployment not verified');
  }
  async function readPublishedArtifact(requestedRelease,path,max){
   const limit=typeof path==='string'?maxFor(path):0;

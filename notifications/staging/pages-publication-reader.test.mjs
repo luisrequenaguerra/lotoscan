@@ -5,13 +5,13 @@ async function runTests(createReader,encode,decode){
  let passed=0;
  const check=(v)=>{if(!v)throw Error('assertion '+passed);passed++};
  async function rejects(f){let rejected=false;try{await f()}catch{rejected=true}check(rejected)}
- function fixture({runs=[valid],raw='abc',live='abc',status=200,redirected=false,empty=false}={}){
+ function fixture({runs=[valid],recentRuns=runs,raw='abc',live='abc',status=200,redirected=false,empty=false}={}){
   const calls=[];
   const fetcher=async(url,init)=>{
    calls.push({url,init});
    const isApi=url.startsWith('https://api.github.com/');
    const isRaw=url.startsWith('https://raw.githubusercontent.com/');
-   const bytes=encode(isApi?JSON.stringify({workflow_runs:runs}):isRaw?raw:live);
+   const bytes=encode(isApi?JSON.stringify({workflow_runs:url.includes('head_sha=')?runs:recentRuns}):isRaw?raw:live);
    let pos=0;
    return {status:isApi?200:status,redirected:isApi?false:redirected,body:empty&&!isApi?null:{getReader:()=>({read:async()=>pos++===0?{done:false,value:bytes}:{done:true},cancel:async()=>{},releaseLock(){}})}};
   };
@@ -32,8 +32,12 @@ async function runTests(createReader,encode,decode){
  await rejects(()=>f.reader.readPublishedArtifact(release,path,4194305));
  check(f.calls.length===5);
  for(const runs of [[],[{...valid,conclusion:'cancelled'}],[{...valid,head_sha:other}],[{...valid,head_branch:'feature/x'}],[{...valid,path:'other'}],[{...valid,head_repository:{full_name:'other/repo'}}]]){
-  f=fixture({runs});await rejects(()=>f.reader.readPublishedArtifact(release,path,100));check(f.calls.length===1);
+  f=fixture({runs});await rejects(()=>f.reader.readPublishedArtifact(release,path,100));check(f.calls.length===(runs.length===0?2:1));
  }
+ f=fixture({runs:[],recentRuns:[{...valid,head_sha:other},valid]});
+ check(decode(await f.reader.readPublishedArtifact(release,path,100))==='abc');
+ check(f.calls.length===4&&f.calls[1].url.endsWith('actions/runs?branch=main&per_page=10'));
+ f=fixture({runs:[],recentRuns:[{...valid,conclusion:'cancelled'}]});await rejects(()=>f.reader.readPublishedArtifact(release,path,100));check(f.calls.length===2);
  for(const opts of [{live:'abd'},{live:'abcd'},{raw:'abcd',live:'abcd'},{raw:'',live:''},{status:302},{redirected:true},{empty:true}]){
   f=fixture(opts);await rejects(()=>f.reader.readPublishedArtifact(release,path,3));
  }
