@@ -143,3 +143,71 @@ jobs:
           assert.equal(euro.length,1);
           console.log(JSON.stringify({ok:true,events:plan.events.map(e=>e.key),blocked:plan.blocked.map(e=>e.key),eurodreamsVerified:true,submitted:false}));
           JS
+  publisher-queue-pilot:
+    if: >-
+      github.ref == 'refs/heads/feature/notificaciones-personales' &&
+      github.event_name == 'push' &&
+      github.event.head_commit.message == 'test(notifications): submit and replay exact real publication in isolated D1'
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Verify published bytes, submit once and verify exact idempotent replay
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLICATION_INTAKE_KEY: ${{ secrets.PUBLICATION_INTAKE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {webcrypto} from 'node:crypto';
+          import {intakeCrypto,readIntakeBytes} from './notifications/staging/publication-intake-crypto.mjs';
+          import {makePagesPlanBuilder} from './notifications/staging/pages-plan-cli.mjs';
+          import {createCiPublicationFetcher} from './notifications/staging/ci-publication-fetcher.mjs';
+          import {base,target,validPilotPlan} from './notifications/staging/publication-queue-pilot.mjs';
+          const signer=await intakeCrypto(webcrypto,process.env.PUBLICATION_INTAKE_KEY);
+          async function call(body){
+           const timestamp=String(Math.floor(Date.now()/1000)),bytes=new TextEncoder().encode(JSON.stringify(body));
+           assert.ok(bytes.length<=98304);
+           const signature=await signer.sign(timestamp,bytes);
+           const r=await fetch('https://lotoscan-notifications-staging.luis-requena-guerra.workers.dev/internal/publication-v1',{method:'POST',redirect:'manual',signal:AbortSignal.timeout(30000),headers:{'Content-Type':'application/json','X-LotoScan-Timestamp':timestamp,'X-LotoScan-Signature':signature},body:bytes});
+           const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await readIntakeBytes(r.body)));
+           if(!r.ok||data?.ok!==true){
+            const allowed=['not_found','unavailable','unauthorized','publication_unavailable','pilot_plan_only','status_only','plan_conflict','not_successor','checkpoint_changed'];
+            console.error('QUEUE_PILOT_HTTP',r.status,allowed.includes(data?.error)?data.error:'unclassified');
+            throw Error('queue pilot rejected');
+           }
+           return {status:r.status,data};
+          }
+          function proof(s,stored){
+           assert.equal(s.pilot,'queue-pilot');
+           assert.equal(s.checkpoint,base);
+           assert.equal(s.active,stored?target:null);
+           assert.deepEqual(s.proof,{batches:stored?1:0,jobs:stored?2:0,expectedJobs:stored?2:0,installations:0,notices:0,deliveries:0});
+          }
+          const before=(await call({v:1,op:'status'})).data;
+          const alreadyStored=before.active===target;
+          proof(before,alreadyStored);
+          console.log('QUEUE_PILOT_READY',alreadyStored?'replay':'empty');
+          const fetcher=createCiPublicationFetcher({fetcher:globalThis.fetch,token:process.env.GH_TOKEN,wait:ms=>new Promise(resolve=>setTimeout(resolve,ms)),report:message=>console.error(message)});
+          const plan=await makePagesPlanBuilder(fetcher).build(base,target);
+          assert.equal(validPilotPlan(plan),true);
+          const first=await call({v:1,op:'submit',plan});
+          assert.equal(first.status,alreadyStored?200:202);
+          assert.deepEqual(first.data,{ok:true,state:'active',duplicate:alreadyStored});
+          proof((await call({v:1,op:'status'})).data,true);
+          const replay=await call({v:1,op:'submit',plan});
+          assert.equal(replay.status,200);
+          assert.deepEqual(replay.data,{ok:true,state:'active',duplicate:true});
+          const after=(await call({v:1,op:'status'})).data;
+          proof(after,true);
+          console.log(JSON.stringify({ok:true,stored:after.proof.jobs,batches:after.proof.batches,replayDuplicate:true,checkpointUnchanged:true,installations:0,notices:0,deliveries:0}));
+          JS
