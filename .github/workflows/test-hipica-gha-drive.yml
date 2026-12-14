@@ -1,0 +1,51 @@
+name: Hipica - programa oficial Drive y contraste jornada 77
+on:
+  push:
+    branches: ['integracion/hipica-gha-drive-20261214']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Offline source and prize regressions
+        run: |
+          sudo unshare --net -- python3 -B scripts/test_gha_drive.py
+          sudo unshare --net -- python3 -B scripts/test_evidencia_hipica.py
+          node scripts/test_hipica_sin_espera.js
+      - name: Official hipodrome and linked program only, no SELAE or writes
+        run: |
+          command -v pdftotext || (sudo apt-get -o Acquire::Retries=2 update -qq && sudo apt-get -o Acquire::Retries=2 install -y --no-install-recommends poppler-utils)
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          import json
+          from evidencia_gha_pdf import discover,fetch,pdf_text,parse_program,parse_results
+          from actualizar_evidencia_hipica import CONFIG,HISTORY,collect
+          date='2026-12-13'
+          cfg=json.loads(CONFIG.read_text())[date]
+          games=json.loads(HISTORY.read_text())['games']
+          raw=fetch(cfg['calendar_source'],'event',date)
+          links,retired=discover(raw.decode('utf-8'),cfg['calendar_source'],date)
+          print('GHA_DISCOVERY_OK',json.dumps({'links':links,'withdrawals':{k:sorted(v) for k,v in retired.items()}}),flush=True)
+          program=fetch(links['PARTICIPANTES-DEFINITIVOS'],'PARTICIPANTES-DEFINITIVOS',date)
+          print('GHA_PROGRAM_PDF_OK',len(program),flush=True)
+          programs=parse_program(pdf_text(program),date)
+          print('GHA_PROGRAM_ROSTERS',json.dumps(programs),flush=True)
+          result=fetch(links['RESULTADOS'],'RESULTADOS',date)
+          actual=parse_results(pdf_text(result),date,programs,retired,cfg.get('withdrawals',[]))
+          print('GHA_RESULTS_OK',json.dumps({i:{'winners':r['winners'],'second':r['second'],'withdrawn':r['withdrawn'],'order':r['order']} for i,r in actual.items()}),flush=True)
+          # Full production cross-check, reuse precisely the three verified responses.
+          from unittest.mock import patch
+          from evidencia_gha_pdf import collect_gha
+          responses={cfg['calendar_source']:raw,links['PARTICIPANTES-DEFINITIVOS']:program,links['RESULTADOS']:result}
+          with patch('evidencia_gha_pdf.collect_gha',side_effect=lambda d,c:collect_gha(d,c,fetcher=lambda u,k,day:responses[u])):
+              record=collect(date,cfg,games,'2026-12-14')
+          assert sorted(record['final'])==[1,2,3,4,5]
+          assert {i:r['withdrawn'] for i,r in record['final'].items() if r['withdrawn']}=={1:[7,9],5:[6]}
+          print('GHA_REAL_CERTIFICATE_OK',json.dumps(record,ensure_ascii=False),flush=True)
+          PY
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
