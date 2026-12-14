@@ -77,3 +77,22 @@ test("reservation expiry prevents dispatch",async()=>{
  const r=await executeV2Recurring(s,"fake",order(),"1",()=>++n<=2?start:start+301000,async()=>{calls++;return new Response(null,{status:204});},async()=>base);
  assert.equal(r.state,"reservation_expired");assert.equal(calls,0);
 });
+
+test("distinct due game can start ten minutes later; old key remains deduplicated",async()=>{
+ const first=Date.parse("2026-12-14T20:50:00Z");
+ const s=store(),calls=[];
+ const b={...base,generated:first/1000-3600,expires:first/1000+86400,
+   targets:[{game:"BONO",date:"2026-12-14",key}]};
+ const later={...b,targets:[...b.targets,{game:"LAPR",date:"2026-12-14",key:other},{game:"EDMS",date:"2026-12-14",key:next}]};
+ const run=(r,t)=>executeV2Recurring(s,"fake",order(r,t),"1",()=>t,async(u,o)=>{
+   calls.push(JSON.parse(JSON.parse(o.body).inputs.cloudflare_keys));return new Response(null,{status:204});
+ },async()=>r);
+ assert.equal((await run(b,first)).state,"accepted");
+ assert.equal((await run(later,first+5*60000)).state,"cooldown");
+ assert.equal((await run(later,first+10*60000-1)).state,"cooldown");
+ assert.equal((await run(later,first+10*60000)).state,"accepted");
+ assert.deepEqual(calls,[[key],[other,next].sort()]);
+ assert.equal((await run(later,first+20*60000)).state,"already_attempted");
+ assert.equal(calls.length,2);
+ assert.equal(s.meta.count,2);
+});

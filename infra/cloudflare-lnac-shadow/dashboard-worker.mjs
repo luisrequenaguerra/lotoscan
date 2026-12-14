@@ -401,7 +401,10 @@ export async function executeV2Pilot(storage,token,order,clock,fetcher,revalidat
 
 // V2 recurring production dispatch. Separate durable ledger from LNAC and
 // the two historical pilots. GitHub remains the authority for actual work.
-const V2_CAP=18, V2_COOLDOWN=30*60*1000;
+// Global dispatch spacing only. Python still enforces 30 minutes per draw
+// and its durable shared HTTP budget. A new game need not wait 30 minutes
+// after an unrelated game's activation (e.g. BONO 21:50 / LAPR 22:00).
+const V2_CAP=18, V2_COOLDOWN=10*60*1000;
 const madridClock=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Madrid",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
 export function v2RecurringOrder(r,enabled,now){
   if(enabled!=="1"||r?.scope!=="v2"||r.action!=="candidate"||r.dispatch!==false||
