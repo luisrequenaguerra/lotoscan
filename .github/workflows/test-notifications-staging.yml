@@ -222,3 +222,77 @@ jobs:
           proof(after,true);
           console.log(JSON.stringify({ok:true,stored:after.proof.jobs,batches:after.proof.batches,replayDuplicate:true,checkpointUnchanged:true,installations:0,notices:0,deliveries:0}));
           JS
+  publisher-process-pilot:
+    if: >-
+      github.ref == 'refs/heads/feature/notificaciones-personales' &&
+      github.event_name == 'push' &&
+      github.event.head_commit.message == 'test(notifications): process stored real draws and verify durable checkpoint'
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Process two stored real events and verify idempotent completion
+        env:
+          PUBLICATION_INTAKE_KEY: ${{ secrets.PUBLICATION_INTAKE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {webcrypto} from 'node:crypto';
+          import {intakeCrypto,readIntakeBytes} from './notifications/staging/publication-intake-crypto.mjs';
+          import {base,target} from './notifications/staging/publication-queue-pilot.mjs';
+          const signer=await intakeCrypto(webcrypto,process.env.PUBLICATION_INTAKE_KEY);
+          async function call(op){
+           const timestamp=String(Math.floor(Date.now()/1000)),bytes=new TextEncoder().encode(JSON.stringify({v:1,op}));
+           const signature=await signer.sign(timestamp,bytes);
+           const r=await fetch('https://lotoscan-notifications-staging.luis-requena-guerra.workers.dev/internal/publication-v1',{method:'POST',redirect:'manual',signal:AbortSignal.timeout(30000),headers:{'Content-Type':'application/json','X-LotoScan-Timestamp':timestamp,'X-LotoScan-Signature':signature},body:bytes});
+           const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await readIntakeBytes(r.body)));
+           if(r.status!==200||data?.ok!==true){
+            const allowed=['not_found','unavailable','unauthorized','publication_unavailable','process_pilot_only','status_only'];
+            console.error('PROCESS_PILOT_HTTP',r.status,allowed.includes(data?.error)?data.error:'unclassified');
+            if(data?.detail==='unexpected process pilot state')console.error('PROCESS_PILOT_STATE_REJECTED');
+            throw Error('processing pilot rejected');
+           }
+           return data;
+          }
+          function proof(s){
+           assert.equal(s.pilot,'process-pilot');assert.equal(s.diagnosticVersion,4);
+           const p=s.proof;
+           assert.equal(p.jobs,2);
+           for(const k of ['queued','leased','done'])assert.ok(Number.isInteger(p[k])&&p[k]>=0&&p[k]<=2);
+           assert.equal(p.queued+p.leased+p.done,2);
+           for(const k of ['installations','pending','routes','notices','deliveries','errors'])assert.equal(p[k],0);
+           assert.equal(p.leased,0);
+           assert.equal(s.checkpoint,p.done===2?target:base);
+           assert.equal(s.active,p.done===2?null:target);
+           return p.done;
+          }
+          let s;
+          for(let i=0;i<6;i++){
+           s=await call('status');
+           if(s.diagnosticVersion===4)break;
+           if(i===5)throw Error('processing deployment not ready');
+           await new Promise(resolve=>setTimeout(resolve,10000));
+          }
+          let done=proof(s);
+          console.log('PROCESS_PILOT_READY',done);
+          for(let i=done;i<2;i++){
+           s=await call('tick');
+           const r=s.result;
+           console.log('PROCESS_PILOT_TICK',JSON.stringify({pages:r?.pages,failed:r?.failed,stale:r?.stale,finished:r?.finished}));
+           assert.deepEqual(r,{pages:1,failed:0,stale:0,finished:i===1?1:0});
+           assert.equal(proof(s),i+1);
+          }
+          assert.equal(proof(await call('status')),2);
+          const replay=await call('tick');
+          assert.deepEqual(replay.result,{pages:0,failed:0,stale:0,finished:0});
+          assert.equal(proof(replay),2);
+          console.log(JSON.stringify({ok:true,processed:2,checkpointAdvanced:true,replayNoop:true,installations:0,pending:0,notices:0,deliveries:0}));
+          JS
