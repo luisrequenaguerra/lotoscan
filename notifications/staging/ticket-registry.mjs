@@ -1,0 +1,48 @@
+// Internal staging service. No public route; caller must use a trusted snapshot
+// for projection/routing/eligibility and arrange reconciliation of late writes.
+function createTicketRegistry({db,auth,cipher,project,ticketKeys,isPending,nowSeconds}){
+ const q=(sql,...args)=>db.prepare(sql).bind(...args);
+ const validId=s=>typeof s==='string'&&/^[a-f0-9]{32}$/.test(s);
+ const validTicket=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(s);
+ const validRevision=n=>Number.isSafeInteger(n)&&n>=1;
+ function clock(){const n=nowSeconds();if(!Number.isSafeInteger(n)||n<0)throw Error('clock');return n}
+ async function authorize(id,token,ticketId,revision){
+  if(!validId(id)||!validTicket(ticketId)||!validRevision(revision))return null;
+  const row=await q("SELECT id,credential_hash,expires_at FROM installations WHERE id=? AND platform='web'",id).first();
+  return await auth.verify(row,id,token,clock())?row:null;
+ }
+ async function put({installationId:id,token,ticketId,revision,record}){
+  const row=await authorize(id,token,ticketId,revision);if(!row)return 'unauthorized';
+  const projected=project(record);if(!projected)return 'unsupported';
+  const keys=ticketKeys(projected);
+  if(!Array.isArray(keys)||keys.length<1||keys.length>31||new Set(keys).size!==keys.length||keys.some(k=>typeof k!=='string'||!/^[A-Z]{4}:(?:date:\d{4}-\d{2}-\d{2}|round:\d{4}-\d{4}:\d{1,3})$/.test(k)))return 'unsupported';
+  if(!await isPending(projected))return 'not_pending';
+  const head=await q("SELECT revision FROM ticket_heads WHERE installation_id=? AND ticket_id=?",id,ticketId).first();
+  if(head&&head.revision>=revision)return 'stale';
+  const sealed=await cipher.seal(projected,{installationId:id,ticketId,revision,purpose:'receipt'});
+  const now=clock(),expiry=row.expires_at;
+  if(expiry<=now)return 'unauthorized';
+  // Every write is fenced by the authenticated installation's current hash
+  // and expiry. One transaction; any duplicate pending insert rolls it back.
+  const statements=[
+   q("INSERT INTO ticket_heads(installation_id,ticket_id,revision,state) SELECT id,?,?,'pending' FROM installations WHERE id=? AND credential_hash=? AND expires_at=? AND expires_at>? AND (EXISTS(SELECT 1 FROM ticket_heads WHERE installation_id=? AND ticket_id=?) OR (SELECT count(*) FROM ticket_heads WHERE installation_id=?)<100) ON CONFLICT(installation_id,ticket_id) DO UPDATE SET revision=excluded.revision,state='pending' WHERE ticket_heads.revision<excluded.revision RETURNING revision",ticketId,revision,id,row.credential_hash,expiry,now,id,ticketId,id),
+   q("INSERT INTO pending_tickets(installation_id,ticket_id,revision,receipt_cipher,expires_at) SELECT h.installation_id,h.ticket_id,h.revision,?,? FROM ticket_heads h JOIN installations i ON i.id=h.installation_id WHERE h.installation_id=? AND h.ticket_id=? AND h.revision=? AND h.state='pending' AND i.credential_hash=? AND i.expires_at=? AND i.expires_at>? RETURNING revision",sealed,expiry,id,ticketId,revision,row.credential_hash,expiry,now),
+   ...keys.map(k=>q("INSERT INTO draw_routes(draw_key,installation_id,ticket_id,revision) SELECT ?,p.installation_id,p.ticket_id,p.revision FROM pending_tickets p JOIN installations i ON i.id=p.installation_id WHERE p.installation_id=? AND p.ticket_id=? AND p.revision=? AND i.credential_hash=? AND i.expires_at=? AND i.expires_at>? RETURNING draw_key",k,id,ticketId,revision,row.credential_hash,expiry,now))
+  ];
+  const out=await db.batch(statements);
+  if(out.length!==statements.length||out.some(r=>r.success!==true||!Array.isArray(r.results)))throw Error('registration transaction');
+  if(out.every(r=>r.results.length===0))return 'conflict';
+  if(!out.every(r=>r.results.length===1))throw Error('registration invariant');
+  return 'registered';
+ }
+ async function remove({installationId:id,token,ticketId,revision}){
+  const row=await authorize(id,token,ticketId,revision);if(!row)return 'unauthorized';
+  const now=clock();
+  // Tombstone also prevents replay if deletion arrives before registration.
+  const r=await q("INSERT INTO ticket_heads(installation_id,ticket_id,revision,state) SELECT id,?,?,'deleted' FROM installations WHERE id=? AND credential_hash=? AND expires_at=? AND expires_at>? AND (EXISTS(SELECT 1 FROM ticket_heads WHERE installation_id=? AND ticket_id=?) OR (SELECT count(*) FROM ticket_heads WHERE installation_id=?)<100) ON CONFLICT(installation_id,ticket_id) DO UPDATE SET revision=excluded.revision,state='deleted' WHERE ticket_heads.revision<excluded.revision RETURNING revision",ticketId,revision,id,row.credential_hash,row.expires_at,now,id,ticketId,id).all();
+  if(r.success!==true||!Array.isArray(r.results))throw Error('deletion transaction');
+  return r.results.length===1?'deleted':'conflict';
+ }
+ return Object.freeze({put,remove});
+}
+export {createTicketRegistry};
