@@ -16,6 +16,6 @@ jobs:
           sudo unshare --net -- node tests/test_lnac_edition_label.js
           sudo unshare --net -- node tests/test_lnac_printed_thursday.js
           sudo unshare --net -- node tests/test_unified_calendar.js
-          sudo unshare --net -- node tests/test_integration_offline.js
+          sudo unshare --net -- node tests/test_consolidation_lnac_parity.js
           node --check integration/app-shell.js
           node --check sw.js
