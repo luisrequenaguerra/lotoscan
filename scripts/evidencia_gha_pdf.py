@@ -5,7 +5,7 @@ import re
 import subprocess
 import unicodedata
 from html.parser import HTMLParser
-from urllib.parse import urlsplit, urljoin
+from urllib.parse import urlsplit, urljoin, urlencode, parse_qs
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
 HOST="www.granhipodromodeandalucia.es"
@@ -17,13 +17,22 @@ def flat(s):
 class Links(HTMLParser):
     def __init__(self,html):
         super().__init__(convert_charrefs=True)
-        self.links=[];self.words=[]
+        self.links=[];self.anchors=[];self.words=[];self.anchor=None
         self.feed(html);self.close()
     def handle_starttag(self,tag,attrs):
         if tag=="a":
             href=dict(attrs).get("href")
-            if href:self.links.append(href)
-    def handle_data(self,data):self.words.append(data)
+            if href:
+                self.links.append(href)
+                self.anchor=[href,[]]
+    def handle_data(self,data):
+        self.words.append(data)
+        if self.anchor is not None:self.anchor[1].append(data)
+    def handle_endtag(self,tag):
+        if tag=="a" and self.anchor is not None:
+            href,words=self.anchor
+            self.anchors.append((href," ".join(words)))
+            self.anchor=None
 
 def pdf_url(url,date,kind):
     u=urlsplit(url)
@@ -35,11 +44,39 @@ def event_url(url):
     u=urlsplit(url)
     return u.scheme=="https" and u.netloc==HOST and u.path=="/" and not u.fragment and re.fullmatch(r"tribe_events=[a-z0-9-]+",u.query) is not None
 
+DRIVE_ID=r"[A-Za-z0-9_-]{20,100}"
+DRIVE_HOST="drive.usercontent.google.com"
+
+def drive_program_link(url,date,label):
+    """Only explicit dated program links from the official event HTML."""
+    u=urlsplit(url)
+    stamp=dt.date.fromisoformat(date).strftime("%d-%m-%Y")
+    if flat(label)!=flat("PARTICIPANTES DEFINITIVOS GHA "+stamp):
+        return None
+    if u.scheme!="https" or u.netloc!="drive.google.com" or u.fragment:
+        return None
+    if u.query not in ("","usp=sharing","usp=drive_link"):
+        return None
+    m=re.fullmatch(r"/file/d/("+DRIVE_ID+r")/view/?",u.path)
+    if not m:return None
+    return "https://"+DRIVE_HOST+"/download?"+urlencode({"id":m[1],"export":"download","confirm":"t"})
+
+def drive_download_url(url):
+    u=urlsplit(url)
+    if u.scheme!="https" or u.netloc!=DRIVE_HOST or u.path!="/download" or u.fragment:
+        return False
+    try:q=parse_qs(u.query,strict_parsing=True)
+    except ValueError:return False
+    return (set(q)=={"id","export","confirm"} and len(q["id"])==1
+            and re.fullmatch(DRIVE_ID,q["id"][0]) is not None
+            and q["export"]==["download"] and q["confirm"]==["t"])
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*args,**kw):return None
 
 def fetch(url,kind,date):
-    if not (event_url(url) if kind=="event" else pdf_url(url,date,kind)):
+    if not (event_url(url) if kind=="event" else
+            pdf_url(url,date,kind) or (kind=="PARTICIPANTES-DEFINITIVOS" and drive_download_url(url))):
         raise ValueError("GHA URL not allowed")
     req=Request(url,headers={"User-Agent":"LotoScan race-results checker/1.0","Accept":"text/html" if kind=="event" else "application/pdf"})
     with build_opener(NoRedirect()).open(req,timeout=20) as res:
@@ -58,6 +95,10 @@ def discover(html,event,date):
     links={}
     for kind in ("RESULTADOS","PARTICIPANTES-DEFINITIVOS"):
         hits={urljoin(event,x) for x in d.links if pdf_url(urljoin(event,x),date,kind)}
+        if kind=="PARTICIPANTES-DEFINITIVOS":
+            for href,label in d.anchors:
+                direct=drive_program_link(urljoin(event,href),date,label)
+                if direct:hits.add(direct)
         if len(hits)!=1:raise ValueError("GHA "+kind+" unavailable or ambiguous")
         links[kind]=hits.pop()
     words=flat(" ".join(d.words))
