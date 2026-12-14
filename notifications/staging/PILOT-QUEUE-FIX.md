@@ -1,0 +1,1 @@
+CI 49395730831 failed at first queue-mode status: pilotProof referenced nonexistent deliveries table; migration 0005 defines notification_deliveries. Correct the name, preserve all zero-data and exact-queue assertions. No migration needed, no remote write attempted. Rerun full suite before remote submission.
