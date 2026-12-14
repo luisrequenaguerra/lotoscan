@@ -34,12 +34,12 @@ function createPagesPublicationReader({release,fetcher,timeoutSignal=()=>AbortSi
   const data=decodeJson(await read(api+release+'&per_page=5',524288,true));
   const matches=r=>r?.path==='dynamic/pages/pages-build-deployment'&&r.event==='dynamic'&&r.status==='completed'&&r.conclusion==='success'&&r.head_branch==='main'&&r.head_sha===release&&r.repository?.full_name===repo&&r.head_repository?.full_name===repo&&Number.isSafeInteger(r.id)&&r.id>0;
   if(!Array.isArray(data?.workflow_runs)||data.workflow_runs.length>5)throw Error('deployment not verified');
-  if(data.workflow_runs.some(matches))return;
+  const match=data.workflow_runs.find(matches);if(match)return match;
   // Filtered GitHub Actions indexes may lag the unfiltered branch listing.
   // Only an empty filtered result permits a bounded independent lookup.
   if(data.workflow_runs.length===0){
    const recent=decodeJson(await read('https://api.github.com/repos/'+repo+'/actions/runs?branch=main&per_page=10',1048576,true));
-   if(Array.isArray(recent?.workflow_runs)&&recent.workflow_runs.length<=10&&recent.workflow_runs.some(matches))return;
+   if(Array.isArray(recent?.workflow_runs)&&recent.workflow_runs.length<=10){const match=recent.workflow_runs.find(matches);if(match)return match;}
   }
   throw Error('deployment not verified');
  }
@@ -54,7 +54,7 @@ function createPagesPublicationReader({release,fetcher,timeoutSignal=()=>AbortSi
   if(expected.length!==served.length||expected.some((b,i)=>b!==served[i]))throw Error('served artifact differs from deployment');
   return served;
  }
- async function assertPublished(){proof??=checkDeployment();await proof;}
+ async function assertPublished(){proof??=checkDeployment();return await proof;}
  return Object.freeze({readPublishedArtifact,assertPublished});
 }
 export {createPagesPublicationReader};

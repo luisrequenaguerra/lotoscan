@@ -1,10 +1,12 @@
+import {deploymentEvidence,makeAttestation} from './publication-attestation.mjs';
 import {publicationArtifactLimit} from './publication-artifact-limits.mjs';
 function createPagesPlanBuilder({planner,readCommitArtifact,isAncestor,makeReader,hashBytes,decodeJson,nationalArtifactPath}){
  const hex=s=>typeof s==='string'&&/^[a-f0-9]{40}$/.test(s);
  const root='resultados/selae-interfaz.json',hip='resultados/hipica-complementaria.json',manifest='resultados/lnac/manifest.json';
- async function build(from,to){
+ async function buildVerified(from,to,attested=false,nowSeconds=null){
   if(!hex(from)||!hex(to)||from===to||!await isAncestor(from,to))throw Error('invalid publication ancestry');
-  const reader=makeReader(to);await reader.assertPublished();
+  const reader=makeReader(to);const deployment=await reader.assertPublished();
+  const evidence=attested?deploymentEvidence(deployment,to):null;
   const previous=await planner.index(from,p=>readCommitArtifact(from,p));
   const current=await planner.index(to,p=>readCommitArtifact(to,p));
   const plan=planner.plan(previous,current);
@@ -37,8 +39,10 @@ function createPagesPlanBuilder({planner,readCommitArtifact,isAncestor,makeReade
     if(d.supplementDigest!==null&&await hashBytes(await verified(hip,1048576))!==d.supplementDigest)throw Error('horse digest mismatch');
    }
   }
-  return plan;
+  if(!attested)return plan;
+  const artifacts={normal:await hashBytes(await verified(root,4194304)),hipica:await hashBytes(await verified(hip,1048576)),national:await hashBytes(await verified(manifest,262144))};
+  return makeAttestation(plan,evidence,artifacts,nowSeconds);
  }
- return Object.freeze({build});
+ return Object.freeze({build:(from,to)=>buildVerified(from,to),buildAttested:(from,to,nowSeconds)=>buildVerified(from,to,true,nowSeconds)});
 }
 export {createPagesPlanBuilder};

@@ -296,3 +296,46 @@ jobs:
           assert.equal(proof(replay),2);
           console.log(JSON.stringify({ok:true,processed:2,checkpointAdvanced:true,replayNoop:true,installations:0,pending:0,notices:0,deliveries:0}));
           JS
+  publisher-attestation-dry-run:
+    if: >-
+      github.ref == 'refs/heads/feature/notificaciones-personales' &&
+      github.event_name == 'push' &&
+      github.event.head_commit.message == 'feat(notifications): build signed publication evidence for general releases'
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Verify real deployment and construct signed proof without sending
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TARGET=$(gh api 'repos/luisrequenaguerra/lotoscan/actions/runs?branch=main&per_page=10' --jq '[.workflow_runs[] | select(.path=="dynamic/pages/pages-build-deployment" and .event=="dynamic" and .status=="completed" and .head_branch=="main" and .conclusion=="success" and .repository.full_name=="luisrequenaguerra/lotoscan" and .head_repository.full_name=="luisrequenaguerra/lotoscan")][0].head_sha')
+          [[ "$TARGET" =~ ^[a-f0-9]{40}$ ]]
+          export TARGET
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {webcrypto} from 'node:crypto';
+          import {makePagesPlanBuilder} from './notifications/staging/pages-plan-cli.mjs';
+          import {createCiPublicationFetcher} from './notifications/staging/ci-publication-fetcher.mjs';
+          import {intakeCrypto} from './notifications/staging/publication-intake-crypto.mjs';
+          import {assertAttestation} from './notifications/staging/publication-attestation.mjs';
+          const fetcher=createCiPublicationFetcher({fetcher:globalThis.fetch,token:process.env.GH_TOKEN,wait:ms=>new Promise(resolve=>setTimeout(resolve,ms)),report:message=>console.error(message)});
+          const now=Math.floor(Date.now()/1000);
+          const body=await makePagesPlanBuilder(fetcher).buildAttested('c681f9d9d4b7c6472660297543676de67a14269a',process.env.TARGET,now);
+          assertAttestation(body,now);
+          const bytes=new TextEncoder().encode(JSON.stringify(body));
+          assert.ok(bytes.length<=98304);
+          const key=Array.from(webcrypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
+          const crypto=await intakeCrypto(webcrypto,key),ts=String(Math.floor(Date.now()/1000)),signature=await crypto.sign(ts,bytes);
+          assert.equal(await crypto.verify(ts,bytes,signature),true);
+          console.log(JSON.stringify({ok:true,release:body.proof.release,runId:body.proof.runId,events:body.plan.events.length,blocked:body.plan.blocked.length,attestationBytes:bytes.length,submitted:false}));
+          JS
