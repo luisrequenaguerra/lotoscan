@@ -17,9 +17,23 @@ function createDispatchStore(db){
   const statements=[q("UPDATE notices SET delivery_id=NULL WHERE delivery_id=? AND status='queued' AND EXISTS(SELECT 1 FROM notification_deliveries d WHERE d.id=? AND d.state='dispatching' AND d.dispatch_token=? AND d.attempts=? AND d.dispatch_until>?)",job.id,job.id,job.dispatch_token,job.attempts,now),q("UPDATE notification_deliveries SET state='cancelled',dispatch_token=NULL,dispatch_until=NULL WHERE id=? AND state='dispatching' AND dispatch_token=? AND attempts=? AND dispatch_until>?",job.id,job.dispatch_token,job.attempts,now)];
   const out=await db.batch(statements);if(out.some(x=>x.success!==true))throw Error('dispatch cancellation');return null;
  }
- async function settle(job,state,now,next){
+ async function settle(job,state,now,next,authorized=null){
   if(!['sent','retry','stopped','invalid_endpoint'].includes(state))throw Error('invalid settlement');
   if(state==='retry'&&(!Number.isSafeInteger(next)||next<=now||job.attempts>=4))throw Error('invalid retry');
+  if(state==='invalid_endpoint'){
+   if(authorized?.id!==job.id||authorized.installationId!==job.installation_id||typeof authorized.endpointCipher!=='string')throw Error('missing endpoint proof');
+   // Revoke only the exact encrypted subscription used by a still-owned send.
+   // Deletion cascades to its receipts, routes and notices. A changed endpoint
+   // survives; only the old delivery is stopped.
+   const fence="id=? AND state='dispatching' AND dispatch_token=? AND attempts=? AND dispatch_until>?";
+   const args=[job.id,job.dispatch_token,job.attempts,now];
+   const out=await db.batch([
+    q("DELETE FROM installations WHERE id=? AND endpoint_cipher=? AND platform='web' AND EXISTS(SELECT 1 FROM notification_deliveries WHERE installation_id=installations.id AND "+fence+") RETURNING id",job.installation_id,authorized.endpointCipher,...args),
+    q("UPDATE notification_deliveries SET state='stopped',dispatch_token=NULL,dispatch_until=NULL WHERE "+fence+" RETURNING id",...args)
+   ]);
+   if(out.length!==2||out.some(r=>r.success!==true||!Array.isArray(r.results)))throw Error('revocation failed');
+   return out.some(r=>r.results.length===1);
+  }
   const r=await rows("UPDATE notification_deliveries SET state=?,available_at=?,dispatch_token=NULL,dispatch_until=NULL WHERE id=? AND state='dispatching' AND dispatch_token=? AND attempts=? AND dispatch_until>? RETURNING id",state==='retry'?'prepared':state==='invalid_endpoint'?'stopped':state,next??0,job.id,job.dispatch_token,job.attempts,now);
   return r.length===1;
  }
