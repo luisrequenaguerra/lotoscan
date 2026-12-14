@@ -8,7 +8,11 @@ function createPagesPublicationReader({release,fetcher,timeoutSignal=()=>AbortSi
  if(typeof release!=='string'||!/^[a-f0-9]{40}$/.test(release)||typeof fetcher!=='function')throw Error('invalid release scope');
  async function read(url,max,isApi=false){
   const res=await fetcher(url,{method:'GET',redirect:'manual',cache:'no-store',signal:timeoutSignal(),headers:{'Accept':isApi?'application/vnd.github+json':'application/json','User-Agent':'LotoScan-publication-staging'}});
-  if(res?.status!==200||res.redirected===true||!res.body)throw Error('publication read failed');
+  if(res?.status!==200||res.redirected===true||!res.body){
+   const source=isApi?'github-api':url.startsWith(raw)?'github-raw':'github-pages';
+   const status=Number.isInteger(res?.status)&&res.status>=100&&res.status<=599?String(res.status):'unknown';
+   throw Error('publication read failed: '+source+' HTTP '+status+(res?.redirected===true?' redirected':!res?.body?' no-body':''));
+  }
   const reader=res.body.getReader(), chunks=[];let n=0,finished=false;
   try{
    for(let i=0;i<4096;i++){

@@ -6,6 +6,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {createPublicationPlanner} from './publication-planner.mjs';
 import {nationalArtifactPath,nationalArtifactIdentity} from './national-publication-path.mjs';
 import {createPagesPublicationReader} from './pages-publication-reader.mjs';
+import {createCiPublicationFetcher} from './ci-publication-fetcher.mjs';
 import {createPagesPlanBuilder} from './pages-plan-builder.mjs';
 const cwd=fileURLToPath(new URL('../../',import.meta.url));
 const sha=s=>typeof s==='string'&&/^[a-f0-9]{40}$/.test(s);
@@ -26,8 +27,9 @@ export {makePagesPlanBuilder};
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  try{
   if(process.argv.length!==4)throw Error('usage');
-  const plan=await makePagesPlanBuilder().build(process.argv[2],process.argv[3]);
+  const fetcher=createCiPublicationFetcher({fetcher:globalThis.fetch,token:process.env.GH_TOKEN,wait:ms=>new Promise(resolve=>setTimeout(resolve,ms)),report:message=>console.error(message)});
+  const plan=await makePagesPlanBuilder(fetcher).build(process.argv[2],process.argv[3]);
   // No event contents, credentials, personal ticket data or writes.
   console.log(JSON.stringify({ok:true,from:plan.from,to:plan.to,events:plan.events.length,blocked:plan.blocked.length}));
- }catch(error){const allowed=new Set(['invalid git commit','invalid publication ancestry','publication read failed','publication exceeds bound','incomplete publication','deployment not verified','served artifact differs from deployment','publication conflicts require review','publication checkout mismatch','publication work exceeds staging bound']);console.error('Publication dry run rejected: '+(allowed.has(error?.message)?error.message:'unclassified validation failure'));process.exitCode=1}
+ }catch(error){const allowed=new Set(['invalid git commit','invalid publication ancestry','publication read failed','publication exceeds bound','incomplete publication','deployment not verified','served artifact differs from deployment','publication conflicts require review','publication checkout mismatch','publication work exceeds staging bound']);console.error('Publication dry run rejected: '+((allowed.has(error?.message)||/^publication (?:read failed: (?:github-api|github-raw|github-pages) HTTP (?:[1-5][0-9]{2}|unknown)(?: redirected| no-body)?|network failed: (?:github-api|github-raw|github-pages))$/.test(error?.message??''))?error.message:'unclassified validation failure'));process.exitCode=1}
 }
