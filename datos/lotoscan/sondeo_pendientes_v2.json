@@ -555,11 +555,13 @@
     },
     {
       "evidence": [
-        "fixed_calendar"
+        "fixed_calendar",
+        "observed_response"
       ],
-      "status": "temporary_error",
+      "status": "publication_pending",
       "last_attempt": "2026-12-14T22:00:28.948645+01:00",
       "http_attempts": 1,
+      "observed_id": "1331614100",
       "game": "EDMS",
       "date": "2026-12-14"
     },
