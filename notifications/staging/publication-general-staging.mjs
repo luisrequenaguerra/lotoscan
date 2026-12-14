@@ -1,0 +1,39 @@
+// Signed general publication control in empty-ticket staging only.
+import {createAttestationStore} from './publication-attestation-store.mjs';
+import {createAttestedIntake} from './publication-attested-intake.mjs';
+import {createAttestedArtifactVerifier} from './publication-attested-artifacts.mjs';
+import {makePublicationRuntime} from './publication-runtime.mjs';
+const sha=s=>typeof s==='string'&&/^[a-f0-9]{40}$/.test(s);
+async function readiness(db){
+ const r=await db.prepare("SELECT (SELECT count(*) FROM sqlite_master WHERE (type='table' AND name='publication_attestations') OR (type='trigger' AND name IN ('publication_attestation_guard','publication_attestation_batch','publication_attestation_immutable','publication_attestation_no_delete','publication_attestation_carry_guard'))) AS schema_count,(SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name='publication_attestation_batch' AND instr(sql,'publication_replacements')>0) AS replacement_ready,EXISTS(SELECT 1 FROM installations) AS installations,EXISTS(SELECT 1 FROM pending_tickets) AS pending,EXISTS(SELECT 1 FROM draw_routes) AS routes,EXISTS(SELECT 1 FROM notices) AS notices,EXISTS(SELECT 1 FROM notification_deliveries) AS deliveries").first();
+ if(!r||[r.installations,r.pending,r.routes,r.notices,r.deliveries].some(n=>n!==0))throw Error('general staging requires empty personal storage');
+ return r.schema_count===6&&r.replacement_ready===1;
+}
+async function generalPublication(body,env,{webcrypto,fetcher,nowSeconds,verify,timestamp,signature,bytes}){
+ const result=(status,body)=>({status,body}),err=(status,error)=>result(status,{ok:false,error});
+ const status=body?.v===1&&body.op==='status'&&Object.keys(body).sort().join(',')==='op,v';
+ const tick=body?.v===1&&body.op==='tick'&&Object.keys(body).sort().join(',')==='op,v';
+ const submit=body?.v===2&&body.op==='submit';
+ if(!status&&!tick&&!submit)return err(403,'general_publication_only');
+ const common={ok:true,pilot:'attested-general-staging',diagnosticVersion:8},db=env.NOTIFICATIONS_DB;
+ if(!await readiness(db))return status?result(200,{...common,migrationReady:false}):err(503,'migration_required');
+ const store=createAttestationStore(db);
+ async function planning(){
+  const p=await store.planningStatus();
+  if(!sha(p.checkpoint)||!(p.active===null||sha(p.active)))throw Error('missing checkpoint');
+  const row=await db.prepare("SELECT EXISTS(SELECT 1 FROM publication_batches b JOIN publication_attestations a ON a.release=b.release WHERE b.release=? AND b.state='done' AND b.superseded_by IS NULL AND a.base_release=b.base_release AND a.events_json=b.events_json AND a.blocked_json=b.blocked_json) AS checkpoint_ok,CASE WHEN ? IS NULL THEN 1 ELSE EXISTS(SELECT 1 FROM publication_batches b JOIN publication_attestations a ON a.release=b.release WHERE b.release=? AND b.base_release=? AND b.state='active' AND b.superseded_by IS NULL AND a.base_release=b.base_release AND a.events_json=b.events_json AND a.blocked_json=b.blocked_json) END AS active_ok").bind(p.checkpoint,p.active,p.active,p.checkpoint).first();
+  if(row?.checkpoint_ok!==1||row.active_ok!==1)throw Error('attested checkpoint required');
+  return p;
+ }
+ const before=await planning();
+ if(status)return result(200,{...common,migrationReady:true,...before});
+ if(tick){
+  const progress=before.active===null?{pages:0,failed:0,stale:0,finished:0}:await (await makePublicationRuntime(env,webcrypto,fetcher,nowSeconds)).tick(1);
+  return result(200,{...common,migrationReady:true,...await planning(),result:progress});
+ }
+ // Bounded until Worker resource measurements. Never truncate a plan.
+ if(!Array.isArray(body.plan?.events)||body.plan.events.length>8)return err(409,'staging_event_budget');
+ const verifier=createAttestedArtifactVerifier({webcrypto,fetcher,nowSeconds});
+ return createAttestedIntake({store,verify,verifyArtifacts:verifier.verifyArtifacts,nowSeconds}).handle({timestamp,signature,bytes});
+}
+export {generalPublication,readiness};

@@ -33,7 +33,7 @@ async function makePublicationRuntime(env,webcrypto=crypto,fetcher=(url,init)=>g
    // Re-check served bytes each job. Avoid a cache across publications.
    const pilot=env.PUBLICATION_PILOT_MODE==='process-pilot';
    if(pilot&&draft.release!==pilotTarget)throw Error('wrong pilot publication');
-   const reader=pilot?createPilotReader(fetcher):env.PUBLICATION_PILOT_MODE==='attested-process-pilot'?await createAttestedRuntimeReader({db,job,fetcher,nowSeconds}):createPagesPublicationReader({release:draft.release,fetcher});
+   const reader=pilot?createPilotReader(fetcher):['attested-process-pilot','attested-general-staging'].includes(env.PUBLICATION_PILOT_MODE)?await createAttestedRuntimeReader({db,job,fetcher,nowSeconds}):createPagesPublicationReader({release:draft.release,fetcher});
    const gate=createPublicationGate({...ops,publicationKeys:route.publicationKeys,nowSeconds,readPublishedArtifact:reader.readPublishedArtifact});
    const event={...draft,issuedAt:nowSeconds()};
    const signature=hex(new Uint8Array(await webcrypto.subtle.sign('HMAC',signer,enc.encode(gate.signedText(event)))));

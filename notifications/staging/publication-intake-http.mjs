@@ -1,3 +1,4 @@
+import {generalPublication} from './publication-general-staging.mjs';
 import {attestedProcessPilot} from './publication-attested-process-pilot.mjs';
 import {attestedQueuePilot} from './publication-attested-queue-pilot.mjs';
 import {attestedReadPilot} from './publication-attested-read-pilot.mjs';
@@ -47,6 +48,10 @@ async function handlePublicationHttp(request,env,{webcrypto=crypto,fetcher=(url,
   if(env.PUBLICATION_PILOT_MODE==='status'){
    let body;try{body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}catch{return err(400,'invalid_request')}
    if(!body||Object.keys(body).sort().join(',')!=='op,v'||body.v!==1||body.op!=='status')return err(403,'status_only');
+  }
+  if(env.PUBLICATION_PILOT_MODE==='attested-general-staging'){
+   let body;try{body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}catch{return err(400,'invalid_request')}
+   const result=await generalPublication(body,env,{webcrypto,fetcher,nowSeconds,verify,timestamp,signature,bytes});return response(result.status,result.body);
   }
   if(env.PUBLICATION_PILOT_MODE==='attested-process-pilot'){
    let body;try{body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}catch{return err(400,'invalid_request')}

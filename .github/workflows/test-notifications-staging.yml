@@ -580,3 +580,49 @@ jobs:
           const after=await call('status');proof(after);assert.equal(after.done,1);
           console.log(JSON.stringify({ok:true,release:target,processed:1,checkpointAdvanced:true,replayNoop:true,installations:0,notices:0,deliveries:0}));
           JS
+  attested-general-readiness:
+    if: >-
+      github.ref == 'refs/heads/feature/notificaciones-personales' &&
+      github.event_name == 'push' &&
+      github.event.head_commit.message == 'feat(notifications): unify general staging publication control'
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Check general staging schema and completed real baseline
+        env:
+          PUBLICATION_INTAKE_KEY: ${{ secrets.PUBLICATION_INTAKE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {webcrypto} from 'node:crypto';
+          import {intakeCrypto,readIntakeBytes} from './notifications/staging/publication-intake-crypto.mjs';
+          const signer=await intakeCrypto(webcrypto,process.env.PUBLICATION_INTAKE_KEY);
+          async function call(op){
+           const ts=String(Math.floor(Date.now()/1000)),bytes=new TextEncoder().encode(JSON.stringify({v:1,op}));
+           const sig=await signer.sign(ts,bytes);
+           const r=await fetch('https://lotoscan-notifications-staging.luis-requena-guerra.workers.dev/internal/publication-v1',{method:'POST',redirect:'manual',signal:AbortSignal.timeout(30000),headers:{'Content-Type':'application/json','X-LotoScan-Timestamp':ts,'X-LotoScan-Signature':sig},body:bytes});
+           const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await readIntakeBytes(r.body)));
+           if(r.status!==200||data?.ok!==true)throw Error('general readiness rejected: HTTP '+r.status);
+           return data;
+          }
+          let s;
+          for(let i=0;i<8;i++){
+           s=await call('status');
+           if(s.diagnosticVersion===8&&s.migrationReady===true)break;
+           if(i===7)throw Error('general deployment or migrations not ready');
+           await new Promise(resolve=>setTimeout(resolve,10000));
+          }
+          assert.deepEqual(s,{ok:true,pilot:'attested-general-staging',diagnosticVersion:8,migrationReady:true,checkpoint:'96b4a56d05b45a2efc00e14aafe45129c1bcf7d3',active:null,carry:[]});
+          assert.deepEqual(await call('tick'),{...s,result:{pages:0,failed:0,stale:0,finished:0}});
+          assert.deepEqual(await call('status'),s);
+          console.log(JSON.stringify({ok:true,migrationsReady:true,checkpoint:s.checkpoint,active:null,carry:0,idleNoop:true,submitted:false}));
+          JS
