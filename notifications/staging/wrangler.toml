@@ -7,7 +7,7 @@ workers_dev = true
 preview_urls = false
 [vars]
 LOTOSCAN_ENV = "notifications-staging-v1"
-PUBLICATION_PILOT_MODE = "process-pilot"
+PUBLICATION_PILOT_MODE = "attested-read-pilot"
 PUBLICATION_INTAKE_ENABLED = "1"
 [[d1_databases]]
 binding = "NOTIFICATIONS_DB"
