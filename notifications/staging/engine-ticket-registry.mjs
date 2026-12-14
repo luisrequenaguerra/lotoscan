@@ -12,7 +12,7 @@ import {createTicketRegistry} from './ticket-registry.mjs';
 function createEngineTicketRegistry({db,auth,cipher,trustedSnapshot,snapshotRelease,nowSeconds}){
  if(typeof snapshotRelease!=='string'||!/^[a-f0-9]{40}$/.test(snapshotRelease))throw Error('missing snapshot release');
  if(!trustedSnapshot||typeof trustedSnapshot.games!=='object'||!trustedSnapshot.games||typeof trustedSnapshot.national!=='object'||!trustedSnapshot.national)throw Error('missing trusted snapshot');
- const engine=prize.createPrizeEngine(trustedSnapshot),svc=service.createWalletService(wallet,engine);
+ const engine=prize.createPrizeEngine({...trustedSnapshot,strictHorseEvidence:true}),svc=service.createWalletService(wallet,engine);
  const project=projection.createProjection(engine),routes=routing.createRouting(engine);
  function isPending(record){
   const result=svc.checkRecord(record);

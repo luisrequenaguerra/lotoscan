@@ -1,7 +1,7 @@
 'use strict';
 function createBatchChecker({wallet,createPrizeEngine,createWalletService,policy},snapshot){
  // Caller must authenticate and verify publication before constructing this checker.
- const engine=createPrizeEngine(snapshot),service=createWalletService(wallet,engine);
+ const engine=createPrizeEngine({...snapshot,strictHorseEvidence:true}),service=createWalletService(wallet,engine);
  function check(records){
   if(!Array.isArray(records)||records.length>100)throw Error('Invalid batch size');
   const ids=new Set();

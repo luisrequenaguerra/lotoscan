@@ -1,3 +1,4 @@
+import {horseFixture,horseRow} from './horse-quality-fixture.mjs';
 import {createPublicationGate} from './publication-gate.mjs';
 async function runPublicationTests(createPublicationGate){
  const digest='a'.repeat(64),supplement='b'.repeat(64),sig='c'.repeat(64),release='1'.repeat(40),now=1800000000;
@@ -23,9 +24,9 @@ async function runPublicationTests(createPublicationGate){
  const sport={...e,code:'LAQU',round:'28',season:'2026-2027'};
  current={...normalized,games:{LAQU:{[e.date]:{...row,draw:{...row.draw,game_id:'LAQU',jornada:'28',temporada:'2026-2027'}}}}};
  check((await gate.accept(sport,sig)).keys.length===2);check(await reject({...sport,round:'29'}));
- const horse={...e,code:'LOTU',supplementDigest:supplement};
- current={...normalized,games:{LOTU:{[e.date]:{...row,draw:{...row.draw,game_id:'LOTU'}}}}};docs.set(2,{[e.date]:{date:e.date,fixture:true}});
- check((await gate.accept(horse,sig)).snapshot.hipica[e.date].fixture===true);check(paths.at(-1)==='resultados/hipica-complementaria.json');
+ const horse={...e,code:'LOTU',drawId:'1331003076',supplementDigest:supplement};
+ current={...normalized,games:{LOTU:{[e.date]:horseRow('LOTU',e.date)}}};docs.set(2,{[e.date]:horseFixture(e.date)});
+ check((await gate.accept(horse,sig)).snapshot.hipica[e.date].final[4].status==='final');check(paths.at(-1)==='resultados/hipica-complementaria.json');
  const national={...e,code:'LNAC',drawId:'1331409100',supplementDigest:supplement};
  current={draws:[{date:e.date,file:'./resultados/lnac/1331409100.json'}]};
  docs.set(2,{drawIdSorteo:national.drawId,fechaSorteo:e.date+'T13:00:00.000Z',modelDraw:102,primerPremio:{}});

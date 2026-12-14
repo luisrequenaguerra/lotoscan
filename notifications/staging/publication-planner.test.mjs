@@ -1,3 +1,4 @@
+import {horseFixture,horseRow} from './horse-quality-fixture.mjs';
 import {createPublicationPlanner} from './publication-planner.mjs';
 import {nationalArtifactPath,nationalArtifactIdentity} from './national-publication-path.mjs';
 import {createHash} from 'node:crypto';
@@ -9,8 +10,8 @@ async function runPlannerTests(createPlanner,pathFn,idFn,encode,decode,realHash=
  const day='2026-12-13',oldDay='2026-12-12',extraDay='2026-12-06',a='a'.repeat(40),b='b'.repeat(40);
  const codes=['BONO','LAPR','EMIL','EDMS','ELGR','LAQU','QGOL','LOTU','QUPL'];
  const row=(code,date,id)=>({draw:{date,game_id:code,id_sorteo:id,jornada:['LAQU','QGOL'].includes(code)?'29':null,temporada:['LAQU','QGOL'].includes(code)?'2026-2027':null},source:{provider:'SELAE'},issues:[],result:{numbers:[1,2]},prizes:[{}]});
- const make=()=>{const games=Object.fromEntries(codes.map((c,i)=>[c,{[oldDay]:row(c,oldDay,String(1000000000+i))}]));
-  return {'resultados/selae-interfaz.json':{provider:'SELAE',schema_version:'1',games},'resultados/hipica-complementaria.json':{[oldDay]:{date:oldDay,final:{}}},'resultados/lnac/manifest.json':{version:1,draws:[{date:extraDay,file:'./resultados/lnac/extra82_'+extraDay+'.json'}]},['resultados/lnac/extra82_'+extraDay+'.json']:{drawIdSorteo:'1330809098',fechaSorteo:extraDay+'T21:00:00Z',modelDraw:82,primerPremio:{decimo:'12345'}}}};
+ const make=()=>{const games=Object.fromEntries(codes.map((c,i)=>[c,{[oldDay]:['LOTU','QUPL'].includes(c)?horseRow(c,oldDay):row(c,oldDay,String(1000000000+i))}]));
+  return {'resultados/selae-interfaz.json':{provider:'SELAE',schema_version:'1',games},'resultados/hipica-complementaria.json':{[oldDay]:horseFixture(oldDay)},'resultados/lnac/manifest.json':{version:1,draws:[{date:extraDay,file:'./resultados/lnac/extra82_'+extraDay+'.json'}]},['resultados/lnac/extra82_'+extraDay+'.json']:{drawIdSorteo:'1330809098',fechaSorteo:extraDay+'T21:00:00Z',modelDraw:82,primerPremio:{decimo:'12345'}}}};
  const index=(r,docs)=>planner.index(r,async p=>{if(!Object.hasOwn(docs,p))throw Error('missing');return encode(JSON.stringify(docs[p]))});
  const base=await index(a,make());check(base.rows.size===10);
  let docs=make(),current=await index(b,docs);check(planner.plan(base,current).events.length===0);
@@ -22,7 +23,7 @@ async function runPlannerTests(createPlanner,pathFn,idFn,encode,decode,realHash=
  let p=planner.plan(base,await index(b,docs));check(p.events.length===1&&p.events[0].kind==='new');check(p.events[0].draft.release===b&&p.events[0].draft.code==='BONO');
  docs['resultados/selae-interfaz.json'].games.BONO[day].issues=['partial'];p=planner.plan(base,await index(b,docs));check(p.events.length===0&&p.blocked[0].reason==='result_quality');
  const blocked=await index(b,docs);docs['resultados/selae-interfaz.json'].games.BONO[day].issues=[];check(planner.plan(blocked,await index('c'.repeat(40),docs)).events[0].kind==='updated');
- docs=make();docs['resultados/hipica-complementaria.json'][oldDay].final={1:{winners:[4]}};p=planner.plan(base,await index(b,docs));check(p.events.map(x=>x.draft.code).sort().join(',')==='LOTU,QUPL');check(p.events.every(x=>x.draft.supplementDigest?.length===64&&x.kind==='updated'));
+ docs=make();docs['resultados/hipica-complementaria.json'][oldDay].reviewed=true;p=planner.plan(base,await index(b,docs));check(p.events.map(x=>x.draft.code).sort().join(',')==='LOTU,QUPL');check(p.events.every(x=>x.draft.supplementDigest?.length===64&&x.kind==='updated'));
  docs=make();delete docs['resultados/hipica-complementaria.json'][oldDay];p=planner.plan(base,await index(b,docs));check(p.blocked.length===2&&p.events.length===0);
  docs=make();docs['resultados/lnac/extra82_'+extraDay+'.json'].primerPremio.decimo='54321';p=planner.plan(base,await index(b,docs));check(p.events.length===1&&p.events[0].draft.code==='LNAC'&&p.events[0].draft.drawId==='1330809098');
  const draft=p.events[0].draft;const signed=await planner.signDraft(draft,1800000000,JSON.stringify,async t=>hash(encode(t)));check(signed.event.issuedAt===1800000000&&signed.signature.length===64&&!Object.hasOwn(draft,'issuedAt'));
