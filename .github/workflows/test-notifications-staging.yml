@@ -9,6 +9,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: notifications-staging-tests-${{ github.ref }}
   cancel-in-progress: true
