@@ -339,3 +339,49 @@ jobs:
           assert.equal(await crypto.verify(ts,bytes,signature),true);
           console.log(JSON.stringify({ok:true,release:body.proof.release,runId:body.proof.runId,events:body.plan.events.length,blocked:body.plan.blocked.length,attestationBytes:bytes.length,submitted:false}));
           JS
+  attested-artifacts-dry-run:
+    if: >-
+      github.ref == 'refs/heads/feature/notificaciones-personales' &&
+      github.event_name == 'push' &&
+      github.event.head_commit.message == 'feat(notifications): verify general attested artifacts independently'
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Independently verify real attested artifacts without API calls or writes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TARGET=$(gh api 'repos/luisrequenaguerra/lotoscan/actions/runs?branch=main&per_page=10' --jq '[.workflow_runs[] | select(.path=="dynamic/pages/pages-build-deployment" and .event=="dynamic" and .status=="completed" and .head_branch=="main" and .conclusion=="success" and .repository.full_name=="luisrequenaguerra/lotoscan" and .head_repository.full_name=="luisrequenaguerra/lotoscan")][0].head_sha')
+          [[ "$TARGET" =~ ^[a-f0-9]{40}$ ]]
+          export TARGET
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {webcrypto} from 'node:crypto';
+          import {makePagesPlanBuilder} from './notifications/staging/pages-plan-cli.mjs';
+          import {createCiPublicationFetcher} from './notifications/staging/ci-publication-fetcher.mjs';
+          import {createAttestedArtifactVerifier} from './notifications/staging/publication-attested-artifacts.mjs';
+          const fetcher=createCiPublicationFetcher({fetcher:globalThis.fetch,token:process.env.GH_TOKEN,wait:ms=>new Promise(resolve=>setTimeout(resolve,ms)),report:message=>console.error(message)});
+          const nowSeconds=()=>Math.floor(Date.now()/1000);
+          const body=await makePagesPlanBuilder(fetcher).buildAttested('0dd0ca8ff1be5b3823fd407402fb032dcf0bfff9',process.env.TARGET,nowSeconds());
+          let reads=0;
+          const independent=async(url,init)=>{
+           assert.ok(!url.startsWith('https://api.github.com/'));
+           assert.ok(!init.headers.Authorization&&!init.headers.authorization);
+           reads++;
+           return fetcher(url,init);
+          };
+          const verifier=createAttestedArtifactVerifier({webcrypto,fetcher:independent,nowSeconds});
+          assert.equal(await verifier.verifyArtifacts(body),true);
+          assert.equal(reads,6+2*body.plan.events.filter(e=>e.draft.code==='LNAC').length);
+          console.log(JSON.stringify({ok:true,release:body.proof.release,events:body.plan.events.length,blocked:body.plan.blocked.length,artifactReads:reads,workerApiCalls:0,submitted:false}));
+          JS
