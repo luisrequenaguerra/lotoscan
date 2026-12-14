@@ -1,0 +1,28 @@
+// Staging only. No network or automatic invocation.
+function createDispatchStore(db){
+ const q=(sql,...args)=>db.prepare(sql).bind(...args);
+ async function rows(sql,...args){const r=await q(sql,...args).all();if(r.success!==true||!Array.isArray(r.results))throw Error('dispatch storage');return r.results}
+ const eligible="member_count>0 AND member_count=(SELECT count(*) FROM notices n JOIN ticket_heads h ON h.installation_id=n.installation_id AND h.ticket_id=n.ticket_id AND h.revision=n.revision WHERE n.delivery_id=notification_deliveries.id AND n.installation_id=notification_deliveries.installation_id AND n.status='queued' AND n.expires_at>? AND h.state='closed') AND EXISTS(SELECT 1 FROM installations i WHERE i.id=notification_deliveries.installation_id AND i.platform='web' AND i.expires_at>?)";
+ async function reserve(token,now){
+  if(!/^[a-f0-9]{32}$/.test(token)||!Number.isSafeInteger(now)||now<120)throw Error('invalid reservation');
+  // Expired ambiguous sends are terminal, never reclaimed.
+  await rows("UPDATE notification_deliveries SET state='stopped',dispatch_token=NULL,dispatch_until=NULL WHERE id IN (SELECT id FROM notification_deliveries WHERE state='dispatching' AND dispatch_until<=? LIMIT 25)",now);
+  const r=await rows("UPDATE notification_deliveries SET state='dispatching',dispatch_token=?,dispatch_until=?,attempts=attempts+1 WHERE id=(SELECT id FROM notification_deliveries WHERE state='prepared' AND available_at<=? AND attempts<4 ORDER BY available_at,created_at,id LIMIT 1) RETURNING id,installation_id,attempts,dispatch_token",token,now+120,now);
+  return r[0]??null;
+ }
+ async function authorize(job,now){
+  const r=await rows("UPDATE notification_deliveries SET dispatch_until=dispatch_until WHERE id=? AND state='dispatching' AND dispatch_token=? AND attempts=? AND dispatch_until>? AND "+eligible+" RETURNING id,installation_id,member_count,(SELECT endpoint_cipher FROM installations WHERE id=notification_deliveries.installation_id) AS endpoint_cipher",job.id,job.dispatch_token,job.attempts,now,now,now);
+  if(r[0])return {id:r[0].id,installationId:r[0].installation_id,count:r[0].member_count,endpointCipher:r[0].endpoint_cipher};
+  // Release still-valid members for regrouping when one member was edited.
+  const statements=[q("UPDATE notices SET delivery_id=NULL WHERE delivery_id=? AND status='queued' AND EXISTS(SELECT 1 FROM notification_deliveries d WHERE d.id=? AND d.state='dispatching' AND d.dispatch_token=? AND d.attempts=? AND d.dispatch_until>?)",job.id,job.id,job.dispatch_token,job.attempts,now),q("UPDATE notification_deliveries SET state='cancelled',dispatch_token=NULL,dispatch_until=NULL WHERE id=? AND state='dispatching' AND dispatch_token=? AND attempts=? AND dispatch_until>?",job.id,job.dispatch_token,job.attempts,now)];
+  const out=await db.batch(statements);if(out.some(x=>x.success!==true))throw Error('dispatch cancellation');return null;
+ }
+ async function settle(job,state,now,next){
+  if(!['sent','retry','stopped','invalid_endpoint'].includes(state))throw Error('invalid settlement');
+  if(state==='retry'&&(!Number.isSafeInteger(next)||next<=now||job.attempts>=4))throw Error('invalid retry');
+  const r=await rows("UPDATE notification_deliveries SET state=?,available_at=?,dispatch_token=NULL,dispatch_until=NULL WHERE id=? AND state='dispatching' AND dispatch_token=? AND attempts=? AND dispatch_until>? RETURNING id",state==='retry'?'prepared':state==='invalid_endpoint'?'stopped':state,next??0,job.id,job.dispatch_token,job.attempts,now);
+  return r.length===1;
+ }
+ return Object.freeze({reserve,authorize,settle});
+}
+export {createDispatchStore};
