@@ -17,6 +17,21 @@ function createDispatchStore(db){
   const statements=[q("UPDATE notices SET delivery_id=NULL WHERE delivery_id=? AND status='queued' AND EXISTS(SELECT 1 FROM notification_deliveries d WHERE d.id=? AND d.state='dispatching' AND d.dispatch_token=? AND d.attempts=? AND d.dispatch_until>?)",job.id,job.id,job.dispatch_token,job.attempts,now),q("UPDATE notification_deliveries SET state='cancelled',dispatch_token=NULL,dispatch_until=NULL WHERE id=? AND state='dispatching' AND dispatch_token=? AND attempts=? AND dispatch_until>?",job.id,job.dispatch_token,job.attempts,now)];
   const out=await db.batch(statements);if(out.some(x=>x.success!==true))throw Error('dispatch cancellation');return null;
  }
+ async function beforeSend(job,authorized,now){
+  if(authorized?.id!==job.id||authorized.installationId!==job.installation_id||typeof authorized.endpointCipher!=='string')return false;
+  const r=await q("SELECT id FROM notification_deliveries WHERE id=? AND state='dispatching' AND dispatch_token=? AND attempts=? AND dispatch_until>? AND member_count=? AND (SELECT endpoint_cipher FROM installations WHERE id=notification_deliveries.installation_id)=? AND "+eligible,job.id,job.dispatch_token,job.attempts,now+15,authorized.count,authorized.endpointCipher,now,now).first();
+  return !!r;
+ }
+ async function cancelBeforeSend(job,now){
+  const fence="id=? AND state='dispatching' AND dispatch_token=? AND attempts=? AND dispatch_until>?";
+  const args=[job.id,job.dispatch_token,job.attempts,now];
+  const out=await db.batch([
+   q("UPDATE notices SET delivery_id=NULL WHERE delivery_id=? AND status='queued' AND expires_at>? AND EXISTS(SELECT 1 FROM ticket_heads h WHERE h.installation_id=notices.installation_id AND h.ticket_id=notices.ticket_id AND h.revision=notices.revision AND h.state='closed') AND EXISTS(SELECT 1 FROM installations i WHERE i.id=notices.installation_id AND i.platform='web' AND i.expires_at>?) AND EXISTS(SELECT 1 FROM notification_deliveries WHERE "+fence+")",job.id,now,now,...args),
+   q("UPDATE notification_deliveries SET state='cancelled',dispatch_token=NULL,dispatch_until=NULL WHERE "+fence+" RETURNING id",...args)
+  ]);
+  if(out.some(r=>r.success!==true)||!Array.isArray(out[1]?.results))throw Error('cancellation failed');
+  return out[1].results.length===1;
+ }
  async function settle(job,state,now,next,authorized=null){
   if(!['sent','retry','stopped','invalid_endpoint'].includes(state))throw Error('invalid settlement');
   if(state==='retry'&&(!Number.isSafeInteger(next)||next<=now||job.attempts>=4))throw Error('invalid retry');
@@ -37,6 +52,6 @@ function createDispatchStore(db){
   const r=await rows("UPDATE notification_deliveries SET state=?,available_at=?,dispatch_token=NULL,dispatch_until=NULL WHERE id=? AND state='dispatching' AND dispatch_token=? AND attempts=? AND dispatch_until>? RETURNING id",state==='retry'?'prepared':state==='invalid_endpoint'?'stopped':state,next??0,job.id,job.dispatch_token,job.attempts,now);
   return r.length===1;
  }
- return Object.freeze({reserve,authorize,settle});
+ return Object.freeze({reserve,authorize,beforeSend,cancelBeforeSend,settle});
 }
 export {createDispatchStore};

@@ -60,22 +60,30 @@ async function sendTestPush({webcrypto,validateSubscription,vapid,fetcher,nowSec
  if(count!==null&&count!==2)throw Error('invalid grouped lab count');
  return sendPayload({webcrypto,validateSubscription,vapid,fetcher,nowSeconds},subscription,count===null?{type:'lotoscan-test',title:'LotoScan · Prueba',body:'La notificación de prueba funciona.'}:{type:'lotoscan-grouped-test',count});
 }
-async function sendPayload({webcrypto,validateSubscription,vapid,fetcher,nowSeconds},subscription,payload){
+async function sendPayload({webcrypto,validateSubscription,vapid,fetcher,nowSeconds,beforeSend},subscription,payload){
  const sub=await validateSubscription(subscription),now=nowSeconds();
  if(!Number.isSafeInteger(now)||now<0||sub.expirationTime!==null&&sub.expirationTime<=now*1000)throw Error('expired subscription');
  const url=new URL(sub.endpoint);
  if(url.protocol!=='https:'||url.port||url.username||url.password||url.hash||!url.hostname.endsWith('.push.apple.com'))throw Error('unsupported transport');
  const body=await encryptPush(webcrypto,sub,enc.encode(JSON.stringify(payload)));
  const authorization=await vapid.authorization(sub.endpoint,now);
+ if(beforeSend&&await beforeSend()!==true)return {outcome:'not_authorized',status:null};
  try{
   // Workers compatibility dates before 2026-12-22 can reject redirect:'error'
   // before making any network request. Manual never follows a redirect.
   const result=await fetcher(sub.endpoint,{method:'POST',redirect:'manual',headers:{Authorization:authorization,'Content-Encoding':'aes128gcm','Content-Type':'application/octet-stream',TTL:'300',Urgency:'normal'},body});
-  return {outcome:classifyPush(result.status),status:result.status};
+  const outcome=classifyPush(result.status);
+  if(payload.type==='lotoscan-personal'&&result.status===429){
+   const after=result.headers?.get('retry-after');
+   const delay=after==null?0:/^\d+$/.test(after)?Number(after):Math.max(0,Math.ceil(Date.parse(after)/1000-nowSeconds()));
+   return {outcome,status:result.status,retryAfterSeconds:Number.isSafeInteger(delay)?delay:86401};
+  }
+  return {outcome,status:result.status};
  }catch{return {outcome:'unknown',status:null}}
 }
 async function sendPersonalPush(deps,subscription,count){
  if(!Number.isInteger(count)||count<1||count>100)throw Error('invalid notice count');
+ if(typeof deps.beforeSend!=='function')throw Error('missing final authorization');
  const result=await sendPayload(deps,subscription,{type:'lotoscan-personal',title:'LotoScan',body:count===1?'Tienes un boleto comprobado.':'Tienes boletos comprobados.'});
  // Only an explicit rate-limit rejection is retried for personal alerts.
  // A timeout or server error can be ambiguous after receipt by the provider.

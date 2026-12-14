@@ -15,8 +15,9 @@ const peer=await webcrypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},t
 const env={LOTOSCAN_ENV:'notifications-staging-v1',PERSONAL_DELIVERY_ENABLED:'1',NOTIFICATIONS_DB:adapter,ENDPOINT_ENCRYPTION_KEY:hex(raw),RECEIPT_ENCRYPTION_KEY:'1'.repeat(64),PUBLICATION_SIGNING_KEY:'2'.repeat(64),PUBLICATION_INTAKE_KEY:'3'.repeat(64),STAGING_SECRET:'4'.repeat(64),PERSONAL_VAPID_JWK:JSON.stringify(await webcrypto.subtle.exportKey('jwk',vapid.privateKey)),PERSONAL_VAPID_SUBJECT:'https://luisrequenaguerra.github.io/lotoscan/'};
 const endpoint='https://web.push.apple.com/synthetic',sub={endpoint,expirationTime:null,keys:{p256dh:b64(await webcrypto.subtle.exportKey('raw',peer.publicKey)),auth:b64(webcrypto.getRandomValues(new Uint8Array(16)))}};
 const cipher=crypt.createCrypto(webcrypto,new Map([['endpoint1',raw]]),'endpoint1');
-let calls=0,status=201;
+let calls=0,status=201,intercept=false;
 const fetcher=async(url,init)=>{calls++;assert.equal(url,endpoint);assert.equal(init.method,'POST');assert.equal(init.redirect,'manual');assert.equal(init.headers['Content-Encoding'],'aes128gcm');assert.match(init.headers.Authorization,/^vapid t=/);assert.ok(init.body instanceof Uint8Array);assert.ok(!Buffer.from(init.body).includes(Buffer.from('Tienes')));assert.ok(init.signal);return {status}};
+const intercepted={...adapter,prepare(sql){const stmt=adapter.prepare(sql);if(!sql.startsWith("SELECT id FROM notification_deliveries WHERE id=?"))return stmt;return {...stmt,bind:(...args)=>{const bound=stmt.bind(...args);return {...bound,first:async()=>{if(intercept)db.prepare("DELETE FROM installations WHERE id='d'").run();return bound.first()}}}}}};
 const make=e=>makeDeliveryRuntime(e,webcrypto,fetcher,()=>now);
 await assert.rejects(make({...env,PERSONAL_DELIVERY_ENABLED:'0'}));
 await assert.rejects(make({...env,ENDPOINT_ENCRYPTION_KEY:env.RECEIPT_ENCRYPTION_KEY}));
@@ -27,5 +28,9 @@ await fixture('a');assert.deepEqual(await runtime.tick(),{grouped:true,outcome:'
 assert.deepEqual(await runtime.tick(),{grouped:false,outcome:'idle'});assert.equal(calls,1);
 status=503;await fixture('b');assert.deepEqual(await runtime.tick(),{grouped:true,outcome:'stopped'});assert.equal(calls,2);
 status=410;await fixture('c');assert.deepEqual(await runtime.tick(),{grouped:true,outcome:'invalid_endpoint'});assert.equal(db.prepare("SELECT count(*) n FROM installations WHERE id='c'").get().n,0);
+await fixture('d');intercept=true;
+const protectedRuntime=await make({...env,NOTIFICATIONS_DB:intercepted});
+assert.deepEqual(await protectedRuntime.tick(),{grouped:true,outcome:'unconfirmed'});
+assert.equal(calls,3);assert.equal(db.prepare("SELECT count(*) n FROM installations WHERE id='d'").get().n,0);
 db.exec('DELETE FROM notification_test_guard');await assert.rejects(make(env));
 db.close();console.log('Delivery runtime: actual AES-GCM, ECDH, VAPID and SQLite with simulated provider; disabled/invalid key and guard checks verified');
