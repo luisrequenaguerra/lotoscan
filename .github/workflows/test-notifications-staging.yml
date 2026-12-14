@@ -54,3 +54,21 @@ jobs:
           git cat-file -e "$TARGET^{commit}"
           git merge-base --is-ancestor "$BASE" "$TARGET"
           node notifications/staging/pages-plan-cli.mjs "$BASE" "$TARGET"
+  publisher-status-pilot:
+    if: github.ref == 'refs/heads/feature/notificaciones-personales' && vars.LOTOSCAN_PUBLISHER_PILOT == 'status'
+    needs: published-dry-run
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Authenticated status only (no submission)
+        env:
+          PUBLICATION_INTAKE_KEY: ${{ secrets.PUBLICATION_INTAKE_KEY }}
+        run: node notifications/staging/publication-intake-client.mjs status
