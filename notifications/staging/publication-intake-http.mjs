@@ -30,6 +30,10 @@ async function handlePublicationHttp(request,env,{webcrypto=crypto,fetcher=(url,
   if(!await verify(timestamp,bytes,signature))return err(401,'unauthorized');
   const guard=await db.prepare("SELECT environment FROM notification_test_guard WHERE id=1").first();
   if(guard?.environment!=='lotoscan-notifications-staging-v1')return err(503,'unavailable');
+  if(env.PUBLICATION_PILOT_MODE==='status'){
+   let body;try{body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}catch{return err(400,'invalid_request')}
+   if(!body||Object.keys(body).sort().join(',')!=='op,v'||body.v!==1||body.op!=='status')return err(403,'status_only');
+  }
   const intake=createPublicationIntake({queue:createPublicationQueue(db),nowSeconds,verify,decodeJson:b=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(b)),isAncestor:(a,b)=>compare(fetcher,a,b),verifyPublished:release=>createPagesPublicationReader({release,fetcher}).assertPublished()});
   const result=await intake.handle({timestamp,signature,bytes});onAccepted(result);return response(result.status,result.body);
  }catch{return err(503,'publication_unavailable')}

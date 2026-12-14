@@ -7,6 +7,8 @@ workers_dev = false
 preview_urls = false
 [vars]
 LOTOSCAN_ENV = "notifications-staging-v1"
+PUBLICATION_PILOT_MODE = "status"
+PUBLICATION_INTAKE_ENABLED = "1"
 [[d1_databases]]
 binding = "NOTIFICATIONS_DB"
 database_id = "3f1c9228-54b0-43d0-b73a-82744cb19a7b"

@@ -1,5 +1,4 @@
-import {keyPaths} from './pilot-key-generation.mjs';
-function createStagingWorker({randomId,nowSeconds,registrySmoke,pipelineSmoke,publicationDbSmoke,activationCheck,baselineInitialization,publishedDataCheck,pilotKeyGeneration}){
+function createStagingWorker({randomId,nowSeconds,registrySmoke,pipelineSmoke,publicationDbSmoke,activationCheck,baselineInitialization,publishedDataCheck}){
  const validSecret=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
  function authorized(header,secret){
   if(!validSecret(secret)||typeof header!=='string'||!header.startsWith('Bearer '))return false;
@@ -40,13 +39,12 @@ function createStagingWorker({randomId,nowSeconds,registrySmoke,pipelineSmoke,pu
   // Never mount production routes or accept customer data.
   if(env?.LOTOSCAN_ENV!=='notifications-staging-v1'||!validSecret(env?.STAGING_SECRET)||!env?.NOTIFICATIONS_DB)return response(503,{ok:false,error:'unavailable'});
   if(!authorized(request.authorization,env.STAGING_SECRET))return response(401,{ok:false,error:'unauthorized'});
-  if(request.method!=='POST'||(request.path!=='/internal/smoke'&&!(request.path==='/internal/registry-smoke'&&typeof registrySmoke==='function')&&!(request.path==='/internal/pipeline-smoke'&&typeof pipelineSmoke==='function')&&!(request.path==='/internal/publication-db-smoke'&&typeof publicationDbSmoke==='function')&&!(request.path==='/internal/activation-check'&&typeof activationCheck==='function')&&!(request.path==='/internal/initialize-publication'&&typeof baselineInitialization==='function')&&!(request.path==='/internal/published-data-check'&&typeof publishedDataCheck==='function')&&!(Object.hasOwn(keyPaths,request.path)&&typeof pilotKeyGeneration==='function'))||request.hasQuery)return response(404,{ok:false,error:'not_found'});
+  if(request.method!=='POST'||(request.path!=='/internal/smoke'&&!(request.path==='/internal/registry-smoke'&&typeof registrySmoke==='function')&&!(request.path==='/internal/pipeline-smoke'&&typeof pipelineSmoke==='function')&&!(request.path==='/internal/publication-db-smoke'&&typeof publicationDbSmoke==='function')&&!(request.path==='/internal/activation-check'&&typeof activationCheck==='function')&&!(request.path==='/internal/initialize-publication'&&typeof baselineInitialization==='function')&&!(request.path==='/internal/published-data-check'&&typeof publishedDataCheck==='function'))||request.hasQuery)return response(404,{ok:false,error:'not_found'});
   let phase='request';
   const report=p=>{if(['guard','publication','engine','fixture_write','reconcile','grouping','verification','cleanup'].includes(p))phase=p};
   try{
    const nonEmpty=typeof request.hasBody==='function'?await request.hasBody():request.hasBody;
    if(nonEmpty!==false)return response(404,{ok:false,error:'not_found'});
-   if(Object.hasOwn(keyPaths,request.path)){const result=await pilotKeyGeneration(env,request.path);return result.ok?{status:200,body:result.value,type:'text/plain'}:response(500,result)}
    const result=request.path==='/internal/published-data-check'?await publishedDataCheck(env):request.path==='/internal/initialize-publication'?await baselineInitialization(env):request.path==='/internal/activation-check'?await activationCheck(env.NOTIFICATIONS_DB):request.path==='/internal/publication-db-smoke'?await publicationDbSmoke(env.NOTIFICATIONS_DB):request.path==='/internal/pipeline-smoke'?await pipelineSmoke(env.NOTIFICATIONS_DB,report):request.path==='/internal/registry-smoke'?await registrySmoke(env.NOTIFICATIONS_DB):await smoke(env.NOTIFICATIONS_DB);return response(result.ok?200:500,result)}
   catch{return response(500,request.path==='/internal/pipeline-smoke'?{ok:false,error:'smoke_failed',phase}:{ok:false,error:'smoke_failed'})}
  }

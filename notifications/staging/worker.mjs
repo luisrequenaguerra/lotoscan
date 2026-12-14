@@ -1,4 +1,3 @@
-import {createPilotKeyGeneration} from './pilot-key-generation.mjs';
 import {createPublishedDataCheck} from './published-data-check.mjs';
 import {createBaselineInitialization} from './baseline-initialization.mjs';
 import {createActivationCheck} from './activation-check.mjs';
@@ -20,12 +19,14 @@ const registrySmoke=createRegistrySmoke(crypto,()=>Math.floor(Date.now()/1000));
 import {createPublicationDbSmoke} from './publication-db-smoke.mjs';
 const randomId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
 const nowSeconds=()=>Math.floor(Date.now()/1000);
-const worker=createStagingWorker({randomId,nowSeconds,registrySmoke,pipelineSmoke,publicationDbSmoke:createPublicationDbSmoke(randomId,nowSeconds),activationCheck:createActivationCheck(nowSeconds),baselineInitialization:createBaselineInitialization({nowSeconds}),publishedDataCheck:createPublishedDataCheck({webcrypto:crypto,nowSeconds}),pilotKeyGeneration:createPilotKeyGeneration({webcrypto:crypto})});
+const worker=createStagingWorker({randomId,nowSeconds,registrySmoke,pipelineSmoke,publicationDbSmoke:createPublicationDbSmoke(randomId,nowSeconds),activationCheck:createActivationCheck(nowSeconds),baselineInitialization:createBaselineInitialization({nowSeconds}),publishedDataCheck:createPublishedDataCheck({webcrypto:crypto,nowSeconds})});
 const execution=createPublicationExecution({makeRuntime:makePublicationRuntime,report:r=>console.log('publication-execution',JSON.stringify(r))});
 const cycle=createNotificationCycle({makePublication:makePublicationRuntime,makeDelivery:makeDeliveryRuntime,nowSeconds,report:r=>console.log('notification-cycle',JSON.stringify(r))});
 const cleanup=createNotificationCleanup({nowSeconds,report:r=>console.log('notification-cleanup',JSON.stringify(r))});
-export default {async scheduled(event,env,ctx){if(event.cron==='17 4 * * *'){ctx.waitUntil(cleanup.run(env));return}if(event.cron!=='* * * * *'||env.NOTIFICATION_RECOVERY_ENABLED!=='1')return;ctx.waitUntil(env.NOTIFICATION_CYCLE_ENABLED==='1'?cycle.run(env):execution.run(env));},async fetch(request,env,ctx){
+export default {async scheduled(event,env,ctx){if(env.PUBLICATION_PILOT_MODE==='status')return;if(event.cron==='17 4 * * *'){ctx.waitUntil(cleanup.run(env));return}if(event.cron!=='* * * * *'||env.NOTIFICATION_RECOVERY_ENABLED!=='1')return;ctx.waitUntil(env.NOTIFICATION_CYCLE_ENABLED==='1'?cycle.run(env):execution.run(env));},async fetch(request,env,ctx){
  const publication=await handlePublicationHttp(request,env,{onAccepted:result=>env.NOTIFICATION_CYCLE_ENABLED==='1'?cycle.afterIntake(result,env,ctx):execution.afterIntake(result,env,ctx)});if(publication)return publication;
+ // When exposed for the publisher pilot, all former lab/admin routes are closed.
+ if(env.PUBLICATION_PILOT_MODE==='status')return new Response('{"ok":false,"error":"not_found"}',{status:404,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
  const url=new URL(request.url);
  const labResult=await lab.handle({method:request.method,path:url.pathname,hasQuery:url.search!=='',authorization:request.headers.get('authorization'),origin:request.headers.get('origin'),urlOrigin:url.origin,contentType:request.headers.get('content-type'),body:request.body,readJson:()=>readJsonBounded(request.body)},env);
  if(labResult)return new Response(labResult.type==='application/json'?JSON.stringify(labResult.body):labResult.body,{status:labResult.status,headers:{'Content-Type':labResult.type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}});
