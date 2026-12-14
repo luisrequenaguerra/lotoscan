@@ -101,3 +101,45 @@ jobs:
           assert.equal(body.checkpoint,'c681f9d9d4b7c6472660297543676de67a14269a');assert.equal(body.active,null);
           console.log('SIGNED_PUBLISHER_STATUS_OK');
           JS
+  publisher-plan-pilot:
+    if: >-
+      github.ref == 'refs/heads/feature/notificaciones-personales' &&
+      github.event_name == 'push' &&
+      github.event.head_commit.message == 'test(notifications): prove EuroDreams publication from real checkpoint'
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Read authenticated durable checkpoint
+        env:
+          PUBLICATION_INTAKE_KEY: ${{ secrets.PUBLICATION_INTAKE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          RESULT=$(node notifications/staging/publication-intake-client.mjs status)
+          printf '%s\n' "$RESULT" | node --input-type=module -e "import assert from 'node:assert/strict'; import {readFileSync} from 'node:fs'; const s=JSON.parse(readFileSync(0,'utf8')); assert.equal(s.checkpoint,'c681f9d9d4b7c6472660297543676de67a14269a'); assert.equal(s.active,null); console.log('PILOT_CHECKPOINT_OK');"
+      - name: Build and verify real EuroDreams publication (no submission)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {makePagesPlanBuilder} from './notifications/staging/pages-plan-cli.mjs';
+          import {createCiPublicationFetcher} from './notifications/staging/ci-publication-fetcher.mjs';
+          const fetcher=createCiPublicationFetcher({fetcher:globalThis.fetch,token:process.env.GH_TOKEN,wait:ms=>new Promise(resolve=>setTimeout(resolve,ms)),report:message=>console.error(message)});
+          const base='c681f9d9d4b7c6472660297543676de67a14269a',target='0dd0ca8ff1be5b3823fd407402fb032dcf0bfff9';
+          const plan=await makePagesPlanBuilder(fetcher).build(base,target);
+          assert.equal(plan.conflicts.length,0);
+          const euro=plan.events.filter(e=>e.key==='EDMS:2026-12-14'&&e.kind==='new'&&e.draft.drawId==='1331614100');
+          assert.equal(euro.length,1);
+          console.log(JSON.stringify({ok:true,events:plan.events.map(e=>e.key),blocked:plan.blocked.map(e=>e.key),eurodreamsVerified:true,submitted:false}));
+          JS
