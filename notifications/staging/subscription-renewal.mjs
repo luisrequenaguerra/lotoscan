@@ -1,8 +1,9 @@
+import {stagingLifetime} from './subscription-lifetime.mjs';
 // Internal authenticated renewal, not a public route. Keep the existing
 // seven-day consent lifetime and renew near expiry, not on every app launch.
-function createSubscriptionRenewal({db,auth,cipher,validateSubscription,nowSeconds}){
+function createSubscriptionRenewal({db,auth,cipher,validateSubscription,nowSeconds,lifetimePolicy=stagingLifetime}){
  const q=(sql,...args)=>db.prepare(sql).bind(...args);
- const lifetime=7*86400,window=2*86400;
+ const {lifetime,window}=lifetimePolicy;
  function clock(){const n=nowSeconds();if(!Number.isSafeInteger(n)||n<0||n>Number.MAX_SAFE_INTEGER-lifetime)throw Error('invalid clock');return n}
  async function renew({installationId:id,token,subscription}){
   if(typeof id!=='string'||!/^[a-f0-9]{32}$/.test(id)||typeof token!=='string'||!/^[a-f0-9]{64}$/.test(token))return {state:'unauthorized'};
@@ -11,7 +12,7 @@ function createSubscriptionRenewal({db,auth,cipher,validateSubscription,nowSecon
   const clean=await validateSubscription(subscription);
   const old=await cipher.open(row.endpoint_cipher,{installationId:id,purpose:'endpoint'});
   const same=JSON.stringify(old)===JSON.stringify(clean);
-  const now=clock(),expiresAt=Math.min(now+lifetime,clean.expirationTime===null?Infinity:Math.floor(clean.expirationTime/1000));
+  const now=clock(),expiresAt=lifetimePolicy.expiresAt(now,clean);
   if(expiresAt<=now||row.expires_at<=now)return {state:'expired'};
   if(same&&row.expires_at>now+window){
    // No write on ordinary launches; verify the row still exists unchanged.

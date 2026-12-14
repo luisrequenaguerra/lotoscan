@@ -1,3 +1,4 @@
+import {stagingLifetime} from './subscription-lifetime.mjs';
 function createSubscriptionValidator({importPublicKey}){
  // Only the Apple transport is enabled in the first physical-device trial.
  // No network access here; a sender must revalidate and disallow redirects.
@@ -25,15 +26,14 @@ function createSubscriptionValidator({importPublicKey}){
  }
  return Object.freeze({validate});
 }
-function createRegistry({auth,cipher,validateSubscription,store,nowSeconds}){
- const maxLifetime=7*86400;
+function createRegistry({auth,cipher,validateSubscription,store,nowSeconds,lifetimePolicy=stagingLifetime}){
  const validId=s=>typeof s==='string'&&/^[a-f0-9]{32}$/.test(s);
  const validToken=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
  function clock(){const n=nowSeconds();if(!Number.isSafeInteger(n)||n<0)throw Error('invalid clock');return n}
  // Only call after a trusted enrollment gate; no public registration route.
  async function register(subscription){
   const now=clock(),clean=await validateSubscription(subscription);
-  const expiresAt=Math.min(now+maxLifetime,clean.expirationTime===null?Infinity:Math.floor(clean.expirationTime/1000));
+  const expiresAt=lifetimePolicy.expiresAt(now,clean);
   if(expiresAt<=now)throw Error('expired subscription');
   const issued=await auth.issue();
   if(!validId(issued.id)||!validToken(issued.token)||!validToken(issued.credentialHash))throw Error('invalid credential');

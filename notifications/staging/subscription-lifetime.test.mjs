@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {createSubscriptionLifetime,stagingLifetime} from './subscription-lifetime.mjs';
+import {createRegistry} from './registry.mjs';
+const now=1800000000,day=86400;
+assert.equal(stagingLifetime.expiresAt(now,{expirationTime:null}),now+7*day);
+assert.equal(stagingLifetime.window,2*day);
+const longer=createSubscriptionLifetime({days:90,renewWithinDays:14});
+assert.equal(longer.expiresAt(now,{expirationTime:null}),now+90*day);
+assert.equal(longer.expiresAt(now,{expirationTime:(now+5*day)*1000}),now+5*day);
+assert.equal(longer.window,14*day);
+for(const args of [{days:181},{days:7,renewWithinDays:7},{days:7.5},{days:90,renewWithinDays:0}])assert.throws(()=>createSubscriptionLifetime(args));
+assert.throws(()=>longer.expiresAt(now,{}));
+assert.throws(()=>longer.expiresAt(Number.MAX_SAFE_INTEGER,{expirationTime:null}));
+let row;
+const registry=createRegistry({auth:{issue:async()=>({id:'a'.repeat(32),token:'b'.repeat(64),credentialHash:'c'.repeat(64)})},cipher:{seal:async()=> 'encrypted'},validateSubscription:async s=>s,store:{insert:async r=>{row=r}},nowSeconds:()=>now,lifetimePolicy:longer});
+const result=await registry.register({expirationTime:null});
+assert.equal(result.expiresAt,now+90*day);assert.equal(row.expires_at,result.expiresAt);
+console.log('Subscription lifetime: staging defaults, configurable retention, provider expiry and registry integration verified');
