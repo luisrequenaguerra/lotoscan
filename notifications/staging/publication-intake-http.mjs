@@ -20,7 +20,8 @@ async function handlePublicationHttp(request,env,{webcrypto=crypto,fetcher=(url,
  if(url.origin!==origin||url.search||env?.PUBLICATION_INTAKE_ENABLED!=='1'||env.LOTOSCAN_ENV!=='notifications-staging-v1'||!env.NOTIFICATIONS_DB)return err(404,'not_found');
  if(request.method!=='POST'||request.headers.get('content-type')!=='application/json'||request.headers.has('origin'))return err(405,'method_not_allowed');
  const keys=[env.PUBLICATION_INTAKE_KEY,env.PUBLICATION_SIGNING_KEY,env.RECEIPT_ENCRYPTION_KEY,env.STAGING_SECRET];
- if(new Set(keys).size!==4||keys.some(k=>typeof k!=='string'||!/^[a-f0-9]{64}$/.test(k)))return err(503,'unavailable');
+ const validKey=k=>typeof k==='string'&&/^[a-f0-9]{64}$/.test(k);
+ if(!validKey(keys[0]))return err(503,'unavailable');
  const timestamp=request.headers.get('x-lotoscan-timestamp'),signature=request.headers.get('x-lotoscan-signature');
  if(!timestamp||!/^[1-9]\d{0,12}$/.test(timestamp)||Math.abs(nowSeconds()-Number(timestamp))>300||!signature||!/^[a-f0-9]{64}$/.test(signature))return err(401,'unauthorized');
  let bytes;try{bytes=await readIntakeBytes(request.body)}catch{return err(400,'invalid_body')}
@@ -28,8 +29,13 @@ async function handlePublicationHttp(request,env,{webcrypto=crypto,fetcher=(url,
   const {verify}=await intakeCrypto(webcrypto,keys[0]);const db=env.NOTIFICATIONS_DB;
   // No D1 work until HMAC has authenticated the exact payload.
   if(!await verify(timestamp,bytes,signature))return err(401,'unauthorized');
+  // Only an authenticated publisher can see the configuration checks. Never return values or fingerprints.
+  if(new Set(keys).size!==4||keys.some(k=>!validKey(k))){
+   if(env.PUBLICATION_PILOT_MODE==='status')return response(503,{ok:false,error:'configuration_invalid',checks:{intake:validKey(keys[0]),signing:validKey(keys[1]),receipt:validKey(keys[2]),staging:validKey(keys[3]),distinct:new Set(keys).size===4}});
+   return err(503,'unavailable');
+  }
   const guard=await db.prepare("SELECT environment FROM notification_test_guard WHERE id=1").first();
-  if(guard?.environment!=='lotoscan-notifications-staging-v1')return err(503,'unavailable');
+  if(guard?.environment!=='lotoscan-notifications-staging-v1')return err(503,env.PUBLICATION_PILOT_MODE==='status'?'staging_guard_missing':'unavailable');
   if(env.PUBLICATION_PILOT_MODE==='status'){
    let body;try{body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}catch{return err(400,'invalid_request')}
    if(!body||Object.keys(body).sort().join(',')!=='op,v'||body.v!==1||body.op!=='status')return err(403,'status_only');

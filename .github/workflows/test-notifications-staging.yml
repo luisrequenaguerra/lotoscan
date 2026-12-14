@@ -93,8 +93,10 @@ jobs:
           let body;
           try{body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await readIntakeBytes(r.body)))}catch{console.error('PILOT_NON_JSON_RESPONSE');process.exit(1)}
           if(!r.ok||body?.ok!==true){
-           const safe=['not_found','method_not_allowed','unavailable','unauthorized','invalid_body','invalid_request','publication_unavailable','status_only'];
-           console.error('PILOT_RESPONSE',safe.includes(body?.error)?body.error:'unclassified');process.exit(1)
+           const safe=['not_found','method_not_allowed','unavailable','unauthorized','invalid_body','invalid_request','publication_unavailable','status_only','configuration_invalid','staging_guard_missing'];
+           console.error('PILOT_RESPONSE',safe.includes(body?.error)?body.error:'unclassified');
+           if(body?.error==='configuration_invalid')console.error('PILOT_CONFIG_CHECKS',JSON.stringify(Object.fromEntries(['intake','signing','receipt','staging','distinct'].map(k=>[k,body.checks?.[k]===true]))));
+           process.exit(1)
           }
           assert.equal(body.checkpoint,'c681f9d9d4b7c6472660297543676de67a14269a');assert.equal(body.active,null);
           console.log('SIGNED_PUBLISHER_STATUS_OK');

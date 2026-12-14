@@ -16,12 +16,18 @@ db.prepare('INSERT INTO publication_checkpoint VALUES (1,?)').run(pilotBaseline)
 const signer=await intakeCrypto(webcrypto,env.PUBLICATION_INTAKE_KEY);
 let wakes=0;
 const options={webcrypto,nowSeconds:()=>now,fetcher:async()=>{throw Error('no network expected')},onAccepted:r=>{if(r.body.state==='active')wakes++}};
-async function call(body,wrong=false){
+async function call(body,wrong=false,override={}){
  const bytes=new TextEncoder().encode(JSON.stringify(body)),timestamp=String(now),signature=wrong?'0'.repeat(64):await signer.sign(timestamp,bytes);
- return handlePublicationHttp(new Request('https://lotoscan-notifications-staging.luis-requena-guerra.workers.dev/internal/publication-v1',{method:'POST',headers:{'Content-Type':'application/json','X-LotoScan-Timestamp':timestamp,'X-LotoScan-Signature':signature},body:bytes}),env,options)
+ return handlePublicationHttp(new Request('https://lotoscan-notifications-staging.luis-requena-guerra.workers.dev/internal/publication-v1',{method:'POST',headers:{'Content-Type':'application/json','X-LotoScan-Timestamp':timestamp,'X-LotoScan-Signature':signature},body:bytes}),{...env,...override},options)
 }
 let r=await call({v:1,op:'status'});assert.equal(r.status,200);assert.deepEqual(await r.json(),{ok:true,checkpoint:pilotBaseline,active:null});
 assert.equal((await call({v:1,op:'status'},true)).status,401);
+const missing=await call({v:1,op:'status'},false,{RECEIPT_ENCRYPTION_KEY:undefined});
+assert.equal(missing.status,503);assert.deepEqual(await missing.json(),{ok:false,error:'configuration_invalid',checks:{intake:true,signing:true,receipt:false,staging:true,distinct:true}});
+const unauth=await call({v:1,op:'status'},true,{RECEIPT_ENCRYPTION_KEY:undefined});assert.equal(unauth.status,401);assert.equal((await unauth.json()).checks,undefined);
+assert.equal((await call({v:1,op:'status'},false,{PUBLICATION_INTAKE_KEY:undefined})).status,503);
+const duplicate=await call({v:1,op:'status'},false,{RECEIPT_ENCRYPTION_KEY:env.PUBLICATION_SIGNING_KEY});
+assert.equal((await duplicate.json()).checks.distinct,false);
 assert.equal((await call({v:1,op:'submit',plan:{}})).status,403);
 assert.equal((await call({v:1,op:'status',extra:1})).status,403);
 const worker=createStagingWorker({randomId:()=> 'f'.repeat(32),nowSeconds:()=>now});
