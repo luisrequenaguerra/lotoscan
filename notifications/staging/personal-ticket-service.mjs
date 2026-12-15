@@ -46,6 +46,9 @@ function createPersonalTicketService({db,auth,cipher,webcrypto=crypto,fetcher,no
    // previous revision eligible. A new revision is required on retry.
    return invalidate(req,'retry_snapshot');
   }
+  return applyLoaded(req,loaded);
+ }
+ async function applyLoaded(req,loaded){
   if(loaded.state==='unsupported'||loaded.state==='retry_publication')return invalidate(req,loaded.state);
   if(loaded.state!=='ready')throw Error('registration snapshot state');
   const registry=createEngineTicketRegistry({db,auth,cipher,trustedSnapshot:loaded.trustedSnapshot,snapshotRelease:loaded.snapshotRelease,nowSeconds});
@@ -57,6 +60,38 @@ function createPersonalTicketService({db,auth,cipher,webcrypto=crypto,fetcher,no
   const pre=await preflight(req);if(pre!=='ready')return pre;
   return deletion.remove(req);
  }
- return Object.freeze({sync,remove});
+ // Bound the write path below D1's 50 queries/invocation free-tier ceiling.
+ // A single installation owns all entries; duplicate IDs are rejected before I/O.
+ // Independent per-ticket transactions, not an all-or-nothing batch.
+ async function syncMany(input){
+  if(!input||typeof input!=='object'||!validId(input.installationId)||!validToken(input.token)||!Array.isArray(input.items)||input.items.length<1||input.items.length>4)throw Error('invalid personal batch');
+  const reqs=input.items.map(item=>{
+   if(!item||Object.keys(item).sort().join(',')!=='record,revision,ticketId')throw Error('invalid personal batch item');
+   const req=request({...item,installationId:input.installationId,token:input.token},true);
+   if(!req)throw Error('invalid personal batch item');
+   return req;
+  });
+  if(new Set(reqs.map(r=>r.ticketId)).size!==reqs.length)throw Error('duplicate personal ticket');
+  const states=[],eligible=[];
+  // Authenticate every item before any downloads or writes.
+  for(let i=0;i<reqs.length;i++){
+   const state=await preflight(reqs[i]);
+   states.push(state);
+   if(state==='ready')eligible.push(i);
+  }
+  if(states.includes('unauthorized'))return reqs.map(()=> 'unauthorized');
+  if(!eligible.length)return states;
+  let loaded;
+  try{loaded=await reader.loadMany(eligible.map(i=>reqs[i].record))}catch{
+   for(const i of eligible)states[i]=await invalidate(reqs[i],'retry_snapshot');
+   return states;
+  }
+  for(let j=0;j<eligible.length;j++){
+   const i=eligible[j];
+   states[i]=await applyLoaded(reqs[i],loaded[j]);
+  }
+  return states;
+ }
+ return Object.freeze({sync,remove,syncMany});
 }
 export {createPersonalTicketService};
