@@ -29,6 +29,6 @@ async function readRecoveryProbe(db){
  if(schema?.n!==1)return {migrationReady:false,receipt:null};
  const receipt=await db.prepare('SELECT slot,observed_at,checkpoint FROM publication_recovery_probe WHERE id=1').first();
  if(receipt&&(!Number.isSafeInteger(receipt.slot)||receipt.slot%600000!==0||receipt.slot<probeStart||receipt.slot>=probeEnd||!Number.isSafeInteger(receipt.observed_at)||receipt.observed_at<probeStart||receipt.observed_at>=probeEnd||receipt.observed_at<receipt.slot-60000||receipt.observed_at>receipt.slot+300000||!/^[a-f0-9]{40}$/.test(receipt.checkpoint)))throw Error('invalid probe receipt');
- return {migrationReady:true,receipt:receipt??null};
+ return {migrationReady:true,receipt:receipt?{slot:receipt.slot,observed_at:receipt.observed_at,checkpoint:receipt.checkpoint}:null};
 }
 export {probeWindow,recordRecoveryProbe,readRecoveryProbe,probeStart,probeEnd};
