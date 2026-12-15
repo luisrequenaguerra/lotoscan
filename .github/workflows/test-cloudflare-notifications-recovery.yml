@@ -1,7 +1,7 @@
 name: Cloudflare - integracion aislada de recuperacion de notificaciones
 on:
   push:
-    branches: ['integracion/cloudflare-recuperacion-notificaciones', 'integracion/cloudflare-sonda-notificaciones', 'integracion/cloudflare-normalizar-cron-notificaciones', 'integracion/cloudflare-activar-recuperacion-notificaciones']
+    branches: ['integracion/cloudflare-recuperacion-notificaciones', 'integracion/cloudflare-sonda-notificaciones', 'integracion/cloudflare-normalizar-cron-notificaciones', 'integracion/cloudflare-activar-recuperacion-notificaciones', 'integracion/cloudflare-deteccion-publicaciones']
   pull_request:
     branches: ['despliegue/cloudflare-lnac-observacion']
     paths: ['infra/cloudflare-lnac-shadow/**', '.github/workflows/test-cloudflare-notifications-recovery.yml']
