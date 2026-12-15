@@ -1,0 +1,21 @@
+name: LotoScan - Verificar alojamiento Cloudflare real
+on:
+  push:
+    branches: ['optimizacion/cloudflare-web-preview']
+    paths:
+      - '.github/workflows/test-cloudflare-live-preview.yml'
+      - 'tests/verify_cloudflare_live_preview.py'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify published static bytes against this commit
+        env:
+          PYTHONPATH: distribution/scripts
+        run: python3 -B tests/verify_cloudflare_live_preview.py
