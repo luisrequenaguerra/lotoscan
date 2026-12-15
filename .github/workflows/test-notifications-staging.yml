@@ -828,7 +828,8 @@ jobs:
       github.ref == 'refs/heads/feature/notificaciones-personales' &&
       github.event_name == 'push' &&
       (github.event.head_commit.message == 'feat(notifications): connect isolated demo delivery to existing recovery' ||
-      github.event.head_commit.message == 'fix(notifications): propagate demo-only delivery fence')
+      github.event.head_commit.message == 'fix(notifications): propagate demo-only delivery fence' ||
+      github.event.head_commit.message == 'test(notifications): verify demo reconciliation and delivery receipt')
     needs: offline
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -839,7 +840,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
-      - name: Confirm fictional pending ticket and restricted dispatch
+      - name: Confirm restricted demo ticket and delivery state
         env:
           PUBLICATION_INTAKE_KEY: ${{ secrets.PUBLICATION_INTAKE_KEY }}
-        run: node notifications/staging/personal-demo-status-cli.mjs
+        run: node notifications/staging/personal-demo-status-cli.mjs ${{ github.event.head_commit.message == 'test(notifications): verify demo reconciliation and delivery receipt' && '--observe' || '' }}
