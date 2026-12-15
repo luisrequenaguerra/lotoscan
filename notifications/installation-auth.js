@@ -24,6 +24,6 @@ function createInstallationAuth(webcrypto){
   if(!row||!validId(id)||row.id!==id||!validToken(token)||!Number.isSafeInteger(now)||now<0||!Number.isSafeInteger(row.expires_at)||row.expires_at<=now)return false;
   return equal(row.credential_hash,await digest(id,token));
  }
- return Object.freeze({issue,verify});
+ return Object.freeze({issue,verify,digest});
 }
 module.exports={createInstallationAuth};
