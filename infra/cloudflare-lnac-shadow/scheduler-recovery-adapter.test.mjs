@@ -38,3 +38,19 @@ test('binding failure cannot reject scheduled work, no immediate retry',async()=
  await Promise.all(tasks);assert.deepEqual(reports,[{state:'binding_unavailable'}]);assert.equal(calls,1);
  assert.equal(scheduleNotificationRecovery(event,env,{waitUntil(){throw Error('ctx')}},{nowMs}),false);
 });
+
+test('temporary probe reaches real service capability only in bounded UTC window',async()=>{
+ const start=Date.parse('2026-12-15T08:00:00Z'),end=Date.parse('2026-12-15T12:00:00Z');let calls=0;
+ const env={NOTIFICATIONS_RECOVERY_ENABLED:'0',NOTIFICATIONS_RECOVERY_PROBE:'1',NOTIFICATIONS_RECOVERY:{recoverPending:async t=>{calls++;assert.equal(t,start);return {state:'probe_ok'}}}};
+ const e={cron:'*/5 * * * *',scheduledTime:start};
+ assert.deepEqual(await recoverNotifications(e,env,{nowMs:()=>start+500}),{state:'probe_ok'});
+ assert.deepEqual(await recoverNotifications(e,env,{nowMs:()=>start-1}),{state:'disabled'});
+ assert.deepEqual(await recoverNotifications({...e,scheduledTime:end},env,{nowMs:()=>end}),{state:'disabled'});
+ assert.deepEqual(await recoverNotifications({...e,scheduledTime:start+300000},env,{nowMs:()=>start+300500}),{state:'skip'});
+ assert.deepEqual(await recoverNotifications(e,{...env,NOTIFICATIONS_RECOVERY_PROBE:'0'},{nowMs:()=>start+500}),{state:'disabled'});
+ assert.equal(calls,1);
+ const pending=[],logs=[];
+ assert.equal(scheduleNotificationRecovery(e,env,{waitUntil:p=>pending.push(p)},{nowMs:()=>start+500,report:r=>logs.push(r)}),true);
+ await Promise.all(pending);assert.deepEqual(logs,[{state:'probe_ok'}]);assert.equal(calls,2);
+ assert.equal(scheduleNotificationRecovery({...e,scheduledTime:end},env,{waitUntil(){throw Error('expired')}},{nowMs:()=>end}),false);
+});

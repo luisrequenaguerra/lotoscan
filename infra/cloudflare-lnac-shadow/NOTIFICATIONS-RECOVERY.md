@@ -3,3 +3,6 @@ Preparada sobre d826096e con el servicio receptor desplegado desde 73783dc. Cons
 
 ## Validación de regresión
 La ejecución 49489818268 pasó las cuatro pruebas de recuperación nuevas pero faltaban fixtures Python para las suites históricas. 49490146533 generó los fixtures y pasó 53/54. El único fallo restante era el mock de comparación entre dashboard y módulo histórico: exigía redirect:manual en ambos, aunque sync.mjs usa redirect:error. Se corrige el mock para exigir la política real de cada lector y se comprueba explícitamente que ambos devuelvan candidate antes de comparar sus resultados. No se altera ningún lector, protección de red, despacho o comportamiento operativo. Se mantiene la prueba independiente de rechazo de redirección del dashboard.
+
+## Sonda real temporal
+El despliegue de PR #200 fue confirmado por Cloudflare a las 07:49:59 UTC. Se prepara una sonda independiente de la recuperación real, limitada a slots pares entre 08:00 y 12:00 UTC del 15 de diciembre. El receptor de staging, con la recuperación real desactivada, guarda un único recibo no personal en D1; no consulta fuentes ni procesa boletos. Al vencer la ventana el planificador deja de invocarla. Activar recuperación normal solo después de comprobar el recibo autenticado y las métricas. El Cron existente no cambia.
