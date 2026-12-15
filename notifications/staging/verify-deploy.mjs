@@ -6,7 +6,7 @@ for(const [a,b] of [['../storage.sql','migrations/0001_storage.sql'],['../revisi
 const config=readFileSync(new URL('wrangler.toml',import.meta.url),'utf8');
 assert.match(config,/^name = "lotoscan-notifications-staging"$/m);
 assert.match(config,/^workers_dev = true$/m);
-assert.match(config,/^main = "publisher-status-worker.mjs"$/m);
+assert.match(config,/^main = "publisher-entrypoints.mjs"$/m);
 assert.match(config,/^preview_urls = false$/m);
 assert.match(config,/^binding = "NOTIFICATIONS_DB"$/m);
 assert.match(config,/^database_id = "3f1c9228-54b0-43d0-b73a-82744cb19a7b"$/m);
@@ -23,4 +23,9 @@ assert.doesNotMatch(entry,/lab-runtime|core\.mjs|delivery-runtime|pilot-key-gene
 assert.match(entry,/async scheduled\(event,env\)\{return recover\.run\(event,env\)\}/);
 assert.match(config,/^PUBLICATION_RECOVERY_ENABLED = "0"$/m);
 assert.match(entry,/\['status','queue-pilot','process-pilot','attested-read-pilot','attested-queue-pilot','attested-process-pilot','attested-general-staging'\]\.includes\(env\.PUBLICATION_PILOT_MODE\)/);
+assert.match(config,/^PUBLICATION_RECOVERY_SOURCE = "binding"$/m);
+const rpc=readFileSync(new URL('publisher-entrypoints.mjs',import.meta.url),'utf8');
+assert.match(rpc,/export class PublicationRecovery extends WorkerEntrypoint/);
+assert.match(rpc,/export \{default\} from '\.\/publisher-status-worker\.mjs'/);
+assert.doesNotMatch(rpc,/async fetch|async submit|async status|async tick/);
 console.log('Staging migration copies and isolation settings verified');

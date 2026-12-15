@@ -1,7 +1,7 @@
 # Only connect to a NEW Worker named lotoscan-notifications-staging.
 # Temporary authorized bounded queue pilot: workers.dev only; no preview URLs, cron or production routes.
 name = "lotoscan-notifications-staging"
-main = "publisher-status-worker.mjs"
+main = "publisher-entrypoints.mjs"
 compatibility_date = "2026-12-13"
 workers_dev = true
 preview_urls = false
@@ -11,6 +11,7 @@ PUBLICATION_PILOT_MODE = "attested-general-staging"
 PUBLICATION_INTAKE_ENABLED = "1"
 # Recovery handler prepared; no cron or quota allocation until coordinated activation.
 PUBLICATION_RECOVERY_ENABLED = "0"
+PUBLICATION_RECOVERY_SOURCE = "binding"
 [[d1_databases]]
 binding = "NOTIFICATIONS_DB"
 database_id = "3f1c9228-54b0-43d0-b73a-82744cb19a7b"
