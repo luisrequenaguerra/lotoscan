@@ -131,6 +131,12 @@ assert.deepEqual(await many(items),Array(4).fill('registered'));assert.deepEqual
 assert.ok(reads-beforeReads<50);
 assert.equal(db.prepare("SELECT count(*) n FROM pending_tickets").get().n,4);
 calls=[];assert.deepEqual(await many(items),Array(4).fill('stale'));assert.equal(calls.length,0);
+const passReceipt={game:'primitiva',drawDate:'2026-12-14',drawCode:null,drawCount:3,subscription:1,modality:'simple',selections:[{main:[1,3,4,7,8,9],extra:[]}],amountCents:null,complements:{reintegro:0,joker:null},combinationCount:1};
+const passRecord={kind:'receipt',schemaVersion:1,receipt:passReceipt,drawDates:prize.createPrizeEngine().dates(passReceipt)};
+assert.equal(passRecord.drawDates?.length,3);
+const longItems=Array.from({length:3},(_,i)=>({ticketId:'pass-'+i,revision:1,record:passRecord}));
+calls=[];beforeReads=reads;
+assert.deepEqual(await many(longItems),Array(3).fill('split_required'));assert.equal(reads,beforeReads);assert.equal(calls.length,0);
 await assert.rejects(many([...items,items[0]]),/invalid personal batch/);
 await assert.rejects(many([items[0],items[0]]),/duplicate personal ticket/);assert.equal(calls.length,0);
 calls=[];assert.deepEqual(await many([{...items[0],revision:2,record:bono},{...items[1],revision:2,record:null},items[2],{...items[3],revision:2}]),['invalidated_not_pending','invalidated_unsupported','stale','registered']);

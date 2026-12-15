@@ -2,7 +2,7 @@
 // Never prompt for permission, enroll, schedule timers or access the network
 // unless an explicit caller runs it. One serialized operation per instance.
 function createPersonalSync({journal,transport,isEnabled}){
- let busy=false;
+ let busy=false,singleNext=false;
  const active=()=>isEnabled()===true;
  async function reconcile(records){
   if(busy)return {state:'busy'};
@@ -47,7 +47,14 @@ function createPersonalSync({journal,transport,isEnabled}){
     journal.acknowledge(e.ticketId,e.revision,result);
    }
    if(!active())return {state:'disabled',requests};
-   const group=journal.list().filter(e=>e.state==='queued'&&e.op==='sync').slice(0,4);
+   const candidates=journal.list().filter(e=>e.state==='queued'&&e.op==='sync').slice(0,singleNext?1:4);
+   const group=[];let routes=0;
+   for(const e of candidates){
+    const n=e.record?.drawDates?.length;
+    if(!Number.isSafeInteger(n)||n<1||n>31)throw Error('invalid projected dates');
+    if(group.length&&routes+n>8)break;
+    group.push(e);routes+=n;
+   }
    const sent=[];
    for(const e of group){
     if(!active())return {state:'disabled',requests};
@@ -58,6 +65,9 @@ function createPersonalSync({journal,transport,isEnabled}){
     const result=await transport.syncMany(sent.map(({ticketId,revision,record})=>({ticketId,revision,record})));
     if(!Array.isArray(result)||result.length!==sent.length)throw Error('sync response ambiguous');
     sent.forEach((e,i)=>journal.acknowledge(e.ticketId,e.revision,result[i]));
+    // If server limits change, preserve all intents and fall back to one
+    // item on the next flush, rather than endlessly resending the same batch.
+    if(result.every(x=>x==='split_required'))singleNext=true;else singleNext=false;
    }
    return {state:'completed',requests};
   }catch{return {state:'interrupted',requests}}finally{busy=false}

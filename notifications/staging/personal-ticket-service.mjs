@@ -8,9 +8,10 @@ import projection from '../receipt-projection.js';
 import routing from '../routing.js';
 const engine=prize.createPrizeEngine(),project=projection.createProjection(engine).project,routeKeys=routing.createRouting(engine).ticketKeys;
 // Conservatively count all SQL statements, including D1 batch members.
-// Four tickets: runtime configuration 1, preflight 4, snapshot 2,
-// per-ticket worst case 7 plus routes, leaving margin below 50.
-const batchRouteBudget=12;
+// Four tickets: runtime configuration 1, snapshot 2, up to 9 statements
+// per ticket including preflight, conflict check and invalidation, plus routes.
+// Reserve 3 spare statements under the 50-statement target.
+const batchRouteBudget=8;
 const validId=s=>typeof s==='string'&&/^[a-f0-9]{32}$/.test(s);
 const validToken=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
 const validTicket=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(s);

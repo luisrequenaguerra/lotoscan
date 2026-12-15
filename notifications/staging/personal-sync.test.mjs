@@ -36,4 +36,19 @@ assert.equal(remote.get('ticket-0').state,'deleted');assert.equal(remote.get('ti
 assert.equal(journal.list().find(e=>e.ticketId==='ticket-0').state,'inactive');
 await assert.rejects(sync.reconcile([edit,edit]),/wallet identity invalid/);
 calls.length=0;enabled=false;assert.deepEqual(await sync.flush(),{state:'disabled',requests:0});assert.equal(calls.length,0);
+// Three three-draw passes are split into two + one without losing intent.
+const passReceipt={game:'primitiva',drawDate:'2026-12-14',drawCode:null,drawCount:3,subscription:1,modality:'simple',selections:[{main:[1,3,4,7,8,9],extra:[]}],amountCents:null,complements:{reintegro:0,joker:null},combinationCount:1};
+const passRecord={kind:'receipt',schemaVersion:1,receipt:passReceipt,drawDates:prize.createPrizeEngine().dates(passReceipt)};
+assert.equal(passRecord.drawDates?.length,3);
+const passStorage=new Map(),passJournal=createPersonalJournal({...opts,storage:{getItem:k=>passStorage.get(k)??null,setItem:(k,v)=>passStorage.set(k,v)}});
+const sizes=[];let rejectOnce=false;
+const passSync=createPersonalSync({journal:passJournal,isEnabled:()=>true,transport:{syncMany:async items=>{sizes.push(items.length);if(rejectOnce){rejectOnce=false;return items.map(()=> 'split_required')}return items.map(()=> 'registered')}}});
+await passSync.reconcile(Array.from({length:3},(_,i)=>({...passRecord,id:'pass-'+i})));
+assert.deepEqual(await passSync.flush(),{state:'completed',requests:1});
+assert.deepEqual(await passSync.flush(),{state:'completed',requests:1});assert.deepEqual(sizes,[2,1]);
+assert.ok(passJournal.list().every(e=>e.state==='confirmed'));
+await passSync.reconcile(Array.from({length:3},(_,i)=>({...passRecord,id:'pass-'+i,receipt:{...passReceipt,complements:{reintegro:1,joker:null}}})));
+rejectOnce=true;
+await passSync.flush();assert.equal(passJournal.list().filter(e=>e.state==='queued').length,3);
+await passSync.flush();assert.equal(sizes.at(-1),1);
 console.log('Personal sync: explicit consent, full-wallet reconciliation, bounded batches, restart after lost response, edit and deletion priority passed');
