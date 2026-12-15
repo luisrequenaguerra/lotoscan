@@ -1,3 +1,16 @@
+// Exact byte equality; aligned words avoid one JS callback per byte.
+// Works for arbitrary Uint8Array views as well as the aligned reader buffers.
+function samePublicationBytes(a,b){
+ if(!(a instanceof Uint8Array)||!(b instanceof Uint8Array)||a.length!==b.length)return false;
+ let i=0;
+ if(a.byteOffset%4===0&&b.byteOffset%4===0){
+  const n=Math.floor(a.length/4),x=new Uint32Array(a.buffer,a.byteOffset,n),y=new Uint32Array(b.buffer,b.byteOffset,n);
+  for(let j=0;j<n;j++)if(x[j]!==y[j])return false;
+  i=n*4;
+ }
+ for(;i<a.length;i++)if(a[i]!==b[i])return false;
+ return true;
+}
 import {publicationArtifactLimit} from './publication-artifact-limits.mjs';
 function createPagesPublicationReader({release,fetcher,timeoutSignal=()=>AbortSignal.timeout(8000),decodeJson=bytes=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)),verifyDeployment=null}){
  const repo='luisrequenaguerra/lotoscan';
@@ -51,10 +64,10 @@ function createPagesPublicationReader({release,fetcher,timeoutSignal=()=>AbortSi
   // Verify immutable Git bytes AND the currently served public artifact. A
   // newer deploy or stale CDN response can cause a safe rejection.
   const [expected,served]=await Promise.all([read(raw+release+'/'+path,max),read(live+path,max)]);
-  if(expected.length!==served.length||expected.some((b,i)=>b!==served[i]))throw Error('served artifact differs from deployment');
+  if(!samePublicationBytes(expected,served))throw Error('served artifact differs from deployment');
   return served;
  }
  async function assertPublished(){proof??=checkDeployment();return await proof;}
  return Object.freeze({readPublishedArtifact,assertPublished});
 }
-export {createPagesPublicationReader};
+export {createPagesPublicationReader,samePublicationBytes};

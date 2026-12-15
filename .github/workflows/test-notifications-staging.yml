@@ -49,6 +49,7 @@ jobs:
       - name: Read latest successful Pages deployment and compare
         env:
           GH_TOKEN: ${{ github.token }}
+          RESOURCE_AUDIT: ${{ github.event_name == 'push' && github.event.head_commit.message == 'perf(notifications): audit publication resource budget' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -58,7 +59,11 @@ jobs:
           git cat-file -e "$BASE^{commit}"
           git cat-file -e "$TARGET^{commit}"
           git merge-base --is-ancestor "$BASE" "$TARGET"
-          node notifications/staging/pages-plan-cli.mjs "$BASE" "$TARGET"
+          if [[ "$RESOURCE_AUDIT" == "true" ]]; then
+            node notifications/staging/publication-resource-audit.mjs "$BASE" "$TARGET"
+          else
+            node notifications/staging/pages-plan-cli.mjs "$BASE" "$TARGET"
+          fi
   publisher-status-pilot:
     if: >-
       github.ref == 'refs/heads/feature/notificaciones-personales' &&
@@ -635,7 +640,7 @@ jobs:
   attested-general-publisher:
     if: >-
       github.ref == 'refs/heads/feature/notificaciones-personales' &&
-      ((github.event_name == 'push' && (github.event.head_commit.message == 'feat(notifications): connect general publisher to durable checkpoint' || github.event.head_commit.message == 'feat(notifications): recover ambiguous publisher responses' || github.event.head_commit.message == 'feat(notifications): prepare automatic publication and durable recovery')) ||
+      ((github.event_name == 'push' && (github.event.head_commit.message == 'feat(notifications): connect general publisher to durable checkpoint' || github.event.head_commit.message == 'feat(notifications): recover ambiguous publisher responses' || github.event.head_commit.message == 'feat(notifications): prepare automatic publication and durable recovery' || github.event.head_commit.message == 'perf(notifications): audit publication resource budget')) ||
       (github.event_name == 'workflow_dispatch' && inputs.general_publication == true))
     needs: offline
     runs-on: ubuntu-latest

@@ -1,4 +1,4 @@
-import {createPagesPublicationReader} from './pages-publication-reader.mjs';
+import {createPagesPublicationReader,samePublicationBytes} from './pages-publication-reader.mjs';
 async function runTests(createReader,encode,decode){
  const release='a'.repeat(40),other='b'.repeat(40),path='resultados/selae-interfaz.json',supp='resultados/hipica-complementaria.json',repo='luisrequenaguerra/lotoscan';
  const valid={id:123,path:'dynamic/pages/pages-build-deployment',event:'dynamic',status:'completed',conclusion:'success',head_branch:'main',head_sha:release,repository:{full_name:repo},head_repository:{full_name:repo}};
@@ -47,3 +47,17 @@ async function runTests(createReader,encode,decode){
  return passed;
 }
 console.log('Pages publication reader: '+await runTests(createPagesPublicationReader,s=>new TextEncoder().encode(s),b=>new TextDecoder().decode(b))+' checks');
+
+import assert from 'node:assert/strict';
+for(const size of [0,1,3,4,5,7,8,31,594820,594823]){
+ const a=Uint8Array.from({length:size},(_,i)=>(i*31+7)%256);
+ assert.equal(samePublicationBytes(a,a.slice()),true);
+ for(const i of new Set([0,Math.floor(size/2),size-1]))if(i>=0&&i<size){
+  const b=a.slice();b[i]^=1;assert.equal(samePublicationBytes(a,b),false);
+ }
+ const b=new Uint8Array(size+2);b.set(a,1);
+ assert.equal(samePublicationBytes(a,b.subarray(1,1+size)),true);
+ if(size){b[size]^=1;assert.equal(samePublicationBytes(a,b.subarray(1,1+size)),false);}
+ assert.equal(samePublicationBytes(a,new Uint8Array(size+1)),false);
+}
+console.log('Exact word comparison: aligned, unaligned, tail and real-sized buffers passed');
