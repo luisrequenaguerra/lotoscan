@@ -18,6 +18,7 @@ from preparar_calendario_inicial import seed
 from presupuesto_sondeo_v2 import SharedBudget
 from transporte_sondeo_v2 import retry_seconds
 from fuente_sondeo_v2 import url
+from ventana_calendario_deportivo import maintenance_window
 
 SPORTS={"LAQU","QGOL"}
 CALENDAR=Path("datos/lotoscan/calendario_variable.json")
@@ -172,7 +173,7 @@ def main():
     from produccion_sondeo_v2 import fresh
     a=argparse.ArgumentParser();a.add_argument("--root",default=str(Path(__file__).resolve().parents[1]));args=a.parse_args()
     root=Path(args.root);now=dt.datetime.now(TZ)
-    if not dt.time(11)<=now.time()<=dt.time(13,30):
+    if not maintenance_window(now):
         print("Calendar outside maintenance window");return
     fresh(root)
     events=maintenance(root,now,protected_fetch(root))
