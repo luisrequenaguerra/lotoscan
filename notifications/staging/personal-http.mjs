@@ -1,4 +1,5 @@
 // Same-origin personal pilot transport; disabled until explicit activation.
+import {demoId,demoRecord} from './personal-demo-fixture.mjs';
 import {makePersonalRuntime} from './personal-runtime.mjs';
 import {readIntakeBytes} from './publication-intake-crypto.mjs';
 const origin='https://lotoscan-notifications-staging.luis-requena-guerra.workers.dev';
@@ -9,7 +10,10 @@ const routes=Object.freeze({
  sync:['installationId,items,token','tickets','syncMany'],
  status:['installationId,revision,ticketId,token','tickets','status'],
  remove:['installationId,revision,ticketId,token','tickets','remove'],
- revoke:['installationId,token','revocation','revoke']
+ revoke:['installationId,token','revocation','revoke'],
+ 'demo-sync':['installationId,revision,token','tickets','sync'],
+ 'demo-status':['installationId,revision,token','tickets','status'],
+ 'demo-remove':['installationId,revision,token','tickets','remove']
 });
 const response=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
 function createPersonalHttp(makeRuntime=makePersonalRuntime){
@@ -19,7 +23,8 @@ function createPersonalHttp(makeRuntime=makePersonalRuntime){
   const op=u.pathname.slice(prefix.length),route=Object.hasOwn(routes,op)?routes[op]:null;
   if(!route||u.origin!==origin||u.search||env?.LOTOSCAN_ENV!=='notifications-staging-v1'||env.PERSONAL_PILOT_ENABLED!=='1'||env.PERSONAL_KEY_SETUP_PAGE!=='0'||env.PUBLICATION_PILOT_MODE!=='attested-general-staging')return response(404,{state:'not_found'});
   // Enrollment-only stage: do not accept receipts or renewal until separately enabled.
-  if(!['config','enroll','revoke'].includes(op)&&env.PERSONAL_TICKET_API_ENABLED!=='1')return response(404,{state:'not_found'});
+  const demo=op.startsWith('demo-');
+  if(demo?env.PERSONAL_DEMO_TICKET_ENABLED!=='1':!['config','enroll','revoke'].includes(op)&&env.PERSONAL_TICKET_API_ENABLED!=='1')return response(404,{state:'not_found'});
   if(request.method!=='POST'||request.headers.get('content-type')!=='application/json'||request.headers.get('origin')!==origin)return response(403,{state:'request_rejected'});
   let input;
   try{input=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await readIntakeBytes(request.body)))}catch{return response(400,{state:'invalid'})}
@@ -29,9 +34,11 @@ function createPersonalHttp(makeRuntime=makePersonalRuntime){
   }
   if(op!=='config'&&(typeof input.installationId!=='string'||!/^[a-f0-9]{32}$/.test(input.installationId)||typeof input.token!=='string'||!/^[a-f0-9]{64}$/.test(input.token)))return response(400,{state:'invalid'});
   if(op==='sync'&&(!Array.isArray(input.items)||input.items.length<1||input.items.length>4))return response(400,{state:'invalid'});
+  if(demo&&(!Number.isSafeInteger(input.revision)||input.revision<1))return response(400,{state:'invalid'});
   try{
    const runtime=await makeRuntime(env);
-   const result=await runtime[route[1]][route[2]](op==='config'?input.invite:input);
+   const payload=demo?{...input,ticketId:demoId,...(op==='demo-sync'?{record:demoRecord()}:{})}:op==='config'?input.invite:input;
+   const result=await runtime[route[1]][route[2]](payload);
    return response(200,{result});
   }catch{return response(503,{state:'unavailable'})}
  };

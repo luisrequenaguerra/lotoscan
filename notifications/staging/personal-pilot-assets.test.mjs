@@ -5,7 +5,7 @@ import {createStatusWorker} from './publisher-status-worker.mjs';
 const origin='https://lotoscan-notifications-staging.luis-requena-guerra.workers.dev',env={LOTOSCAN_ENV:'notifications-staging-v1',PERSONAL_PILOT_PAGE:'1',PERSONAL_KEY_SETUP_PAGE:'0',PERSONAL_PILOT_ENABLED:'0'};
 const worker=createStatusWorker();
 const get=(p,e=env)=>worker.fetch(new Request(origin+p),e);
-for(const p of ['/personal/','/personal?utm_source=chatgpt.com','/personal/app.js','/personal/consent.js','/personal/sw.js','/personal/style.css','/personal/icon.svg','/personal/manifest.webmanifest'])assert.equal((await get(p)).status,200,p);
+for(const p of ['/personal/','/personal?utm_source=chatgpt.com','/personal/app.js','/personal/demo-controller.js','/personal/demo-fixture.js','/personal/journal.js','/personal/sync.js','/personal/consent.js','/personal/sw.js','/personal/style.css','/personal/icon.svg','/personal/manifest.webmanifest'])assert.equal((await get(p)).status,200,p);
 assert.equal((await get('/personal/',{...env,PERSONAL_PILOT_PAGE:'0'})).status,404);
 assert.equal((await get('/personal/',{...env,PERSONAL_KEY_SETUP_PAGE:'1'})).status,404);
 assert.equal((await get('/personal/api/config')).status,404);

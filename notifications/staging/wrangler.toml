@@ -28,6 +28,8 @@ PUBLICATION_REGISTRATION_AUDIT = "0"
 # Single invitation-bound enrollment only. Receipt API and delivery stay off.
 PERSONAL_PILOT_ENABLED = "1"
 PERSONAL_TICKET_API_ENABLED = "0"
+# Only a fixed fictional test receipt; never accepts arbitrary ticket data.
+PERSONAL_DEMO_TICKET_ENABLED = "1"
 # Temporary browser-only key provisioning helper; remove after setup.
 PERSONAL_KEY_SETUP_PAGE = "0"
 # Isolated personal pilot page.
