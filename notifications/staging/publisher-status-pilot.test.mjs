@@ -149,6 +149,13 @@ r=await call(auditBody,false,generalMode);assert.equal(r.status,200);out=await r
 assert.deepEqual(out,{...generalStatus,verified:true,submitted:false,events:1,blocked:0,metrics:{artifactRequests:6,artifacts:3,verifiedBytes:Object.values(files).reduce((n,b)=>n+b.length,0)}});
 assert.equal(checks,8);assert.deepEqual(counts(),beforeAudit);
 assert.deepEqual(await (await call({v:1,op:'status'},false,generalMode)).json(),generalStatus);
+const personalConfig={v:1,op:'personal_config'};
+assert.equal((await call(personalConfig,true,generalMode)).status,401);
+const beforeConfig=db.prepare('SELECT total_changes() n').get().n;
+assert.deepEqual(await (await call(personalConfig,false,generalMode)).json(),{...generalStatus,configuration:{endpointKeyReady:false,distinctKeys:false,vapidReady:false,schemaReady:false,guardReady:true,personalEnabled:false,deliveryEnabled:false}});
+db.exec(readFileSync(new URL('migrations/0016_personal_pilot_invitation.sql',import.meta.url),'utf8'));
+assert.equal((await (await call(personalConfig,false,generalMode)).json()).configuration.schemaReady,true);
+assert.equal(db.prepare('SELECT total_changes() n').get().n,beforeConfig);
 const registrationAudit={v:1,op:'registration_audit',case:'bono'},auditMode={...generalMode,PUBLICATION_REGISTRATION_AUDIT:'1'};
 assert.equal((await call(registrationAudit,true,auditMode)).status,401);
 assert.equal((await call(registrationAudit,false,generalMode)).status,403);

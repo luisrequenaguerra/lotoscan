@@ -1,4 +1,5 @@
 // Signed general publication control in empty-ticket staging only.
+import {inspectPersonalConfiguration} from './personal-runtime.mjs';
 import {measureRegistrationSnapshot} from './registration-snapshot-audit.mjs';
 import {readRecoveryProbe} from './publication-recovery-probe.mjs';
 import {assertAttestation} from './publication-attestation.mjs';
@@ -20,7 +21,8 @@ async function generalPublication(body,env,{webcrypto,fetcher,nowSeconds,verify,
  const audit=body?.v===1&&body.op==='audit'&&Object.keys(body).sort().join(',')==='attestation,op,v';
  const probe=body?.v===1&&body.op==='recovery_probe'&&Object.keys(body).sort().join(',')==='op,v';
  const registrationAudit=body?.v===1&&body.op==='registration_audit'&&Object.keys(body).sort().join(',')==='case,op,v'&&['bono','lnac-pending','lnac-published'].includes(body.case)&&env.PUBLICATION_REGISTRATION_AUDIT==='1';
- if(!status&&!tick&&!submit&&!audit&&!probe&&!registrationAudit)return err(403,'general_publication_only');
+ const personalConfig=body?.v===1&&body.op==='personal_config'&&Object.keys(body).sort().join(',')==='op,v';
+ if(!status&&!tick&&!submit&&!audit&&!probe&&!registrationAudit&&!personalConfig)return err(403,'general_publication_only');
  const common={ok:true,pilot:'attested-general-staging',diagnosticVersion:8},db=env.NOTIFICATIONS_DB;
  if(!await readiness(db))return status?result(200,{...common,migrationReady:false}):err(503,'migration_required');
  const store=createAttestationStore(db);
@@ -34,6 +36,7 @@ async function generalPublication(body,env,{webcrypto,fetcher,nowSeconds,verify,
  const before=await planning();
  if(status)return result(200,{...common,migrationReady:true,...before});
  if(probe)return result(200,{...common,...before,recoveryProbe:await readRecoveryProbe(db),recoveryEnabled:env.PUBLICATION_RECOVERY_ENABLED==='1'&&env.PUBLICATION_RECOVERY_SOURCE==='binding'&&env.PUBLICATION_RECOVERY_PROBE==='0'});
+ if(personalConfig)return result(200,{...common,migrationReady:true,...before,configuration:await inspectPersonalConfiguration(env,webcrypto)});
  if(registrationAudit){
   if(before.active!==null)return err(409,'publication_pending');
   let measured;
