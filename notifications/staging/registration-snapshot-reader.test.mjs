@@ -138,7 +138,7 @@ assert.deepEqual(calls,[root,root]);
 assert.equal(db.prepare("SELECT count(*) n FROM pending_tickets").get().n,2);
 calls=[];race=true;assert.deepEqual(await many([{...items[2],revision:2},{...items[3],revision:3}]),Array(2).fill('invalidated_retry_publication'));
 assert.equal(db.prepare("SELECT count(*) n FROM pending_tickets").get().n,0);
-await install();
+await install();calls=[];
 db.exec('DELETE FROM notification_test_guard');
 assert.equal(await personal.sync({...req,revision:9}),'unauthorized');assert.equal(calls.length,0);
 db.close();console.log('Registration snapshot: attested checkpoint, scoped verified bytes, incomplete result exclusion, no API requests, national manifest, publication race and guard passed');
