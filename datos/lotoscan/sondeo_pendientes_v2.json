@@ -439,11 +439,12 @@
     {
       "evidence": [
         "fixed_calendar",
-        "observed_response"
+        "observed_response",
+        "historical_identity"
       ],
-      "status": "incomplete",
-      "last_attempt": "2026-12-15T21:50:29.242439+01:00",
-      "http_attempts": 1,
+      "status": "published_complete",
+      "last_attempt": "2026-12-15T22:25:29.366146+01:00",
+      "http_attempts": 2,
       "observed_id": "1331701349",
       "game": "BONO",
       "date": "2026-12-15"
@@ -768,11 +769,12 @@
     {
       "evidence": [
         "fixed_calendar",
-        "observed_response"
+        "observed_response",
+        "historical_identity"
       ],
-      "status": "incomplete",
-      "last_attempt": "2026-12-15T21:50:37.242723+01:00",
-      "http_attempts": 1,
+      "status": "published_complete",
+      "last_attempt": "2026-12-15T22:25:37.366281+01:00",
+      "http_attempts": 2,
       "observed_id": "1331702100",
       "game": "EMIL",
       "date": "2026-12-15"
@@ -1144,8 +1146,8 @@
         "daily_fallback"
       ],
       "status": "incomplete",
-      "last_attempt": "2026-12-15T20:00:39.275287+01:00",
-      "http_attempts": 1,
+      "last_attempt": "2026-12-15T22:35:27.922444+01:00",
+      "http_attempts": 2,
       "game": "LAQU",
       "date": "2026-12-15"
     },
@@ -1363,8 +1365,8 @@
         "daily_fallback"
       ],
       "status": "incomplete",
-      "last_attempt": "2026-12-15T20:00:47.275633+01:00",
-      "http_attempts": 1,
+      "last_attempt": "2026-12-15T22:35:35.922848+01:00",
+      "http_attempts": 2,
       "game": "LOTU",
       "date": "2026-12-15"
     },
@@ -1555,8 +1557,8 @@
         "daily_fallback"
       ],
       "status": "incomplete",
-      "last_attempt": "2026-12-15T20:00:55.275678+01:00",
-      "http_attempts": 1,
+      "last_attempt": "2026-12-15T22:35:43.922956+01:00",
+      "http_attempts": 2,
       "game": "QGOL",
       "date": "2026-12-15"
     },
@@ -1774,8 +1776,8 @@
         "daily_fallback"
       ],
       "status": "incomplete",
-      "last_attempt": "2026-12-15T20:01:03.275823+01:00",
-      "http_attempts": 1,
+      "last_attempt": "2026-12-15T22:35:51.923059+01:00",
+      "http_attempts": 2,
       "game": "QUPL",
       "date": "2026-12-15"
     }
