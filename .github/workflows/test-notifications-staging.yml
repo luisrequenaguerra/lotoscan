@@ -827,7 +827,8 @@ jobs:
     if: >-
       github.ref == 'refs/heads/feature/notificaciones-personales' &&
       github.event_name == 'push' &&
-      github.event.head_commit.message == 'feat(notifications): connect isolated demo delivery to existing recovery'
+      (github.event.head_commit.message == 'feat(notifications): connect isolated demo delivery to existing recovery' ||
+      github.event.head_commit.message == 'fix(notifications): propagate demo-only delivery fence')
     needs: offline
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -13,7 +13,7 @@ function createDeliveryPump({db,send,nowSeconds,randomToken,publicationFence=fal
  }
  return Object.freeze({tick});
 }
-function createPersonalDeliveryPump({db,openSubscription,pushDeps,nowSeconds,randomToken,publicationFence=false}){
+function createPersonalDeliveryPump({db,openSubscription,pushDeps,nowSeconds,randomToken,publicationFence=false,demoOnly=false}){
  return createDeliveryPump({db,send:createPersonalSender({openSubscription,pushDeps}),nowSeconds,randomToken,publicationFence,demoOnly});
 }
 export {createDeliveryPump,createPersonalDeliveryPump};
