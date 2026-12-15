@@ -38,3 +38,7 @@ En el Worker separado, configurar las inclusiones que imprime el script, sustitu
 ## Control negativo de compilación (15/12)
 
 Se limitan también los dos workflows de validación de la rama a sus archivos de entrada y sus propias pruebas, evitando volver a generar artefactos o instalar navegadores por una mera edición documental. Este commit cambia únicamente los dos YAML de CI y este documento, todos fuera de las 11 rutas vigiladas en Cloudflare. Debe ejecutar la CI correspondiente al cambio de configuración, pero no crear una compilación del Worker. Confirmar en el panel antes de dar por validado el filtro real. No cambia ningún archivo del paquete ni la versión de producción.
+
+## Control positivo (15/12)
+
+El panel mostró 571b9eb5 como última versión activa (compilación «Validar rutas selectivas», 45 s) después del control negativo: no se observó nueva compilación de Cloudflare por el cambio exclusivo de CI/documentación. Los dos workflows CI correspondientes terminaron correctamente. Este nuevo commit cambia el empaquetador vigilado para validar la cobertura de rutas antes de generar el paquete; si falta una entrada, no se genera salida. No altera los bytes públicos ni los datos de sorteos. Debe provocar una nueva compilación real del Worker de prueba. Verificarla en el panel. No cambia main ni los Workers operativos. La validación comprueba la política del repositorio, no lee automáticamente la configuración del panel.

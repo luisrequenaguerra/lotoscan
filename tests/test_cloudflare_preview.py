@@ -56,6 +56,12 @@ class PreviewTests(unittest.TestCase):
                 prepare(ROOT,self.dest)
         self.assertFalse(self.dest.exists())
 
+    def test_missing_watch_coverage_blocks_staging(self):
+        with patch("prepare_cloudflare_preview.validate_watch_paths", side_effect=ValueError("Unwatched public inputs")):
+            with self.assertRaisesRegex(ValueError, "Unwatched public inputs"):
+                prepare(ROOT,self.dest)
+        self.assertFalse(self.dest.exists())
+
     def test_existing_directory_unchanged(self):
         self.dest.mkdir()
         marker=self.dest/"marker"

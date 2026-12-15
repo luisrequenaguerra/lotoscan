@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import tempfile
 from build_public import ROOT, build
+from cloudflare_watch_paths import validate as validate_watch_paths
 
 CONFIG = {
     "name": "lotoscan-web-preview",
@@ -33,6 +34,8 @@ def prepare(root, destination):
     destination = destination.absolute()
     if destination.exists() or destination.is_symlink() or not destination.parent.is_dir():
         raise ValueError("Use a new preview directory under an existing parent")
+    # Fail before staging if a required public input is not watched by our policy.
+    validate_watch_paths(root)
     with tempfile.TemporaryDirectory(prefix=".cf-preview-", dir=destination.parent) as temp:
         stage = Path(temp) / "preview"
         stage.mkdir()
