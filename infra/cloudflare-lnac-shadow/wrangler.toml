@@ -13,6 +13,11 @@ crons = ["*/5 * * * *"]
 enabled = true
 head_sampling_rate = 1.0
 
+[observability.logs]
+enabled = true
+invocation_logs = true
+persist = true
+
 # Credential configured in Cloudflare; never store the secret value in Git.
 
 [secrets]

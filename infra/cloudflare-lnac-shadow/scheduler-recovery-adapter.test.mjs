@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {recoverNotifications,scheduleNotificationRecovery} from './scheduler-recovery-adapter.mjs';
+import {recoverNotifications,scheduleNotificationRecovery,canonicalSlot} from './scheduler-recovery-adapter.mjs';
 const slot=1800000000000, nowMs=()=>slot+500, event={cron:'*/5 * * * *',scheduledTime:slot};
 test('existing cron preserved, named service, disabled opt-in, independent entrypoint',()=>{
  const config=readFileSync(new URL('wrangler.toml',import.meta.url),'utf8'), worker=readFileSync(new URL('dashboard-worker.mjs',import.meta.url),'utf8');
@@ -17,8 +17,8 @@ test('disabled default, only even ten-minute slot, no shared credentials',async(
  let calls=0;
  const env={NOTIFICATIONS_RECOVERY_ENABLED:'1',NOTIFICATIONS_RECOVERY:{recoverPending:async(...args)=>{assert.deepEqual(args,[slot]);calls++;return {state:'idle'}}}};
  assert.deepEqual(await recoverNotifications(event,{}, {nowMs}),{state:'disabled'});
- assert.deepEqual(await recoverNotifications({...event,scheduledTime:slot-300000},env,{nowMs}),{state:'skip'});
- assert.deepEqual(await recoverNotifications({...event,scheduledTime:slot-600000},env,{nowMs}),{state:'skip'});
+ assert.deepEqual(await recoverNotifications({...event,scheduledTime:slot-300000},env,{nowMs}),{state:'invalid_schedule'});
+ assert.deepEqual(await recoverNotifications({...event,scheduledTime:slot-600000},env,{nowMs}),{state:'invalid_schedule'});
  assert.deepEqual(await recoverNotifications(event,env,{nowMs}),{state:'idle'});assert.equal(calls,1);
 });
 test('waitUntil isolates pending recovery from result planning and sanitizes response',async()=>{
@@ -53,4 +53,24 @@ test('temporary probe reaches real service capability only in bounded UTC window
  assert.equal(scheduleNotificationRecovery(e,env,{waitUntil:p=>pending.push(p)},{nowMs:()=>start+500,report:r=>logs.push(r)}),true);
  await Promise.all(pending);assert.deepEqual(logs,[{state:'probe_ok'}]);assert.equal(calls,2);
  assert.equal(scheduleNotificationRecovery({...e,scheduledTime:end},env,{waitUntil(){throw Error('expired')}},{nowMs:()=>end}),false);
+});
+
+test('real Cloudflare timestamp 09:50:14 CET normalizes to 09:50 slot in either representation',async()=>{
+ const actual=1797324614,canonical=1797324600000,clock=()=>1797324615353;
+ const seen=[],env={NOTIFICATIONS_RECOVERY_ENABLED:'0',NOTIFICATIONS_RECOVERY_PROBE:'1',NOTIFICATIONS_RECOVERY:{recoverPending:async t=>{seen.push(t);return {state:'probe_ok'}}}};
+ for(const scheduledTime of [actual,actual*1000,actual*1000+321,canonical]){
+  const e={cron:'*/5 * * * *',scheduledTime};
+  assert.equal(canonicalSlot(e,clock()),canonical);
+  assert.deepEqual(await recoverNotifications(e,env,{nowMs:clock}),{state:'probe_ok'});
+ }
+ assert.deepEqual(seen,Array(4).fill(canonical));
+ const odd=canonical+300000+15000;
+ assert.deepEqual(await recoverNotifications({cron:event.cron,scheduledTime:odd},env,{nowMs:()=>odd+1000}),{state:'skip'});
+ for(const raw of [canonical+60000,canonical+299999,canonical-600000,0,-1,'1797324614',null,undefined,NaN]){
+  assert.equal(canonicalSlot({cron:event.cron,scheduledTime:raw},clock()),null);
+ }
+ const malformed={cron:event.cron,scheduledTime:0},tasks=[],reports=[];
+ assert.equal(scheduleNotificationRecovery(malformed,env,{waitUntil:p=>tasks.push(p)},{nowMs:clock,report:r=>reports.push(r)}),true);
+ await Promise.all(tasks);assert.deepEqual(reports,[{state:'invalid_schedule'}]);
+ assert.deepEqual(seen,Array(4).fill(canonical));
 });
