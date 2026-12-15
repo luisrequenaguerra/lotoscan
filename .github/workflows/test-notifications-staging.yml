@@ -802,3 +802,23 @@ jobs:
         env:
           PUBLICATION_INTAKE_KEY: ${{ secrets.PUBLICATION_INTAKE_KEY }}
         run: node notifications/staging/personal-enrollment-status-cli.mjs
+
+  personal-pilot-test-push:
+    if: >-
+      github.ref == 'refs/heads/feature/notificaciones-personales' &&
+      github.event_name == 'push' &&
+      github.event.head_commit.message == 'test(notifications): send one authorized personal transport probe'
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Send one consented transport-only test
+        env:
+          PUBLICATION_INTAKE_KEY: ${{ secrets.PUBLICATION_INTAKE_KEY }}
+        run: node notifications/staging/personal-pilot-test-push-cli.mjs

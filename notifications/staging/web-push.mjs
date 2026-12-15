@@ -89,4 +89,8 @@ async function sendPersonalPush(deps,subscription,count){
  // A timeout or server error can be ambiguous after receipt by the provider.
  return result.outcome==='transient'&&result.status!==429?{...result,outcome:'unknown'}:result;
 }
-export {sendPersonalPush,encryptRecord,encryptPush,createVapid,classifyPush,sendTestPush};
+async function sendPersonalTestPush(deps,subscription){
+ if(typeof deps.beforeSend!=='function')throw Error('missing test authorization');
+ return sendPayload(deps,subscription,{type:'lotoscan-personal-test',title:'LotoScan · Prueba',body:'Notificación personal de prueba.'});
+}
+export {sendPersonalTestPush,sendPersonalPush,encryptRecord,encryptPush,createVapid,classifyPush,sendTestPush};

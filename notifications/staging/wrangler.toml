@@ -33,6 +33,8 @@ PERSONAL_KEY_SETUP_PAGE = "0"
 # Isolated personal pilot page.
 PERSONAL_PILOT_PAGE = "1"
 PERSONAL_DELIVERY_ENABLED = "0"
+# One explicitly authorized transport test, guarded by durable one-shot receipt.
+PERSONAL_TEST_PUSH_ENABLED = "1"
 PERSONAL_VAPID_SUBJECT = "https://luisrequenaguerra.github.io/lotoscan/"
 [[d1_databases]]
 binding = "NOTIFICATIONS_DB"
