@@ -83,6 +83,20 @@ assert.deepEqual(got.trustedSnapshot,{games:{LAQU:{[next]:docs[root].games.LAQU[
 assert.deepEqual(calls,[root,root]);
 docs[root].games.LAQU[day]={...structuredClone(original),draw:{...original.draw,game_id:'LAQU',jornada:'15',temporada:'2026-2027'}};
 await install();await assert.rejects(reader.load(sport),/sports ambiguity/);
+// One bounded batch shares verified archive bytes, never cross-request cache.
+calls=[];const beforeBatchReads=reads;
+let batch=await reader.loadMany(Array(8).fill(bono));
+assert.equal(batch.length,8);assert.ok(batch.every(x=>x.state==='ready'));
+assert.deepEqual(calls,[root,root]);assert.equal(reads-beforeBatchReads,2);
+assert.notEqual(batch[0].trustedSnapshot.games.BONO[day],batch[1].trustedSnapshot.games.BONO[day]);
+calls=[];batch=await reader.loadMany([bono,ln,ln,{kind:'receipt'},record('loteria_nacional',next,'12345',null)]);
+assert.deepEqual(batch.map(x=>x.state),['ready','ready','ready','unsupported','ready']);
+assert.deepEqual(calls,[root,root,manifest,manifest,national,national]);
+calls=[];await reader.loadMany([bono,bono]);assert.deepEqual(calls,[root,root]);
+calls=[];await assert.rejects(reader.loadMany(Array(9).fill(bono)),/batch limit/);assert.equal(calls.length,0);
+race=true;batch=await reader.loadMany([bono,bono,{kind:'receipt'}]);
+assert.deepEqual(batch.map(x=>x.state),['retry_publication','retry_publication','unsupported']);
+await install();
 // End-to-end internal bridge: owner auth before network, verified scope,
 // actual wallet/prize engine, encrypted atomic registry and tombstones.
 const auth=authModule.createInstallationAuth(webcrypto),a=await auth.issue(),b=await auth.issue();

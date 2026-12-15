@@ -22,25 +22,35 @@ function createRegistrationSnapshotReader({db,webcrypto=crypto,fetcher,nowSecond
  // The caller MUST authenticate the installation before using this reader.
  // No caller-supplied snapshot, release, URLs, paths or unchecked dates.
  const project=projection.createProjection(prize.createPrizeEngine()).project;
- async function load(record){
-  const projected=project(record);
-  if(!projected)return {state:'unsupported'};
-  const r=projected.receipt,code=codes[r.game],dates=new Set(projected.drawDates);
-  if(!code||dates.size===0)return {state:'unsupported'};
+ async function loadMany(records){
+  // One bounded invocation, never an isolate/global cache. A caller must
+  // authenticate every record before using this internal method.
+  if(!Array.isArray(records)||records.length<1||records.length>8)throw Error('registration batch limit');
+  const projectedRecords=records.map(record=>project(record));
+  const outcomes=state=>projectedRecords.map(p=>({state:p?state:'unsupported'}));
+  if(!projectedRecords.some(Boolean))return outcomes('unsupported');
   const row=await db.prepare(checkpointSql).first();
-  if(!row)return {state:'retry_publication'};
+  if(!row)return outcomes('retry_publication');
   if(!sha(row.release))throw Error('registration checkpoint invalid');
   const release=row.release,att=assertAttestation({v:2,op:'submit',plan:{from:row.base_release,to:release,events:JSON.parse(row.events_json),blocked:JSON.parse(row.blocked_json),conflicts:[]},proof:JSON.parse(row.proof_json)},nowSeconds());
   const reader=createPagesPublicationReader({release,fetcher,verifyDeployment:async v=>v===att.proof.release});
+  const artifacts=new Map();
   async function checked(path,digest=null){
+   const key=path+':'+(digest??'');
+   if(artifacts.has(key))return artifacts.get(key);
    const bytes=await reader.readPublishedArtifact(release,path,publicationArtifactLimit(path));
    if(digest!==null&&hex(new Uint8Array(await webcrypto.subtle.digest('SHA-256',bytes)))!==digest)throw Error('registration artifact digest mismatch');
    onArtifact(path,bytes.length);
    const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
    if(!object(data))throw Error('registration artifact invalid');
+   artifacts.set(key,data);
    return data;
   }
-  const snapshot={games:{},national:{}};
+  async function scoped(projected){
+   if(!projected)return {state:'unsupported'};
+   const r=projected.receipt,code=codes[r.game],dates=new Set(projected.drawDates);
+   if(!code||dates.size===0)return {state:'unsupported'};
+   const snapshot={games:{},national:{}};
   if(code==='LNAC'){
    // National receipts cover one draw. Manifest is attested; the detail
    // must match immutable bytes and current public bytes at that release.
@@ -76,11 +86,17 @@ function createRegistrationSnapshotReader({db,webcrypto=crypto,fetcher,nowSecond
    }
    snapshot.games[code]=selected;
   }
+   return {state:'ready',snapshotRelease:release,trustedSnapshot:structuredClone(snapshot),projected};
+  }
+  // Sequential reads cap concurrency and reuse the verified JSON per batch.
+  const result=[];
+  for(const p of projectedRecords)result.push(await scoped(p));
   // The actual registry also fences every write with this exact release.
   const after=await db.prepare(checkpointSql).first();
-  if(!after||after.release!==release||after.proof_json!==row.proof_json)return {state:'retry_publication'};
-  return {state:'ready',snapshotRelease:release,trustedSnapshot:snapshot,projected};
+  if(!after||after.release!==release||after.proof_json!==row.proof_json)return outcomes('retry_publication');
+  return result;
  }
- return Object.freeze({load});
+ async function load(record){return (await loadMany([record]))[0]}
+ return Object.freeze({load,loadMany});
 }
 export {createRegistrationSnapshotReader};
