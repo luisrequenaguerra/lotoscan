@@ -22,7 +22,7 @@ class PreviewTests(unittest.TestCase):
         report=prepare(ROOT,self.dest)
         names=inventory(ROOT)
         public=self.dest/"public"
-        self.assertEqual(sorted(p.relative_to(public).as_posix() for p in public.rglob("*") if p.is_file()),sorted(names+["_headers"]))
+        self.assertEqual(sorted(p.relative_to(public).as_posix() for p in public.rglob("*") if p.is_file()),sorted(names+["_headers","_redirects"]))
         self.assertEqual(report["count"],len(names))
         for row in report["files"]:
             content=(public/row["path"]).read_bytes()
@@ -33,6 +33,8 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual(config["name"],"lotoscan-web-preview")
         self.assertEqual(config["assets"]["directory"],"./public")
         self.assertEqual(config["assets"]["not_found_handling"],"none")
+        self.assertEqual(config["assets"]["html_handling"],"none")
+        self.assertEqual((public/"_redirects").read_text(),"/ /index.html 200\n")
         self.assertNotIn("main",config)
         self.assertFalse(report["deployed"])
         self.assertFalse((public/"inventory.json").exists())

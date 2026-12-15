@@ -26,11 +26,15 @@ const server=http.createServer((req,res)=>{
  const old='http://127.0.0.1:'+server.address().port+'/lotoscan/';
  try{
   for(const record of inventory.files){
-   const response=await fetch(new URL(record.path,target));
+   const response=await fetch(new URL(record.path,target),{redirect:"manual"});
    assert.equal(response.status,200,record.path);
    assert.equal(sha(Buffer.from(await response.arrayBuffer())),record.sha256,record.path);
   }
-  for(const forbidden of ['_headers','inventory.json','wrangler.json','scripts/produccion_sondeo_v2.py','datos/lotoscan/control_http/estado.json','notifications/staging/publisher-general-cli.mjs','missing-route']){
+  const home=await fetch(target,{redirect:'manual'});
+  assert.equal(home.status,200,'Root must be served directly');
+  assert.equal(home.redirected,false);
+  assert.equal(sha(Buffer.from(await home.arrayBuffer())),inventory.files.find(r=>r.path==='index.html').sha256);
+  for(const forbidden of ['_redirects','_headers','inventory.json','wrangler.json','scripts/produccion_sondeo_v2.py','datos/lotoscan/control_http/estado.json','notifications/staging/publisher-general-cli.mjs','missing-route']){
    assert.equal((await fetch(new URL(forbidden,target))).status,404,forbidden);
   }
   const response=await fetch(target+'resultados/selae-interfaz.json');
@@ -94,9 +98,10 @@ const server=http.createServer((req,res)=>{
   assert.deepEqual(JSON.parse(await page.evaluate(k=>localStorage.getItem(k),key)),backup.wallet);
   const cached=await page.evaluate(async()=>{
    const cache=await caches.open((await caches.keys()).find(k=>k.startsWith('lotoscan-public-shell-')));
-   return !!(await cache.match(new URL('index.html',location.href).href));
+   const response=await cache.match(new URL('index.html',location.href).href);
+   return response?{status:response.status,redirected:response.redirected}:null;
   });
-  assert.equal(cached,true);
+  assert.deepEqual(cached,{status:200,redirected:false},'Cached navigation must never contain a redirect');
   assert.deepEqual(errors,[]);
   console.log('OK '+process.env.BROWSER+': root-scope PWA, cross-origin JSON, synthetic wallet export/import, duplicate protection, original unchanged and cached shell');
  }finally{

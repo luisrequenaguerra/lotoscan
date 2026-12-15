@@ -12,7 +12,7 @@ CONFIG = {
     "workers_dev": True,
     "assets": {
         "directory": "./public",
-        "html_handling": "auto-trailing-slash",
+        "html_handling": "none",
         "not_found_handling": "none"
     }
 }
@@ -24,6 +24,8 @@ HEADERS = """/*
   Cache-Control: public, max-age=0, must-revalidate
   Access-Control-Allow-Origin: *
 """
+# Explicit internal rewrite, not a redirect: the service worker caches index.html.
+REDIRECTS = "/ /index.html 200\n"
 MAX_BYTES = 25 * 1024 * 1024
 MAX_FILES = 20000
 
@@ -39,6 +41,7 @@ def prepare(root, destination):
         if len(records) > MAX_FILES or any(x["bytes"] > MAX_BYTES for x in records):
             raise ValueError("Static asset size/count limit exceeded")
         (public / "_headers").write_text(HEADERS, encoding="utf-8")
+        (public / "_redirects").write_text(REDIRECTS, encoding="utf-8")
         (stage / "wrangler.json").write_text(json.dumps(CONFIG, indent=2) + "\n", encoding="utf-8")
         report = {"files": records, "count": len(records),
                   "bytes": sum(x["bytes"] for x in records),

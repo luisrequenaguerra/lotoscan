@@ -20,3 +20,7 @@ Antes de publicar:
 - Mantener la web anterior, las credenciales y los respaldos productivos durante toda la prueba.
 
 Referencias: https://developers.cloudflare.com/workers/static-assets/ y https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/
+
+## Compatibilidad con el service worker
+
+Desactivar la normalización automática de HTML (`html_handling: none`) y reescribir exclusivamente `/` hacia `/index.html` con estado 200 mediante `_redirects`. Las dos rutas deben devolver el mismo HTML directamente, sin 307; las rutas desconocidas conservan 404. La prueba anterior reprodujo una respuesta redirigida en la caché que bloqueó la recarga tanto en Chromium como en WebKit. No se altera el service worker de producción ni el contenido de los archivos públicos.
