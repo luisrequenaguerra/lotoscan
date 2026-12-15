@@ -24,3 +24,7 @@ Referencias: https://developers.cloudflare.com/workers/static-assets/ y https://
 ## Compatibilidad con el service worker
 
 Desactivar la normalización automática de HTML (`html_handling: none`) y reescribir exclusivamente `/` hacia `/index.html` con estado 200 mediante `_redirects`. Las dos rutas deben devolver el mismo HTML directamente, sin 307; las rutas desconocidas conservan 404. La prueba anterior reprodujo una respuesta redirigida en la caché que bloqueó la recarga tanto en Chromium como en WebKit. No se altera el service worker de producción ni el contenido de los archivos públicos.
+
+## Primer despliegue de prueba
+
+La ejecución 49631558326 certificó la migración local en Chromium y WebKit, incluyendo recarga sin redirecciones, importación idempotente y conservación de la cartera original. La ejecución 49631558308 validó el paquete. El Worker independiente lotoscan-web-preview se ha configurado desde el panel con rama de producción optimizacion/cloudflare-web-preview y compilaciones de otras ramas desactivadas. Este cambio documental activa la primera compilación de esa rama sin modificar el paquete validado. Verificar el resultado y la URL real en el panel antes de considerar superado el despliegue. No cambiar main, DNS ni los Workers operativos.
