@@ -15,10 +15,18 @@ function createPersonalEnrollment({db,auth,cipher,validateSubscription,publicKey
  const same=(a,b)=>{if(!validToken(a)||!validToken(b))return false;let d=0;for(let i=0;i<64;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0};
  async function setup(){
   if(!enabled)return {state:'disabled'};
-  const now=clock(),invite=hex(webcrypto.getRandomValues(new Uint8Array(16))),hash=await digest(invite);
+  const invite=hex(webcrypto.getRandomValues(new Uint8Array(16))),r=await setupHash(await digest(invite));
+  return r.state==='invited'?{...r,invite}:r;
+ }
+ // Admin can authorize a phone-generated random invitation by digest only.
+ // No bearer invitation ever needs to enter public CI logs.
+ async function setupHash(hash){
+  if(!enabled)return {state:'disabled'};
+  if(!validToken(hash))return {state:'invalid'};
+  const now=clock();
   const out=await q("INSERT INTO personal_pilot_invitation(slot,invite_hash,expires_at,consumed_id) SELECT 1,?,?,NULL WHERE "+guard+" AND NOT EXISTS(SELECT 1 FROM installations) ON CONFLICT(slot) DO UPDATE SET invite_hash=excluded.invite_hash,expires_at=excluded.expires_at,consumed_id=NULL WHERE personal_pilot_invitation.expires_at<=? OR personal_pilot_invitation.consumed_id IS NOT NULL RETURNING slot",hash,now+1800,now).all();
   if(out.success!==true||!Array.isArray(out.results)||out.results.length>1)throw Error('invitation transaction');
-  return out.results.length?{state:'invited',invite,expiresAt:now+1800}:{state:'unavailable'};
+  return out.results.length?{state:'invited',expiresAt:now+1800}:{state:'unavailable'};
  }
  async function invitation(code){
   if(!enabled||!validInvite(code))return null;
@@ -56,6 +64,6 @@ function createPersonalEnrollment({db,auth,cipher,validateSubscription,publicKey
   if(!out.every(r=>r.results.length===1))throw Error('enrollment invariant');
   return {state:'enrolled',installationId:id,expiresAt};
  }
- return Object.freeze({setup,config,enroll});
+ return Object.freeze({setup,setupHash,config,enroll});
 }
 export {createPersonalEnrollment};
