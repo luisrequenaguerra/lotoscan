@@ -641,7 +641,7 @@ jobs:
   attested-general-publisher:
     if: >-
       github.ref == 'refs/heads/feature/notificaciones-personales' &&
-      ((github.event_name == 'push' && (github.event.head_commit.message == 'feat(notifications): connect general publisher to durable checkpoint' || github.event.head_commit.message == 'feat(notifications): recover ambiguous publisher responses' || github.event.head_commit.message == 'feat(notifications): prepare automatic publication and durable recovery' || github.event.head_commit.message == 'perf(notifications): audit publication resource budget' || github.event.head_commit.message == 'fix(notifications): quote resource audit workflow expression' || github.event.head_commit.message == 'test(notifications): measure remote publication verifier')) ||
+      ((github.event_name == 'push' && (github.event.head_commit.message == 'feat(notifications): connect general publisher to durable checkpoint' || github.event.head_commit.message == 'feat(notifications): recover ambiguous publisher responses' || github.event.head_commit.message == 'feat(notifications): prepare automatic publication and durable recovery' || github.event.head_commit.message == 'perf(notifications): audit publication resource budget' || github.event.head_commit.message == 'fix(notifications): quote resource audit workflow expression' || github.event.head_commit.message == 'test(notifications): measure remote publication verifier' || github.event.head_commit.message == 'fix(notifications): recover missed automatic publication for registered demo')) ||
       (github.event_name == 'workflow_dispatch' && inputs.general_publication == true))
     needs: offline
     runs-on: ubuntu-latest
