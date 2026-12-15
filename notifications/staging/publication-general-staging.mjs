@@ -31,7 +31,7 @@ async function generalPublication(body,env,{webcrypto,fetcher,nowSeconds,verify,
  }
  const before=await planning();
  if(status)return result(200,{...common,migrationReady:true,...before});
- if(probe)return result(200,{...common,...before,recoveryProbe:await readRecoveryProbe(db)});
+ if(probe)return result(200,{...common,...before,recoveryProbe:await readRecoveryProbe(db),recoveryEnabled:env.PUBLICATION_RECOVERY_ENABLED==='1'&&env.PUBLICATION_RECOVERY_SOURCE==='binding'&&env.PUBLICATION_RECOVERY_PROBE==='0'});
  if(tick){
   const progress=before.active===null?{pages:0,failed:0,stale:0,finished:0}:await (await makePublicationRuntime(env,webcrypto,fetcher,nowSeconds)).tick(1);
   return result(200,{...common,migrationReady:true,...await planning(),result:progress});

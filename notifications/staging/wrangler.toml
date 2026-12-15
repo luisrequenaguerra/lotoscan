@@ -5,15 +5,24 @@ main = "publisher-entrypoints.mjs"
 compatibility_date = "2026-12-13"
 workers_dev = true
 preview_urls = false
+[observability]
+enabled = true
+head_sampling_rate = 1.0
+
+[observability.logs]
+enabled = true
+invocation_logs = true
+persist = true
+
 [vars]
 LOTOSCAN_ENV = "notifications-staging-v1"
 PUBLICATION_PILOT_MODE = "attested-general-staging"
 PUBLICATION_INTAKE_ENABLED = "1"
-# Recovery handler prepared; no cron or quota allocation until coordinated activation.
-PUBLICATION_RECOVERY_ENABLED = "0"
+# Staging recovery authorized after the verified real RPC receipt at 10:00:14 CET.
+PUBLICATION_RECOVERY_ENABLED = "1"
 PUBLICATION_RECOVERY_SOURCE = "binding"
-# One bounded non-personal receipt; actual recovery remains off.
-PUBLICATION_RECOVERY_PROBE = "1"
+# Probe complete; historical receipt retained for audit.
+PUBLICATION_RECOVERY_PROBE = "0"
 [[d1_databases]]
 binding = "NOTIFICATIONS_DB"
 database_id = "3f1c9228-54b0-43d0-b73a-82744cb19a7b"

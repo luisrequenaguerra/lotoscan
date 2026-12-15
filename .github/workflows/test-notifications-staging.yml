@@ -686,7 +686,7 @@ jobs:
     if: >-
       github.ref == 'refs/heads/feature/notificaciones-personales' &&
       github.event_name == 'push' &&
-      (github.event.head_commit.message == 'test(notifications): verify scheduler binding receipt' || github.event.head_commit.message == 'test(notifications): verify recovery probe readiness' || github.event.head_commit.message == 'fix(notifications): quote probe readiness expression')
+      (github.event.head_commit.message == 'test(notifications): verify scheduler binding receipt' || github.event.head_commit.message == 'test(notifications): verify recovery probe readiness' || github.event.head_commit.message == 'fix(notifications): quote probe readiness expression' || github.event.head_commit.message == 'test(notifications): confirm enabled staging recovery')
     needs: offline
     runs-on: ubuntu-latest
     timeout-minutes: 3
@@ -702,4 +702,6 @@ jobs:
           PUBLICATION_INTAKE_KEY: ${{ secrets.PUBLICATION_INTAKE_KEY }}
           REQUIRE_RECEIPT: >-
             ${{ github.event.head_commit.message == 'test(notifications): verify scheduler binding receipt' && '1' || '0' }}
+          REQUIRE_RECOVERY_ENABLED: >-
+            ${{ github.event.head_commit.message == 'test(notifications): confirm enabled staging recovery' && '1' || '0' }}
         run: node notifications/staging/publication-recovery-probe-cli.mjs
