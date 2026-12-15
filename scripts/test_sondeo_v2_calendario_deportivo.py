@@ -13,9 +13,24 @@ from calendario_deportivo_v2 import suppress_fallback,protected_fetch,maintenanc
 from mantener_calendario_variable import PDF
 from produccion_sondeo_v2 import make_plan,STATE
 from calendario_deportivo import confirm
+from ventana_calendario_deportivo import maintenance_window
 
 ROOT=Path(__file__).resolve().parents[1]
 class SportsCalendar(unittest.TestCase):
+    def test_maintenance_window_and_actual_delays(self):
+        for day in ((2026,12,15),(2026,7,15)):
+            for hour,minute,allowed in ((7,59,False),(8,0,True),(9,7,True),(11,0,True),(13,31,True),(17,59,True),(18,0,False),(3,35,False)):
+                now=dt.datetime(*day,hour,minute,tzinfo=TZ)
+                self.assertEqual(maintenance_window(now),allowed)
+                self.assertEqual(maintenance_window(now.astimezone(dt.timezone.utc)),allowed)
+        with self.assertRaises(ValueError):
+            maintenance_window(dt.datetime(2026,12,15,12))
+        workflow=(ROOT/".github/workflows/calendario-deportivo-v2.yml").read_text()
+        self.assertIn("scripts/ventana_calendario_deportivo.py",workflow)
+        self.assertEqual(workflow.count("if: steps.ventana.outputs.eligible == 'true'"),3)
+        self.assertLess(workflow.index("id: ventana"),workflow.index("Prepare OCR dependencies"))
+        self.assertIn("cron: '27 9-12 * * *'",workflow)
+        self.assertIn("cron: '57 10 * * *'",workflow)
     def test_confirmed_late_only(self):
         rows=seed()["jornadas"]
         now=dt.datetime(2026,12,4,0,45,tzinfo=TZ)
