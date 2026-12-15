@@ -9,6 +9,8 @@ preview_urls = false
 LOTOSCAN_ENV = "notifications-staging-v1"
 PUBLICATION_PILOT_MODE = "attested-general-staging"
 PUBLICATION_INTAKE_ENABLED = "1"
+# Recovery handler prepared; no cron or quota allocation until coordinated activation.
+PUBLICATION_RECOVERY_ENABLED = "0"
 [[d1_databases]]
 binding = "NOTIFICATIONS_DB"
 database_id = "3f1c9228-54b0-43d0-b73a-82744cb19a7b"

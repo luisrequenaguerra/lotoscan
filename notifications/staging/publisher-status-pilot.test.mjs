@@ -40,7 +40,7 @@ for(const path of ['/','/internal/generate-pilot-key/intake','/internal/initiali
  assert.equal((await publicWorker.fetch(new Request(base+path),env)).status,404);
 }
 assert.equal((await publicWorker.fetch(new Request(base+'/internal/publication-v1'),{...env,PUBLICATION_PILOT_MODE:'wrong'})).status,404);
-assert.equal(handled,0);assert.equal((await publicWorker.fetch(new Request(base+'/internal/publication-v1'),env)).status,200);assert.equal(handled,1);assert.equal(publicWorker.scheduled,undefined);
+assert.equal(handled,0);assert.equal((await publicWorker.fetch(new Request(base+'/internal/publication-v1'),env)).status,200);assert.equal(handled,1);assert.equal(typeof publicWorker.scheduled,'function');assert.deepEqual(await publicWorker.scheduled({cron:'*/10 * * * *'},env),{state:'disabled'});
 const {target,validPilotPlan,pilotAncestry,createPilotReader}=await import('./publication-queue-pilot.mjs');
 const day='2026-12-14',ids={BONO:'1331601348',EDMS:'1331614100'},games=Object.fromEntries(Object.entries(ids).map(([code,id])=>[code,{[day]:{draw:{date:day,game_id:code,id_sorteo:id},source:{provider:'SELAE'},issues:[],result:{},prizes:[{}]}}]));
 const bytes=new TextEncoder().encode(JSON.stringify({provider:'SELAE',schema_version:'1',games})),digest=Array.from(new Uint8Array(await webcrypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');

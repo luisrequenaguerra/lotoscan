@@ -1,0 +1,45 @@
+# Future staging activation only. GitHub requires this workflow on the default branch.
+# Do not merge/enable until changed-release validation and scheduler coordination.
+name: Notificaciones - publicacion automatica staging
+on:
+  workflow_run:
+    workflows: ['pages build and deployment']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: notifications-staging-publication-auto
+  cancel-in-progress: false
+jobs:
+  reconcile:
+    if: >-
+      github.repository == 'luisrequenaguerra/lotoscan' &&
+      github.ref == 'refs/heads/main' &&
+      vars.LOTOSCAN_NOTIFICATIONS_STAGING_AUTO == '1' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'dynamic' &&
+      github.event.workflow_run.path == 'dynamic/pages/pages-build-deployment' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.repository.full_name == 'luisrequenaguerra/lotoscan' &&
+      github.event.workflow_run.head_repository.full_name == 'luisrequenaguerra/lotoscan'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Reconcile verified published release, not triggering commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLICATION_INTAKE_KEY: ${{ secrets.PUBLICATION_INTAKE_KEY }}
+        run: node notifications/staging/publisher-general-cli.mjs
