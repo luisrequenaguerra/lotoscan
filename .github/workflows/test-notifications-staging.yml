@@ -725,3 +725,23 @@ jobs:
         env:
           PUBLICATION_INTAKE_KEY: ${{ secrets.PUBLICATION_INTAKE_KEY }}
         run: node notifications/staging/registration-resource-remote.mjs
+
+  personal-configuration-readiness:
+    if: >-
+      github.ref == 'refs/heads/feature/notificaciones-personales' &&
+      github.event_name == 'push' &&
+      github.event.head_commit.message == 'test(notifications): inspect deployed personal configuration'
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Verify personal configuration without enabling enrollment
+        env:
+          PUBLICATION_INTAKE_KEY: ${{ secrets.PUBLICATION_INTAKE_KEY }}
+        run: node notifications/staging/personal-config-cli.mjs
