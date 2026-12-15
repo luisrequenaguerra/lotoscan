@@ -49,7 +49,8 @@ jobs:
       - name: Read latest successful Pages deployment and compare
         env:
           GH_TOKEN: ${{ github.token }}
-          RESOURCE_AUDIT: ${{ github.event_name == 'push' && github.event.head_commit.message == 'perf(notifications): audit publication resource budget' }}
+          RESOURCE_AUDIT: >-
+            ${{ github.event_name == 'push' && (github.event.head_commit.message == 'perf(notifications): audit publication resource budget' || github.event.head_commit.message == 'fix(notifications): quote resource audit workflow expression') }}
         shell: bash
         run: |
           set -euo pipefail
@@ -640,7 +641,7 @@ jobs:
   attested-general-publisher:
     if: >-
       github.ref == 'refs/heads/feature/notificaciones-personales' &&
-      ((github.event_name == 'push' && (github.event.head_commit.message == 'feat(notifications): connect general publisher to durable checkpoint' || github.event.head_commit.message == 'feat(notifications): recover ambiguous publisher responses' || github.event.head_commit.message == 'feat(notifications): prepare automatic publication and durable recovery' || github.event.head_commit.message == 'perf(notifications): audit publication resource budget')) ||
+      ((github.event_name == 'push' && (github.event.head_commit.message == 'feat(notifications): connect general publisher to durable checkpoint' || github.event.head_commit.message == 'feat(notifications): recover ambiguous publisher responses' || github.event.head_commit.message == 'feat(notifications): prepare automatic publication and durable recovery' || github.event.head_commit.message == 'perf(notifications): audit publication resource budget' || github.event.head_commit.message == 'fix(notifications): quote resource audit workflow expression')) ||
       (github.event_name == 'workflow_dispatch' && inputs.general_publication == true))
     needs: offline
     runs-on: ubuntu-latest
