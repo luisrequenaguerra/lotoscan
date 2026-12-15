@@ -1,4 +1,5 @@
 // Signed general publication control in empty-ticket staging only.
+import {readRecoveryProbe} from './publication-recovery-probe.mjs';
 import {assertAttestation} from './publication-attestation.mjs';
 import {createAttestationStore} from './publication-attestation-store.mjs';
 import {createAttestedIntake} from './publication-attested-intake.mjs';
@@ -16,7 +17,8 @@ async function generalPublication(body,env,{webcrypto,fetcher,nowSeconds,verify,
  const tick=body?.v===1&&body.op==='tick'&&Object.keys(body).sort().join(',')==='op,v';
  const submit=body?.v===2&&body.op==='submit';
  const audit=body?.v===1&&body.op==='audit'&&Object.keys(body).sort().join(',')==='attestation,op,v';
- if(!status&&!tick&&!submit&&!audit)return err(403,'general_publication_only');
+ const probe=body?.v===1&&body.op==='recovery_probe'&&Object.keys(body).sort().join(',')==='op,v';
+ if(!status&&!tick&&!submit&&!audit&&!probe)return err(403,'general_publication_only');
  const common={ok:true,pilot:'attested-general-staging',diagnosticVersion:8},db=env.NOTIFICATIONS_DB;
  if(!await readiness(db))return status?result(200,{...common,migrationReady:false}):err(503,'migration_required');
  const store=createAttestationStore(db);
@@ -29,6 +31,7 @@ async function generalPublication(body,env,{webcrypto,fetcher,nowSeconds,verify,
  }
  const before=await planning();
  if(status)return result(200,{...common,migrationReady:true,...before});
+ if(probe)return result(200,{...common,...before,recoveryProbe:await readRecoveryProbe(db)});
  if(tick){
   const progress=before.active===null?{pages:0,failed:0,stale:0,finished:0}:await (await makePublicationRuntime(env,webcrypto,fetcher,nowSeconds)).tick(1);
   return result(200,{...common,migrationReady:true,...await planning(),result:progress});

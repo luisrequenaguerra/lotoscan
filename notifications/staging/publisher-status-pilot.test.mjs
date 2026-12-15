@@ -129,6 +129,8 @@ r=await call({v:1,op:'status'},false,generalMode);assert.deepEqual(await r.json(
 assert.equal((await call({v:1,op:'tick'},false,generalMode)).status,503);
 for(const p of ['0013_attested_replacement.sql','0014_blocked_carry.sql'])db.exec(readFileSync(new URL('migrations/'+p,import.meta.url),'utf8'));
 const generalStatus={ok:true,pilot:'attested-general-staging',diagnosticVersion:8,migrationReady:true,checkpoint:next,active:null,carry:[]};
+assert.equal((await call({v:1,op:'recovery_probe'},true,generalMode)).status,401);
+assert.deepEqual(await (await call({v:1,op:'recovery_probe'},false,generalMode)).json(),{ok:true,pilot:generalStatus.pilot,diagnosticVersion:8,checkpoint:next,active:null,carry:[],recoveryProbe:{migrationReady:false,receipt:null}});
 r=await call({v:1,op:'status'},false,generalMode);assert.deepEqual(await r.json(),generalStatus);
 assert.equal((await call({v:1,op:'status'},true,generalMode)).status,401);
 assert.equal((await call({v:1,op:'submit',plan},false,generalMode)).status,403);

@@ -12,6 +12,8 @@ PUBLICATION_INTAKE_ENABLED = "1"
 # Recovery handler prepared; no cron or quota allocation until coordinated activation.
 PUBLICATION_RECOVERY_ENABLED = "0"
 PUBLICATION_RECOVERY_SOURCE = "binding"
+# One bounded non-personal receipt; actual recovery remains off.
+PUBLICATION_RECOVERY_PROBE = "1"
 [[d1_databases]]
 binding = "NOTIFICATIONS_DB"
 database_id = "3f1c9228-54b0-43d0-b73a-82744cb19a7b"
