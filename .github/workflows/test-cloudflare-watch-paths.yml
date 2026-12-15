@@ -1,0 +1,21 @@
+name: LotoScan - Validar rutas selectivas Cloudflare
+on:
+  push:
+    branches: ['optimizacion/cloudflare-web-preview']
+    paths:
+      - 'distribution/scripts/cloudflare_watch_paths.py'
+      - 'distribution/scripts/build_public.py'
+      - 'tests/test_cloudflare_watch_paths.py'
+      - '.github/workflows/test-cloudflare-watch-paths.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          sudo unshare --net -- python3 -B tests/test_cloudflare_watch_paths.py -v
+          sudo unshare --net -- python3 -B distribution/scripts/cloudflare_watch_paths.py
