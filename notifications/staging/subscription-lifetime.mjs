@@ -12,4 +12,6 @@ function createSubscriptionLifetime({days=7,renewWithinDays=2}={}){
  return Object.freeze({lifetime,window,expiresAt});
 }
 const stagingLifetime=createSubscriptionLifetime();
-export {createSubscriptionLifetime,stagingLifetime};
+// Personal notifications policy; opt in explicitly, never alter lab defaults.
+const personalLifetime=createSubscriptionLifetime({days:90,renewWithinDays:14});
+export {createSubscriptionLifetime,stagingLifetime,personalLifetime};

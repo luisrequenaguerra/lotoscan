@@ -39,7 +39,7 @@ const fetcher=async(url,init)=>{
 };
 const reader=createRegistrationSnapshotReader({db:adapter,webcrypto,fetcher,nowSeconds:()=>now});
 const engine=prize.createPrizeEngine(),svc=service.createWalletService(wallet,engine);
-function record(game,date,number,extra){const a=svc.adaptLegacy({game,date,number,extra,...(game==='bonoloto'?{entries:[number,number]}:{}),...(game==='lototurf'?{reintegro:2}:{})});assert.equal(a.ready,true,JSON.stringify(a));return svc.make({id:'ticket',receipt:a.receipt,origin:'manual',createdAt:'2026-12-12T00:00:00Z'})}
+function record(game,date,number,extra){const a=svc.adaptLegacy({game,date,number,extra,...(['bonoloto','quiniela'].includes(game)?{entries:[number,number]}:{}),...(game==='lototurf'?{reintegro:2}:{})});assert.equal(a.ready,true,JSON.stringify(a));return svc.make({id:'ticket',receipt:a.receipt,origin:'manual',createdAt:'2026-12-12T00:00:00Z'})}
 const bono=record('bonoloto',day,[1,3,4,7,8,9],0);
 assert.deepEqual(await reader.load({kind:'receipt'}),{state:'unsupported'});assert.equal(reads,0);assert.equal(calls.length,0);
 let got=await reader.load(bono);assert.equal(got.state,'ready');assert.equal(got.snapshotRelease,release);assert.deepEqual(got.trustedSnapshot,{games:{BONO:{[day]:original}},national:{}});assert.deepEqual(calls,[root,root]);assert.equal(reads,2);

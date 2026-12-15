@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import {createSubscriptionLifetime,stagingLifetime} from './subscription-lifetime.mjs';
+import {createSubscriptionLifetime,stagingLifetime,personalLifetime} from './subscription-lifetime.mjs';
 import {createRegistry} from './registry.mjs';
 const now=1800000000,day=86400;
 assert.equal(stagingLifetime.expiresAt(now,{expirationTime:null}),now+7*day);
 assert.equal(stagingLifetime.window,2*day);
-const longer=createSubscriptionLifetime({days:90,renewWithinDays:14});
+const longer=personalLifetime;
+assert.equal(longer.lifetime,90*day);
 assert.equal(longer.expiresAt(now,{expirationTime:null}),now+90*day);
 assert.equal(longer.expiresAt(now,{expirationTime:(now+5*day)*1000}),now+5*day);
 assert.equal(longer.window,14*day);
