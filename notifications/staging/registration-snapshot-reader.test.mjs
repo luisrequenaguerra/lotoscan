@@ -88,7 +88,7 @@ await install();await assert.rejects(reader.load(sport),/sports ambiguity/);
 const auth=authModule.createInstallationAuth(webcrypto),a=await auth.issue(),b=await auth.issue();
 for(const i of [a,b])db.prepare("INSERT INTO installations VALUES (?,?,'web','fixture',?)").run(i.id,i.credentialHash,now+90*86400);
 const cipher=cryptoModule.createCrypto(webcrypto,new Map([['receipt1',webcrypto.getRandomValues(new Uint8Array(32))]]),'receipt1');
-const personal=createPersonalTicketService({db,auth,cipher,webcrypto,fetcher,nowSeconds:()=>now});
+const personal=createPersonalTicketService({db:adapter,auth,cipher,webcrypto,fetcher,nowSeconds:()=>now});
 const pending=record('bonoloto',next,[1,3,4,7,8,9],0);
 const req={installationId:a.id,token:a.token,ticketId:'personal',revision:1,record:pending};
 calls=[];
