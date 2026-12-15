@@ -1,5 +1,7 @@
 // Signed general publication control in empty-ticket staging only.
 import {pilotTestStatus,runPilotTest} from './personal-pilot-test-push.mjs';
+import {demoDeliveryEnabled} from './personal-demo-delivery.mjs';
+import {demoId} from './personal-demo-fixture.mjs';
 import {inspectPersonalConfiguration,makePersonalRuntime} from './personal-runtime.mjs';
 import {measureRegistrationSnapshot} from './registration-snapshot-audit.mjs';
 import {readRecoveryProbe} from './publication-recovery-probe.mjs';
@@ -31,10 +33,11 @@ async function generalPublication(body,env,{webcrypto,fetcher,nowSeconds,verify,
  const registrationAudit=body?.v===1&&body.op==='registration_audit'&&Object.keys(body).sort().join(',')==='case,op,v'&&['bono','lnac-pending','lnac-published'].includes(body.case)&&env.PUBLICATION_REGISTRATION_AUDIT==='1';
  const personalConfig=body?.v===1&&body.op==='personal_config'&&Object.keys(body).sort().join(',')==='op,v';
  const enrollmentStatus=body?.v===1&&body.op==='personal_enrollment_status'&&Object.keys(body).sort().join(',')==='op,v'&&env.PERSONAL_PILOT_ENABLED==='1';
+ const demoStatus=body?.v===1&&body.op==='personal_demo_status'&&Object.keys(body).sort().join(',')==='op,v'&&env.PERSONAL_PILOT_ENABLED==='1';
  const testStatus=body?.v===1&&body.op==='personal_test_status'&&Object.keys(body).sort().join(',')==='op,v'&&env.PERSONAL_PILOT_ENABLED==='1';
  const testPush=body?.v===1&&body.op==='personal_test_push'&&Object.keys(body).sort().join(',')==='hash,op,v'&&typeof body.hash==='string'&&/^[a-f0-9]{64}$/.test(body.hash)&&env.PERSONAL_TEST_PUSH_ENABLED==='1';
  const authorizeInvite=body?.v===1&&body.op==='personal_invite_hash'&&Object.keys(body).sort().join(',')==='hash,op,v'&&typeof body.hash==='string'&&/^[a-f0-9]{64}$/.test(body.hash)&&env.PERSONAL_PILOT_ENABLED==='1'&&env.PERSONAL_KEY_SETUP_PAGE==='0';
- if(!status&&!tick&&!submit&&!audit&&!probe&&!registrationAudit&&!personalConfig&&!authorizeInvite&&!enrollmentStatus&&!testStatus&&!testPush)return err(403,'general_publication_only');
+ if(!status&&!tick&&!submit&&!audit&&!probe&&!registrationAudit&&!personalConfig&&!authorizeInvite&&!enrollmentStatus&&!testStatus&&!testPush&&!demoStatus)return err(403,'general_publication_only');
  const common={ok:true,pilot:'attested-general-staging',diagnosticVersion:8},db=env.NOTIFICATIONS_DB;
  if(!await readiness(db,env.PERSONAL_PILOT_ENABLED==='1'&&!audit&&!registrationAudit&&!authorizeInvite))return status?result(200,{...common,migrationReady:false}):err(503,'migration_required');
  const store=createAttestationStore(db);
@@ -54,6 +57,10 @@ async function generalPublication(body,env,{webcrypto,fetcher,nowSeconds,verify,
   const row=await db.prepare("SELECT (SELECT count(*) FROM installations) AS devices,EXISTS(SELECT 1 FROM installations i JOIN personal_pilot_invitation p ON p.slot=1 AND p.consumed_id=i.id WHERE i.platform='web' AND i.expires_at>?) AS enrolled,(SELECT count(*) FROM pending_tickets) AS pending,(SELECT count(*) FROM notices) AS notices,(SELECT count(*) FROM notification_deliveries) AS deliveries").bind(nowSeconds()).first();
   if(!row||![0,1].includes(row.devices)||![0,1].includes(row.enrolled)||!['pending','notices','deliveries'].every(k=>Number.isSafeInteger(row[k])&&row[k]>=0))return err(503,'unavailable');
   return result(200,{...common,...before,enrollment:{registered:row.devices===1&&row.enrolled===1,devices:row.devices,pending:row.pending,notices:row.notices,deliveries:row.deliveries},deliveryEnabled:env.PERSONAL_DELIVERY_ENABLED==='1'});
+ }
+ if(demoStatus){
+  const row=await db.prepare("SELECT (SELECT count(*) FROM installations) AS devices,(SELECT count(*) FROM pending_tickets WHERE ticket_id=?) AS pending,(SELECT count(*) FROM draw_routes WHERE ticket_id=?) AS routes,(SELECT count(*) FROM notices WHERE ticket_id=?) AS notices,(SELECT count(*) FROM notification_deliveries WHERE state='sent') AS sent").bind(demoId,demoId,demoId).first();
+  return result(200,{...common,...before,demo:row,deliveryEnabled:demoDeliveryEnabled(env),arbitraryTicketsEnabled:env.PERSONAL_TICKET_API_ENABLED==='1'});
  }
  if(testStatus)return result(200,{...common,...before,test:await pilotTestStatus(db),testEnabled:env.PERSONAL_TEST_PUSH_ENABLED==='1',deliveryEnabled:env.PERSONAL_DELIVERY_ENABLED==='1'});
  if(testPush){

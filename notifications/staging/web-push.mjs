@@ -84,7 +84,7 @@ async function sendPayload({webcrypto,validateSubscription,vapid,fetcher,nowSeco
 async function sendPersonalPush(deps,subscription,count){
  if(!Number.isInteger(count)||count<1||count>100)throw Error('invalid notice count');
  if(typeof deps.beforeSend!=='function')throw Error('missing final authorization');
- const result=await sendPayload(deps,subscription,{type:'lotoscan-personal',title:'LotoScan',body:count===1?'Tienes un boleto comprobado.':'Tienes boletos comprobados.'});
+ const result=await sendPayload(deps,subscription,{type:'lotoscan-personal',title:'LotoScan',body:deps.demoOnly===true?'Boleto ficticio de prueba comprobado.':count===1?'Tienes un boleto comprobado.':'Tienes boletos comprobados.'});
  // Only an explicit rate-limit rejection is retried for personal alerts.
  // A timeout or server error can be ambiguous after receipt by the provider.
  return result.outcome==='transient'&&result.status!==429?{...result,outcome:'unknown'}:result;
