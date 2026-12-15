@@ -1,0 +1,50 @@
+name: LotoScan - Ensayo local de migracion Cloudflare
+on:
+  push:
+    branches: ['optimizacion/cloudflare-web-preview']
+    paths:
+      - 'distribution/**'
+      - 'tests/test_cloudflare_migration.js'
+      - '.github/workflows/test-cloudflare-migration.yml'
+permissions:
+  contents: read
+jobs:
+  browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: Install pinned local preview tools
+        run: |
+          npm install --prefix "$RUNNER_TEMP/preview-tools" --no-audit --no-fund --fetch-retries=1 wrangler@4.173.1 playwright@1.51.1
+          "$RUNNER_TEMP/preview-tools/node_modules/.bin/playwright" install --with-deps ${{ matrix.browser }}
+      - name: Prepare isolated public bundle
+        run: sudo unshare --net -- python3 -B distribution/scripts/prepare_cloudflare_preview.py --output "$RUNNER_TEMP/lotoscan-preview"
+      - name: Rehearse locally with Wrangler and browser
+        env:
+          BROWSER: ${{ matrix.browser }}
+          PREVIEW_DIR: ${{ runner.temp }}/lotoscan-preview
+          NODE_PATH: ${{ runner.temp }}/preview-tools/node_modules
+          WRANGLER_SEND_METRICS: 'false'
+          CLOUDFLARE_API_TOKEN: ''
+        run: |
+          "$RUNNER_TEMP/preview-tools/node_modules/.bin/wrangler" dev --local --ip 127.0.0.1 --port 8787 --config "$PREVIEW_DIR/wrangler.json" > "$RUNNER_TEMP/wrangler.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat "$RUNNER_TEMP/wrangler.log"' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8787/ -o /dev/null; then break; fi
+            if ! kill -0 "$pid" 2>/dev/null; then exit 1; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8787/ -o /dev/null
+          node tests/test_cloudflare_migration.js
+          git diff --exit-code
