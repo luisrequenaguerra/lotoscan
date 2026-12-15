@@ -54,6 +54,17 @@ function createTicketRegistry({db,auth,cipher,project,ticketKeys,isPending,nowSe
   if(r.success!==true||!Array.isArray(r.results))throw Error('deletion transaction');
   return r.results.length===1?'deleted':'conflict';
  }
- return Object.freeze({put,remove});
+ // Explicit synchronization of a locally committed edit. Never keep a prior
+ // revision eligible when the new revision cannot be registered. A tombstone
+ // consumes that revision; the client must allocate a newer one for a retry.
+ // This is intentionally separate from put (which is non-destructive on failure).
+ async function sync(request){
+  const state=await put(request);
+  if(!['unsupported','not_pending','coverage_insufficient','retry_publication'].includes(state))return state;
+  const invalidation=await remove(request);
+  if(invalidation!=='deleted')return invalidation;
+  return 'invalidated_'+state;
+ }
+ return Object.freeze({put,remove,sync});
 }
 export {createTicketRegistry};

@@ -32,4 +32,20 @@ assert.equal(await reg.put({...request,ticketId:'early'}),'stale');
 assert.equal(await reg.put({...request,revision:4}),'registered');
 assert.equal(await reg.remove({...request,token:b.token,revision:5}),'unauthorized');
 assert.equal(db.prepare('SELECT count(*) n FROM pending_tickets').get().n,1);
+// A confirmed edit to an unsupported receipt invalidates the old route.
+assert.equal(await reg.sync({...request,revision:5,record:null}),'invalidated_unsupported');
+assert.equal(db.prepare('SELECT count(*) n FROM pending_tickets').get().n,0);
+assert.equal(db.prepare('SELECT count(*) n FROM draw_routes').get().n,0);
+assert.equal(db.prepare("SELECT state FROM ticket_heads WHERE installation_id=? AND ticket_id='ticket'").get(a.id).state,'deleted');
+assert.equal(await reg.put({...request,revision:4}),'stale');
+assert.equal(await reg.put({...request,revision:5}),'stale');
+assert.equal(await reg.sync({...request,revision:6}),'registered');
+// Neither a stale unsupported edit nor another installation's token can remove the new one.
+assert.equal(await reg.sync({...request,revision:5,record:null}),'conflict');
+assert.equal(await reg.sync({...request,token:b.token,revision:7,record:null}),'unauthorized');
+assert.equal(db.prepare("SELECT revision FROM pending_tickets WHERE ticket_id='ticket'").get().revision,6);
+// A queued, unsent notice from an older revision is cancelled by the edit.
+db.prepare("INSERT INTO notices(installation_id,ticket_id,revision,ready_at,expires_at) VALUES (?,?,?,?,?)").run(a.id,'ticket',6,now,now+600);
+assert.equal(await reg.sync({...request,revision:7,record:null}),'invalidated_unsupported');
+assert.equal(db.prepare("SELECT status FROM notices WHERE ticket_id='ticket' AND revision=6").get().status,'cancelled');
 db.close();console.log('Ticket registry: real SQLite and AES-GCM; owner auth, edit, deletion and replay checks passed');

@@ -61,4 +61,24 @@ assert.deepEqual(await pump.tick(),{grouped:false,outcome:'idle'});
 clock+=120;assert.deepEqual(await pump.tick(),{grouped:true,outcome:'sent'});
 assert.deepEqual(await pump.tick(),{grouped:false,outcome:'idle'});assert.equal(sends,1);
 assert.equal(db.prepare("SELECT count(*) n FROM notices WHERE status='sent'").get().n,2);
+// An explicit edit to a result already final must invalidate the old pending route.
+assert.equal(await settledReg.sync({...req('later',date),revision:2}),'invalidated_not_pending');
+assert.equal(db.prepare("SELECT count(*) n FROM pending_tickets WHERE ticket_id='later'").get().n,0);
+assert.equal(db.prepare("SELECT count(*) n FROM draw_routes WHERE ticket_id='later'").get().n,0);
+assert.equal(await settledReg.put({...req('later',next),revision:2}),'stale');
+assert.equal(await settledReg.sync({...req('later',next),revision:3}),'registered');
+// A concurrent publication defers the replacement but must not leave the old ticket eligible.
+const releaseC='c'.repeat(40);
+await queue.submit({from:releaseB,to:releaseC,events:[],blocked:[],conflicts:[]},clock);
+assert.equal(await settledReg.sync({...req('later',next),revision:4}),'invalidated_retry_publication');
+assert.equal(db.prepare("SELECT count(*) n FROM pending_tickets WHERE ticket_id='later'").get().n,0);
+assert.equal(await queue.finish(releaseC),true);
+const fresh=make(published,releaseC);
+assert.equal(await fresh.put({...req('later',next),revision:4}),'stale');
+assert.equal(await fresh.sync({...req('later',next),revision:5}),'registered');
+// Short coverage also fails closed; only a fresh revision after renewal may restore protection.
+const short={...req('short',next),installationId:b.id,token:b.token,revision:1};
+assert.equal(await fresh.sync(short),'invalidated_coverage_insufficient');
+assert.equal(db.prepare("SELECT state FROM ticket_heads WHERE installation_id=? AND ticket_id='short'").get(b.id).state,'deleted');
+assert.equal(db.prepare("SELECT count(*) n FROM pending_tickets WHERE installation_id=?").get(b.id).n,0);
 db.close();console.log('Engine ticket registration: real engine, AES-GCM, SQLite, final-only reconciliation, grouping and simulated send verified');
