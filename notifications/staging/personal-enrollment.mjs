@@ -24,6 +24,8 @@ function createPersonalEnrollment({db,auth,cipher,validateSubscription,publicKey
   if(!enabled)return {state:'disabled'};
   if(!validToken(hash))return {state:'invalid'};
   const now=clock();
+  const existing=await q("SELECT invite_hash,expires_at,consumed_id FROM personal_pilot_invitation WHERE slot=1 AND "+guard).first();
+  if(existing&&existing.consumed_id===null&&existing.expires_at>now&&same(existing.invite_hash,hash))return {state:'invited',expiresAt:existing.expires_at};
   const out=await q("INSERT INTO personal_pilot_invitation(slot,invite_hash,expires_at,consumed_id) SELECT 1,?,?,NULL WHERE "+guard+" AND NOT EXISTS(SELECT 1 FROM installations) ON CONFLICT(slot) DO UPDATE SET invite_hash=excluded.invite_hash,expires_at=excluded.expires_at,consumed_id=NULL WHERE personal_pilot_invitation.expires_at<=? OR personal_pilot_invitation.consumed_id IS NOT NULL RETURNING slot",hash,now+1800,now).all();
   if(out.success!==true||!Array.isArray(out.results)||out.results.length>1)throw Error('invitation transaction');
   return out.results.length?{state:'invited',expiresAt:now+1800}:{state:'unavailable'};

@@ -24,6 +24,7 @@ const opts={db:adapter,auth,cipher,validateSubscription:validator.validate,publi
 const disabled=createPersonalEnrollment(opts);assert.deepEqual(await disabled.setup(),{state:'disabled'});
 const pilot=createPersonalEnrollment({...opts,enabled:true});
 const invitation=await pilot.setup();assert.equal(invitation.state,'invited');assert.equal(invitation.expiresAt,now+1800);
+assert.deepEqual(await pilot.setupHash(db.prepare('SELECT invite_hash FROM personal_pilot_invitation').get().invite_hash),{state:'invited',expiresAt:now+1800});
 assert.deepEqual(await pilot.setup(),{state:'unavailable'});
 assert.deepEqual(await pilot.config('f'.repeat(32)),{state:'unavailable'});
 assert.deepEqual(await pilot.config(invitation.invite),{state:'ready',publicKey});

@@ -18,6 +18,8 @@ function createPersonalHttp(makeRuntime=makePersonalRuntime){
   if(!u.pathname.startsWith(prefix))return null;
   const op=u.pathname.slice(prefix.length),route=Object.hasOwn(routes,op)?routes[op]:null;
   if(!route||u.origin!==origin||u.search||env?.LOTOSCAN_ENV!=='notifications-staging-v1'||env.PERSONAL_PILOT_ENABLED!=='1'||env.PERSONAL_KEY_SETUP_PAGE!=='0'||env.PUBLICATION_PILOT_MODE!=='attested-general-staging')return response(404,{state:'not_found'});
+  // Enrollment-only stage: do not accept receipts or renewal until separately enabled.
+  if(!['config','enroll','revoke'].includes(op)&&env.PERSONAL_TICKET_API_ENABLED!=='1')return response(404,{state:'not_found'});
   if(request.method!=='POST'||request.headers.get('content-type')!=='application/json'||request.headers.get('origin')!==origin)return response(403,{state:'request_rejected'});
   let input;
   try{input=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await readIntakeBytes(request.body)))}catch{return response(400,{state:'invalid'})}

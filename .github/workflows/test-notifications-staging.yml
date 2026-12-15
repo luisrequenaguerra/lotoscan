@@ -762,3 +762,23 @@ jobs:
         with:
           node-version: '22.16.0'
       - run: node notifications/staging/personal-key-page-probe.mjs
+
+  personal-pilot-authorization:
+    if: >-
+      github.ref == 'refs/heads/feature/notificaciones-personales' &&
+      github.event_name == 'push' &&
+      github.event.head_commit.message == 'feat(notifications): authorize one personal pilot device'
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Authorize only the phone-generated digest
+        env:
+          PUBLICATION_INTAKE_KEY: ${{ secrets.PUBLICATION_INTAKE_KEY }}
+        run: node notifications/staging/personal-authorize-cli.mjs
