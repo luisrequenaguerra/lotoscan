@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {recoverNotifications,scheduleNotificationRecovery,canonicalSlot} from './scheduler-recovery-adapter.mjs';
 const slot=1800000000000, nowMs=()=>slot+500, event={cron:'*/5 * * * *',scheduledTime:slot};
-test('existing cron preserved, named service, disabled opt-in, independent entrypoint',()=>{
+test('existing cron preserved, named service, authorized staging recovery, independent entrypoint',()=>{
  const config=readFileSync(new URL('wrangler.toml',import.meta.url),'utf8'), worker=readFileSync(new URL('dashboard-worker.mjs',import.meta.url),'utf8');
  assert.equal((config.match(/^crons\s*=/gm)||[]).length,1);
  assert.match(config,/^crons = \["\*\/5 \* \* \* \*"\]$/m);
  assert.match(config,/^LNAC_RECURRING_ENABLED = "1"$/m);assert.match(config,/^V2_RECURRING_ENABLED = "1"$/m);
- assert.match(config,/^NOTIFICATIONS_RECOVERY_ENABLED = "0"$/m);
+ assert.match(config,/^NOTIFICATIONS_RECOVERY_ENABLED = "1"$/m);
+ assert.match(config,/^NOTIFICATIONS_RECOVERY_PROBE = "0"$/m);
  assert.match(config,/\[\[services\]\]\nbinding = "NOTIFICATIONS_RECOVERY"\nservice = "lotoscan-notifications-staging"\nentrypoint = "PublicationRecovery"/);
  assert.match(worker,/scheduleNotificationRecovery\(_event,env,ctx,/);
  assert.doesNotMatch(worker,/PUBLICATION_INTAKE_KEY|PUBLICATION_SIGNING_KEY/);
@@ -73,4 +74,15 @@ test('real Cloudflare timestamp 09:50:14 CET normalizes to 09:50 slot in either 
  assert.equal(scheduleNotificationRecovery(malformed,env,{waitUntil:p=>tasks.push(p)},{nowMs:clock,report:r=>reports.push(r)}),true);
  await Promise.all(tasks);assert.deepEqual(reports,[{state:'invalid_schedule'}]);
  assert.deepEqual(seen,Array(4).fill(canonical));
+});
+
+test('staging activation logs idle only during observation window, no extra RPC',async()=>{
+ const actual=Date.parse('2026-12-15T10:00:14Z'),canonical=Date.parse('2026-12-15T10:00:00Z');
+ let calls=0;const tasks=[],reports=[],env={NOTIFICATIONS_RECOVERY_ENABLED:'1',NOTIFICATIONS_RECOVERY_PROBE:'0',NOTIFICATIONS_RECOVERY:{recoverPending:async t=>{calls++;assert.equal(t,canonical);return {state:'idle'}}}};
+ assert.equal(scheduleNotificationRecovery({cron:event.cron,scheduledTime:actual},env,{waitUntil:p=>tasks.push(p)},{nowMs:()=>actual+200,report:r=>reports.push(r)}),true);
+ await Promise.all(tasks);assert.deepEqual(reports,[{state:'idle'}]);assert.equal(calls,1);
+ const later=Date.parse('2026-12-15T12:10:14Z'),laterSlot=Date.parse('2026-12-15T12:10:00Z');
+ env.NOTIFICATIONS_RECOVERY.recoverPending=async t=>{calls++;assert.equal(t,laterSlot);return {state:'idle'}};
+ assert.equal(scheduleNotificationRecovery({cron:event.cron,scheduledTime:later},env,{waitUntil:p=>tasks.push(p)},{nowMs:()=>later+200,report:r=>reports.push(r)}),true);
+ await Promise.all(tasks);assert.deepEqual(reports,[{state:'idle'}]);assert.equal(calls,2);
 });

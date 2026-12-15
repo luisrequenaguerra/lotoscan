@@ -37,7 +37,7 @@ function scheduleNotificationRecovery(event,env,ctx,{report=()=>{},nowMs=()=>Dat
  if(!enabled(env,nowMs()))return false;
  if(typeof ctx?.waitUntil!=='function'){report({state:'missing_context'});return false}
  try{
-  ctx.waitUntil(recoverNotifications(event,env,{nowMs}).then(r=>{if(r.state!=='skip'&&r.state!=='idle')report(r)}).catch(()=>{}));
+  ctx.waitUntil(recoverNotifications(event,env,{nowMs}).then(r=>{if(r.state!=='skip'&&(r.state!=='idle'||(env.NOTIFICATIONS_RECOVERY_ENABLED==='1'&&nowMs()<probeEnd)))report(r)}).catch(()=>{}));
   return true;
  }catch{return false}
 }
