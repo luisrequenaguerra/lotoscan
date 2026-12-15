@@ -2,6 +2,7 @@
 import {createRegistrationSnapshotReader} from './registration-snapshot-reader.mjs';
 import {createEngineTicketRegistry} from './engine-ticket-registry.mjs';
 import {createTicketRegistry} from './ticket-registry.mjs';
+import {requiredCoverage} from './ticket-coverage.mjs';
 const validId=s=>typeof s==='string'&&/^[a-f0-9]{32}$/.test(s);
 const validToken=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
 const validTicket=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(s);
@@ -92,6 +93,31 @@ function createPersonalTicketService({db,auth,cipher,webcrypto=crypto,fetcher,no
   }
   return states;
  }
- return Object.freeze({sync,remove,syncMany});
+ // Read-only acknowledgement for a lost response. Exact revision only;
+ // does not imply a prize was checked, a notification was sent or delivered.
+ // Client must persist one immutable payload per revision.
+ async function status(input){
+  const req=request(input,false);if(!req)return {state:'unauthorized'};
+  const now=nowSeconds();
+  if(!Number.isSafeInteger(now)||now<0)throw Error('registration clock');
+  const row=await db.prepare(`SELECT i.id,i.credential_hash,i.expires_at,h.revision AS head_revision,h.state AS head_state,
+   p.receipt_cipher,p.expires_at AS pending_expiry
+   FROM installations i LEFT JOIN ticket_heads h ON h.installation_id=i.id AND h.ticket_id=?
+   LEFT JOIN pending_tickets p ON p.installation_id=h.installation_id AND p.ticket_id=h.ticket_id AND p.revision=h.revision
+   WHERE i.id=? AND i.platform='web'
+   AND EXISTS(SELECT 1 FROM notification_test_guard WHERE id=1 AND environment='lotoscan-notifications-staging-v1')`).bind(req.ticketId,req.installationId).first();
+  if(!await auth.verify(row,req.installationId,req.token,now))return {state:'unauthorized'};
+  if(row.head_revision===null||row.head_revision<req.revision)return {state:'not_recorded'};
+  if(row.head_revision>req.revision)return {state:'superseded'};
+  if(row.head_state==='deleted'||row.head_state==='closed')return {state:row.head_state,revision:req.revision};
+  if(row.head_state!=='pending'||!row.receipt_cipher||!Number.isSafeInteger(row.pending_expiry))return {state:'unavailable'};
+  let record;
+  try{record=await cipher.open(row.receipt_cipher,{installationId:req.installationId,ticketId:req.ticketId,revision:req.revision,purpose:'receipt'})}catch{return {state:'unavailable'}}
+  const through=requiredCoverage(record?.drawDates,nowSeconds());
+  if(through===null)return {state:'unavailable'};
+  const expiresAt=Math.min(row.expires_at,row.pending_expiry);
+  return {state:expiresAt>=through?'pending':'coverage_insufficient',revision:req.revision,expiresAt,requiredThrough:through};
+ }
+ return Object.freeze({sync,remove,syncMany,status});
 }
 export {createPersonalTicketService};
