@@ -192,6 +192,12 @@ db.prepare("INSERT INTO personal_pilot_invitation VALUES (1,?,?,?)").run('a'.rep
 db.prepare("INSERT INTO installations VALUES (?,?,'web','fixture',?)").run(owner,'0'.repeat(64),now+3600);
 const personalMode={...generalMode,PERSONAL_PILOT_ENABLED:'1'};
 assert.equal((await call({v:1,op:'status'},false,personalMode)).status,200);
+const enrollmentOp={v:1,op:'personal_enrollment_status'};
+assert.equal((await call(enrollmentOp,true,personalMode)).status,401);
+assert.equal((await call(enrollmentOp,false,generalMode)).status,403);
+const enrollmentBefore=db.prepare('SELECT total_changes() n').get().n;
+assert.deepEqual((await (await call(enrollmentOp,false,personalMode)).json()).enrollment,{registered:true,devices:1,pending:0,notices:0,deliveries:0});
+assert.equal(db.prepare('SELECT total_changes() n').get().n,enrollmentBefore);
 assert.equal((await call({v:1,op:'tick'},false,personalMode)).status,200);
 assert.equal((await call(auditBody,false,personalMode)).status,503);
 assert.equal((await call({v:1,op:'status'},false,generalMode)).status,503);

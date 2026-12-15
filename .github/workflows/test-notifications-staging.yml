@@ -782,3 +782,23 @@ jobs:
         env:
           PUBLICATION_INTAKE_KEY: ${{ secrets.PUBLICATION_INTAKE_KEY }}
         run: node notifications/staging/personal-authorize-cli.mjs
+
+  personal-enrollment-verification:
+    if: >-
+      github.ref == 'refs/heads/feature/notificaciones-personales' &&
+      github.event_name == 'push' &&
+      github.event.head_commit.message == 'test(notifications): verify real personal device enrollment'
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Confirm enrolled device without revealing personal identifiers
+        env:
+          PUBLICATION_INTAKE_KEY: ${{ secrets.PUBLICATION_INTAKE_KEY }}
+        run: node notifications/staging/personal-enrollment-status-cli.mjs

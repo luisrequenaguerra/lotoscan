@@ -29,8 +29,9 @@ async function generalPublication(body,env,{webcrypto,fetcher,nowSeconds,verify,
  const probe=body?.v===1&&body.op==='recovery_probe'&&Object.keys(body).sort().join(',')==='op,v';
  const registrationAudit=body?.v===1&&body.op==='registration_audit'&&Object.keys(body).sort().join(',')==='case,op,v'&&['bono','lnac-pending','lnac-published'].includes(body.case)&&env.PUBLICATION_REGISTRATION_AUDIT==='1';
  const personalConfig=body?.v===1&&body.op==='personal_config'&&Object.keys(body).sort().join(',')==='op,v';
+ const enrollmentStatus=body?.v===1&&body.op==='personal_enrollment_status'&&Object.keys(body).sort().join(',')==='op,v'&&env.PERSONAL_PILOT_ENABLED==='1';
  const authorizeInvite=body?.v===1&&body.op==='personal_invite_hash'&&Object.keys(body).sort().join(',')==='hash,op,v'&&typeof body.hash==='string'&&/^[a-f0-9]{64}$/.test(body.hash)&&env.PERSONAL_PILOT_ENABLED==='1'&&env.PERSONAL_KEY_SETUP_PAGE==='0';
- if(!status&&!tick&&!submit&&!audit&&!probe&&!registrationAudit&&!personalConfig&&!authorizeInvite)return err(403,'general_publication_only');
+ if(!status&&!tick&&!submit&&!audit&&!probe&&!registrationAudit&&!personalConfig&&!authorizeInvite&&!enrollmentStatus)return err(403,'general_publication_only');
  const common={ok:true,pilot:'attested-general-staging',diagnosticVersion:8},db=env.NOTIFICATIONS_DB;
  if(!await readiness(db,env.PERSONAL_PILOT_ENABLED==='1'&&!audit&&!registrationAudit&&!authorizeInvite))return status?result(200,{...common,migrationReady:false}):err(503,'migration_required');
  const store=createAttestationStore(db);
@@ -45,6 +46,12 @@ async function generalPublication(body,env,{webcrypto,fetcher,nowSeconds,verify,
  if(status)return result(200,{...common,migrationReady:true,...before});
  if(probe)return result(200,{...common,...before,recoveryProbe:await readRecoveryProbe(db),recoveryEnabled:env.PUBLICATION_RECOVERY_ENABLED==='1'&&env.PUBLICATION_RECOVERY_SOURCE==='binding'&&env.PUBLICATION_RECOVERY_PROBE==='0'});
  if(personalConfig)return result(200,{...common,migrationReady:true,...before,configuration:await inspectPersonalConfiguration(env,webcrypto)});
+ if(enrollmentStatus){
+  // Read only; never return an identifier, hash, endpoint or credential.
+  const row=await db.prepare("SELECT (SELECT count(*) FROM installations) AS devices,EXISTS(SELECT 1 FROM installations i JOIN personal_pilot_invitation p ON p.slot=1 AND p.consumed_id=i.id WHERE i.platform='web' AND i.expires_at>?) AS enrolled,(SELECT count(*) FROM pending_tickets) AS pending,(SELECT count(*) FROM notices) AS notices,(SELECT count(*) FROM notification_deliveries) AS deliveries").bind(nowSeconds()).first();
+  if(!row||![0,1].includes(row.devices)||![0,1].includes(row.enrolled)||!['pending','notices','deliveries'].every(k=>Number.isSafeInteger(row[k])&&row[k]>=0))return err(503,'unavailable');
+  return result(200,{...common,...before,enrollment:{registered:row.devices===1&&row.enrolled===1,devices:row.devices,pending:row.pending,notices:row.notices,deliveries:row.deliveries},deliveryEnabled:env.PERSONAL_DELIVERY_ENABLED==='1'});
+ }
  if(authorizeInvite){
   if(before.active!==null)return err(409,'publication_pending');
   const runtime=await makePersonalRuntime(env,webcrypto,fetcher,nowSeconds);
