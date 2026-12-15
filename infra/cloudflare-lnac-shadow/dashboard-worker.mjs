@@ -1,3 +1,4 @@
+import {scheduleNotificationRecovery} from './scheduler-recovery-adapter.mjs';
 // LotoScan: observación y piloto acotado de entrada. Nunca consulta SELAE directamente.
 const STEP = 300;
 const HORIZON = 26 * 3600;
@@ -556,7 +557,9 @@ export class DispatchProbeGate {
 
 // Cron entrypoint. No public endpoint; only the two explicitly bounded pilot orders.
 export default {
-  async scheduled(_event,env){
+  async scheduled(_event,env,ctx){
+    // Separate recovery from all lottery dispatch and external data reads.
+    scheduleNotificationRecovery(_event,env,ctx,{report:r=>console.log(JSON.stringify({component:'notifications_recovery',...r}))});
     const result=await readSynchronized((url,options)=>globalThis.fetch(url,options),env.GITHUB_READ_TOKEN,Math.floor(Date.now()/1000));
     console.log(JSON.stringify({component:"lnac_sync_shadow",...result}));
     const order=pilotIntent(result,Date.now());

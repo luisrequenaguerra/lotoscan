@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {recoverNotifications,scheduleNotificationRecovery} from './scheduler-recovery-adapter.mjs';
+const slot=1800000000000, nowMs=()=>slot+500, event={cron:'*/5 * * * *',scheduledTime:slot};
+test('existing cron preserved, named service, disabled opt-in, independent entrypoint',()=>{
+ const config=readFileSync(new URL('wrangler.toml',import.meta.url),'utf8'), worker=readFileSync(new URL('dashboard-worker.mjs',import.meta.url),'utf8');
+ assert.equal((config.match(/^crons\s*=/gm)||[]).length,1);
+ assert.match(config,/^crons = \["\*\/5 \* \* \* \*"\]$/m);
+ assert.match(config,/^LNAC_RECURRING_ENABLED = "1"$/m);assert.match(config,/^V2_RECURRING_ENABLED = "1"$/m);
+ assert.match(config,/^NOTIFICATIONS_RECOVERY_ENABLED = "0"$/m);
+ assert.match(config,/\[\[services\]\]\nbinding = "NOTIFICATIONS_RECOVERY"\nservice = "lotoscan-notifications-staging"\nentrypoint = "PublicationRecovery"/);
+ assert.match(worker,/scheduleNotificationRecovery\(_event,env,ctx,/);
+ assert.doesNotMatch(worker,/PUBLICATION_INTAKE_KEY|PUBLICATION_SIGNING_KEY/);
+});
+test('disabled default, only even ten-minute slot, no shared credentials',async()=>{
+ let calls=0;
+ const env={NOTIFICATIONS_RECOVERY_ENABLED:'1',NOTIFICATIONS_RECOVERY:{recoverPending:async(...args)=>{assert.deepEqual(args,[slot]);calls++;return {state:'idle'}}}};
+ assert.deepEqual(await recoverNotifications(event,{}, {nowMs}),{state:'disabled'});
+ assert.deepEqual(await recoverNotifications({...event,scheduledTime:slot-300000},env,{nowMs}),{state:'skip'});
+ assert.deepEqual(await recoverNotifications({...event,scheduledTime:slot-600000},env,{nowMs}),{state:'skip'});
+ assert.deepEqual(await recoverNotifications(event,env,{nowMs}),{state:'idle'});assert.equal(calls,1);
+});
+test('waitUntil isolates pending recovery from result planning and sanitizes response',async()=>{
+ let finish;const pending=new Promise(resolve=>{finish=resolve});const tasks=[],reports=[];
+ const env={NOTIFICATIONS_RECOVERY_ENABLED:'1',NOTIFICATIONS_RECOVERY:{recoverPending:()=>pending}};
+ assert.equal(scheduleNotificationRecovery(event,{}, {waitUntil(){throw Error('disabled')}},{nowMs}),false);
+ assert.equal(scheduleNotificationRecovery(event,env,{}, {nowMs}),false);
+ assert.equal(scheduleNotificationRecovery(event,env,{waitUntil:p=>tasks.push(p)},{nowMs,report:r=>reports.push(r)}),true);
+ assert.equal(tasks.length,1);assert.equal(reports.length,0);
+ finish({state:'processed',pages:1,failed:0,stale:0,finished:1,private:'never logged'});
+ await Promise.all(tasks);assert.deepEqual(reports,[{state:'processed',pages:1,failed:0,stale:0,finished:1}]);
+});
+test('binding failure cannot reject scheduled work, no immediate retry',async()=>{
+ let calls=0;const tasks=[],reports=[];
+ const env={NOTIFICATIONS_RECOVERY_ENABLED:'1',NOTIFICATIONS_RECOVERY:{recoverPending:async()=>{calls++;throw Error('offline')}}};
+ assert.equal(scheduleNotificationRecovery(event,env,{waitUntil:p=>tasks.push(p)},{nowMs,report:r=>reports.push(r)}),true);
+ await Promise.all(tasks);assert.deepEqual(reports,[{state:'binding_unavailable'}]);assert.equal(calls,1);
+ assert.equal(scheduleNotificationRecovery(event,env,{waitUntil(){throw Error('ctx')}},{nowMs}),false);
+});
