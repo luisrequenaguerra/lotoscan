@@ -701,7 +701,7 @@ jobs:
         env:
           PUBLICATION_INTAKE_KEY: ${{ secrets.PUBLICATION_INTAKE_KEY }}
           REQUIRE_RECEIPT: >-
-            ${{ github.event.head_commit.message == 'test(notifications): verify scheduler binding receipt' && '1' || '0' }}
+            ${{ (github.event.head_commit.message == 'test(notifications): verify scheduler binding receipt' || github.event.head_commit.message == 'test(notifications): confirm enabled staging recovery') && '1' || '0' }}
           REQUIRE_RECOVERY_ENABLED: >-
             ${{ github.event.head_commit.message == 'test(notifications): confirm enabled staging recovery' && '1' || '0' }}
         run: node notifications/staging/publication-recovery-probe-cli.mjs
