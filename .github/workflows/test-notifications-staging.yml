@@ -705,3 +705,23 @@ jobs:
           REQUIRE_RECOVERY_ENABLED: >-
             ${{ github.event.head_commit.message == 'test(notifications): confirm enabled staging recovery' && '1' || '0' }}
         run: node notifications/staging/publication-recovery-probe-cli.mjs
+
+  registration-resource-audit:
+    if: >-
+      github.ref == 'refs/heads/feature/notificaciones-personales' &&
+      github.event_name == 'push' &&
+      github.event.head_commit.message == 'test(notifications): measure registration resources in deployed Worker'
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Read-only fixed registration cases
+        env:
+          PUBLICATION_INTAKE_KEY: ${{ secrets.PUBLICATION_INTAKE_KEY }}
+        run: node notifications/staging/registration-resource-remote.mjs

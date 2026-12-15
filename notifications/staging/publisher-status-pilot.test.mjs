@@ -149,6 +149,18 @@ r=await call(auditBody,false,generalMode);assert.equal(r.status,200);out=await r
 assert.deepEqual(out,{...generalStatus,verified:true,submitted:false,events:1,blocked:0,metrics:{artifactRequests:6,artifacts:3,verifiedBytes:Object.values(files).reduce((n,b)=>n+b.length,0)}});
 assert.equal(checks,8);assert.deepEqual(counts(),beforeAudit);
 assert.deepEqual(await (await call({v:1,op:'status'},false,generalMode)).json(),generalStatus);
+const registrationAudit={v:1,op:'registration_audit',case:'bono'},auditMode={...generalMode,PUBLICATION_REGISTRATION_AUDIT:'1'};
+assert.equal((await call(registrationAudit,true,auditMode)).status,401);
+assert.equal((await call(registrationAudit,false,generalMode)).status,403);
+assert.equal((await call({...registrationAudit,case:'arbitrary'},false,auditMode)).status,403);
+assert.equal((await call({...registrationAudit,record:{}},false,auditMode)).status,403);
+const changesBeforeRegistrationAudit=db.prepare('SELECT total_changes() n').get().n;
+const checkedBeforeRegistrationAudit=checks;
+r=await call(registrationAudit,false,auditMode);assert.equal(r.status,200);
+assert.deepEqual(await r.json(),{...generalStatus,case:'bono',readOnly:true,metrics:{artifactRequests:2,artifacts:1,verifiedBytes:files['resultados/selae-interfaz.json'].length}});
+assert.equal(checks,checkedBeforeRegistrationAudit+2);
+assert.equal(db.prepare('SELECT total_changes() n').get().n,changesBeforeRegistrationAudit);
+checks=checkedBeforeRegistrationAudit;
 const newer='f'.repeat(40);
 const nextProof=deploymentEvidence({id:124,path:'dynamic/pages/pages-build-deployment',event:'dynamic',status:'completed',conclusion:'success',head_branch:'main',head_sha:newer,repository:{full_name:repoName},head_repository:{full_name:repoName},updated_at:'2026-12-14T21:02:28Z'},newer);
 const third=makeAttestation({from:next,to:newer,events:[],blocked:[],conflicts:[]},nextProof,hashes,now);

@@ -23,6 +23,8 @@ PUBLICATION_RECOVERY_ENABLED = "1"
 PUBLICATION_RECOVERY_SOURCE = "binding"
 # Probe complete; historical receipt retained for audit.
 PUBLICATION_RECOVERY_PROBE = "0"
+# Temporary signed fixed-case diagnostic; disable after resource validation.
+PUBLICATION_REGISTRATION_AUDIT = "1"
 [[d1_databases]]
 binding = "NOTIFICATIONS_DB"
 database_id = "3f1c9228-54b0-43d0-b73a-82744cb19a7b"

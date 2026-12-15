@@ -1,4 +1,5 @@
 // Signed general publication control in empty-ticket staging only.
+import {measureRegistrationSnapshot} from './registration-snapshot-audit.mjs';
 import {readRecoveryProbe} from './publication-recovery-probe.mjs';
 import {assertAttestation} from './publication-attestation.mjs';
 import {createAttestationStore} from './publication-attestation-store.mjs';
@@ -18,7 +19,8 @@ async function generalPublication(body,env,{webcrypto,fetcher,nowSeconds,verify,
  const submit=body?.v===2&&body.op==='submit';
  const audit=body?.v===1&&body.op==='audit'&&Object.keys(body).sort().join(',')==='attestation,op,v';
  const probe=body?.v===1&&body.op==='recovery_probe'&&Object.keys(body).sort().join(',')==='op,v';
- if(!status&&!tick&&!submit&&!audit&&!probe)return err(403,'general_publication_only');
+ const registrationAudit=body?.v===1&&body.op==='registration_audit'&&Object.keys(body).sort().join(',')==='case,op,v'&&['bono','lnac-pending','lnac-published'].includes(body.case)&&env.PUBLICATION_REGISTRATION_AUDIT==='1';
+ if(!status&&!tick&&!submit&&!audit&&!probe&&!registrationAudit)return err(403,'general_publication_only');
  const common={ok:true,pilot:'attested-general-staging',diagnosticVersion:8},db=env.NOTIFICATIONS_DB;
  if(!await readiness(db))return status?result(200,{...common,migrationReady:false}):err(503,'migration_required');
  const store=createAttestationStore(db);
@@ -32,6 +34,16 @@ async function generalPublication(body,env,{webcrypto,fetcher,nowSeconds,verify,
  const before=await planning();
  if(status)return result(200,{...common,migrationReady:true,...before});
  if(probe)return result(200,{...common,...before,recoveryProbe:await readRecoveryProbe(db),recoveryEnabled:env.PUBLICATION_RECOVERY_ENABLED==='1'&&env.PUBLICATION_RECOVERY_SOURCE==='binding'&&env.PUBLICATION_RECOVERY_PROBE==='0'});
+ if(registrationAudit){
+  if(before.active!==null)return err(409,'publication_pending');
+  let measured;
+  try{measured=await measureRegistrationSnapshot(body.case,{db,webcrypto,fetcher,nowSeconds})}catch{return err(503,'publication_unavailable')}
+  const after=await planning();
+  if(measured.release!==before.checkpoint||JSON.stringify(after)!==JSON.stringify(before)||!await readiness(db))return err(409,'checkpoint_changed');
+  const {release,...metrics}=measured;
+  console.log('registration-resource-audit',JSON.stringify({case:body.case,release,...metrics}));
+  return result(200,{...common,migrationReady:true,...after,case:body.case,readOnly:true,metrics});
+ }
  if(tick){
   const progress=before.active===null?{pages:0,failed:0,stale:0,finished:0}:await (await makePublicationRuntime(env,webcrypto,fetcher,nowSeconds)).tick(1);
   return result(200,{...common,migrationReady:true,...await planning(),result:progress});
