@@ -1364,9 +1364,9 @@
       "evidence": [
         "daily_fallback"
       ],
-      "status": "incomplete",
-      "last_attempt": "2026-12-15T20:00:47.275633+01:00",
-      "http_attempts": 1,
+      "status": "temporary_error",
+      "last_attempt": "2026-12-15T22:35:35.922848+01:00",
+      "http_attempts": 2,
       "game": "LOTU",
       "date": "2026-12-15"
     },
