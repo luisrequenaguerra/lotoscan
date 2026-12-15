@@ -16,12 +16,17 @@ test("single-file dashboard bundle matches tested modules at every five-minute t
 });
 test("dashboard bundle is read-only and HTTP endpoint returns 404",async()=>{
   const p=snapshots[1],t=p.starts+3600;
-  const mock=()=>async(url,opts)=>{
+  // The deployed bundle explicitly refuses redirects; the legacy shadow module uses Fetch redirect:error.
+  const mock=redirectPolicy=>async(url,opts)=>{
     assert.equal(opts.method,"GET");
-    assert.equal(opts.redirect,"manual");
+    assert.equal(opts.redirect,redirectPolicy);
     return new Response(JSON.stringify(url.includes("/contents/")?p:{ref:"refs/heads/main",object:{type:"commit",sha:p.source}}));
   };
-  assert.deepEqual(await readSynchronized(mock(),"dummy",t),await originalRead(mock(),"dummy",t));
+  const actual=await readSynchronized(mock("manual"),"dummy",t);
+  const expected=await originalRead(mock("error"),"dummy",t);
+  assert.equal(actual.action,"candidate");
+  assert.equal(expected.action,"candidate");
+  assert.deepEqual(actual,expected);
   assert.equal((await readSynchronized(()=>{throw Error("must not fetch");},null,t)).reason,"missing_read_token");
   assert.equal((await worker.fetch()).status,404);
 });
