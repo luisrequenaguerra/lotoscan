@@ -29,6 +29,8 @@ PUBLICATION_REGISTRATION_AUDIT = "0"
 PERSONAL_PILOT_ENABLED = "0"
 # Temporary browser-only key provisioning helper; remove after setup.
 PERSONAL_KEY_SETUP_PAGE = "0"
+# Static private pilot installation page only; no enrollment yet.
+PERSONAL_PILOT_PAGE = "1"
 PERSONAL_DELIVERY_ENABLED = "0"
 PERSONAL_VAPID_SUBJECT = "https://luisrequenaguerra.github.io/lotoscan/"
 [[d1_databases]]
