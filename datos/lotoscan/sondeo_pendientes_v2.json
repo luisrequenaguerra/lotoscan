@@ -438,11 +438,13 @@
     },
     {
       "evidence": [
-        "fixed_calendar"
+        "fixed_calendar",
+        "observed_response"
       ],
-      "status": "temporary_error",
+      "status": "incomplete",
       "last_attempt": "2026-12-15T21:50:29.242439+01:00",
       "http_attempts": 1,
+      "observed_id": "1331701349",
       "game": "BONO",
       "date": "2026-12-15"
     },
