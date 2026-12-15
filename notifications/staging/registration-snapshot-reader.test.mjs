@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {webcrypto} from 'node:crypto';
 import {historicalFixture} from './pipeline-fixture.mjs';
+import {horseFixture,horseRow} from './horse-quality-fixture.mjs';
 import {createRegistrationSnapshotReader} from './registration-snapshot-reader.mjs';
 import {makeAttestation,deploymentEvidence} from './publication-attestation.mjs';
 import wallet from '../../integration/wallet-v1.js';
@@ -38,7 +39,7 @@ const fetcher=async(url,init)=>{
 };
 const reader=createRegistrationSnapshotReader({db:adapter,webcrypto,fetcher,nowSeconds:()=>now});
 const engine=prize.createPrizeEngine(),svc=service.createWalletService(wallet,engine);
-function record(game,date,number,extra){const a=svc.adaptLegacy({game,date,number,extra});assert.equal(a.ready,true,JSON.stringify(a));return svc.make({id:'ticket',receipt:a.receipt,origin:'manual',createdAt:'2026-12-12T00:00:00Z'})}
+function record(game,date,number,extra){const a=svc.adaptLegacy({game,date,number,extra,...(game==='bonoloto'?{entries:[number,number]}:{}),...(game==='lototurf'?{reintegro:2}:{})});assert.equal(a.ready,true,JSON.stringify(a));return svc.make({id:'ticket',receipt:a.receipt,origin:'manual',createdAt:'2026-12-12T00:00:00Z'})}
 const bono=record('bonoloto',day,[1,3,4,7,8,9],0);
 assert.deepEqual(await reader.load({kind:'receipt'}),{state:'unsupported'});assert.equal(reads,0);assert.equal(calls.length,0);
 let got=await reader.load(bono);assert.equal(got.state,'ready');assert.equal(got.snapshotRelease,release);assert.deepEqual(got.trustedSnapshot,{games:{BONO:{[day]:original}},national:{}});assert.deepEqual(calls,[root,root]);assert.equal(reads,2);
@@ -53,4 +54,28 @@ await install();db.exec('DELETE FROM notification_test_guard');assert.deepEqual(
 db.exec("INSERT INTO notification_test_guard VALUES(1,'lotoscan-notifications-staging-v1')");
 docs[manifest].draws.push(structuredClone(docs[manifest].draws[0]));await install();await assert.rejects(reader.load(ln),/national ambiguity/);
 docs[manifest].draws.pop();docs[manifest].draws[0].file='./resultados/lnac/../manifest.json';await install();await assert.rejects(reader.load(ln),/unsupported national filename/);
+// Restore the manifest and verify the extra horse document boundary.
+docs[manifest].draws[0].file='./'+national;
+docs[root].games.LOTU[day]=horseRow('LOTU',day);
+docs[hip][day]=horseFixture(day);
+await install();
+calls=[];const lotu=record('lototurf',day,[1,2,3,4,5,6],1);
+got=await reader.load(lotu);
+assert.deepEqual(got.trustedSnapshot,{games:{LOTU:{[day]:docs[root].games.LOTU[day]}},national:{},hipica:{[day]:docs[hip][day]}});
+assert.deepEqual(calls,[root,root,hip,hip]);
+delete docs[hip][day];await install();calls=[];
+got=await reader.load(lotu);
+assert.deepEqual(got.trustedSnapshot,{games:{LOTU:{}},national:{},hipica:{}});
+assert.deepEqual(calls,[root,root,hip,hip]);
+// Sports: resolve a saved start date to the final round's actual date.
+const q=record('quiniela',day,'11111111111111','0-0');
+const receipt={...q.receipt,jornada:'15',season:'2026-2027',evidence:{jornada:{source:'manual',state:'confirmed'}}};
+const sport=svc.make({id:'sport',receipt,origin:'manual',createdAt:'2026-12-12T00:00:00Z'});
+docs[root].games.LAQU[next]={...structuredClone(original),draw:{...original.draw,date:next,game_id:'LAQU',jornada:'15',temporada:'2026-2027'}};
+await install();calls=[];
+got=await reader.load(sport);
+assert.deepEqual(got.trustedSnapshot,{games:{LAQU:{[next]:docs[root].games.LAQU[next]}},national:{}});
+assert.deepEqual(calls,[root,root]);
+docs[root].games.LAQU[day]={...structuredClone(original),draw:{...original.draw,game_id:'LAQU',jornada:'15',temporada:'2026-2027'}};
+await install();await assert.rejects(reader.load(sport),/sports ambiguity/);
 db.close();console.log('Registration snapshot: attested checkpoint, scoped verified bytes, incomplete result exclusion, no API requests, national manifest, publication race and guard passed');
