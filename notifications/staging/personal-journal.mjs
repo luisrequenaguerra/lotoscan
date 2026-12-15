@@ -71,6 +71,7 @@ function createPersonalJournal({storage,installationId,project}){
    if(result==='deleted'&&e.op==='remove'||['invalidated_not_pending','invalidated_unsupported'].includes(result))return 'inactive';
    if(['invalidated_retry_snapshot','invalidated_retry_publication','invalidated_coverage_insufficient'].includes(result))return 'needs_revision';
    if(result==='unauthorized')return 'blocked';
+   if(result==='split_required')return 'queued';
    // stale, conflict, lost response: exact-revision status must be queried.
    return 'ambiguous';
   });

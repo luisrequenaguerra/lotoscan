@@ -166,4 +166,9 @@ calls=[];assert.deepEqual(await personal.status({...ack,revision:4}),{state:'clo
 db.exec('DELETE FROM notification_test_guard');
 assert.deepEqual(await personal.status({...ack,revision:4}),{state:'unauthorized'});
 assert.equal(await personal.sync({...req,revision:9}),'unauthorized');assert.equal(calls.length,0);
+// A direct registry write also fails if the guard disappears after preflight.
+const {createEngineTicketRegistry}=await import('./engine-ticket-registry.mjs');
+const guarded=createEngineTicketRegistry({db:adapter,auth,cipher,trustedSnapshot:{games:{BONO:{}},national:{}},snapshotRelease:release,nowSeconds:()=>now,requireStagingGuard:true});
+assert.equal(await guarded.sync({...req,revision:10}),'unauthorized');
+assert.equal(await guarded.remove({...req,revision:10}),'unauthorized');
 db.close();console.log('Registration snapshot: attested checkpoint, scoped verified bytes, incomplete result exclusion, no API requests, national manifest, publication race and guard passed');

@@ -9,7 +9,7 @@ import {createTicketRegistry} from './ticket-registry.mjs';
 // Internal only. trustedSnapshot MUST be a complete, verified server-side
 // snapshot, not an HTTP body, partial publication or unverified client cache.
 // The caller must fence registration against publication progress before use.
-function createEngineTicketRegistry({db,auth,cipher,trustedSnapshot,snapshotRelease,nowSeconds}){
+function createEngineTicketRegistry({db,auth,cipher,trustedSnapshot,snapshotRelease,nowSeconds,requireStagingGuard=false}){
  if(typeof snapshotRelease!=='string'||!/^[a-f0-9]{40}$/.test(snapshotRelease))throw Error('missing snapshot release');
  if(!trustedSnapshot||typeof trustedSnapshot.games!=='object'||!trustedSnapshot.games||typeof trustedSnapshot.national!=='object'||!trustedSnapshot.national)throw Error('missing trusted snapshot');
  const engine=prize.createPrizeEngine({...trustedSnapshot,strictHorseEvidence:true}),svc=service.createWalletService(wallet,engine);
@@ -21,6 +21,6 @@ function createEngineTicketRegistry({db,auth,cipher,trustedSnapshot,snapshotRele
   // remains eligible only when the engine identifies outstanding draws.
   return result?.state==='pending'||(['won','lost','matched_unpaid'].includes(result?.state)&&(result.partialTotal===true||result.jokerPending===true||result.mainPending===true||result.days?.some(d=>d.state==='pending')===true));
  }
- return createTicketRegistry({db,auth,cipher,project:project.project,ticketKeys:routes.ticketKeys,isPending,nowSeconds,snapshotRelease,requiredCoverage});
+ return createTicketRegistry({db,auth,cipher,project:project.project,ticketKeys:routes.ticketKeys,isPending,nowSeconds,snapshotRelease,requiredCoverage,requireStagingGuard});
 }
 export {createEngineTicketRegistry};

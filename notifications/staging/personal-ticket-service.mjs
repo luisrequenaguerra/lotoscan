@@ -3,6 +3,14 @@ import {createRegistrationSnapshotReader} from './registration-snapshot-reader.m
 import {createEngineTicketRegistry} from './engine-ticket-registry.mjs';
 import {createTicketRegistry} from './ticket-registry.mjs';
 import {requiredCoverage} from './ticket-coverage.mjs';
+import prize from '../../integration/prize-engine.js';
+import projection from '../receipt-projection.js';
+import routing from '../routing.js';
+const engine=prize.createPrizeEngine(),project=projection.createProjection(engine).project,routeKeys=routing.createRouting(engine).ticketKeys;
+// Conservatively count all SQL statements, including D1 batch members.
+// Four tickets: runtime configuration 1, preflight 4, snapshot 2,
+// per-ticket worst case 7 plus routes, leaving margin below 50.
+const batchRouteBudget=12;
 const validId=s=>typeof s==='string'&&/^[a-f0-9]{32}$/.test(s);
 const validToken=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
 const validTicket=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(s);
@@ -10,7 +18,7 @@ const validRevision=n=>Number.isSafeInteger(n)&&n>=1;
 function createPersonalTicketService({db,auth,cipher,webcrypto=crypto,fetcher,nowSeconds=()=>Math.floor(Date.now()/1000),onArtifact=()=>{}}){
  const reader=createRegistrationSnapshotReader({db,webcrypto,fetcher,nowSeconds,onArtifact});
  // This registry is used exclusively for owner-authenticated tombstones.
- const deletion=createTicketRegistry({db,auth,cipher,project:()=>null,ticketKeys:()=>[],isPending:()=>false,nowSeconds});
+ const deletion=createTicketRegistry({db,auth,cipher,project:()=>null,ticketKeys:()=>[],isPending:()=>false,nowSeconds,requireStagingGuard:true});
  async function preflight(req){
   if(!validId(req.installationId)||!validToken(req.token)||!validTicket(req.ticketId)||!validRevision(req.revision))return 'unauthorized';
   const now=nowSeconds();
@@ -52,7 +60,7 @@ function createPersonalTicketService({db,auth,cipher,webcrypto=crypto,fetcher,no
  async function applyLoaded(req,loaded){
   if(loaded.state==='unsupported'||loaded.state==='retry_publication')return invalidate(req,loaded.state);
   if(loaded.state!=='ready')throw Error('registration snapshot state');
-  const registry=createEngineTicketRegistry({db,auth,cipher,trustedSnapshot:loaded.trustedSnapshot,snapshotRelease:loaded.snapshotRelease,nowSeconds});
+  const registry=createEngineTicketRegistry({db,auth,cipher,trustedSnapshot:loaded.trustedSnapshot,snapshotRelease:loaded.snapshotRelease,nowSeconds,requireStagingGuard:true});
   // Reauth + expiry + checkpoint are checked by the existing registry.
   return registry.sync({...req,record:loaded.projected});
  }
@@ -61,7 +69,7 @@ function createPersonalTicketService({db,auth,cipher,webcrypto=crypto,fetcher,no
   const pre=await preflight(req);if(pre!=='ready')return pre;
   return deletion.remove(req);
  }
- // Bound the write path below D1's 50 queries/invocation free-tier ceiling.
+ // Bound both the number of receipts and aggregate route count.
  // A single installation owns all entries; duplicate IDs are rejected before I/O.
  // Independent per-ticket transactions, not an all-or-nothing batch.
  async function syncMany(input){
@@ -73,6 +81,10 @@ function createPersonalTicketService({db,auth,cipher,webcrypto=crypto,fetcher,no
    return req;
   });
   if(new Set(reqs.map(r=>r.ticketId)).size!==reqs.length)throw Error('duplicate personal ticket');
+  // A single large receipt (up to 31 routes) fits independently. Multi-ticket
+  // requests with too many routes must be split before any mutation or fetch.
+  const routeCount=reqs.reduce((n,r)=>{const p=project(r.record);return n+(p?routeKeys(p).length:0)},0);
+  if(reqs.length>1&&routeCount>batchRouteBudget)return reqs.map(()=> 'split_required');
   const states=[],eligible=[];
   // Authenticate every item before any downloads or writes.
   for(let i=0;i<reqs.length;i++){

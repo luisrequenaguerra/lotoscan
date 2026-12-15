@@ -1,11 +1,12 @@
 // Internal staging service. No public route; caller must use a trusted snapshot
 // for projection/routing/eligibility and arrange reconciliation of late writes.
-function createTicketRegistry({db,auth,cipher,project,ticketKeys,isPending,nowSeconds,snapshotRelease=null,requiredCoverage=null}){
+function createTicketRegistry({db,auth,cipher,project,ticketKeys,isPending,nowSeconds,snapshotRelease=null,requiredCoverage=null,requireStagingGuard=false}){
  const q=(sql,...args)=>db.prepare(sql).bind(...args);
  if(snapshotRelease!==null&&(typeof snapshotRelease!=='string'||!/^[a-f0-9]{40}$/.test(snapshotRelease)))throw Error('invalid snapshot release');
- const fence=snapshotRelease===null?'':' AND EXISTS(SELECT 1 FROM publication_checkpoint WHERE id=1 AND release=?) AND NOT EXISTS(SELECT 1 FROM publication_batches WHERE state=\'active\' AND superseded_by IS NULL)';
+ const guard=requireStagingGuard?" AND EXISTS(SELECT 1 FROM notification_test_guard WHERE id=1 AND environment='lotoscan-notifications-staging-v1')":'';
+ const fence=guard+(snapshotRelease===null?'':' AND EXISTS(SELECT 1 FROM publication_checkpoint WHERE id=1 AND release=?) AND NOT EXISTS(SELECT 1 FROM publication_batches WHERE state=\'active\' AND superseded_by IS NULL)');
  const fenceArgs=snapshotRelease===null?[]:[snapshotRelease];
- async function current(){return snapshotRelease===null||!!await q("SELECT 1 AS valid WHERE 1=1"+fence,...fenceArgs).first()}
+ async function current(){return (snapshotRelease===null&&!requireStagingGuard)||!!await q("SELECT 1 AS valid WHERE 1=1"+fence,...fenceArgs).first()}
 
  const validId=s=>typeof s==='string'&&/^[a-f0-9]{32}$/.test(s);
  const validTicket=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(s);
@@ -13,7 +14,7 @@ function createTicketRegistry({db,auth,cipher,project,ticketKeys,isPending,nowSe
  function clock(){const n=nowSeconds();if(!Number.isSafeInteger(n)||n<0)throw Error('clock');return n}
  async function authorize(id,token,ticketId,revision){
   if(!validId(id)||!validTicket(ticketId)||!validRevision(revision))return null;
-  const row=await q("SELECT id,credential_hash,expires_at FROM installations WHERE id=? AND platform='web'",id).first();
+  const row=await q("SELECT id,credential_hash,expires_at FROM installations WHERE id=? AND platform='web'"+guard,id).first();
   return await auth.verify(row,id,token,clock())?row:null;
  }
  async function put({installationId:id,token,ticketId,revision,record}){
@@ -50,7 +51,7 @@ function createTicketRegistry({db,auth,cipher,project,ticketKeys,isPending,nowSe
   const row=await authorize(id,token,ticketId,revision);if(!row)return 'unauthorized';
   const now=clock();
   // Tombstone also prevents replay if deletion arrives before registration.
-  const r=await q("INSERT INTO ticket_heads(installation_id,ticket_id,revision,state) SELECT id,?,?,'deleted' FROM installations WHERE id=? AND credential_hash=? AND expires_at=? AND expires_at>? AND (EXISTS(SELECT 1 FROM ticket_heads WHERE installation_id=? AND ticket_id=?) OR (SELECT count(*) FROM ticket_heads WHERE installation_id=?)<100) ON CONFLICT(installation_id,ticket_id) DO UPDATE SET revision=excluded.revision,state='deleted' WHERE ticket_heads.revision<excluded.revision RETURNING revision",ticketId,revision,id,row.credential_hash,row.expires_at,now,id,ticketId,id).all();
+  const r=await q("INSERT INTO ticket_heads(installation_id,ticket_id,revision,state) SELECT id,?,?,'deleted' FROM installations WHERE id=? AND credential_hash=? AND expires_at=? AND expires_at>?"+guard+" AND (EXISTS(SELECT 1 FROM ticket_heads WHERE installation_id=? AND ticket_id=?) OR (SELECT count(*) FROM ticket_heads WHERE installation_id=?)<100) ON CONFLICT(installation_id,ticket_id) DO UPDATE SET revision=excluded.revision,state='deleted' WHERE ticket_heads.revision<excluded.revision RETURNING revision",ticketId,revision,id,row.credential_hash,row.expires_at,now,id,ticketId,id).all();
   if(r.success!==true||!Array.isArray(r.results))throw Error('deletion transaction');
   return r.results.length===1?'deleted':'conflict';
  }
