@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {createGeneralPublisher} from './publisher-general-cycle.mjs';
+import {createGeneralPublisher,PublicationRetry,runWithRecovery} from './publisher-general-cycle.mjs';
 const A='a'.repeat(40),B='b'.repeat(40),C='c'.repeat(40);
 const carry=[{key:'LOTU:2026-12-13',drawId:'1234567890',reason:'horse_complement_missing'}];
 function fixture({checkpoint=A,active=null,target=B,events=2,remaining=events,blocked=carry,tickFail=false,maxTicks=9}={}){
@@ -42,3 +42,32 @@ function fixture({checkpoint=A,active=null,target=B,events=2,remaining=events,bl
  const p=createGeneralPublisher({getStatus:async()=>({ok:true,pilot:'status'}),latestRelease:async()=>{throw Error('must not query')}});await assert.rejects(p.run(),/not ready/);
 }
 console.log('general publisher cycle: passed');
+
+{
+ // The initial submit succeeded in D1, but the client never received the reply.
+ let state={ok:true,pilot:'attested-general-staging',diagnosticVersion:8,migrationReady:true,checkpoint:A,active:null,carry:[]},builds=0,submits=0,waits=0,ticks=0;
+ const publisher=createGeneralPublisher({getStatus:async()=>structuredClone(state),latestRelease:async()=>B,nowSeconds:()=>123,
+ buildAttested:async()=>{builds++;return {v:2,op:'submit',plan:{from:A,to:B,events:[{}],blocked:[],conflicts:[]},proof:{}}},
+ submit:async()=>{submits++;state.active=B;throw new PublicationRetry('lost response')},
+ tick:async()=>{ticks++;state={...state,checkpoint:B,active:null};return {...state,result:{pages:1,failed:0,stale:0,finished:1}}}});
+ const r=await runWithRecovery(publisher,{wait:async ms=>{assert.equal(ms,2000);waits++}});
+ assert.equal(r.ok,true);assert.equal(r.attempts,2);assert.equal(r.attemptedTicks,1);assert.deepEqual([builds,submits,waits,ticks],[1,1,1,1]);
+}
+{
+ // Lost tick response counts against the shared budget. Never blindly repeat the write.
+ let attempted=0,reads=0,waits=0;
+ const publisher={run:async({budget,onTick})=>{reads++;assert.equal(budget,reads===1?2:1);onTick();attempted++;if(reads===1)throw new PublicationRetry('lost tick');return {ok:true,state:'done'}}};
+ const r=await runWithRecovery(publisher,{maxTicks:2,wait:async()=>{waits++}});
+ assert.equal(r.attemptedTicks,2);assert.deepEqual([attempted,reads,waits],[2,2,1]);
+}
+{
+ let n=0;await assert.rejects(runWithRecovery({run:async()=>{n++;throw new PublicationRetry('network')}},{wait:async()=>{}}),/network/);assert.equal(n,2);
+}
+{
+ let n=0;await assert.rejects(runWithRecovery({run:async()=>{n++;throw Error('invalid proof')}},{wait:async()=>{throw Error('unexpected wait')}}),/invalid proof/);assert.equal(n,1);
+}
+{
+ // A durable backoff is a normal pending result, not a transport retry.
+ let n=0;const r=await runWithRecovery({run:async()=>{n++;return {ok:false,state:'pending'}}},{wait:async()=>{throw Error('unexpected wait')}});assert.equal(n,1);assert.equal(r.state,'pending');
+}
+console.log('general publisher bounded recovery: passed');

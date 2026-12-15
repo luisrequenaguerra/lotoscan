@@ -13,7 +13,8 @@ function checkedStatus(s){
 }
 function createGeneralPublisher({getStatus,latestRelease,buildAttested,submit,tick,nowSeconds,maxTicks=9}){
  if(!Number.isInteger(maxTicks)||maxTicks<1||maxTicks>9)throw Error('invalid tick budget');
- async function run(){
+ async function run({budget=maxTicks,onTick=()=>{}}={}){
+  if(!Number.isInteger(budget)||budget<0||budget>maxTicks)throw Error('invalid remaining tick budget');
   let s=checkedStatus(await getStatus());
   const target=await latestRelease();
   if(!sha(target))throw Error('no confirmed deployment');
@@ -38,14 +39,14 @@ function createGeneralPublisher({getStatus,latestRelease,buildAttested,submit,ti
   // An active matching release already has its original durable proof.
   // Never rebuild that proof with a newly combined carry on retry.
   if(s.checkpoint===target&&s.active===null)return summary('done');
-  if(s.checkpoint!==start||s.active!==target)throw Error('publication changed concurrently');
-  while(ticks<maxTicks){
-   s=checkedStatus(await tick());ticks++;
+  if(s.checkpoint!==start||s.active!==target)throw new PublicationRetry('publication changed concurrently');
+  while(ticks<budget){
+   ticks++;onTick();s=checkedStatus(await tick());
    const r=s.result;
    if(!r||!['pages','failed','stale','finished'].every(k=>Number.isSafeInteger(r[k])&&r[k]>=0&&r[k]<=1))throw Error('invalid tick result');
    pages+=r.pages;
    if(s.checkpoint===target&&s.active===null)return summary('done');
-   if(s.checkpoint!==start||s.active!==target)throw Error('publication changed concurrently');
+   if(s.checkpoint!==start||s.active!==target)throw new PublicationRetry('publication changed concurrently');
    if(r.failed||r.stale||r.pages===0&&r.finished===0)break;
   }
   // Lease/backoff and retry state stay in D1. No tight polling.
@@ -53,4 +54,20 @@ function createGeneralPublisher({getStatus,latestRelease,buildAttested,submit,ti
  }
  return Object.freeze({run});
 }
-export {createGeneralPublisher};
+// Retry an ambiguous transport or a moving checkpoint only by reading state again.
+class PublicationRetry extends Error {}
+async function runWithRecovery(publisher,{wait,report=()=>{},maxTicks=9}){
+ if(!Number.isInteger(maxTicks)||maxTicks<1||maxTicks>9)throw Error('invalid recovery budget');
+ let attemptedTicks=0;
+ for(let attempt=0;attempt<2;attempt++){
+  try{
+   const result=await publisher.run({budget:maxTicks-attemptedTicks,onTick:()=>{attemptedTicks++}});
+   return {...result,attempts:attempt+1,attemptedTicks};
+  }catch(error){
+   if(!(error instanceof PublicationRetry)||attempt===1)throw error;
+   report('Re-read durable checkpoint after ambiguous response or concurrent update');
+   await wait(2000);
+  }
+ }
+}
+export {createGeneralPublisher,PublicationRetry,runWithRecovery};
