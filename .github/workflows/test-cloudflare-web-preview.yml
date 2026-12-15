@@ -2,6 +2,21 @@ name: LotoScan - Preparar alojamiento estatico de prueba
 on:
   push:
     branches: ['optimizacion/cloudflare-web-preview']
+    paths:
+      - 'index.html'
+      - 'sw.js'
+      - 'manifest.webmanifest'
+      - 'integration/**'
+      - 'icons/**'
+      - 'resultados/selae-interfaz.json'
+      - 'resultados/hipica-complementaria.json'
+      - 'resultados/lnac/**'
+      - 'datos/lotoscan/calendario_variable.json'
+      - 'datos/lotoscan/lnac/calendario.json'
+      - 'distribution/scripts/**'
+      - 'tests/test_public_bundle.py'
+      - 'tests/test_cloudflare_preview.py'
+      - '.github/workflows/test-cloudflare-web-preview.yml'
 permissions:
   contents: read
 jobs:

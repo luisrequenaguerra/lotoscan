@@ -3,7 +3,17 @@ on:
   push:
     branches: ['optimizacion/cloudflare-web-preview']
     paths:
-      - 'distribution/**'
+      - 'index.html'
+      - 'sw.js'
+      - 'manifest.webmanifest'
+      - 'integration/**'
+      - 'icons/**'
+      - 'resultados/selae-interfaz.json'
+      - 'resultados/hipica-complementaria.json'
+      - 'resultados/lnac/**'
+      - 'datos/lotoscan/calendario_variable.json'
+      - 'datos/lotoscan/lnac/calendario.json'
+      - 'distribution/scripts/**'
       - 'tests/test_cloudflare_migration.js'
       - '.github/workflows/test-cloudflare-migration.yml'
 permissions:
