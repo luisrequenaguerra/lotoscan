@@ -9,7 +9,7 @@ const root='resultados/selae-interfaz.json',hip='resultados/hipica-complementari
 const codes=['BONO','LAPR','EMIL','EDMS','ELGR','LAQU','QGOL','LOTU','QUPL'];
 const object=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const hex=bytes=>Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
-function createAttestedArtifactVerifier({webcrypto=crypto,fetcher,nowSeconds=()=>Math.floor(Date.now()/1000)}){
+function createAttestedArtifactVerifier({webcrypto=crypto,fetcher,nowSeconds=()=>Math.floor(Date.now()/1000),onArtifact=()=>{}}){
  async function verifyArtifacts(input){
   // Snapshot before async work; caller authenticated the exact payload.
   const body=structuredClone(input);
@@ -22,6 +22,7 @@ function createAttestedArtifactVerifier({webcrypto=crypto,fetcher,nowSeconds=()=
   async function checked(path,digest){
    const bytes=await reader.readPublishedArtifact(proof.release,path,publicationArtifactLimit(path));
    if(hex(new Uint8Array(await webcrypto.subtle.digest('SHA-256',bytes)))!==digest)throw Error('attested artifact mismatch');
+   onArtifact(path,bytes.length);
    const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
    if(!object(data))throw Error('attested artifact invalid');
    return data;

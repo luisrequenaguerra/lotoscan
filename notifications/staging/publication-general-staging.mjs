@@ -1,4 +1,5 @@
 // Signed general publication control in empty-ticket staging only.
+import {assertAttestation} from './publication-attestation.mjs';
 import {createAttestationStore} from './publication-attestation-store.mjs';
 import {createAttestedIntake} from './publication-attested-intake.mjs';
 import {createAttestedArtifactVerifier} from './publication-attested-artifacts.mjs';
@@ -14,7 +15,8 @@ async function generalPublication(body,env,{webcrypto,fetcher,nowSeconds,verify,
  const status=body?.v===1&&body.op==='status'&&Object.keys(body).sort().join(',')==='op,v';
  const tick=body?.v===1&&body.op==='tick'&&Object.keys(body).sort().join(',')==='op,v';
  const submit=body?.v===2&&body.op==='submit';
- if(!status&&!tick&&!submit)return err(403,'general_publication_only');
+ const audit=body?.v===1&&body.op==='audit'&&Object.keys(body).sort().join(',')==='attestation,op,v';
+ if(!status&&!tick&&!submit&&!audit)return err(403,'general_publication_only');
  const common={ok:true,pilot:'attested-general-staging',diagnosticVersion:8},db=env.NOTIFICATIONS_DB;
  if(!await readiness(db))return status?result(200,{...common,migrationReady:false}):err(503,'migration_required');
  const store=createAttestationStore(db);
@@ -30,6 +32,25 @@ async function generalPublication(body,env,{webcrypto,fetcher,nowSeconds,verify,
  if(tick){
   const progress=before.active===null?{pages:0,failed:0,stale:0,finished:0}:await (await makePublicationRuntime(env,webcrypto,fetcher,nowSeconds)).tick(1);
   return result(200,{...common,migrationReady:true,...await planning(),result:progress});
+ }
+ if(audit){
+  // Read-only, authenticated by the outer HTTP handler. Never accept a new
+  // checkpoint or exercise a pending release through the diagnostic route.
+  if(before.active!==null)return err(409,'publication_pending');
+  let att;try{att=assertAttestation(body.attestation,nowSeconds())}catch{return err(400,'invalid_attestation')}
+  if(att.plan.to!==before.checkpoint)return err(409,'checkpoint_changed');
+  if(att.plan.events.length>8)return err(409,'staging_event_budget');
+  let artifactRequests=0,verifiedBytes=0,artifacts=0;
+  try{
+   const measured=createAttestedArtifactVerifier({webcrypto,nowSeconds,fetcher:(url,init)=>{artifactRequests++;return fetcher(url,init)},onArtifact:(path,n)=>{artifacts++;verifiedBytes+=n}});
+   if(!await measured.verifyArtifacts(att))return err(503,'publication_unavailable');
+  }catch{return err(503,'publication_unavailable')}
+  const after=await planning();
+  if(JSON.stringify(before)!==JSON.stringify(after))return err(409,'checkpoint_changed');
+  const metrics={artifactRequests,artifacts,verifiedBytes};
+  if(artifactRequests!==artifacts*2)return err(503,'publication_unavailable');
+  console.log('publication-resource-audit',JSON.stringify({release:before.checkpoint,events:att.plan.events.length,...metrics}));
+  return result(200,{...common,migrationReady:true,...after,verified:true,submitted:false,events:att.plan.events.length,blocked:att.plan.blocked.length,metrics});
  }
  // Bounded until Worker resource measurements. Never truncate a plan.
  if(!Array.isArray(body.plan?.events)||body.plan.events.length>8)return err(409,'staging_event_budget');

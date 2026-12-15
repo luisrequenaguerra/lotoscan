@@ -641,7 +641,7 @@ jobs:
   attested-general-publisher:
     if: >-
       github.ref == 'refs/heads/feature/notificaciones-personales' &&
-      ((github.event_name == 'push' && (github.event.head_commit.message == 'feat(notifications): connect general publisher to durable checkpoint' || github.event.head_commit.message == 'feat(notifications): recover ambiguous publisher responses' || github.event.head_commit.message == 'feat(notifications): prepare automatic publication and durable recovery' || github.event.head_commit.message == 'perf(notifications): audit publication resource budget' || github.event.head_commit.message == 'fix(notifications): quote resource audit workflow expression')) ||
+      ((github.event_name == 'push' && (github.event.head_commit.message == 'feat(notifications): connect general publisher to durable checkpoint' || github.event.head_commit.message == 'feat(notifications): recover ambiguous publisher responses' || github.event.head_commit.message == 'feat(notifications): prepare automatic publication and durable recovery' || github.event.head_commit.message == 'perf(notifications): audit publication resource budget' || github.event.head_commit.message == 'fix(notifications): quote resource audit workflow expression' || github.event.head_commit.message == 'test(notifications): measure remote publication verifier')) ||
       (github.event_name == 'workflow_dispatch' && inputs.general_publication == true))
     needs: offline
     runs-on: ubuntu-latest
@@ -659,3 +659,25 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PUBLICATION_INTAKE_KEY: ${{ secrets.PUBLICATION_INTAKE_KEY }}
         run: node notifications/staging/publisher-general-cli.mjs
+
+  attested-general-resource-audit:
+    if: >-
+      github.ref == 'refs/heads/feature/notificaciones-personales' &&
+      github.event_name == 'push' &&
+      github.event.head_commit.message == 'test(notifications): measure remote publication verifier'
+    needs: attested-general-publisher
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Measure real staging Worker verifier without advancing checkpoint
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLICATION_INTAKE_KEY: ${{ secrets.PUBLICATION_INTAKE_KEY }}
+        run: node notifications/staging/publication-resource-remote.mjs
