@@ -425,6 +425,19 @@
     },
     {
       "evidence": [
+        "fixed_calendar",
+        "observed_response",
+        "historical_identity"
+      ],
+      "status": "published_complete",
+      "last_attempt": "2026-12-14T21:50:28.385396+01:00",
+      "http_attempts": 1,
+      "observed_id": "1331601348",
+      "game": "BONO",
+      "date": "2026-12-14"
+    },
+    {
+      "evidence": [
         "historical_identity",
         "fixed_calendar"
       ],
@@ -539,6 +552,19 @@
       "observed_id": "1331214099",
       "game": "EDMS",
       "date": "2026-12-10"
+    },
+    {
+      "evidence": [
+        "fixed_calendar",
+        "observed_response",
+        "historical_identity"
+      ],
+      "status": "published_complete",
+      "last_attempt": "2026-12-14T22:00:28.948645+01:00",
+      "http_attempts": 1,
+      "observed_id": "1331614100",
+      "game": "EDMS",
+      "date": "2026-12-14"
     },
     {
       "evidence": [
@@ -905,6 +931,19 @@
     },
     {
       "evidence": [
+        "fixed_calendar",
+        "observed_response",
+        "historical_identity"
+      ],
+      "status": "published_complete",
+      "last_attempt": "2026-12-14T22:45:30.742981+01:00",
+      "http_attempts": 2,
+      "observed_id": "1331604150",
+      "game": "LAPR",
+      "date": "2026-12-14"
+    },
+    {
+      "evidence": [
         "historical_identity"
       ],
       "status": "published_complete",
@@ -1065,6 +1104,16 @@
       "observed_id": "1331506074",
       "game": "LAQU",
       "date": "2026-12-13"
+    },
+    {
+      "evidence": [
+        "daily_fallback"
+      ],
+      "status": "incomplete",
+      "last_attempt": "2026-12-14T22:30:31.748322+01:00",
+      "http_attempts": 2,
+      "game": "LAQU",
+      "date": "2026-12-14"
     },
     {
       "evidence": [
@@ -1267,6 +1316,16 @@
     },
     {
       "evidence": [
+        "daily_fallback"
+      ],
+      "status": "incomplete",
+      "last_attempt": "2026-12-14T22:30:48.507665+01:00",
+      "http_attempts": 2,
+      "game": "LOTU",
+      "date": "2026-12-14"
+    },
+    {
+      "evidence": [
         "historical_identity"
       ],
       "status": "published_complete",
@@ -1436,6 +1495,16 @@
       "observed_id": "1331507084",
       "game": "QGOL",
       "date": "2026-12-13"
+    },
+    {
+      "evidence": [
+        "daily_fallback"
+      ],
+      "status": "incomplete",
+      "last_attempt": "2026-12-14T22:30:56.507920+01:00",
+      "http_attempts": 2,
+      "game": "QGOL",
+      "date": "2026-12-14"
     },
     {
       "evidence": [
@@ -1635,6 +1704,16 @@
       "observed_id": "1331508077",
       "game": "QUPL",
       "date": "2026-12-13"
+    },
+    {
+      "evidence": [
+        "daily_fallback"
+      ],
+      "status": "incomplete",
+      "last_attempt": "2026-12-14T22:31:04.508048+01:00",
+      "http_attempts": 2,
+      "game": "QUPL",
+      "date": "2026-12-14"
     }
   ]
 }

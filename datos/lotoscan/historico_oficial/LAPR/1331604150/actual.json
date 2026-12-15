@@ -1,0 +1,109 @@
+{
+  "anyo": "2026",
+  "apuestas": "6409800",
+  "cdc": "13316",
+  "combinacion": "03 - 23 - 24 - 26 - 33 - 47 C(25) R(6)",
+  "dia_semana": "lunes",
+  "escrutinio": [
+    {
+      "categoria": 1,
+      "ganadores": "0",
+      "premio": "0",
+      "tipo": "Especial (6 Aciertos + R) "
+    },
+    {
+      "categoria": 2,
+      "ganadores": "1",
+      "premio": "690373,38",
+      "tipo": "1ª (6 Aciertos) "
+    },
+    {
+      "categoria": 3,
+      "ganadores": "6",
+      "premio": "18658,74",
+      "tipo": "2ª (5 Aciertos + C) "
+    },
+    {
+      "categoria": 4,
+      "ganadores": "96",
+      "premio": "2137,98",
+      "tipo": "3ª (5 Aciertos) "
+    },
+    {
+      "categoria": 5,
+      "ganadores": "6960",
+      "premio": "42,89",
+      "tipo": "4ª (4 Aciertos) "
+    },
+    {
+      "categoria": 6,
+      "ganadores": "127317",
+      "premio": "8",
+      "tipo": "5ª (3 Aciertos) "
+    },
+    {
+      "categoria": 7,
+      "ganadores": "625435",
+      "premio": "1",
+      "tipo": "Reintegro"
+    }
+  ],
+  "escrutinio_joker": [
+    {
+      "ganadores": 0,
+      "orden_escrutinio": "1",
+      "premio": "1000000",
+      "tipo": "1ª (todas las cifras)"
+    },
+    {
+      "ganadores": 2,
+      "orden_escrutinio": "2",
+      "premio": "10000",
+      "tipo": "2ª (6 primeras o últimas cifras)"
+    },
+    {
+      "ganadores": 25,
+      "orden_escrutinio": "3",
+      "premio": "1000",
+      "tipo": "3ª (5 primeras o últimas cifras)"
+    },
+    {
+      "ganadores": 222,
+      "orden_escrutinio": "4",
+      "premio": "300",
+      "tipo": "4ª (4 primeras o últimas cifras)"
+    },
+    {
+      "ganadores": 2046,
+      "orden_escrutinio": "5",
+      "premio": "50",
+      "tipo": "5ª (3 primeras o últimas cifras)"
+    },
+    {
+      "ganadores": 20204,
+      "orden_escrutinio": "6",
+      "premio": "5",
+      "tipo": "6ª (2 primeras o últimas cifras)"
+    },
+    {
+      "ganadores": 130139,
+      "orden_escrutinio": "7",
+      "premio": "1",
+      "tipo": "7ª (primera o última cifra)"
+    }
+  ],
+  "fecha_sorteo": "2026-12-14 21:42:00",
+  "fondo_bote": "15308494",
+  "game_id": "LAPR",
+  "id_sorteo": "1331604150",
+  "joker": {
+    "activo": "1",
+    "bote_joker": 1000000,
+    "combinacion": "9320939",
+    "gameid": "LAJO",
+    "relsorteoid_asociado": "1331610150"
+  },
+  "premio_bote": "16300000",
+  "premios": "3525390",
+  "recaudacion": "6409800"
+}

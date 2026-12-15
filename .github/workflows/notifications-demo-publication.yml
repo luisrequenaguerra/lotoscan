@@ -1,0 +1,59 @@
+# Temporary one-device fictional-ticket pilot. Does not publish results or
+# run SELAE queries. Remove after the December 15/16 test.
+name: Notificaciones - prueba publicacion real
+on:
+  workflow_run:
+    workflows: ['pages build and deployment']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: notifications-staging-publication-auto
+  cancel-in-progress: false
+jobs:
+  reconcile:
+    if: >-
+      github.repository == 'luisrequenaguerra/lotoscan' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'dynamic' &&
+      github.event.workflow_run.path == 'dynamic/pages/pages-build-deployment' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.repository.full_name == 'luisrequenaguerra/lotoscan' &&
+      github.event.workflow_run.head_repository.full_name == 'luisrequenaguerra/lotoscan'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Limit the pilot to its authorized test window
+        id: window
+        shell: bash
+        run: |
+          now=$(date -u +%s)
+          if (( now >= 1797350400 && now < 1797422400 )); then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Pilot window closed; no network or publication request."
+          fi
+      - uses: actions/checkout@v4
+        if: steps.window.outputs.enabled == 'true'
+        with:
+          # Immutable tested feature code, never a triggering or mutable ref.
+          ref: 53c0902b82f33b66202950e18ceb099d6f9c1f00
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        if: steps.window.outputs.enabled == 'true'
+        with:
+          node-version: '22.16.0'
+      - name: Reconcile verified public release using the isolated staging receiver
+        if: steps.window.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLICATION_INTAKE_KEY: ${{ secrets.PUBLICATION_INTAKE_KEY }}
+        run: node notifications/staging/publisher-general-cli.mjs

@@ -1,0 +1,21 @@
+name: Hipica - recuperación semanal condicionada
+on:
+  push:
+    branches: ['optimizacion/hipica-recuperacion-lunes']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          sudo unshare --net -- python3 -B scripts/test_planificar_reintento_hipica.py
+          sudo unshare --net -- python3 -B scripts/test_gha_drive.py
+          sudo unshare --net -- python3 -B scripts/test_evidencia_hipica.py
+          node scripts/test_hipica_sin_espera.js
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
