@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import authModule from '../installation-auth.js';
+import cryptoModule from '../crypto.js';
+import {createPersonalTicketService} from './personal-ticket-service.mjs';
 import {webcrypto} from 'node:crypto';
 import {historicalFixture} from './pipeline-fixture.mjs';
 import {horseFixture,horseRow} from './horse-quality-fixture.mjs';
@@ -8,7 +12,8 @@ import {makeAttestation,deploymentEvidence} from './publication-attestation.mjs'
 import wallet from '../../integration/wallet-v1.js';
 import prize from '../../integration/prize-engine.js';
 import service from '../../integration/wallet-service.js';
-const db=new DatabaseSync(':memory:');
+const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');
+for(const p of ['0001_storage.sql','0002_revision.sql'])db.exec(readFileSync(new URL('migrations/'+p,import.meta.url),'utf8'));
 db.exec(`CREATE TABLE publication_checkpoint(id INTEGER,release TEXT);CREATE TABLE publication_batches(release TEXT,base_release TEXT,state TEXT,superseded_by TEXT,events_json TEXT,blocked_json TEXT);CREATE TABLE publication_attestations(release TEXT,base_release TEXT,events_json TEXT,blocked_json TEXT,proof_json TEXT);CREATE TABLE notification_test_guard(id INTEGER,environment TEXT);INSERT INTO notification_test_guard VALUES(1,'lotoscan-notifications-staging-v1');`);
 const base='a'.repeat(40),release='b'.repeat(40),now=1800000000,repo='luisrequenaguerra/lotoscan',day='2026-12-12',next='2026-12-13';
 const root='resultados/selae-interfaz.json',hip='resultados/hipica-complementaria.json',manifest='resultados/lnac/manifest.json',national='resultados/lnac/1331409100.json';
@@ -28,7 +33,7 @@ async function install(){
  db.prepare("INSERT INTO publication_attestations VALUES(?,?,'[]','[]',?)").run(release,base,JSON.stringify(att.proof));
 }
 await install();
-const adapter={prepare(sql){reads++;return {first:async()=>db.prepare(sql).get()??null}}};
+const adapter={prepare(sql){reads++;return {first:async()=>db.prepare(sql).get()??null,bind:(...args)=>({sql,args,first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({success:true,results:db.prepare(sql).all(...args)})})}},batch:async statements=>{db.exec('BEGIN');try{const result=statements.map(s=>({success:true,results:db.prepare(s.sql).all(...s.args)}));db.exec('COMMIT');return result}catch(e){db.exec('ROLLBACK');throw e}}};
 const fetcher=async(url,init)=>{
  assert.equal(init.redirect,'manual');assert.equal(init.method,'GET');
  const raw='https://raw.githubusercontent.com/'+repo+'/'+release+'/',live='https://luisrequenaguerra.github.io/lotoscan/';
@@ -78,4 +83,31 @@ assert.deepEqual(got.trustedSnapshot,{games:{LAQU:{[next]:docs[root].games.LAQU[
 assert.deepEqual(calls,[root,root]);
 docs[root].games.LAQU[day]={...structuredClone(original),draw:{...original.draw,game_id:'LAQU',jornada:'15',temporada:'2026-2027'}};
 await install();await assert.rejects(reader.load(sport),/sports ambiguity/);
+// End-to-end internal bridge: owner auth before network, verified scope,
+// actual wallet/prize engine, encrypted atomic registry and tombstones.
+const auth=authModule.createInstallationAuth(webcrypto),a=await auth.issue(),b=await auth.issue();
+for(const i of [a,b])db.prepare("INSERT INTO installations VALUES (?,?,'web','fixture',?)").run(i.id,i.credentialHash,now+90*86400);
+const cipher=cryptoModule.createCrypto(webcrypto,new Map([['receipt1',webcrypto.getRandomValues(new Uint8Array(32))]]),'receipt1');
+const personal=createPersonalTicketService({db,auth,cipher,webcrypto,fetcher,nowSeconds:()=>now});
+const pending=record('bonoloto',next,[1,3,4,7,8,9],0);
+const req={installationId:a.id,token:a.token,ticketId:'personal',revision:1,record:pending};
+calls=[];
+assert.equal(await personal.sync({...req,token:b.token}),'unauthorized');assert.equal(calls.length,0);
+assert.equal(await personal.sync(req),'registered');assert.deepEqual(calls,[root,root]);
+const stored=db.prepare("SELECT receipt_cipher FROM pending_tickets WHERE ticket_id='personal'").get();
+assert.deepEqual(await cipher.open(stored.receipt_cipher,{installationId:a.id,ticketId:'personal',revision:1,purpose:'receipt'}), (await reader.load(pending)).projected);
+calls=[];assert.equal(await personal.sync(req),'stale');assert.equal(calls.length,0);
+assert.equal(await personal.sync({...req,revision:2,record:bono}),'invalidated_not_pending');
+assert.equal(db.prepare("SELECT count(*) n FROM pending_tickets").get().n,0);
+assert.equal(await personal.sync({...req,revision:3}),'registered');
+alter=root;assert.equal(await personal.sync({...req,revision:4}),'invalidated_retry_snapshot');alter=null;
+assert.equal(db.prepare("SELECT count(*) n FROM draw_routes").get().n,0);
+assert.equal(await personal.sync({...req,revision:5}),'registered');
+race=true;assert.equal(await personal.sync({...req,revision:6}),'invalidated_retry_publication');
+assert.equal(db.prepare("SELECT count(*) n FROM pending_tickets").get().n,0);
+await install();assert.equal(await personal.sync({...req,revision:7}),'registered');
+calls=[];assert.equal(await personal.remove({...req,revision:8}),'deleted');assert.equal(calls.length,0);
+assert.equal(await personal.sync({...req,revision:7}),'stale');assert.equal(calls.length,0);
+db.exec('DELETE FROM notification_test_guard');
+assert.equal(await personal.sync({...req,revision:9}),'unauthorized');assert.equal(calls.length,0);
 db.close();console.log('Registration snapshot: attested checkpoint, scoped verified bytes, incomplete result exclusion, no API requests, national manifest, publication race and guard passed');
