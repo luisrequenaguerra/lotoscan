@@ -4,7 +4,7 @@ function probeWindow(env,now,slot){
  return env?.PUBLICATION_RECOVERY_PROBE==='1'&&env.PUBLICATION_RECOVERY_ENABLED==='0'&&env.PUBLICATION_RECOVERY_SOURCE==='binding'&&Number.isSafeInteger(now)&&now>=probeStart&&now<probeEnd&&Number.isSafeInteger(slot)&&slot>=probeStart&&slot<probeEnd;
 }
 async function recordRecoveryProbe(env,now,slot){
- if(!probeWindow(env,now,slot)||env.LOTOSCAN_ENV!=='notifications-staging-v1'||env.PUBLICATION_PILOT_MODE!=='attested-general-staging'||env.PUBLICATION_INTAKE_ENABLED!=='1')return {state:'disabled'};
+ if(!probeWindow(env,now,slot)||slot%600000!==0||slot>now+60000||now-slot>300000||env.LOTOSCAN_ENV!=='notifications-staging-v1'||env.PUBLICATION_PILOT_MODE!=='attested-general-staging'||env.PUBLICATION_INTAKE_ENABLED!=='1')return {state:'disabled'};
  const db=env.NOTIFICATIONS_DB;
  if(!db)throw Error('probe unavailable');
  // Only an empty, quiescent, attested staging database is eligible.

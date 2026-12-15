@@ -9,7 +9,7 @@ const checkpoint='a'.repeat(40),base='b'.repeat(40);
 db.prepare('INSERT INTO publication_checkpoint VALUES(1,?)').run(checkpoint);
 db.prepare("INSERT INTO publication_batches VALUES(?,?,'done',NULL,'[]','[]')").run(checkpoint,base);
 db.prepare("INSERT INTO publication_attestations VALUES(?,?,'[]','[]')").run(checkpoint,base);
-db.exec("INSERT INTO notification_test_guard VALUES(1,'notifications-staging-v1')");
+db.exec("INSERT INTO notification_test_guard VALUES(1,'lotoscan-notifications-staging-v1')");
 let writes=0,now=probeStart+1000,slot=probeStart;
 const adapter={prepare(sql){return {first:async()=>db.prepare(sql).get()??null,bind:(...args)=>({run:async()=>{const r=db.prepare(sql).run(...args);writes+=Number(r.changes);return {success:true}}})}}};
 const env={LOTOSCAN_ENV:'notifications-staging-v1',PUBLICATION_PILOT_MODE:'attested-general-staging',PUBLICATION_INTAKE_ENABLED:'1',PUBLICATION_RECOVERY_ENABLED:'0',PUBLICATION_RECOVERY_SOURCE:'binding',PUBLICATION_RECOVERY_PROBE:'1',NOTIFICATIONS_DB:adapter};
