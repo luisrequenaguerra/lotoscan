@@ -31,3 +31,11 @@ new_sqlite_classes = ["DispatchProbeGate"]
 LNAC_RECURRING_ENABLED = "1"
 # Enabled after production V2 pilot 49161066488; all GitHub V2 schedules remain.
 V2_RECURRING_ENABLED = "1"
+
+# Notification recovery integration; intentionally disabled until joint validation.
+NOTIFICATIONS_RECOVERY_ENABLED = "0"
+
+[[services]]
+binding = "NOTIFICATIONS_RECOVERY"
+service = "lotoscan-notifications-staging"
+entrypoint = "PublicationRecovery"
