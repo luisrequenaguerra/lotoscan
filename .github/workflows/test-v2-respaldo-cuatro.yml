@@ -1,4 +1,4 @@
-name: V2 - respaldo independiente cuatro activaciones
+name: V2 - respaldo independiente cinco activaciones
 on:
   push:
     branches: ['optimizacion/v2-respaldo-cuatro']

@@ -3,6 +3,8 @@ on:
   schedule:
     # Independent sports recovery: 15:17 winter / 16:17 summer Madrid.
     - cron: '17 14 * * *'
+    # Late confirmed football only: 00:47 winter / 01:47 summer Madrid.
+    - cron: '47 23 * * *'
 permissions:
   contents: write
 env:

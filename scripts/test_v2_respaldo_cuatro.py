@@ -1,4 +1,4 @@
-"""Proposed four-slot independent fallback: no real HTTP and no Cloudflare."""
+"""Proposed five-slot independent fallback: no real HTTP and no Cloudflare."""
 import datetime as dt
 import json
 import tempfile
@@ -18,19 +18,19 @@ import yaml
 ROOT=Path(__file__).resolve().parents[1]
 BASE="cb15e2c38fdb695f7c208b71f5c253456fdd8ad0"
 FILES={
-    "sondeo-nocturno-selectivo": "17 7,21,22 * * *",
-    "resultados-deportivos-v2": "17 14 * * *",
+    "sondeo-nocturno-selectivo": ["17 7,21,22 * * *"],
+    "resultados-deportivos-v2": ["17 14 * * *", "47 23 * * *"],
 }
-def at(day,hour):
-    return dt.datetime.combine(dt.date.fromisoformat(day),dt.time(hour,17),dt.timezone.utc).astimezone(TZ)
+def at(day,hour,minute=17):
+    return dt.datetime.combine(dt.date.fromisoformat(day),dt.time(hour,minute),dt.timezone.utc).astimezone(TZ)
 
-class FourSlots(unittest.TestCase):
+class FiveSlots(unittest.TestCase):
     def test_only_schedules_change(self):
         for name,cron in FILES.items():
             path=f".github/workflows/{name}.yml"
             old=yaml.safe_load(subprocess.check_output(["git","show",BASE+":"+path],cwd=ROOT))
             new=yaml.safe_load((ROOT/path).read_text())
-            self.assertEqual(new[True]["schedule"],[{"cron":cron}])
+            self.assertEqual(new[True]["schedule"],[{"cron":value} for value in cron])
             old[True]["schedule"]=new[True]["schedule"]
             self.assertEqual(old,new)
     def test_all_season_windows_and_draw_identity(self):
@@ -39,6 +39,7 @@ class FourSlots(unittest.TestCase):
         for offset in range(365):
             day=(start+dt.timedelta(days=offset)).isoformat()
             self.assertEqual([window(at(day,h)) for h in (7,14,21,22)],["morning","closed","night","night"])
+            self.assertEqual(window(at(day,23,47)),"closed")
             for h in (21,22):
                 self.assertEqual(draw_day(at(day,h)).isoformat(),day)
     def test_fixed_game_recovery_and_no_repeats(self):
@@ -67,6 +68,27 @@ class FourSlots(unittest.TestCase):
             record_attempt(p["records"],("BONO",day),at(next_day,7),1,"incomplete")
             self.assertNotIn(("BONO",day),plan(at(next_day,7)+dt.timedelta(hours=1),p["records"],[],done,known)["targets"])
             self.assertFalse(plan(at(next_day,7),records,[],done,known,blocked_until=at(next_day,7)+dt.timedelta(hours=2))["targets"])
+    def test_late_football_without_cloudflare(self):
+        for day in ("2026-12-13","2026-07-12"):
+            registry={"version":1,"mantenimiento":{},"jornadas":[]}
+            for game,identity in (("LAQU","1234567890"),("QGOL","1234567891")):
+                registry["jornadas"].append({"game_id":game,"id_sorteo":identity,
+                    "inicio":day,"fin":day,"fecha_sorteo":day,"estado":"horarios_confirmados",
+                    "consulta_desde":dt.datetime.combine(dt.date.fromisoformat(day),dt.time(23,30),TZ).isoformat(),
+                    "confirmado_en":dt.datetime.combine(dt.date.fromisoformat(day),dt.time(12),TZ).isoformat(),
+                    "apto_para_restringir_sondeo":False})
+            targets={("LAQU",day),("QGOL",day)}
+            control={"last":0,"until":0,"reservations_v2":[]}
+            inputs=({}, {},set(),registry,{},control)
+            now=at(day,23,47)
+            self.assertEqual(window(now),"closed")
+            p,_,_=make_plan_from_inputs(inputs,now,sports_only=True)
+            self.assertEqual(set(p["targets"]),targets)
+            self.assertEqual(p["fallback"],[])
+            done,_,_=make_plan_from_inputs(({}, {},targets,registry,{},control),now,sports_only=True)
+            self.assertEqual(done["targets"],[])
+            blocked,_,_=make_plan_from_inputs(({}, {},set(),registry,{},dict(control,until=now.timestamp()+3600)),now,sports_only=True)
+            self.assertEqual(blocked["targets"],[])
     def test_sports_recovery_independent_of_cloudflare(self):
         registry=seed()
         # Existing confirmed late sports example from the production regression.
