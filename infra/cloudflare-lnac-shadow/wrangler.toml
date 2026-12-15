@@ -34,6 +34,8 @@ V2_RECURRING_ENABLED = "1"
 
 # Notification recovery integration; intentionally disabled until joint validation.
 NOTIFICATIONS_RECOVERY_ENABLED = "0"
+# One bounded real binding probe, expires automatically at 12:00 UTC.
+NOTIFICATIONS_RECOVERY_PROBE = "1"
 
 [[services]]
 binding = "NOTIFICATIONS_RECOVERY"
