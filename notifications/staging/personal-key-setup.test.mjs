@@ -10,7 +10,8 @@ const worker=createStatusWorker(async()=>{throw Error('unexpected publication ha
 const req=(p=path,method='GET')=>new Request(base+p,{method});
 for(const e of [{...env,PERSONAL_KEY_SETUP_PAGE:'0'},{...env,PERSONAL_PILOT_ENABLED:'1'},{...env,PERSONAL_DELIVERY_ENABLED:'1'},{}])assert.equal((await worker.fetch(req(),e)).status,404);
 assert.equal((await worker.fetch(req(path,'POST'),env)).status,404);
-assert.equal((await worker.fetch(req(path+'?x=1'),env)).status,404);
+assert.equal((await worker.fetch(req(path+'?utm_source=chatgpt.com'),env)).status,200);
+assert.equal((await worker.fetch(req(path+'/'),env)).status,200);
 const page=await worker.fetch(req(),env);assert.equal(page.status,200);assert.equal(page.headers.get('Cache-Control'),'no-store');assert.match(page.headers.get('Content-Security-Policy'),/connect-src 'none'/);
 const html=await page.text();assert.match(html,/ENDPOINT_ENCRYPTION_KEY/);assert.match(html,/PERSONAL_VAPID_JWK/);assert.doesNotMatch(html,/<form|https:\/\//);
 const script=await (await worker.fetch(req(path+'/local.js'),env)).text();

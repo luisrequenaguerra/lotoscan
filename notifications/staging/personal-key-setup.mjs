@@ -29,10 +29,11 @@ function copy(button,field){
 copy(copyEndpoint,endpoint);copy(copyVapid,vapid);
 `;
 function personalKeySetup(request,env){
- const url=new URL(request.url);
- if(![pagePath,scriptPath].includes(url.pathname)||url.search||request.method!=='GET'||env?.LOTOSCAN_ENV!=='notifications-staging-v1'||env.PERSONAL_KEY_SETUP_PAGE!=='1'||env.PERSONAL_PILOT_ENABLED!=='0'||env.PERSONAL_DELIVERY_ENABLED!=='0')return null;
- return new Response(url.pathname===pagePath?html:script,{headers:{
-  'Content-Type':url.pathname===pagePath?'text/html; charset=utf-8':'application/javascript; charset=utf-8',
+ const url=new URL(request.url),path=url.pathname===pagePath+'/'?pagePath:url.pathname;
+ // Shared links may append tracking parameters. Static responses ignore them entirely.
+ if(![pagePath,scriptPath].includes(path)||request.method!=='GET'||env?.LOTOSCAN_ENV!=='notifications-staging-v1'||env.PERSONAL_KEY_SETUP_PAGE!=='1'||env.PERSONAL_PILOT_ENABLED!=='0'||env.PERSONAL_DELIVERY_ENABLED!=='0')return null;
+ return new Response(path===pagePath?html:script,{headers:{
+  'Content-Type':path===pagePath?'text/html; charset=utf-8':'application/javascript; charset=utf-8',
   'Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'",
   'Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY'
  }});
