@@ -1,0 +1,59 @@
+name: Validar incorporación calendario JSON
+on:
+  push:
+    branches: ['integracion/calendario-json-primeras-jornadas']
+    paths: ['datos/lotoscan/calendario_variable.json', '.github/workflows/test-incorporar-calendario-json.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: calendar-json-diagnostic
+          run-id: 49770676371
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/calendar-evidence
+      - name: Validar bytes oficiales, identidad y horarios, sin red SELAE
+        env:
+          EVIDENCE: ${{ runner.temp }}/calendar-evidence
+        run: |
+          sudo --preserve-env=EVIDENCE unshare --net -- env PYTHONPATH=scripts python3 -B - <<'PY'
+          import datetime as dt, json, os, hashlib
+          from pathlib import Path
+          from calendario_variable import validate
+          from calendario_deportivo import confirm, TZ
+          data=json.loads(Path('datos/lotoscan/calendario_variable.json').read_text())
+          validate(data['jornadas'])
+          rows=[r for r in data['jornadas'] if r.get('fuente')=='fechav3']
+          assert len(rows)==5
+          for r in rows:
+              day=r['fecha_sorteo']; game=r['game_id']
+              raw=(Path(os.environ['EVIDENCE'])/(game+'-'+day+'.json')).read_bytes()
+              assert hashlib.sha256(raw).hexdigest()==r['sha256_fuente']
+              payload=json.loads(raw)
+              assert len(payload)==1
+              x=payload[0]
+              assert x['game_id']==game and str(x['id_sorteo'])==r['id_sorteo']
+              assert int(x['jornada'])==r['jornada'] and x['temporada']==r['temporada'] and x['fecha_sorteo'][:10]==day
+              assert len(x['partidos'])==r['partidos']==(15 if game=='LAQU' else 6)
+              dates=[dt.datetime.strptime(m['fecha'].replace(chr(92),''),'%Y/%m/%d %H:%M:%S').replace(tzinfo=TZ) for m in x['partidos'] if m.get('fecha')]
+              assert len(dates)==r['horarios_informados']
+              assert r['inicio']==min([day]+[t.date().isoformat() for t in dates])
+              assert r['fin']==max([day]+[t.date().isoformat() for t in dates])
+              if len(dates)==len(x['partidos']):
+                  verified=confirm(r,payload,day,dt.datetime.fromisoformat(r['confirmado_en']))
+                  assert r['estado']=='horarios_confirmados'
+                  assert r['ultimo_inicio']==verified['ultimo_inicio'] and r['consulta_desde']==verified['consulta_desde']
+              else:
+                  assert r['estado']=='por_confirmar' and 'consulta_desde' not in r
+              assert r['apto_para_restringir_sondeo'] is False
+              print(game,r['jornada'],r['estado'], 'OK')
+          assert sum(r['estado']=='horarios_confirmados' for r in rows)==3
+          assert not any(r['game_id']=='QGOL' and r.get('jornada')==34 for r in data['jornadas'])
+          PY
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_sondeo_v2_calendario_deportivo.py' -v
