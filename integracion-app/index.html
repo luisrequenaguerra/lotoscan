@@ -4143,6 +4143,7 @@ function hipicaRaceSource(url,date){
  return /^https:\/\/www\.hipodromodelazarzuela\.es\/carreras\/carrera\/[0-9]+\/[0-9]{8}$/.test(url)&&url.endsWith('/'+d)
  ||url==='https://jockey-club.es/datos-de-jornada/?date='+d+'&id=2'
  ||url==='https://jockey-club.es/datos-de-jornada/?date='+d+'&id=1'
+ ||date==='2026-12-13'&&url==='https://drive.usercontent.google.com/download?id=1ZnBuqYbeDky1hJzOEfby335Fmm9UVlS-&export=download&confirm=t'
  ||date==='2026-12-08'&&url==='https://jockey-club.es/datos-de-jornada/?date='+d+'&id=6'
  ||date==='2026-11-12'&&/^https:\/\/federaciobaleardetrot\.com\/verCarrera\.php\?idCarrera=156(?:467|468|469|470|471)&idTipo=3$/.test(url);
 }
@@ -4150,6 +4151,8 @@ function hipicaSource(url){return typeof url==='string'&&/^https:\/\/www\.loteri
 function hipicaDorsals(a,max){return Array.isArray(a)&&a.length>0&&a.length<=max&&new Set(a).size===a.length&&a.every(n=>Number.isInteger(n)&&n>=1&&n<=max);}
 function hipicaRaceRecord(date,race,archive=HIPICA_DOCUMENTS){
  const doc=archive?.[date];if(!doc||doc.date!==date||doc.season!==Number(date.slice(0,4))||!Number.isInteger(doc.jornada)||doc.jornada<1||!Number.isInteger(race)||race<1||race>5||!Array.isArray(doc.sources)||!doc.sources.length||doc.sources.some(x=>['race_result','race_program'].includes(x.kind)?!hipicaRaceSource(x.url,date):!hipicaSource(x.url))||!Array.isArray(doc.withdrawals))return null;
+ // Historical GHA program: accept only the archived document, its exact digest and role.
+ if(doc.sources.some(x=>x.url.startsWith('https://drive.usercontent.google.com/')&&(x.kind!=='race_program'||x.sha256!=='90cd37b61a67be0f1de5b3fa88359fe795021e26de7d41bdac21e17a4cbba5e8'||doc.venue!=='Gran Hipódromo de Andalucía'||JSON.stringify(x.races)!=='[1,2,3,4,5]')))return null;
  const max=20,program=doc.programs?.[race]??null;
  if(program!==null&&(!hipicaDorsals(program,max)||!doc.sources.some(x=>['program','race_program'].includes(x.kind)&&x.races?.includes(race))))return null;
  const notices=doc.withdrawals.filter(x=>x.race===race);
