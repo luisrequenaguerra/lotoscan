@@ -1,5 +1,5 @@
 import unittest
-from hipica_calendario_html import fbt_events,candidates,meeting_races,jce_candidates
+from hipica_calendario_html import fbt_events,candidates,meeting_races,jce_candidates,fbt_catalog,resolve_day
 
 class CalendarTests(unittest.TestCase):
     def event(self,title="Son Pardo",date="2026-11-12",ident=57496):
@@ -24,6 +24,18 @@ class CalendarTests(unittest.TestCase):
         self.assertEqual(rows[0]["meeting_id"],57496)
         for bad in (body.replace("true","fetch('/secret')"),body.replace('title:"Son Pardo"','title:"Son Pardo",title:"Manacor"'),body.replace('url:null','url:"https://other.example/"')):
             with self.assertRaises(ValueError):fbt_events(self.page(bad),2026)
+    def test_unresolved_markers_are_not_routes(self):
+        body=self.event()+self.event("Manacor","2026-11-01",57507)
+        body+="{title:'Son Pardo',start:'2026-11-12',url:'#'},"
+        body+="{title:'Manacor',start:'2026-11-02',url:'jornada.php?idPrograma=0'},"
+        body+="{title:'Holiday',start:'2026-11-12',url:'https://other.example/'},"
+        catalog=fbt_catalog(self.page(body),2026)
+        self.assertEqual(len(catalog["events"]),2)
+        self.assertEqual(len(catalog["unresolved"]),3)
+        self.assertEqual(resolve_day(catalog,"2026-11-12",1)["status"],"pending")
+        self.assertEqual(resolve_day(catalog,"2026-11-02",2)["status"],"pending")
+        self.assertEqual(resolve_day(catalog,"2026-11-01",2)["meeting"]["meeting_id"],57507)
+        self.assertFalse(any("meeting_id" in row for row in catalog["unresolved"]))
     def test_meeting_rows(self):
         def row(n,rid):
             return f'<tr><td>{n} 19:07h</td><td><a href="verCarrera.php?idCarrera={rid}&amp;idTipo=3">Premi</a></td><td></td></tr>'
