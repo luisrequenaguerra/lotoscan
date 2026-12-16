@@ -1,0 +1,24 @@
+name: LotoScan - Validación caché y planificación hípica
+on:
+  push:
+    branches: ['investigacion/hipica-universal-2027']
+    paths: ['.github/workflows/validar-cache-hipica.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    if: github.ref == 'refs/heads/investigacion/hipica-universal-2027'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Replay real program metadata and verify refresh policy offline
+        run: sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_cache_plan.py' -v
+      - name: All new universal horse parser and calendar regressions
+        run: sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_*.py' -v
+      - name: Ensure tracked files remain unchanged
+        if: always()
+        run: git diff --exit-code && git diff --cached --exit-code
