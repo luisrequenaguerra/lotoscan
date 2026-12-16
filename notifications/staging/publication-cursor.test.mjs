@@ -7,7 +7,7 @@ const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');
 for(const f of ['0003_guard.sql','0006_publication_queue.sql','0007_publication_replacement.sql','0012_publication_attestations.sql','0013_attested_replacement.sql'])db.exec(readFileSync(new URL('migrations/'+f,import.meta.url),'utf8'));
 const a='a'.repeat(40),b='b'.repeat(40),c='c'.repeat(40),slot=1800000000000;
 db.prepare('INSERT INTO publication_checkpoint VALUES (1,?)').run(a);
-const attest=(base,release)=>db.prepare("INSERT INTO publication_attestations(release,base_release,created_at,events_json,blocked_json,proof_json) VALUES (?,?,?,'[]','[]','{}')").run(release,base,slot/1000);
+const attest=(base,release)=>db.prepare("INSERT INTO publication_attestations(release,base_release,created_at,events_json,blocked_json,proof_json) VALUES (?,?,?,'[]','[]',?)").run(release,base,slot/1000,JSON.stringify({base,release}));
 let reads=0;
 const adapter={prepare(sql){reads++;assert.match(sql,/^SELECT /);return {first:async()=>db.prepare(sql).get()??null}}};
 const env={LOTOSCAN_ENV:'notifications-staging-v1',PUBLICATION_PILOT_MODE:'attested-general-staging',PUBLICATION_INTAKE_ENABLED:'1',PUBLICATION_RECOVERY_SOURCE:'binding',PUBLICATION_CURSOR_ENABLED:'1',NOTIFICATIONS_DB:adapter};
