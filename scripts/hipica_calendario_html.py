@@ -7,32 +7,89 @@ from actualizar_evidencia_hipica import Tables,norm
 from investigar_calendario_hipico_html import Markup,FBT,JCE
 
 VENUES={"son pardo":1,"manacor":2}
-# Deliberately limited to the public literal object syntax seen in FBT.
-EVENT=re.compile(
-    r"""\{\s*title:\s*'(?P<title>[^'\\\r\n]+)'\s*,\s*start:\s*'(?P<date>\d{4}-\d{2}-\d{2})'\s*,\s*color:\s*'[^'\\\r\n]*'\s*,\s*url:\s*'jornada\.php\?idPrograma=(?P<id>[1-9]\d{0,8})'\s*,\s*extendedProps:\s*\{\s*description:\s*'(?P<description>(?:\\.|[^'\\\r\n])*)'\s*\}\s*,?\s*\}""")
+# Parse a restricted data-literal grammar; never evaluate JavaScript.
+TOKEN=re.compile(r"""\s*(?:(?P<string>'(?:\\.|[^'\\\r\n])*'|"(?:\\.|[^"\\\r\n])*")|(?P<key>[A-Za-z_$][\w$]*)|(?P<number>-?\d+(?:\.\d+)?)|(?P<punct>[{}\[\]:,]))""")
+class Literal:
+    def __init__(self,source,pos):
+        self.source=source;self.pos=pos
+    def peek(self):
+        m=TOKEN.match(self.source,self.pos)
+        if not m:raise ValueError("unsupported event literal token")
+        return m
+    def take(self):
+        m=self.peek();self.pos=m.end();return m.lastgroup,m[m.lastgroup]
+    def require(self,value):
+        if self.take()!=("punct",value):raise ValueError("invalid event literal punctuation")
+    @staticmethod
+    def string(token):
+        # Decode only string escapes, not expressions or executable code.
+        return re.sub(r"""\\(['"\\\/nrt])""",lambda m:{"n":"\n","r":"\r","t":"\t"}.get(m[1],m[1]),token[1:-1])
+    def value(self,depth=0):
+        if depth>8:raise ValueError("event literal nesting too deep")
+        kind,v=self.take()
+        if kind=="string":return self.string(v)
+        if kind=="number":return float(v) if "." in v else int(v)
+        if kind=="key" and v in ("true","false","null"):return {"true":True,"false":False,"null":None}[v]
+        if kind!="punct" or v not in ("{","["):raise ValueError("unsupported event literal value")
+        obj=v=="{";end="}" if obj else "]";out={} if obj else []
+        while True:
+            # peek's full match includes whitespace; compare the punctuation.
+            m=self.peek()
+            if m.lastgroup=="punct" and m["punct"]==end:break
+            if len(out)>2000:raise ValueError("event array too large")
+            if obj:
+                k,key=self.take()
+                if k not in ("key","string"):raise ValueError("invalid event key")
+                if k=="string":key=self.string(key)
+                if key in out:raise ValueError("duplicate event key")
+                self.require(":");out[key]=self.value(depth+1)
+            else:out.append(self.value(depth+1))
+            m=self.peek()
+            if m.lastgroup=="punct" and m["punct"]==end:break
+            self.require(",")
+        self.require(end)
+        return out
+
 def fbt_events(html,year):
     if type(year) is not int or not 2000<=year<=2100:raise ValueError("invalid year")
     doc=Tables(html)
     if not any("calendario" in norm(h) and "eventos carreras" in norm(h) for h in doc.headings):
         raise ValueError("calendar heading missing")
     scripts=Markup(html,FBT+"/calendarioCarreras.php").inline
-    by_id={};unsupported=[]
+    by_id={};arrays=0;without_link=0
     for script in scripts:
         if "FullCalendar.Calendar" not in script:continue
-        for match in EVENT.finditer(script):
-            raw=match.groupdict()
-            day=dt.date.fromisoformat(raw["date"])
-            if day.year!=year:raise ValueError("wrong calendar year")
-            ident=int(raw["id"])
-            row={"date":day.isoformat(),"venue":raw["title"],"venue_id":VENUES.get(norm(raw["title"])),
-                 "meeting_id":ident,"description":raw["description"],"status":"candidate_only"}
-            if ident in by_id and by_id[ident]!=row:raise ValueError("conflicting meeting id")
-            by_id[ident]=row
-        # Count advertised IDs not captured by the grammar, rather than silently
-        # trusting a partial parse. Never fetch such links automatically.
+        parsed_ids=set()
+        for start in re.finditer(r"\bevents\s*:\s*(?=\[)",script):
+            arrays+=1
+            rows=Literal(script,start.end()).value()
+            if not isinstance(rows,list):raise ValueError("event array missing")
+            for raw in rows:
+                if not isinstance(raw,dict):raise ValueError("event object missing")
+                # A non-linked calendar marker is not a meeting candidate.
+                url=raw.get("url")
+                if url is None or url=="":
+                    without_link+=1
+                    continue
+                m=re.fullmatch(r"jornada\.php\?idPrograma=([1-9]\d{0,8})",url) if isinstance(url,str) else None
+                if not m:raise ValueError("unexpected linked calendar event")
+                ident=int(m[1]);parsed_ids.add(ident)
+                if not isinstance(raw.get("title"),str) or not raw["title"].strip() or not isinstance(raw.get("start"),str):
+                    raise ValueError("event title or start missing")
+                day=dt.date.fromisoformat(raw["start"])
+                if day.year!=year:raise ValueError("wrong calendar year")
+                ext=raw.get("extendedProps",{})
+                if not isinstance(ext,dict):raise ValueError("invalid extended properties")
+                desc=ext.get("description","")
+                if not isinstance(desc,str):raise ValueError("invalid event description")
+                row={"date":day.isoformat(),"venue":raw["title"],"venue_id":VENUES.get(norm(raw["title"])),
+                     "meeting_id":ident,"description":desc,"status":"candidate_only"}
+                if ident in by_id and by_id[ident]!=row:raise ValueError("conflicting meeting id")
+                by_id[ident]=row
         advertised=set(map(int,re.findall(r"jornada\.php\?idPrograma=(\d+)",script)))
-        unsupported.extend(advertised-set(by_id))
-    if not by_id or unsupported:raise ValueError("empty or incomplete supported calendar event grammar")
+        if advertised!=parsed_ids:
+            raise ValueError("unaccounted linked calendar events: "+str(sorted(advertised-parsed_ids)[:8]))
+    if not by_id or not arrays:raise ValueError("no linked calendar events")
     return sorted(by_id.values(),key=lambda x:(x["date"],x["meeting_id"]))
 
 def candidates(events,date,venue_id):
