@@ -1,0 +1,81 @@
+name: Diagnostico unico calendario JSON 20261216
+on:
+  push:
+    branches: ['investigacion/calendario-json-20261216']
+    paths: ['.github/workflows/diagnostico-calendario-json-20261216.yml']
+permissions:
+  contents: write
+concurrency:
+  group: lotoscan-historico-oficial
+  cancel-in-progress: false
+jobs:
+  diagnostico:
+    if: github.ref == 'refs/heads/investigacion/calendario-json-20261216'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - name: Consultas acotadas con presupuesto compartido
+        env:
+          LOTOSCAN_HTTP_STATE: datos/lotoscan/control_http/estado.json
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          PYTHONPATH=scripts /usr/bin/python3 -B - <<'PY'
+          import datetime as dt, json, os
+          from pathlib import Path
+          from calendario_deportivo_v2 import protected_fetch
+          from calendario_deportivo import TZ
+          from produccion_sondeo_v2 import fresh, persist_control
+          from actualizar_resultados_130 import write_json
+          from fuente_sondeo_v2 import url
+          root=Path.cwd()
+          marker=Path('datos/lotoscan/control_http/diagnostico-calendario-json-20261216.json')
+          now=dt.datetime.now(TZ)
+          if now.date()!=dt.date(2026,12,16) or not 8<=now.hour<18 or (root/marker).exists():
+              print('DIAGNOSTICO omitido: ventana o marca previa');raise SystemExit(0)
+          fresh(root)
+          write_json(root/marker,{'estado':'iniciado','fecha':now.isoformat()})
+          persist_control(root,'LotoScan: reservar diagnostico unico calendario JSON',(marker,))
+          fetch=protected_fetch(root)
+          out=Path(os.environ['RUNNER_TEMP'])/'calendar-json-diagnostic'
+          out.mkdir(exist_ok=True)
+          report=[]
+          stop=False
+          for day in ('2026-12-16','2026-12-20','2026-12-27'):
+              if stop:break
+              for game in ('LAQU','QGOL'):
+                  if dt.datetime.now(TZ).hour>=18:stop=True;break
+                  raw,meta=fetch(url(game,day),lambda:None)
+                  rec={'game':game,'requested':day,**meta}
+                  if raw is not None:
+                      (out/(game+'-'+day+'.json')).write_bytes(raw)
+                      try:
+                          data=json.loads(raw.decode('utf-8-sig'))
+                          rec['type']=type(data).__name__
+                          if isinstance(data,list):
+                              rows=[]
+                              for item in data:
+                                  if not isinstance(item,dict):continue
+                                  matches=item.get('partidos')
+                                  dates=[m.get('fecha') for m in matches if isinstance(m,dict) and m.get('fecha')] if isinstance(matches,list) else []
+                                  rows.append({'game':item.get('game_id'),'jornada':item.get('jornada'),'id':item.get('id_sorteo'),'season':item.get('temporada'),'date':item.get('fecha_sorteo'),'matches':len(matches) if isinstance(matches,list) else None,'dated_matches':len(dates),'dates':dates})
+                              rec['rows']=rows
+                          elif isinstance(data,str):rec['message']=data[:200]
+                      except (ValueError,UnicodeError,TypeError):rec['invalid_json']=True
+                  report.append(rec)
+                  print('CALENDAR_JSON',json.dumps(rec,ensure_ascii=False),flush=True)
+                  if raw is None or meta.get('http')!=200:stop=True;break
+          write_json(out/'report.json',report)
+          fresh(root)
+          write_json(root/marker,{'estado':'terminado','intentos':sum(r.get('attempts',0) for r in report),'fecha':now.isoformat()})
+          persist_control(root,'LotoScan: cerrar diagnostico unico calendario JSON',(marker,))
+          PY
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: calendar-json-diagnostic
+          path: ${{ runner.temp }}/calendar-json-diagnostic/
+          if-no-files-found: ignore
