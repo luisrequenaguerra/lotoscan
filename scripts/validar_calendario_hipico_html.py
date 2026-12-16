@@ -4,7 +4,7 @@ import json
 import time
 from urllib.request import Request,build_opener
 from actualizar_evidencia_hipica import NoRedirect,MAX_BYTES,CONFIG
-from hipica_calendario_html import fbt_events,candidates,meeting_races,FBT
+from hipica_calendario_html import fbt_catalog,resolve_day,meeting_races,FBT
 from investigar_calendario_hipico_html import fetch
 
 def main():
@@ -27,7 +27,7 @@ def main():
     try:
         calendar=download(FBT+"/calendarioCarreras.php?anyo=0")
         try:
-            events=fbt_events(calendar,2026)
+            catalog=fbt_catalog(calendar,2026)
         except ValueError as exc:
             # Small diagnostic of public literal syntax; do not make a further request.
             from investigar_calendario_hipico_html import Markup
@@ -43,19 +43,26 @@ def main():
                         break
                 if "syntax_context" in report:break
             raise exc
-        report["2026_events"]=len(events)
+        report["2026_events"]=len(catalog["events"])
+        report["2026_unresolved_count"]=len(catalog["unresolved"])
+        report["2026_unresolved_examples"]=catalog["unresolved"][:10]
         for date,venue,ident,label in [("2026-11-12",1,57496,"son_pardo"),("2026-11-01",2,57507,"manacor")]:
-            rows=candidates(events,date,venue)
-            if len(rows)!=1 or rows[0]["meeting_id"]!=ident:raise ValueError("meeting not uniquely identified by calendar")
+            resolution=resolve_day(catalog,date,venue)
+            report[label+"_resolution"]=resolution
+            if resolution["status"]!="candidate_only" or resolution["meeting"]["meeting_id"]!=ident:raise ValueError("meeting not uniquely identified by calendar")
             races=meeting_races(download(FBT+f"/jornada.php?idPrograma={ident}"),date,venue,ident)
-            report[label]={"meeting":rows[0],"races":races}
+            report[label]={"meeting":resolution["meeting"],"races":races}
             if venue==1:
                 cfg=json.loads(CONFIG.read_text())[date]
                 if [races[i]["id"] for i in range(cfg["offset"]+1,cfg["offset"]+6)]!=cfg["race_ids"]:raise ValueError("independent mapping mismatch")
-        upcoming=fbt_events(download(FBT+"/calendarioCarreras.php?anyo=2027&idHipodromo=0"),2027)
+        future=fbt_catalog(download(FBT+"/calendarioCarreras.php?anyo=2027&idHipodromo=0"),2027)
+        upcoming=future["events"]
         report["2027_events"]=len(upcoming)
+        report["2027_unresolved_count"]=len(future["unresolved"])
+        report["2027_unresolved_examples"]=future["unresolved"][:10]
         report["2027_by_venue"]={v:sum(x["venue"]==v for x in upcoming) for v in sorted({x["venue"] for x in upcoming})}
         report["february_16_candidates"]=[x for x in upcoming if x["date"]=="2027-02-16"]
+        report["february_16_unresolved"]=[x for x in future["unresolved"] if x["date"]=="2027-02-16"]
         report["status"]="observed"
     except (OSError,ValueError) as e:
         report.update(status="stopped",reason=str(e))
