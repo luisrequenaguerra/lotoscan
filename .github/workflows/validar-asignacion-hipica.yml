@@ -1,0 +1,21 @@
+name: LotoScan - Validación asignación hípica
+on:
+  push:
+    branches: ['investigacion/hipica-universal-2027']
+    paths: ['.github/workflows/validar-asignacion-hipica.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    if: github.ref == 'refs/heads/investigacion/hipica-universal-2027'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Validate assignment and reject ambiguous or altered sources offline
+        run: sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_asignacion_programa.py' -v
+      - name: Calendar regression offline
+        run: sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_calendario_html.py' -v
