@@ -37,4 +37,14 @@ db.prepare("DELETE FROM ticket_heads WHERE ticket_id='foreign'").run();
 assert.deepEqual(await run(),{state:'processed',grouped:true,outcome:'sent'});
 assert.deepEqual(await run(),{state:'idle'});assert.equal(calls,1);
 assert.equal(db.prepare("SELECT count(*) n FROM notification_deliveries WHERE state='sent'").get().n,1);
+// New revision of the same synthetic identity; preserve the first sent receipt.
+now+=600;
+db.prepare("UPDATE ticket_heads SET revision=2,state='pending' WHERE installation_id=? AND ticket_id=?").run(id,demoId);
+db.prepare("INSERT INTO pending_tickets VALUES (?,?,2,'synthetic-next',?)").run(id,demoId,now+3600);
+assert.deepEqual(await run(),{state:'idle'});assert.equal(calls,1);
+db.prepare("INSERT INTO notices(installation_id,ticket_id,revision,ready_at,expires_at) VALUES (?,?,2,?,?)").run(id,demoId,now,now+3600);
+assert.deepEqual(await run(),{state:'idle'});now+=120;
+assert.deepEqual(await run(),{state:'processed',grouped:true,outcome:'sent'});assert.deepEqual(await run(),{state:'idle'});assert.equal(calls,2);
+assert.equal(db.prepare("SELECT count(*) n FROM notification_deliveries WHERE state='sent'").get().n,2);
+assert.equal(db.prepare("SELECT count(*) n FROM notices WHERE status='sent'").get().n,2);
 db.close();console.log('Demo delivery: one fictional ticket only, 120-second grouping, no idle send, durable no duplicate, actual crypto with simulated Apple passed');

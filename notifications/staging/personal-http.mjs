@@ -11,7 +11,8 @@ const routes=Object.freeze({
  status:['installationId,revision,ticketId,token','tickets','status'],
  remove:['installationId,revision,ticketId,token','tickets','remove'],
  revoke:['installationId,token','revocation','revoke'],
- 'demo-sync':['installationId,revision,token','tickets','sync'],
+ // Old cached clients cannot register a different receipt under the same revision.
+ 'demo-next-sync':['installationId,revision,token','tickets','sync'],
  'demo-status':['installationId,revision,token','tickets','status'],
  'demo-remove':['installationId,revision,token','tickets','remove']
 });
@@ -37,7 +38,7 @@ function createPersonalHttp(makeRuntime=makePersonalRuntime){
   if(demo&&(!Number.isSafeInteger(input.revision)||input.revision<1))return response(400,{state:'invalid'});
   try{
    const runtime=await makeRuntime(env);
-   const payload=demo?{...input,ticketId:demoId,...(op==='demo-sync'?{record:demoRecord()}:{})}:op==='config'?input.invite:input;
+   const payload=demo?{...input,ticketId:demoId,...(op==='demo-next-sync'?{record:demoRecord()}:{})}:op==='config'?input.invite:input;
    const result=await runtime[route[1]][route[2]](payload);
    return response(200,{result});
   }catch{return response(503,{state:'unavailable'})}

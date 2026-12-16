@@ -14,5 +14,6 @@ assert.equal(d?.ok,true);assert.equal(d.deliveryEnabled,true);assert.equal(d.arb
 console.log(JSON.stringify({checkpoint:d.checkpoint,active:d.active,...d.demo,deliveryEnabled:d.deliveryEnabled,arbitraryTicketsEnabled:d.arbitraryTicketsEnabled}));
 if(process.argv.includes('--observe')){
  assert.equal(d.demo.devices,1);
- for(const k of ['pending','routes','notices','sent'])assert.ok([0,1].includes(d.demo[k]));
+ for(const k of ['pending','routes'])assert.ok([0,1].includes(d.demo[k]));
+ for(const k of ['notices','sent'])assert.ok([1,2].includes(d.demo[k]));
 }else assert.deepEqual(d.demo,{devices:1,pending:1,routes:1,notices:0,sent:0});

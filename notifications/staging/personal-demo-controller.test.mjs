@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {personalPilotAssets} from './personal-pilot-assets.mjs';
-import {demoRecord} from './personal-demo-fixture.mjs';
+import {demoRecord,legacyDemoRecord,demoId} from './personal-demo-fixture.mjs';
 import prize from '../../integration/prize-engine.js';
 import projection from '../receipt-projection.js';
 const p=projection.createProjection(prize.createPrizeEngine()).project;
@@ -24,4 +24,11 @@ assert.equal((await demo.refresh()).state,'confirmed');assert.deepEqual(calls,['
 assert.equal((await demo.register()).state,'confirmed');assert.equal(calls.length,2);
 assert.equal((await demo.remove()).state,'inactive');assert.equal(remote.revision,2);
 enabled=false;assert.equal((await demo.register()).state,'disabled');assert.deepEqual(calls,['sync','status','remove']);
+// Existing physical install: preserve old intent, no network on opening, new explicit revision.
+const prior={version:1,installationId:opts.installationId,entries:[{ticketId:demoId,revision:1,op:'sync',record:legacyDemoRecord(),state:'confirmed'}]};
+storageMap.set('lotoscan_personal_notifications_journal_v1',JSON.stringify(prior));
+enabled=true;remote={state:'closed',revision:1};calls=[];
+demo=createDemoController(opts);assert.equal(demo.view().record.drawDates[0],'2026-12-15');assert.equal(calls.length,0);
+const replacement=await demo.register();assert.equal(replacement.revision,2);assert.equal(replacement.state,'confirmed');assert.deepEqual(replacement.record,demoRecord());assert.deepEqual(calls,['sync']);assert.equal(remote.revision,2);
+assert.equal((await demo.register()).revision,2);assert.equal(calls.length,1);
 console.log('Demo controller: fictional receipt validated by real engine, lost response recovered, one registration, deletion and consent passed');
