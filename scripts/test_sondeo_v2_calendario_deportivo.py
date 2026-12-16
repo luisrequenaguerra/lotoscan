@@ -25,7 +25,14 @@ class SportsCalendar(unittest.TestCase):
                 self.assertEqual(maintenance_window(now.astimezone(dt.timezone.utc)),allowed)
         with self.assertRaises(ValueError):
             maintenance_window(dt.datetime(2026,12,15,12))
+        now=dt.datetime(2026,12,17,8,15,tzinfo=TZ)
+        self.assertTrue(maintenance_window(now,"2026-12-17"))
+        for invalid in ("2026-12-16","2026-12-18","invalid","2026-12-17T00:00:00"):
+            self.assertFalse(maintenance_window(now,invalid))
+        self.assertFalse(maintenance_window(now.replace(hour=18),"2026-12-17"))
         workflow=(ROOT/".github/workflows/calendario-deportivo-v2.yml").read_text()
+        self.assertIn("cloudflare_day:",workflow)
+        self.assertIn("SPORTS_CF_DAY:",workflow)
         self.assertIn("scripts/ventana_calendario_deportivo.py",workflow)
         self.assertEqual(workflow.count("if: steps.ventana.outputs.eligible == 'true'"),2)
         self.assertLess(workflow.index("id: ventana"),workflow.index("Maintain calendar using V2 protected budget"))

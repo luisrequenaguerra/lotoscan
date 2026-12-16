@@ -4,6 +4,7 @@ Only official sources; no result writes, no retry loop, no speculative past date
 import argparse
 import datetime as dt
 import json
+import os
 import re
 import time
 from pathlib import Path
@@ -108,7 +109,7 @@ def main():
     from produccion_sondeo_v2 import fresh
     a=argparse.ArgumentParser();a.add_argument("--root",default=str(Path(__file__).resolve().parents[1]));args=a.parse_args()
     root=Path(args.root);now=dt.datetime.now(TZ)
-    if not maintenance_window(now):
+    if not maintenance_window(now,os.environ.get('SPORTS_CF_DAY','')):
         print("Calendar outside maintenance window");return
     fresh(root)
     events=maintenance(root,now,protected_fetch(root))
