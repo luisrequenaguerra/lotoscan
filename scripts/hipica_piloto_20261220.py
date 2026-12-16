@@ -12,8 +12,9 @@ import time
 from datetime import datetime,timedelta
 from pathlib import Path
 from html.parser import HTMLParser
-from urllib.parse import urljoin,urlsplit
+from urllib.parse import urljoin,urlsplit,quote,unquote
 from urllib.error import HTTPError
+from http.client import HTTPException
 from urllib.request import Request,build_opener
 from actualizar_evidencia_hipica import NoRedirect,MAX_BYTES
 from hipica_jce_universal import contrast_official
@@ -41,7 +42,8 @@ def discover_program(html):
         url=urljoin(PROGRAM_INDEX,href)
         try:official_program_source(url,DATE)
         except ValueError:continue
-        urls.add(url)
+        u=urlsplit(url)
+        urls.add(u._replace(path=quote(unquote(u.path),safe="/")).geturl())
     if len(urls)>1:raise ValueError("ambiguous official program links")
     return next(iter(urls),None)
 
@@ -184,7 +186,7 @@ def cycle(state,games,archive,now,transport):
             out["candidate"]=candidate
             return out,dict(report,status="observed")
         return out,dict(report,status="pending",reason=candidate.get("reason",candidate.get("decision",{}).get("reason","awaiting evidence")))
-    except (OSError,ValueError,KeyError,TypeError) as exc:
+    except (OSError,HTTPException,ValueError,KeyError,TypeError) as exc:
         if e:
             out["entry"]=failure(e,t.isoformat(),kind)
         else:
