@@ -16,3 +16,10 @@ Calendario público: https://federaciobaleardetrot.com/calendarioCarreras.php?an
 Páginas de carrera con programa (idTipo=1), clasificación (idTipo=3) y acta (idTipo=4). Los enlaces de muestra son solo puntos de partida de investigación, no asignaciones SELAE.
 La jornada de Son Pardo 12/11/2026 utiliza las carreras físicas 2–6. No deducir IDs por consecutividad, ni selección por ganadores, ni asumir que las primeras cinco carreras pertenecen a SELAE.
 La prueba FBT tiene un máximo de cinco peticiones al host, espaciadas y sin reintentos ante fallo; no descarga PDF ni consulta SELAE. Examina enlaces anunciados y cabeceras de tablas. La muestra Manacor no implica que la reunión forme parte de las apuestas SELAE.
+
+### Evidencia FBT posterior
+
+- Ejecución 49904552105: cinco HTTP 200; calendario general sin tabla de eventos en HTML visible; enlaces de carrera, horarios y páginas de reunión `jornada.php?idPrograma=57496` (Son Pardo) y `57507` (Manacor).
+- Ejecución 49906587954: tres pruebas unitarias aprobadas; ocho peticiones FBT, cero PDF y cero SELAE. Las cinco carreras de Son Pardo coinciden con el histórico y con los ganadores oficiales; dos retirados y 24 participantes no clasificados (15 abandonos, 9 descalificaciones). La primera carrera de Manacor coincide con su programa, sin certificación SELAE. Se descubren 18 carreras físicas en esa reunión.
+- El nuevo extractor FBT valida identidad, ordinal, reunión y enlaces anunciados; conserva estados de abandono y descalificación por separado. La asignación SELAE debe provenir de una fuente independiente; no se deduce por el nombre PREMIUM, los ganadores ni los ordinales por sí solos.
+- Siguiente prueba: inspeccionar el HTML del calendario, enlaces de reunión y scripts públicos de eventos, y el índice JCE. Cuatro consultas como máximo, sin ejecución de scripts externos ni seguimiento de endpoints no inspeccionados.
