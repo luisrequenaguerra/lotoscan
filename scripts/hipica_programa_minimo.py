@@ -10,7 +10,7 @@ from hipica_asignacion_programa import official_program_source,title_key
 
 MONTHS="enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split()
 VENUES={"son pardo":1,"manacor":2}
-HEADER=re.compile(r"^\s*([1-5])\s*[.ºª°o]*\s*CARRERA\s+(.+?)\s+A\s+las\s+(\d{1,2}:\d{2})\s*(?:h\.?)?\s*$",re.I)
+HEADER=re.compile(r"^\s*([1-5])\s*[.ºª°o]*\s*CARRERA\s+(.+?)\s+A\s+l[ae]s\s+(\d{1,2}:\d{2})\s*(?:h\.?)?\s*$",re.I)
 
 def clean(text):
     return " ".join("".join(c for c in unicodedata.normalize("NFKD",text) if not unicodedata.combining(c)).casefold().split())
@@ -38,7 +38,7 @@ def parse_program_text(text,date,source):
         t=dt.time.fromisoformat(m[3].zfill(5)).strftime("%H:%M")
         races.append({"ordinal":ordinal,"title":title,"time":t})
     if [r["ordinal"] for r in races]!=list(range(1,6)):
-        raise ValueError("five ordered program headers not found")
+        raise ValueError("five ordered program headers not found; detected="+str([r["ordinal"] for r in races])+"; race header lines="+repr([line.strip()[:250] for line in lines if re.search(r"^\s*[1-5]\s*[.ºª°o]*\s*CARRERA\b",line,re.I)][:10]))
     if [r["time"] for r in races]!=sorted({r["time"] for r in races}):
         raise ValueError("nonunique or unordered program hours")
     return {"date":date,"source":source,"provider":"FBT","venue_id":venues[0],
