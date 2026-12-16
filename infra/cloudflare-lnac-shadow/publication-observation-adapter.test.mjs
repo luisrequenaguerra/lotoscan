@@ -14,7 +14,7 @@ test('same canonical recovery slot and existing head: zero external requests if 
  assert.equal(rpc,0);assert.equal(http,0);
  assert.deepEqual(await go(),{state:'idle'});assert.equal(rpc,1);assert.equal(http,0);
  cursor={...cursor,active:b};assert.deepEqual(await go(b),{state:'busy'});assert.equal(rpc,2);assert.equal(http,0);
- cursor={...cursor,active:null};assert.deepEqual(await go(b),{state:'candidate',release:b,runId:123,completedAt:run.updated_at});assert.equal(rpc,3);assert.equal(http,1);
+ cursor={...cursor,active:null};assert.deepEqual(await go(b),{state:'candidate',release:b,runId:123,completedAt:run.updated_at,checkpoint:a});assert.equal(rpc,3);assert.equal(http,1);
 });
 test('malformed or unavailable RPC fails closed without network or dispatch',async()=>{
  const fetcher=async()=>{throw Error('must not fetch')};

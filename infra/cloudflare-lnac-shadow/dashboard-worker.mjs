@@ -1,3 +1,4 @@
+import {makePublicationOrder,executePublicationDispatch,revalidatePublication} from './publication-dispatch.mjs';
 import {schedulePublicationObservation} from './publication-observation-adapter.mjs';
 import {scheduleNotificationRecovery} from './scheduler-recovery-adapter.mjs';
 import {executeSportsCalendar,scheduleSportsCalendar} from './sports-calendar-adapter.mjs';
@@ -534,6 +535,11 @@ export class DispatchProbeGate {
         (url,opts)=>globalThis.fetch(url,opts),
         ()=>readV2Synchronized((url,opts)=>globalThis.fetch(url,opts),this.env.GITHUB_READ_TOKEN,Math.floor(Date.now()/1000))));
     }
+    if(path==="/notification-publication"){
+      if(this.env.NOTIFICATIONS_PUBLICATION_DISPATCH_ENABLED!=="1")return Response.json({state:"disabled"});
+      let order;try{order=await request.json();}catch{return Response.json({state:"invalid_json"});}
+      return Response.json(await executePublicationDispatch(this.storage,this.env.GITHUB_DISPATCH_TOKEN,order,this.env.NOTIFICATIONS_PUBLICATION_DISPATCH_ENABLED,Date.now,(url,opts)=>globalThis.fetch(url,opts),o=>revalidatePublication(o,this.env)));
+    }
     if(path==="/sports-calendar"){
       let order;
       try{order=await request.json();}catch{return Response.json({state:"invalid_json"});}
@@ -572,7 +578,15 @@ export default {
     scheduleSportsCalendar(env,ctx,{report:r=>console.log(JSON.stringify({component:"sports_calendar",...r}))});
     // Separate recovery from all lottery dispatch and external data reads.
     scheduleNotificationRecovery(_event,env,ctx,{report:r=>console.log(JSON.stringify({component:'notifications_recovery',...r}))});
-    const result=await readSynchronized((url,options)=>globalThis.fetch(url,options),env.GITHUB_READ_TOKEN,Math.floor(Date.now()/1000),"lnac",head=>schedulePublicationObservation(_event,env,ctx,head,{report:r=>console.log(JSON.stringify({component:"notifications_publication_observe",...r}))}));
+    const result=await readSynchronized((url,options)=>globalThis.fetch(url,options),env.GITHUB_READ_TOKEN,Math.floor(Date.now()/1000),"lnac",head=>schedulePublicationObservation(_event,env,ctx,head,{report:r=>console.log(JSON.stringify({component:"notifications_publication_observe",...r})),onCandidate:async(r,slot)=>{
+      if(env.NOTIFICATIONS_PUBLICATION_DISPATCH_ENABLED!=="1")return;
+      const order=makePublicationOrder(r,head,slot,Date.now());if(!order)return;
+      try{
+        const gate=env.DISPATCH_PROBE_GATE.get(env.DISPATCH_PROBE_GATE.idFromName("notifications-publication-dispatch"));
+        const response=await gate.fetch("https://probe.invalid/notification-publication",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(order)});
+        console.log(JSON.stringify({component:"notifications_publication_dispatch",...await response.json()}));
+      }catch{console.log(JSON.stringify({component:"notifications_publication_dispatch",state:"gate_unavailable"}));}
+    }}));
     console.log(JSON.stringify({component:"lnac_sync_shadow",...result}));
     const order=pilotIntent(result,Date.now());
     if(order){
