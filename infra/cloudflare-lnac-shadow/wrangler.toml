@@ -36,6 +36,8 @@ new_sqlite_classes = ["DispatchProbeGate"]
 LNAC_RECURRING_ENABLED = "1"
 # Enabled after production V2 pilot 49161066488; all GitHub V2 schedules remain.
 V2_RECURRING_ENABLED = "1"
+# Sports calendar: opt-in after isolated dispatch tests and runner date guard.
+SPORTS_CALENDAR_ENABLED = "0"
 
 # Isolated staging recovery: verified real RPC receipt at 10:00:14 CET.
 NOTIFICATIONS_RECOVERY_ENABLED = "1"
