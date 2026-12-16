@@ -44,6 +44,8 @@ NOTIFICATIONS_RECOVERY_ENABLED = "1"
 NOTIFICATIONS_RECOVERY_PROBE = "0"
 # Temporary read-only observation pilot, hard stop 17 Dec 00:00 CET.
 NOTIFICATIONS_PUBLICATION_OBSERVE_ENABLED = "1"
+# Dispatch remains disabled until workflow and physical observation are verified.
+NOTIFICATIONS_PUBLICATION_DISPATCH_ENABLED = "0"
 
 [[services]]
 binding = "NOTIFICATIONS_RECOVERY"
