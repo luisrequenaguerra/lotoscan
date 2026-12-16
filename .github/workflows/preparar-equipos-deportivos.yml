@@ -1,0 +1,36 @@
+name: Preparar equipos deportivos desde evidencia oficial
+on:
+  push:
+    branches: ['integracion/equipos-jornadas-deportivas']
+    paths: ['.github/workflows/preparar-equipos-deportivos.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  preparar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: calendar-json-diagnostic
+          run-id: 49770676371
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/calendar-evidence
+      - name: Validar evidencia y pruebas aisladas
+        env:
+          EVIDENCE: ${{ runner.temp }}/calendar-evidence
+        run: |
+          sudo --preserve-env=EVIDENCE unshare --net -- python3 -B scripts/incorporar_equipos_diagnostico.py datos/lotoscan/calendario_variable.json "$EVIDENCE"
+          sudo unshare --net -- node tests/test_sports_teams.js
+          sudo unshare --net -- node tests/test_sports_jornada.js
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_sondeo_v2_calendario_deportivo.py' -v
+      - name: Guardar exclusivamente equipos verificados en rama aislada
+        run: |
+          test "$GITHUB_REF" = refs/heads/integracion/equipos-jornadas-deportivas
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add datos/lotoscan/calendario_variable.json
+          git commit -m 'Conservar equipos oficiales del diagnostico sin nuevas peticiones'
+          git push origin HEAD:refs/heads/integracion/equipos-jornadas-deportivas

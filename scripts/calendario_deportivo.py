@@ -12,6 +12,19 @@ def candidate(row):
     if not 0<=(end-start).days<=6:raise ValueError('intervalo invalido')
     return {**row,'estado':'por_confirmar','fuente':'avance_pdf','apto_para_restringir_sondeo':False}
 
+def ordered_teams(matches, game):
+    """Preserve provider order; never reconstruct teams from scores or dates."""
+    if game not in GAMES or not isinstance(matches,list) or len(matches)!=GAMES[game]:
+        raise ValueError('partidos incompletos')
+    teams=[];seen=set()
+    for m in matches:
+        if not isinstance(m,dict):raise ValueError('partido invalido')
+        pair=(m.get('local'),m.get('visitante'))
+        if not all(isinstance(n,str) and n.strip() and len(n)<=120 for n in pair) or pair[0]==pair[1] or pair in seen:
+            raise ValueError('equipos invalidos')
+        seen.add(pair);teams.append({'local':pair[0],'visitante':pair[1]})
+    return teams
+
 def confirm(row,payload,requested_date,observed_at):
     """Match game, season, jornada, exact requested date and complete match schedule."""
     g=row['game_id']; day=dt.date.fromisoformat(requested_date)
@@ -42,7 +55,7 @@ def confirm(row,payload,requested_date,observed_at):
     earliest=latest+dt.timedelta(minutes=150)
     if observed_at.tzinfo is None:raise ValueError('observacion sin zona horaria')
     return {**row,'temporada':season,'fecha_sorteo':requested_date,'id_sorteo':ident,
-            'partidos':len(matches),'ultimo_inicio':latest.isoformat(),'consulta_desde':earliest.isoformat(),
+            'partidos':len(matches),'equipos':ordered_teams(matches,g),'ultimo_inicio':latest.isoformat(),'consulta_desde':earliest.isoformat(),
             'confirmado_en':observed_at.isoformat(),'estado':'horarios_confirmados',
             'fuente_confirmacion':'fechav3','apto_para_restringir_sondeo':False}
 
