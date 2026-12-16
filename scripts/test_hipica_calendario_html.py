@@ -17,6 +17,13 @@ class CalendarTests(unittest.TestCase):
     def test_reject_incomplete_calendar(self):
         for body in (self.event(date="2027-01-01"),self.event()+self.event("Manacor"),self.event().replace("start:","end:"),self.event().replace("2026-11-12","2026-02-30")):
             with self.assertRaises(ValueError):fbt_events(self.page(body),2026)
+    def test_literal_variations_and_no_execution(self):
+        body="""{url:"jornada.php?idPrograma=57496", start:"2026-11-12", title:"Son Pardo", color:"#484", allDay:true, extendedProps:{description:"REUNIO PREMIUM",},},{title:"Holiday",start:"2026-11-13",url:null}, """
+        rows=fbt_events(self.page(body),2026)
+        self.assertEqual(len(rows),1)
+        self.assertEqual(rows[0]["meeting_id"],57496)
+        for bad in (body.replace("true","fetch('/secret')"),body.replace('title:"Son Pardo"','title:"Son Pardo",title:"Manacor"'),body.replace('url:null','url:"https://other.example/"')):
+            with self.assertRaises(ValueError):fbt_events(self.page(bad),2026)
     def test_meeting_rows(self):
         def row(n,rid):
             return f'<tr><td>{n} 19:07h</td><td><a href="verCarrera.php?idCarrera={rid}&amp;idTipo=3">Premi</a></td><td></td></tr>'
