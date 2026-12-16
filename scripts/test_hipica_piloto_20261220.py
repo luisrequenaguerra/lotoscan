@@ -1,5 +1,6 @@
 import json
 import unittest
+from urllib.parse import unquote
 from copy import deepcopy
 from hipica_piloto_20261220 import cycle,discover_program,discover_jce,Transport,DATE,PROGRAM_INDEX,JCE_INDEX
 from hipica_cache_plan import accept_program,attach_mapping
@@ -19,6 +20,7 @@ class FakeTransport:
 class PilotTests(unittest.TestCase):
     def test_only_exact_advertised_urls(self):
         self.assertEqual(discover_program(f'<a href="{URL}">Programa</a>'),URL)
+        self.assertEqual(discover_program(f'<a href="{unquote(URL)}">Programa</a><a href="{URL}">Programa</a>'),URL)
         self.assertIsNone(discover_program(f'<a href="{URL.replace("www.loteriasyapuestas.es","example.org")}">fake</a>'))
         self.assertEqual(discover_jce(f'<a href="{JCE.replace("&","&amp;")}">Jornada</a>'),JCE)
         self.assertIsNone(discover_jce('<a href="/datos-de-jornada/?date=20261220&amp;id=1">wrong venue</a>'))
