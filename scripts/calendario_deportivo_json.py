@@ -54,7 +54,11 @@ class Rows(HTMLParser):
 def parse_hints(raw,season):
     """Only numeric jornada/date pairs from table rows, never names or prices."""
     if not isinstance(raw,bytes) or len(raw)>2_000_000:raise ValueError("invalid HTML bytes")
-    parser=Rows();parser.feed(raw.decode("utf-8-sig"));parser.close()
+    # The source currently serves legacy Western-European encoding. Only
+    # ASCII numbers/dates from validated table cells are consumed.
+    try:page=raw.decode("utf-8-sig")
+    except UnicodeDecodeError:page=raw.decode("cp1252")
+    parser=Rows();parser.feed(page);parser.close()
     y,z=map(int,season.split("-"))
     if z!=y+1:raise ValueError("invalid season")
     out={}

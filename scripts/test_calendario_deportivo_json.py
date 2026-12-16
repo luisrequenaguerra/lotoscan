@@ -27,6 +27,7 @@ class JSONCalendar(unittest.TestCase):
     def test_html_hints_and_season(self):
         rows=parse_hints(html('LAQU'),'2026-2027')
         self.assertEqual(len(rows),7)
+        self.assertEqual(parse_hints(html('LAQU').decode().encode('cp1252'),'2026-2027'),rows)
         self.assertEqual(rows[0],hint('LAQU'))
         self.assertIn('calendario-quiniela-2026-2027.htm',source_url('LAQU','2026-2027'))
         with self.assertRaises(ValueError):parse_hints(html('LAQU'),'2027-2028')
