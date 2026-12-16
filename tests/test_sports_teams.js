@@ -7,6 +7,7 @@ const engine=createPrizeEngine({games});
 for(const [game,code,jornada,count] of [['quiniela','LAQU',30,15],['quinigol','QGOL',32,6]]){
  const row=engine.nextSportsJornada(game,calendar,'2026-12-16');
  assert.equal(row.jornada,String(jornada));
+ assert.equal(engine.nextSportsJornada(game,calendar,'2026-12-17').jornada,String(jornada));
  assert.equal(engine.nextSportsJornada(game,calendar,'2026-12-18').jornada,String(jornada+1));
  const selected=calendar.jornadas.find(r=>r.game_id===code&&r.jornada===jornada);
  const actual=engine.sportsMatchTeams(game,calendar,row.season,row.jornada,row.date);

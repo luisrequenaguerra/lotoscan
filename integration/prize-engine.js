@@ -2712,7 +2712,7 @@ function sportsJornadas(game,calendar){
 }
 function nextSportsJornada(game,calendar,today){
  if(!iso(today))return null;
- return sportsJornadas(game,calendar).filter(r=>r.status!=='published'&&r.start>=today)
+ return sportsJornadas(game,calendar).filter(r=>r.status!=='published'&&r.end>=today)
   .sort((a,b)=>a.start.localeCompare(b.start)||Number(a.jornada)-Number(b.jornada))[0]||null;
 }
 function sportsMatchTeams(game,calendar,season,jornada,date){
