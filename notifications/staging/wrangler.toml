@@ -23,6 +23,8 @@ PUBLICATION_RECOVERY_ENABLED = "1"
 PUBLICATION_RECOVERY_SOURCE = "binding"
 # Probe complete; historical receipt retained for audit.
 PUBLICATION_RECOVERY_PROBE = "0"
+# Internal read-only RPC; no scheduler consumer until independently validated.
+PUBLICATION_CURSOR_ENABLED = "1"
 # Temporary signed fixed-case diagnostic; disable after resource validation.
 PUBLICATION_REGISTRATION_AUDIT = "0"
 # Single invitation-bound enrollment only. Receipt API and delivery stay off.

@@ -29,6 +29,8 @@ const rpc=readFileSync(new URL('publisher-entrypoints.mjs',import.meta.url),'utf
 assert.match(rpc,/export class PublicationRecovery extends WorkerEntrypoint/);
 assert.match(rpc,/export \{default\} from '\.\/publisher-status-worker\.mjs'/);
 assert.doesNotMatch(rpc,/async fetch|async submit|async status|async tick/);
+assert.match(rpc,/async observePublication\(scheduledTime\)/);
+assert.match(config,/^PUBLICATION_CURSOR_ENABLED = "1"$/m);
 assert.match(config,/^PERSONAL_PILOT_ENABLED = "1"$/m);
 assert.match(config,/^PERSONAL_TICKET_API_ENABLED = "0"$/m);
 assert.match(config,/^PERSONAL_DEMO_TICKET_ENABLED = "1"$/m);
