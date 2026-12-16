@@ -1616,11 +1616,13 @@
     },
     {
       "evidence": [
-        "daily_fallback"
+        "daily_fallback",
+        "observed_response"
       ],
-      "status": "temporary_error",
+      "status": "incomplete",
       "last_attempt": "2026-12-16T20:00:53.552034+01:00",
       "http_attempts": 1,
+      "observed_id": "1331807085",
       "game": "QGOL",
       "date": "2026-12-16"
     },
