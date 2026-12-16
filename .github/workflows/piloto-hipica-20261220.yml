@@ -1,0 +1,60 @@
+name: LotoScan - Piloto hípico Dos Hermanas 20 diciembre
+on:
+  push:
+    branches: ['investigacion/hipica-universal-2027']
+    paths: ['.github/workflows/piloto-hipica-20261220.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: lotoscan-hipica-piloto-20261220
+  cancel-in-progress: false
+jobs:
+  shadow:
+    if: github.ref == 'refs/heads/investigacion/hipica-universal-2027'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Offline pilot and complete shadow regressions
+        run: sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_*.py' -v
+      - name: Read current production history without changing it
+        uses: actions/checkout@v5
+        with:
+          ref: main
+          path: production-snapshot
+          persist-credentials: false
+          sparse-checkout: |
+            resultados/selae-interfaz.json
+            resultados/hipica-complementaria.json
+          sparse-checkout-cone-mode: false
+      - name: Restore only the separate pilot state
+        uses: actions/cache/restore@v4
+        with:
+          path: .hipica-pilot-state
+          key: hipica-pilot-20261220-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: hipica-pilot-20261220-
+      - name: Ensure text extractor available
+        run: command -v pdftotext || (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends poppler-utils)
+      - name: Read-only pilot, maximum four external requests
+        run: python3 -B scripts/hipica_piloto_20261220.py --production production-snapshot --state-dir .hipica-pilot-state
+      - name: Ensure production files and branch tracked files remain unchanged
+        if: always()
+        run: |
+          git diff --exit-code && git diff --cached --exit-code
+          if test -d production-snapshot/.git; then git -C production-snapshot diff --exit-code && git -C production-snapshot diff --cached --exit-code; fi
+      - name: Preserve pilot state only
+        if: success() && hashFiles('.hipica-pilot-state/hipica-piloto-20261220.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .hipica-pilot-state
+          key: hipica-pilot-20261220-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: hipica-pilot-20261220
+          path: hipica-piloto-informe.json
+          retention-days: 14
+          if-no-files-found: warn
