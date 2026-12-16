@@ -1,0 +1,7 @@
+# Calendario deportivo JSON (fase 1)
+- Fuente auxiliar de fechas: tablas HTML de Lotería El Teso (administración, no SELAE), URL de temporada. Solo se guardan hasta seis fechas candidatas internas y se consideran tres próximas por juego. No se publican candidatos sin corroboración oficial.
+- Fuente de identidad, equipos y horarios: exclusivamente SELAE /servicios/fechav3, mismo servicio de resultados. La fecha externa es una pista, no un resultado ni una prueba de ausencia. Si falla la web auxiliar, se mantiene el registro oficial y se revalidan identidades conocidas.
+- Cuatro consultas SELAE por día como máximo para mantenimiento (dos por juego), con presupuesto horario compartido existente, intención persistida antes del HTTP, sin redirecciones ni reintentos inmediatos. Un HTTP 200 no basta; se exige la identidad exacta y equipos completos. Horarios parciales no restringen la recuperación.
+- Registro de control interno separado del calendario público: evita despliegues por intentos de red. Conservar históricos y fallback; los datos no publicados siguen pendientes. Se retiran PDF y OCR únicamente del mantenimiento deportivo V2 activo, no de otras herramientas o juegos.
+- Los cinco cron actuales se conservan hasta validar la activación desde Cloudflare. No confundir la prueba HTML con una prueba de publicación de resultados.
+- Limitaciones: fuente auxiliar no contractual, puede cambiar o no estar disponible en otra temporada; fechav3 puede no ofrecer aún la jornada. No se puede garantizar siempre tres jornadas ni HTTP 200. No se inventan fechas.
