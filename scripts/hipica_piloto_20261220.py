@@ -9,13 +9,14 @@ import hashlib
 import json
 import os
 import time
-from datetime import datetime
+from datetime import datetime,timedelta
 from pathlib import Path
 from html.parser import HTMLParser
 from urllib.parse import urljoin,urlsplit
 from urllib.error import HTTPError
 from urllib.request import Request,build_opener
 from actualizar_evidencia_hipica import NoRedirect,MAX_BYTES
+from hipica_jce_universal import contrast_official
 from hipica_asignacion_programa import official_program_source
 from hipica_asignacion_galope import parse_galope_pdf
 from hipica_cache_plan import accept_program,not_modified,plan,instant,failure,validate_metadata
@@ -102,9 +103,10 @@ def compare_archive(candidate,archive):
     for i in range(1,6):
         prior=old.get("final",{}).get(str(i))
         if not prior:continue
-        if old.get("programs",{}).get(str(i))!=candidate["programs"][i]:differences.append(f"{i}:program")
+        if old.get("programs",{}).get(str(i))!=candidate["programs"].get(i,candidate["programs"].get(str(i))):differences.append(f"{i}:program")
+        observed=candidate["results"].get(i,candidate["results"].get(str(i)))
         for key in ("order","participants","withdrawn","unclassified","winners","second"):
-            if prior.get(key)!=candidate["results"][i].get(key):differences.append(f"{i}:{key}")
+            if prior.get(key)!=observed.get(key):differences.append(f"{i}:{key}")
     return {"status":"review" if differences else "matches_available_archive","differences":differences,
             "races_compared":sum(str(i) in old.get("final",{}) for i in range(1,6))}
 
@@ -120,13 +122,25 @@ def cycle(state,games,archive,now,transport):
         if e["metadata"]["date"]!=DATE or e["metadata"]["provider"]!="JCE" or e["metadata"]["venue_id"]!=VENUE:
             raise ValueError("cached program identity mismatch")
     kind="program"
+    if e and e.get("status")=="shadow_complete":
+        candidate=state.get("candidate")
+        if not candidate or candidate.get("publishable") is not False:
+            raise ValueError("missing cached shadow candidate")
+        try:
+            records={int(k):v for k,v in candidate["results"].items()}
+            if contrast_official(DATE,games,records)!=candidate["jornada"]:raise ValueError("official draw changed")
+            report["archive_contrast"]=compare_archive(candidate,archive)
+            status="review" if report["archive_contrast"]["status"]=="review" else "shadow_complete"
+            return out,dict(report,status=status,reason="cached candidate; no automatic rectification")
+        except (ValueError,KeyError,TypeError) as exc:
+            return out,dict(report,status="review",reason=str(exc)[:500])
     try:
         if not e:
             if state.get("discovery_retry_at") and t<instant(state["discovery_retry_at"]):
                 return out,dict(report,status="pending",reason="program discovery backoff")
             url=discover_program(html(transport.get(PROGRAM_INDEX,"text/html")))
             if not url:
-                out["discovery_retry_at"]=(t.replace(minute=0,second=0,microsecond=0)+__import__("datetime").timedelta(hours=6)).isoformat()
+                out["discovery_retry_at"]=(t+timedelta(hours=6)).isoformat()
                 return out,dict(report,status="pending",reason="official dated program not yet advertised")
             transport.allow_program(url)
             raw,headers,_=transport.get(url,"application/pdf")
@@ -173,6 +187,8 @@ def cycle(state,games,archive,now,transport):
     except (OSError,ValueError,KeyError,TypeError) as exc:
         if e:
             out["entry"]=failure(e,t.isoformat(),kind)
+        else:
+            out["discovery_retry_at"]=(t+timedelta(hours=6)).isoformat()
         return out,dict(report,status="pending",reason=str(exc)[:500])
 
 def main():
