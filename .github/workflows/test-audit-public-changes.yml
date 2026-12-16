@@ -1,0 +1,24 @@
+name: LotoScan - Auditoria de cambios publicos sin despliegue
+on:
+  push:
+    branches: ['optimizacion/auditoria-despliegues']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Tests without network
+        run: |
+          sudo unshare --net -- python3 -B tests/test_audit_public_changes.py -v
+          sudo unshare --net -- python3 -B tests/test_public_bundle.py -v
+      - name: Audit production history of December 14 UTC
+        run: |
+          sudo unshare --net -- python3 -B distribution/scripts/audit_public_changes.py --base cb15e2c38fdb695f7c208b71f5c253456fdd8ad0 --head 96b4a56d05b45a2efc00e14aafe45129c1bcf7d3
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
