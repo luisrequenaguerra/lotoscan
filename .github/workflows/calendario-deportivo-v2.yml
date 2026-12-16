@@ -1,10 +1,12 @@
 name: LotoScan - Calendario deportivo V2
 on:
   push:
-    branches: [main, 'optimizacion/calendario-deportivo-ventana']
+    branches: [main, 'optimizacion/calendario-deportivo-ventana', 'optimizacion/calendario-deportivo-json']
     paths:
       - '.github/workflows/calendario-deportivo-v2.yml'
       - 'scripts/calendario_deportivo_v2.py'
+      - 'scripts/calendario_deportivo_json.py'
+      - 'scripts/test_calendario_deportivo_json.py'
       - 'scripts/ventana_calendario_deportivo.py'
       - 'scripts/test_sondeo_v2_calendario_deportivo.py'
   workflow_dispatch:
@@ -32,7 +34,10 @@ jobs:
         with:
           persist-credentials: false
       - name: Validate calendar and protected transport offline
-        run: sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_sondeo_v2_calendario_deportivo.py' -v
+        run: |
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_sondeo_v2_calendario_deportivo.py' -v
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_calendario_deportivo_json.py' -v
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_calendario_deportivo.py' -v
   mantener:
     if: github.ref == 'refs/heads/main' && github.event_name != 'push'
     runs-on: ubuntu-latest
@@ -43,16 +48,9 @@ jobs:
           ref: main
       - name: Require native Python 3.14.4
         run: /usr/bin/python3 -c 'import sys; print(sys.version); assert sys.version_info[:3] == (3, 14, 4)'
-      - name: Check actual Madrid maintenance window before installing OCR
+      - name: Check actual Madrid maintenance window
         id: ventana
         run: /usr/bin/python3 -B scripts/ventana_calendario_deportivo.py >> "$GITHUB_OUTPUT"
-      - name: Prepare OCR dependencies
-        if: steps.ventana.outputs.eligible == 'true'
-        run: |
-          command -v tesseract || (sudo apt-get -o Acquire::Retries=2 update -qq && sudo apt-get -o Acquire::Retries=2 install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng)
-          tesseract --list-langs | grep -Fx eng
-          /usr/bin/python3 -m venv "$RUNNER_TEMP/ocr"
-          "$RUNNER_TEMP/ocr/bin/python" -m pip install pymupdf numpy pillow
       - name: Git configuration
         if: steps.ventana.outputs.eligible == 'true'
         run: |
@@ -61,7 +59,7 @@ jobs:
       - name: Maintain calendar using V2 protected budget
         if: steps.ventana.outputs.eligible == 'true'
         run: |
-          "$RUNNER_TEMP/ocr/bin/python" -B scripts/calendario_deportivo_v2.py
+          /usr/bin/python3 -B scripts/calendario_deportivo_v2.py
       - name: Sincronizar V2 desde main confirmado
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.ventana.outputs.eligible == 'true' }}
         continue-on-error: true

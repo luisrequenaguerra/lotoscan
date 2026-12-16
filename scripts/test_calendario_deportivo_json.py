@@ -1,0 +1,106 @@
+import datetime as dt
+import copy
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from calendario_deportivo_json import parse_hints, official_row, source_url, STATE, known_identity
+from calendario_deportivo_v2 import maintenance, CALENDAR, suppress_fallback
+from calendario_deportivo import TZ
+from preparar_calendario_inicial import seed
+from actualizar_resultados_130 import write_json
+
+ROOT=Path(__file__).resolve().parents[1]
+FIX=json.loads((ROOT/'tests/fixtures/calendario_deportivo_fechav3_20261130.json').read_text())
+AT=dt.datetime(2026,12,1,11,0,tzinfo=TZ)
+def hint(game,day='2026-12-02',n=None):
+    return {'date':day,'temporada':'2026-2027','jornada':n if n else (26 if game=='LAQU' else 28)}
+def payload(game):
+    return copy.deepcopy(FIX['responses'][game])
+def raw(game):return json.dumps(payload(game)).encode()
+def html(game):
+    first=26 if game=='LAQU' else 28
+    return ('<table><tr><th>Jornada</th><th>Fecha</th><th>Día</th><th>Competición</th></tr>'+
+        ''.join(f'<tr><td><strong>{first+i}</strong></td><td>{day}/12/2026</td><td>X</td><td>Liga</td></tr>' for i,day in enumerate(('02','06','09','13','16','20','27')))+'</table>').encode()
+class JSONCalendar(unittest.TestCase):
+    def test_html_hints_and_season(self):
+        rows=parse_hints(html('LAQU'),'2026-2027')
+        self.assertEqual(len(rows),7)
+        self.assertEqual(parse_hints(html('LAQU').decode().encode('cp1252'),'2026-2027'),rows)
+        self.assertEqual(rows[0],hint('LAQU'))
+        self.assertIn('calendario-quiniela-2026-2027.htm',source_url('LAQU','2026-2027'))
+        with self.assertRaises(ValueError):parse_hints(html('LAQU'),'2027-2028')
+        with self.assertRaises(ValueError):parse_hints(html('LAQU').replace(b'>27<',b'>26<',1),'2026-2027')
+        with self.assertRaises(ValueError):parse_hints(b'<html>Access denied</html>','2026-2027')
+    def test_complete_real_fixture(self):
+        for game in ('LAQU','QGOL'):
+            r=official_row(game,hint(game),raw(game),AT)
+            self.assertTrue(known_identity(r))
+            self.assertEqual(r['estado'],'horarios_confirmados')
+            self.assertEqual(r['equipos'],[{'local':x['local'],'visitante':x['visitante']} for x in payload(game)[0]['partidos']])
+            self.assertFalse(r['apto_para_restringir_sondeo'])
+        self.assertEqual(official_row('LAQU',hint('LAQU'),raw('LAQU'),AT)['consulta_desde'],'2026-12-03T23:30:00+01:00')
+    def test_partial_and_changed_identity(self):
+        data=payload('LAQU');del data[0]['partidos'][0]['fecha']
+        r=official_row('LAQU',hint('LAQU'),json.dumps(data).encode(),AT)
+        self.assertTrue(known_identity(r));self.assertEqual(r['estado'],'por_confirmar');self.assertNotIn('consulta_desde',r)
+        self.assertEqual(r['horarios_informados'],14)
+        full=official_row('LAQU',hint('LAQU'),raw('LAQU'),AT)
+        self.assertEqual(official_row('LAQU',hint('LAQU'),json.dumps(data).encode(),AT,full),full)
+        data[0]['id_sorteo']='1330406999'
+        with self.assertRaises(ValueError):official_row('LAQU',hint('LAQU'),json.dumps(data).encode(),AT,r)
+    def test_bad_payloads(self):
+        for x in ([],[payload('LAQU')[0]]*2,'No hay registros',payload('QGOL')):
+            with self.assertRaises(ValueError):official_row('LAQU',hint('LAQU'),json.dumps(x).encode(),AT)
+        for field,value in (('jornada','99'),('fecha_sorteo','2026-12-03'),('temporada','2025-2026')):
+            x=payload('LAQU');x[0][field]=value
+            with self.assertRaises(ValueError):official_row('LAQU',hint('LAQU'),json.dumps(x).encode(),AT)
+        x=payload('LAQU');x[0]['partidos'].pop()
+        with self.assertRaises(ValueError):official_row('LAQU',hint('LAQU'),json.dumps(x).encode(),AT)
+    def test_cycle_caps_intent_and_preservation(self):
+        with tempfile.TemporaryDirectory() as tmp,patch('produccion_sondeo_v2.persist_control'):
+            root=Path(tmp);data={'version':1,'jornadas':[],'mantenimiento':{}}
+            write_json(root/CALENDAR,data)
+            calls=[];sources=[]
+            def discover(game,season):
+                sources.append(game)
+                state=json.loads((root/STATE).read_text());self.assertEqual(state['sources'][game]['attempt'],'2026-12-01')
+                return html(game),{'http':200,'attempts':1}
+            def fetch(endpoint,intent):
+                self.assertIn('/servicios/fechav3?',endpoint);intent()
+                game='LAQU' if 'LAQU' in endpoint else 'QGOL'
+                day=endpoint[-8:];key=game+':'+day[:4]+'-'+day[4:6]+'-'+day[6:]
+                self.assertEqual(json.loads((root/STATE).read_text())['attempts'][key],'2026-12-01')
+                calls.append(key)
+                return (raw(game) if day=='20261202' else b'"No hay registros"'),{'http':200,'attempts':1}
+            events=maintenance(root,AT,fetch,discover)
+            self.assertEqual(len(calls),4);self.assertEqual(len(sources),2)
+            result=json.loads((root/CALENDAR).read_text())
+            self.assertEqual(len(result['jornadas']),2)
+            self.assertFalse(suppress_fallback(result,'LAQU','2026-12-02'))
+            self.assertEqual(maintenance(root,AT+dt.timedelta(hours=1),fetch,discover),[])
+            self.assertEqual(len(calls),4);self.assertEqual(len(sources),2)
+            self.assertEqual(result,json.loads((root/CALENDAR).read_text()))
+    def test_access_denied_stops_all_official_requests(self):
+        with tempfile.TemporaryDirectory() as tmp,patch('produccion_sondeo_v2.persist_control'):
+            root=Path(tmp);write_json(root/CALENDAR,{'version':1,'jornadas':[],'mantenimiento':{}})
+            calls=[]
+            def fetch(endpoint,intent):
+                intent();calls.append(endpoint);return None,{'http':403,'attempts':1}
+            maintenance(root,AT,fetch,lambda g,s:(html(g),{'http':200,'attempts':1}))
+            self.assertEqual(len(calls),1)
+            self.assertEqual(json.loads((root/CALENDAR).read_text())['jornadas'],[])
+    def test_bad_hint_never_calls_selae(self):
+        with tempfile.TemporaryDirectory() as tmp,patch('produccion_sondeo_v2.persist_control'):
+            root=Path(tmp);write_json(root/CALENDAR,{'version':1,'jornadas':[],'mantenimiento':{}})
+            events=maintenance(root,AT,lambda *a:self.fail('unexpected official call'),lambda g,s:(b'<html>error</html>',{'http':200,'attempts':1}))
+            self.assertEqual([x['state'] for x in events],['invalid_hints','invalid_hints'])
+    def test_existing_pilot_is_not_repeated(self):
+        with tempfile.TemporaryDirectory() as tmp,patch('produccion_sondeo_v2.persist_control'):
+            root=Path(tmp)
+            data={'version':1,'jornadas':[],'mantenimiento':{'json_diagnostico':{'run_id':49770676371,'fecha':'2026-12-16'}}}
+            write_json(root/CALENDAR,data)
+            maintenance(root,dt.datetime(2026,12,16,12,tzinfo=TZ),lambda *a:self.fail('repeat of pilot'),lambda g,s:(html(g),{'http':200,'attempts':1}))
+            self.assertEqual(len(json.loads((root/STATE).read_text())['attempts']),6)
+if __name__=='__main__':unittest.main()

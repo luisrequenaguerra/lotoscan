@@ -10,7 +10,7 @@ from pathlib import Path
 from planificador_sondeo_v2 import plan,TZ,migrate
 from preparar_calendario_inicial import seed
 from calendario_deportivo_v2 import suppress_fallback,protected_fetch,maintenance,CALENDAR,load_registry
-from mantener_calendario_variable import PDF
+from fuente_sondeo_v2 import url
 from produccion_sondeo_v2 import make_plan,STATE
 from calendario_deportivo import confirm
 from ventana_calendario_deportivo import maintenance_window
@@ -27,8 +27,10 @@ class SportsCalendar(unittest.TestCase):
             maintenance_window(dt.datetime(2026,12,15,12))
         workflow=(ROOT/".github/workflows/calendario-deportivo-v2.yml").read_text()
         self.assertIn("scripts/ventana_calendario_deportivo.py",workflow)
-        self.assertEqual(workflow.count("if: steps.ventana.outputs.eligible == 'true'"),3)
-        self.assertLess(workflow.index("id: ventana"),workflow.index("Prepare OCR dependencies"))
+        self.assertEqual(workflow.count("if: steps.ventana.outputs.eligible == 'true'"),2)
+        self.assertLess(workflow.index("id: ventana"),workflow.index("Maintain calendar using V2 protected budget"))
+        self.assertNotIn("tesseract",workflow)
+        self.assertNotIn("pymupdf",workflow)
         self.assertIn("cron: '27 9-12 * * *'",workflow)
         self.assertIn("cron: '57 10 * * *'",workflow)
     def test_confirmed_late_only(self):
@@ -67,28 +69,6 @@ class SportsCalendar(unittest.TestCase):
             p,_,_=make_plan(ROOT,now,sports_only=True)
             self.assertEqual(p["targets"],[])
             self.assertEqual(p["fallback"],[])
-    def test_persistent_maintenance_and_no_repeat(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp);now=dt.datetime(2026,12,7,11,30,tzinfo=TZ)
-            seen=[]
-            def fake_fetch(endpoint,intent):
-                intent()
-                persisted=json.loads((root/CALENDAR).read_text())
-                seen.append(endpoint)
-                if endpoint==PDF:
-                    self.assertEqual(persisted["mantenimiento"]["pdf_intento"],"2026-12-07")
-                    return b"%PDF-1.0",{"http":200,"attempts":1,"sha256":"a"*64}
-                return b"[]",{"http":200,"attempts":1}
-            extracted={"incidencias":[],"jornadas":[
-                {"game_id":r["game_id"],"jornada":r["jornada"],"inicio":r["inicio"],"fin":r["fin"]}
-                for r in seed()["jornadas"] if r["game_id"] in ("LAQU","QGOL")]}
-            with patch("produccion_sondeo_v2.persist_control"):
-                events=maintenance(root,now,fake_fetch,lambda raw:extracted)
-                self.assertEqual(len(events),3)
-                self.assertEqual(load_registry(root)["mantenimiento"]["pdf_estado"],"candidatos")
-                again=maintenance(root,now+dt.timedelta(hours=1),fake_fetch,lambda raw:extracted)
-                self.assertEqual(again,[])
-                self.assertEqual(len(seen),3)
     def test_protected_fetch_persists_block(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);(root/STATE).parent.mkdir(parents=True)
@@ -102,11 +82,11 @@ class SportsCalendar(unittest.TestCase):
                 events.append("reserved" if "reserve" in msg else "settled")
             with patch("produccion_sondeo_v2.fresh"),patch("produccion_sondeo_v2.persist_control",side_effect=persist):
                 fetch=protected_fetch(root,lambda:now,lambda n:None,opener)
-                raw,meta=fetch(PDF,lambda:events.append("intent"))
+                raw,meta=fetch(url('LAQU','2026-12-07'),lambda:events.append("intent"))
                 self.assertIsNone(raw);self.assertEqual(meta["http"],403)
                 self.assertEqual(events,["reserved","intent","settled"])
                 self.assertGreaterEqual(json.loads((root/STATE).read_text())["until"],now+7200)
-                raw,meta=fetch(PDF,lambda:self.fail("blocked intent"))
+                raw,meta=fetch(url('LAQU','2026-12-07'),lambda:self.fail("blocked intent"))
                 self.assertEqual(meta["state"],"circuit_open")
                 self.assertEqual(meta["attempts"],0)
 
