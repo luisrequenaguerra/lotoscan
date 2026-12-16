@@ -1,0 +1,31 @@
+name: Validar HTML de fechas deportivas sin SELAE
+on:
+  push:
+    branches: ['optimizacion/calendario-deportivo-json']
+    paths: ['.github/workflows/test-descubrimiento-deportivo-html.yml']
+permissions:
+  contents: read
+jobs:
+  comprobar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Check legacy-encoded date tables (one request per page)
+        run: |
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          import datetime as dt
+          from calendario_deportivo_json import fetch_hints,parse_hints,season_of
+          from calendario_deportivo import TZ
+          now=dt.datetime.now(TZ).date()
+          season=season_of(now)
+          for game in ('LAQU','QGOL'):
+              raw,meta=fetch_hints(game,season)
+              print(game,meta,flush=True)
+              assert meta['http']==200 and raw is not None
+              hints=[r for r in parse_hints(raw,season) if r['date']>=str(now)][:3]
+              print('HINTS',game,hints,flush=True)
+              assert len(hints)>=2
+          PY

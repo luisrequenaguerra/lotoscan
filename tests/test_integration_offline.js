@@ -15,7 +15,7 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
  // on which the live rolling advance is regenerated.
  const sportsCalendar={version:1,jornadas:['LAQU','QGOL'].flatMap((code,i)=>[
   {game_id:code,jornada:27+2*i,inicio:'2026-12-05',fin:'2026-12-06',estado:'por_confirmar'},
-  {game_id:code,jornada:28+2*i,temporada:'2026-2027',inicio:'2026-12-09',fin:'2026-12-10',fecha_sorteo:'2026-12-09',estado:'horarios_confirmados',fuente_confirmacion:'fechav3',id_sorteo:i?'1331107083':'1331106073'},
+  {game_id:code,jornada:28+2*i,temporada:'2026-2027',inicio:'2026-12-09',fin:'2026-12-10',fecha_sorteo:'2026-12-09',estado:'horarios_confirmados',fuente_confirmacion:'fechav3',id_sorteo:i?'1331107083':'1331106073',equipos:Array.from({length:i?6:15},(_,j)=>({local:'Local de prueba '+(j+1),visitante:'Visitante de prueba '+(j+1)}))},
   {game_id:code,jornada:29+2*i,inicio:'2026-12-12',fin:'2026-12-13',estado:'por_confirmar'}
  ])};
  let down=false,published=false,upgrade=false;
@@ -122,7 +122,16 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   assert.equal(await page.locator('#gameChooser [data-game-color]').evaluateAll(compareIcons,vectors),true);
   if(production){
    // Contextual help is collapsed by default and never changes the receipt.
+   await page.evaluate(()=>{window.originalPickerToday=pickerToday;pickerToday=()=> '2026-12-09';});
    await page.locator('#manualQuiniela').click();
+   await page.locator('#qMatches .sportsMatchTeams').first().waitFor({state:'visible'});
+   assert.equal(await page.locator('#qJornada').inputValue(),'28');
+   assert.equal(await page.locator('#qMatches .sportsMatchTeams').count(),14);
+   assert.match(await page.locator('#qMatches .sportsMatchTeams').first().textContent(),/Local de prueba 1.*Visitante de prueba 1/);
+   assert.match(await page.locator('#qPleno').textContent(),/Local de prueba 15.*Visitante de prueba 15/);
+   assert.ok(await page.locator('#qDateTrigger').evaluate(e=>e.getBoundingClientRect().top<document.getElementById('qMatches').getBoundingClientRect().top));
+   await page.evaluate(()=>{pickerToday=window.originalPickerToday;delete window.originalPickerToday;});
+   console.log('OK automatic upcoming round and official-order fixture teams');
    const helpButton=id=>page.locator('button.infoToggle[aria-controls="'+id+'"]');
    assert.equal(await page.locator('#qModeHelp').isVisible(),false);
    await helpButton('qModeHelp').click();assert.equal(await page.locator('#qModeHelp').isVisible(),true);

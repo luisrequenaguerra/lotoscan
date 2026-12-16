@@ -145,6 +145,335 @@
       "partidos": 6,
       "temporada": "2026-2027",
       "ultimo_inicio": "2026-12-13T21:00:00+01:00"
+    },
+    {
+      "apto_para_restringir_sondeo": false,
+      "confirmado_en": "2026-12-16T10:04:08.6094587Z",
+      "equipos": [
+        {
+          "local": "Antequera Cf (m)",
+          "visitante": "Villarreal (m)"
+        },
+        {
+          "local": "R. Zaragoza (m)",
+          "visitante": "Barcelona (m)"
+        },
+        {
+          "local": "Fc Cartagena (m)",
+          "visitante": "Sevilla (m)"
+        },
+        {
+          "local": "Castellón (m)",
+          "visitante": "Albacete (m)"
+        },
+        {
+          "local": "Arosa Sc (m)",
+          "visitante": "At. Madrid (m)"
+        },
+        {
+          "local": "Cf Rayo Majadahonda (m)",
+          "visitante": "Osasuna (m)"
+        },
+        {
+          "local": "Sant Andreu (m)",
+          "visitante": "Valencia (m)"
+        },
+        {
+          "local": "Mirandés (m)",
+          "visitante": "Deportivo (m)"
+        },
+        {
+          "local": "Cádiz (m)",
+          "visitante": "Sporting (m)"
+        },
+        {
+          "local": "Granada (m)",
+          "visitante": "Athletic Club (m)"
+        },
+        {
+          "local": "R. Ávila (m)",
+          "visitante": "Real Madrid (m)"
+        },
+        {
+          "local": "Panathinaikos (m)",
+          "visitante": "Brighton (m)"
+        },
+        {
+          "local": "Atalanta (m)",
+          "visitante": "Mjallby (m)"
+        },
+        {
+          "local": "Gent (m)",
+          "visitante": "Brann (m)"
+        },
+        {
+          "local": "Ajax (m)",
+          "visitante": "Getafe (m)"
+        }
+      ],
+      "estado": "por_confirmar",
+      "fecha_sorteo": "2026-12-16",
+      "fin": "2026-12-17",
+      "fuente": "fechav3",
+      "fuente_confirmacion": "fechav3",
+      "game_id": "LAQU",
+      "horarios_informados": 12,
+      "id_sorteo": "1331806075",
+      "inicio": "2026-12-16",
+      "jornada": 30,
+      "partidos": 15,
+      "sha256_fuente": "3136ec5afc4061c9e348a319506760ba003adf65672a565680dc38a0827b1fdd",
+      "temporada": "2026-2027"
+    },
+    {
+      "apto_para_restringir_sondeo": false,
+      "confirmado_en": "2026-12-16T10:04:16.4304570Z",
+      "equipos": [
+        {
+          "local": "Antequera Cf",
+          "visitante": "Villarreal"
+        },
+        {
+          "local": "R. Zaragoza",
+          "visitante": "Barcelona"
+        },
+        {
+          "local": "Arosa Sc",
+          "visitante": "At. Madrid"
+        },
+        {
+          "local": "Mirandés",
+          "visitante": "Deportivo"
+        },
+        {
+          "local": "Granada",
+          "visitante": "Athletic Club"
+        },
+        {
+          "local": "R. Ávila",
+          "visitante": "Real Madrid"
+        }
+      ],
+      "estado": "por_confirmar",
+      "fecha_sorteo": "2026-12-16",
+      "fin": "2026-12-17",
+      "fuente": "fechav3",
+      "fuente_confirmacion": "fechav3",
+      "game_id": "QGOL",
+      "horarios_informados": 4,
+      "id_sorteo": "1331807085",
+      "inicio": "2026-12-16",
+      "jornada": 32,
+      "partidos": 6,
+      "sha256_fuente": "e4d65c0a2f9626d241f0cae81357f30349ef0f0a0ebfb5f5ce3a94a931fa9e16",
+      "temporada": "2026-2027"
+    },
+    {
+      "apto_para_restringir_sondeo": false,
+      "confirmado_en": "2026-12-16T10:04:24.2375296Z",
+      "consulta_desde": "2026-12-21T23:30:00+01:00",
+      "equipos": [
+        {
+          "local": "Sevilla (m)",
+          "visitante": "Racing Santander (m)"
+        },
+        {
+          "local": "Valencia (m)",
+          "visitante": "Espanyol (m)"
+        },
+        {
+          "local": "Osasuna (m)",
+          "visitante": "Villarreal (m)"
+        },
+        {
+          "local": "Barcelona (m)",
+          "visitante": "Real Sociedad (m)"
+        },
+        {
+          "local": "Rayo Vallecano (m)",
+          "visitante": "Málaga (m)"
+        },
+        {
+          "local": "Celta (m)",
+          "visitante": "At. Madrid (m)"
+        },
+        {
+          "local": "Alavés (m)",
+          "visitante": "Elche (m)"
+        },
+        {
+          "local": "Deportivo (m)",
+          "visitante": "Real Madrid (m)"
+        },
+        {
+          "local": "Burgos (m)",
+          "visitante": "Girona (m)"
+        },
+        {
+          "local": "Castellón (m)",
+          "visitante": "Granada (m)"
+        },
+        {
+          "local": "Ceuta (m)",
+          "visitante": "Eibar (m)"
+        },
+        {
+          "local": "Sabadell (m)",
+          "visitante": "Las Palmas (m)"
+        },
+        {
+          "local": "Sporting (m)",
+          "visitante": "Leganés (m)"
+        },
+        {
+          "local": "Tenerife (m)",
+          "visitante": "R. Oviedo (m)"
+        },
+        {
+          "local": "Athletic Club (m)",
+          "visitante": "Betis (m)"
+        }
+      ],
+      "estado": "horarios_confirmados",
+      "fecha_sorteo": "2026-12-20",
+      "fin": "2026-12-21",
+      "fuente": "fechav3",
+      "fuente_confirmacion": "fechav3",
+      "game_id": "LAQU",
+      "horarios_informados": 15,
+      "id_sorteo": "1332206076",
+      "inicio": "2026-12-19",
+      "jornada": 31,
+      "partidos": 15,
+      "sha256_fuente": "bada80899eac08bed5cc5104f1ffaa0c70766462ef8532c375ebf72cb453f653",
+      "temporada": "2026-2027",
+      "ultimo_inicio": "2026-12-21T21:00:00+01:00"
+    },
+    {
+      "apto_para_restringir_sondeo": false,
+      "confirmado_en": "2026-12-16T10:04:32.5751723Z",
+      "consulta_desde": "2026-12-20T23:30:00+01:00",
+      "equipos": [
+        {
+          "local": "Sevilla",
+          "visitante": "Racing Santander"
+        },
+        {
+          "local": "Valencia",
+          "visitante": "Espanyol"
+        },
+        {
+          "local": "Osasuna",
+          "visitante": "Villarreal"
+        },
+        {
+          "local": "Barcelona",
+          "visitante": "Real Sociedad"
+        },
+        {
+          "local": "Celta",
+          "visitante": "At. Madrid"
+        },
+        {
+          "local": "Deportivo",
+          "visitante": "Real Madrid"
+        }
+      ],
+      "estado": "horarios_confirmados",
+      "fecha_sorteo": "2026-12-20",
+      "fin": "2026-12-20",
+      "fuente": "fechav3",
+      "fuente_confirmacion": "fechav3",
+      "game_id": "QGOL",
+      "horarios_informados": 6,
+      "id_sorteo": "1332207086",
+      "inicio": "2026-12-19",
+      "jornada": 33,
+      "partidos": 6,
+      "sha256_fuente": "ecfdc093fa364f5d15b87fcd22b068f1bd5e7bdc4c5249fd1e1b1e427ed790d6",
+      "temporada": "2026-2027",
+      "ultimo_inicio": "2026-12-20T21:00:00+01:00"
+    },
+    {
+      "apto_para_restringir_sondeo": false,
+      "confirmado_en": "2026-12-16T10:04:40.2111817Z",
+      "consulta_desde": "2026-12-27T22:30:00+01:00",
+      "equipos": [
+        {
+          "local": "Aston Villa (m)",
+          "visitante": "Leeds (m)"
+        },
+        {
+          "local": "Everton (m)",
+          "visitante": "Sunderland (m)"
+        },
+        {
+          "local": "Fulham (m)",
+          "visitante": "Brighton (m)"
+        },
+        {
+          "local": "Ipswich Town (m)",
+          "visitante": "Brentford (m)"
+        },
+        {
+          "local": "Tottenham (m)",
+          "visitante": "Bournemouth (m)"
+        },
+        {
+          "local": "Hull City (m)",
+          "visitante": "Liverpool (m)"
+        },
+        {
+          "local": "Newcastle (m)",
+          "visitante": "Manchester City (m)"
+        },
+        {
+          "local": "Coventry (m)",
+          "visitante": "Chelsea (m)"
+        },
+        {
+          "local": "Manchester United (m)",
+          "visitante": "Nottingham Forest (m)"
+        },
+        {
+          "local": "Celtic (m)",
+          "visitante": "Motherwell (m)"
+        },
+        {
+          "local": "Dundee (m)",
+          "visitante": "St. Mirren (m)"
+        },
+        {
+          "local": "Falkirk (m)",
+          "visitante": "Dundee United (m)"
+        },
+        {
+          "local": "St. Johnstone (m)",
+          "visitante": "Aberdeen (m)"
+        },
+        {
+          "local": "Kilmarnock (m)",
+          "visitante": "Rangers (m)"
+        },
+        {
+          "local": "Crystal Palace (m)",
+          "visitante": "Arsenal (m)"
+        }
+      ],
+      "estado": "horarios_confirmados",
+      "fecha_sorteo": "2026-12-27",
+      "fin": "2026-12-27",
+      "fuente": "fechav3",
+      "fuente_confirmacion": "fechav3",
+      "game_id": "LAQU",
+      "horarios_informados": 15,
+      "id_sorteo": "1332906077",
+      "inicio": "2026-12-26",
+      "jornada": 32,
+      "partidos": 15,
+      "sha256_fuente": "db4d04248edceac48f6c0b9a192a9942972bfb51991ca3e48ad0323ebaad31ba",
+      "temporada": "2026-2027",
+      "ultimo_inicio": "2026-12-27T20:00:00+01:00"
     }
   ],
   "mantenimiento": {
@@ -166,8 +495,16 @@
     "futbol:QGOL:30:2026-12-09:intento": "2026-12-07",
     "futbol:QGOL:31:2026-12-12:cursor": 0,
     "futbol:QGOL:31:2026-12-12:intento": "2026-12-11",
-    "pdf_estado": "candidatos",
-    "pdf_intento": "2026-12-07",
+    "json_diagnostico": {
+      "artifact_id": 16985398094,
+      "confirmadas": 5,
+      "fecha": "2026-12-16",
+      "horarios_completos": 3,
+      "run_id": 49770676371
+    },
+    "modo": "json",
+    "pdf_estado": "conservar",
+    "pdf_intento": "2026-12-16",
     "pdf_sha256": "115350cbbe7e9daa533674f37674d0cfabd51ca2020889fb13d554339e6fd58e",
     "pdf_valido": "2026-12-07"
   },

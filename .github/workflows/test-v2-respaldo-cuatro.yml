@@ -16,5 +16,6 @@ jobs:
       - run: |
           sudo unshare --net -- python3 -B scripts/test_v2_respaldo_cuatro.py
           sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_sondeo_v2*.py' -v
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_calendario_deportivo_json.py' -v
           git diff --exit-code
           test -z "$(git status --porcelain)"
