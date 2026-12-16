@@ -1,7 +1,7 @@
 name: LotoScan - Calendario deportivo V2
 on:
   push:
-    branches: [main, 'optimizacion/calendario-deportivo-ventana', 'optimizacion/calendario-deportivo-json']
+    branches: [main, 'optimizacion/calendario-deportivo-ventana', 'optimizacion/calendario-deportivo-json', 'optimizacion/entrada-cloudflare-calendario-deportivo']
     paths:
       - '.github/workflows/calendario-deportivo-v2.yml'
       - 'scripts/calendario_deportivo_v2.py'
@@ -10,6 +10,12 @@ on:
       - 'scripts/ventana_calendario_deportivo.py'
       - 'scripts/test_sondeo_v2_calendario_deportivo.py'
   workflow_dispatch:
+    inputs:
+      cloudflare_day:
+        description: 'Fecha local Madrid de la orden automática; dejar vacío en ejecución manual'
+        type: string
+        required: false
+        default: ''
   schedule:
     # Same UTC slots; daylight recovery window and daily per-draw cap.
     - cron: '27 9-12 * * *'
@@ -19,6 +25,7 @@ permissions:
   contents: write
 env:
   LOTOSCAN_HTTP_STATE: datos/lotoscan/control_http/estado.json
+  SPORTS_CF_DAY: ${{ inputs.cloudflare_day || '' }}
 concurrency:
   group: lotoscan-historico-oficial
   cancel-in-progress: false
