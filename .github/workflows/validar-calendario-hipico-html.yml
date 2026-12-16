@@ -20,7 +20,7 @@ jobs:
           persist-credentials: false
       - name: Offline calendar parser and ambiguity tests
         run: sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_calendario_html.py' -v
-      - name: Live calendar literal parser comparison (max four FBT requests)
+      - name: Live calendar catalog and historical routing comparison (max four FBT requests)
         run: python3 -B scripts/validar_calendario_hipico_html.py
       - name: Require observed validation, not only successful execution
         run: python3 -c 'import json; r=json.load(open("hipica-calendar-validation.json")); assert r["status"]=="observed",r.get("reason")'
