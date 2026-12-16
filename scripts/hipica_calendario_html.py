@@ -50,13 +50,16 @@ class Literal:
         self.require(end)
         return out
 
-def fbt_events(html,year):
+def fbt_catalog(html,year):
+    """Return all linked meetings plus explicitly unresolved calendar markers.
+    The latter never become fetchable URLs or certified assignments.
+    """
     if type(year) is not int or not 2000<=year<=2100:raise ValueError("invalid year")
     doc=Tables(html)
     if not any("calendario" in norm(h) and "eventos carreras" in norm(h) for h in doc.headings):
         raise ValueError("calendar heading missing")
     scripts=Markup(html,FBT+"/calendarioCarreras.php").inline
-    by_id={};arrays=0;without_link=0
+    by_id={};arrays=0;unresolved=[]
     for script in scripts:
         if "FullCalendar.Calendar" not in script:continue
         parsed_ids=set()
@@ -66,14 +69,6 @@ def fbt_events(html,year):
             if not isinstance(rows,list):raise ValueError("event array missing")
             for raw in rows:
                 if not isinstance(raw,dict):raise ValueError("event object missing")
-                # A non-linked calendar marker is not a meeting candidate.
-                url=raw.get("url")
-                if url is None or url=="":
-                    without_link+=1
-                    continue
-                m=re.fullmatch(r"jornada\.php\?idPrograma=([1-9]\d{0,8})",url) if isinstance(url,str) else None
-                if not m:raise ValueError("unexpected linked calendar event")
-                ident=int(m[1]);parsed_ids.add(ident)
                 if not isinstance(raw.get("title"),str) or not raw["title"].strip() or not isinstance(raw.get("start"),str):
                     raise ValueError("event title or start missing")
                 day=dt.date.fromisoformat(raw["start"])
@@ -83,14 +78,46 @@ def fbt_events(html,year):
                 desc=ext.get("description","")
                 if not isinstance(desc,str):raise ValueError("invalid event description")
                 row={"date":day.isoformat(),"venue":raw["title"],"venue_id":VENUES.get(norm(raw["title"])),
-                     "meeting_id":ident,"description":desc,"status":"candidate_only"}
+                     "description":desc}
+                url=raw.get("url")
+                if url is not None and not isinstance(url,str):raise ValueError("invalid event URL type")
+                if url:
+                    parsed_ids.update(map(int,re.findall(r"jornada\.php\?idPrograma=(\d+)",url)))
+                m=re.fullmatch(r"jornada\.php\?idPrograma=([1-9]\d{0,8})",url or "")
+                if not m:
+                    # Non-meeting links and future placeholders are visible as
+                    # unresolved, not trusted, followed, or silently discarded.
+                    unresolved.append(dict(row,status="unresolved",reason="no_meeting_link" if not url else "unsupported_link",source_value=(url or "")[:160]))
+                    continue
+                ident=int(m[1])
+                row.update(meeting_id=ident,status="candidate_only")
                 if ident in by_id and by_id[ident]!=row:raise ValueError("conflicting meeting id")
                 by_id[ident]=row
         advertised=set(map(int,re.findall(r"jornada\.php\?idPrograma=(\d+)",script)))
         if advertised!=parsed_ids:
             raise ValueError("unaccounted linked calendar events: "+str(sorted(advertised-parsed_ids)[:8]))
-    if not by_id or not arrays:raise ValueError("no linked calendar events")
-    return sorted(by_id.values(),key=lambda x:(x["date"],x["meeting_id"]))
+    if not arrays or not (by_id or unresolved):raise ValueError("no calendar event records")
+    return {"events":sorted(by_id.values(),key=lambda x:(x["date"],x["meeting_id"])),
+            "unresolved":sorted(unresolved,key=lambda x:(x["date"],x["venue"])),"arrays":arrays}
+
+def fbt_events(html,year):
+    """Strict compatibility wrapper: reject unsupported links."""
+    catalog=fbt_catalog(html,year)
+    if not catalog["events"] or any(x["reason"]=="unsupported_link" for x in catalog["unresolved"]):
+        raise ValueError("unexpected linked calendar event")
+    return catalog["events"]
+
+def resolve_day(catalog,date,venue_id):
+    """Never select a meeting if another plausible marker remains unresolved."""
+    venue={v:k for k,v in VENUES.items()}.get(venue_id)
+    if not venue:raise ValueError("unknown venue")
+    dt.date.fromisoformat(date)
+    rows=candidates(catalog["events"],date,venue_id)
+    pending=[x for x in catalog["unresolved"] if x["date"]==date and
+             (x["venue_id"]==venue_id or venue in norm(x["venue"]))]
+    if len(rows)!=1 or pending:
+        return {"status":"pending","candidates":rows,"unresolved":pending}
+    return {"status":"candidate_only","meeting":rows[0]}
 
 def candidates(events,date,venue_id):
     return [x for x in events if x["date"]==date and x["venue_id"]==venue_id]
