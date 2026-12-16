@@ -126,20 +126,23 @@ class MeetingRows(HTMLParser):
     """Bind the race link to its own table row, never by global link order."""
     def __init__(self,html):
         super().__init__(convert_charrefs=True)
-        self.rows=[];self.row=None;self.cell=None;self.anchor=None
+        self.rows=[];self.row=None;self.cell=None;self.anchor=None;self.anchor_text=[]
         self.feed(html);self.close()
     def handle_starttag(self,tag,attrs):
         if tag=="tr":
             if self.row is not None:raise ValueError("nested meeting row")
             self.row=[]
-        elif tag in ("td","th") and self.row is not None:self.cell={"text":[],"links":[]}
+        elif tag in ("td","th") and self.row is not None:self.cell={"text":[],"links":[],"anchors":[]}
         elif tag=="a" and self.cell is not None:
-            self.anchor=dict(attrs).get("href","")
+            self.anchor=dict(attrs).get("href","");self.anchor_text=[]
     def handle_data(self,data):
         if self.cell is not None:self.cell["text"].append(data)
+        if self.anchor is not None:self.anchor_text.append(data)
     def handle_endtag(self,tag):
         if tag=="a":
-            if self.cell is not None and self.anchor:self.cell["links"].append(self.anchor)
+            if self.cell is not None and self.anchor:
+                self.cell["links"].append(self.anchor)
+                self.cell["anchors"].append((self.anchor," ".join(" ".join(self.anchor_text).split())))
             self.anchor=None
         elif tag in ("td","th") and self.cell is not None:
             self.cell["text"]=" ".join(" ".join(self.cell["text"]).split())
@@ -147,7 +150,7 @@ class MeetingRows(HTMLParser):
         elif tag=="tr" and self.row is not None:
             self.rows.append(self.row);self.row=None
 
-def meeting_races(html,date,venue_id,meeting_id):
+def meeting_races(html,date,venue_id,meeting_id,include_titles=False):
     venue={v:k for k,v in VENUES.items()}.get(venue_id)
     stamp=dt.date.fromisoformat(date).strftime("%d-%m-%Y")
     doc=Tables(html)
@@ -161,13 +164,17 @@ def meeting_races(html,date,venue_id,meeting_id):
         m=re.fullmatch(r"([1-9]\d?)\s+(\d{2}:\d{2})\s*h",row[0]["text"])
         if not m:continue
         ordinal=int(m[1]);dt.time.fromisoformat(m[2])
-        ids=set()
-        for href in row[1]["links"]:
+        ids=set();titles=set()
+        for href,label in row[1]["anchors"]:
             u=urlsplit(urljoin(base,href));q=parse_qs(u.query)
             if u.scheme=="https" and u.netloc=="federaciobaleardetrot.com" and u.path=="/verCarrera.php" and not u.fragment and set(q)=={"idCarrera","idTipo"} and len(q["idCarrera"])==1 and q["idCarrera"][0].isdigit() and q["idTipo"] in (["1"],["3"]):
                 ids.add(int(q["idCarrera"][0]))
+                if label:titles.add(label)
         if len(ids)!=1 or ordinal in results:raise ValueError("ambiguous race row")
         results[ordinal]={"id":ids.pop(),"time":m[2]}
+        if include_titles:
+            if len(titles)!=1:raise ValueError("ambiguous race title")
+            results[ordinal]["title"]=titles.pop()
     if not results or sorted(results)!=list(range(1,len(results)+1)) or len({r["id"] for r in results.values()})!=len(results):
         raise ValueError("incomplete meeting")
     return results
