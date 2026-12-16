@@ -2,15 +2,12 @@ name: LotoScan - Investigación JCE universal
 on:
   push:
     branches: ['investigacion/hipica-universal-2027']
-    paths: ['.github/workflows/investigar-jce-universal.yml']
+    paths: ['.github/workflows/investigar-jce-universal.yml', 'scripts/hipica_jce_universal.py', 'scripts/test_hipica_jce_universal.py', 'integration/prize-engine.js', 'index.html', 'integracion-app/index.html', 'preview-reconocimiento/index.html']
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: lotoscan-jce-universal-probe
-  cancel-in-progress: false
 jobs:
-  probe:
+  offline:
     if: github.ref == 'refs/heads/investigacion/hipica-universal-2027'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -18,35 +15,45 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Existing offline regression
-        run: sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_evidencia_hipica.py' -v
-      - name: Reproduce source allowlist inconsistency offline
+      - name: Existing and candidate Python regressions, no network
         run: |
-          node <<'JS'
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_evidencia_hipica.py' -v
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_jce_universal.py' -v
+      - name: Existing horse prize regressions, no network
+        run: sudo unshare --net -- node scripts/test_hipica_sin_espera.js
+      - name: Verify GHA program exception and reject tampering, no network
+        run: |
+          sudo unshare --net -- node <<'JS'
           const fs=require('fs'),vm=require('vm'),assert=require('assert');
           const date='2026-12-13';
           const doc=JSON.parse(fs.readFileSync('resultados/hipica-complementaria.json'))[date];
+          const games=JSON.parse(fs.readFileSync('resultados/selae-interfaz.json')).games;
           const drive=doc.sources.find(s=>s.url.startsWith('https://drive.usercontent.google.com/'));
           assert(drive);
           for(const path of ['index.html','integracion-app/index.html','preview-reconocimiento/index.html','integration/prize-engine.js']){
             const src=fs.readFileSync(path,'utf8');
             const a=src.indexOf('function hipicaRaceSource('),b=src.indexOf('function hipicaPredecessor(',a);
-            const c={HIPICA_DOCUMENTS:{[date]:doc},LotoScanRules:{dateOf:d=>/^\d{4}-\d{2}-\d{2}$/.test(d)}};
+            const c={HIPICA_DOCUMENTS:{},LotoScanRules:{dateOf:d=>/^\d{4}-\d{2}-\d{2}$/.test(d)}};
             vm.createContext(c);vm.runInContext(src.slice(a,b),c);
-            assert.equal(c.hipicaRaceSource(drive.url,date),false,path);
-            assert.equal(c.hipicaRaceRecord(date,1),null,path);
-            console.log('REPRODUCED: '+path+' rejects archived GHA Drive source');
+            assert.equal(c.mergeHipicaArchive({[date]:doc},games),1,path);
+            for(let i=1;i<=5;i++)assert(c.hipicaRaceRecord(date,i)?.final,path);
+            assert.deepEqual(Array.from(c.hipicaRaceRecord(date,1).final.withdrawn),[7,9]);
+            assert.deepEqual(Array.from(c.hipicaRaceRecord(date,5).final.withdrawn),[6]);
+            assert.equal(c.hipicaRaceSource(drive.url,'2026-12-20'),false);
+            for(const mutate of [
+              d=>d.sources[0].url=d.sources[0].url.replace('1Zn','9Zn'),
+              d=>d.sources[0].sha256='0'.repeat(64),
+              d=>d.sources[0].kind='race_result',
+              d=>d.sources[0].races=[1,2,3,4],
+              d=>d.venue='Unknown'
+            ]){
+              const bad=JSON.parse(JSON.stringify(doc));mutate(bad);
+              c.HIPICA_DOCUMENTS={};
+              assert.equal(c.mergeHipicaArchive({[date]:bad},games),0,path);
+            }
+            console.log('PASS: all five GHA races accepted; five tampering cases rejected: '+path);
           }
           JS
-      - name: At most five JCE requests; stop on access failure
-        run: python3 -B scripts/investigar_jce_universal.py
       - name: Ensure tracked files remain unchanged
         if: always()
         run: git diff --exit-code && git diff --cached --exit-code
-      - uses: actions/upload-artifact@v6
-        if: always()
-        with:
-          name: hipica-jce-probe
-          path: hipica-jce-probe.json
-          retention-days: 14
-          if-no-files-found: warn
