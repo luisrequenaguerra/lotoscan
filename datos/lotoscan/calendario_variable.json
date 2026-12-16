@@ -502,6 +502,7 @@
       "horarios_completos": 3,
       "run_id": 49770676371
     },
+    "modo": "json",
     "pdf_estado": "conservar",
     "pdf_intento": "2026-12-16",
     "pdf_sha256": "115350cbbe7e9daa533674f37674d0cfabd51ca2020889fb13d554339e6fd58e",
