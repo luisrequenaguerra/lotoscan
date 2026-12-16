@@ -451,6 +451,16 @@
     },
     {
       "evidence": [
+        "fixed_calendar"
+      ],
+      "status": "pending",
+      "last_attempt": null,
+      "http_attempts": 0,
+      "game": "BONO",
+      "date": "2026-12-16"
+    },
+    {
+      "evidence": [
         "historical_identity",
         "fixed_calendar"
       ],
@@ -1153,6 +1163,36 @@
     },
     {
       "evidence": [
+        "daily_fallback"
+      ],
+      "status": "temporary_error",
+      "last_attempt": "2026-12-16T20:00:37.551580+01:00",
+      "http_attempts": 1,
+      "game": "LAQU",
+      "date": "2026-12-16"
+    },
+    {
+      "evidence": [
+        "confirmed_calendar"
+      ],
+      "status": "pending",
+      "last_attempt": null,
+      "http_attempts": 0,
+      "game": "LAQU",
+      "date": "2026-12-20"
+    },
+    {
+      "evidence": [
+        "confirmed_calendar"
+      ],
+      "status": "pending",
+      "last_attempt": null,
+      "http_attempts": 0,
+      "game": "LAQU",
+      "date": "2026-12-27"
+    },
+    {
+      "evidence": [
         "historical_identity"
       ],
       "status": "published_complete",
@@ -1372,6 +1412,16 @@
     },
     {
       "evidence": [
+        "daily_fallback"
+      ],
+      "status": "unverified",
+      "last_attempt": null,
+      "http_attempts": 0,
+      "game": "LOTU",
+      "date": "2026-12-16"
+    },
+    {
+      "evidence": [
         "historical_identity"
       ],
       "status": "published_complete",
@@ -1561,6 +1611,26 @@
       "http_attempts": 2,
       "game": "QGOL",
       "date": "2026-12-15"
+    },
+    {
+      "evidence": [
+        "daily_fallback"
+      ],
+      "status": "unverified",
+      "last_attempt": null,
+      "http_attempts": 0,
+      "game": "QGOL",
+      "date": "2026-12-16"
+    },
+    {
+      "evidence": [
+        "confirmed_calendar"
+      ],
+      "status": "pending",
+      "last_attempt": null,
+      "http_attempts": 0,
+      "game": "QGOL",
+      "date": "2026-12-20"
     },
     {
       "evidence": [
@@ -1780,6 +1850,16 @@
       "http_attempts": 2,
       "game": "QUPL",
       "date": "2026-12-15"
+    },
+    {
+      "evidence": [
+        "daily_fallback"
+      ],
+      "status": "unverified",
+      "last_attempt": null,
+      "http_attempts": 0,
+      "game": "QUPL",
+      "date": "2026-12-16"
     }
   ]
 }
