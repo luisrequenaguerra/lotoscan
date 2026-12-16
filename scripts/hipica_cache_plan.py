@@ -54,7 +54,7 @@ def accept_program(previous,meta,checked_at,etag=None,last_modified=None):
     out={"metadata":deepcopy(meta),"checked_at":checked.isoformat(),"etag":etag,"last_modified":last_modified,
          "status":"pending_mapping","publishable":False,"attempts":0}
     if old and not changed:
-        for k in ("mapping","mapping_digest","status","result_checked_at","result_digest","result_attempts","result_retry_at"):
+        for k in ("mapping","mapping_digest","status","result_checked_at","result_digest","result_attempts","result_retry_at","fbt_meeting_id","fbt_race_ids","fbt_physical_ids"):
             if k in old:out[k]=deepcopy(old[k])
     if changed:
         out["revision_from"]=old["metadata"]["sha256"]
@@ -77,7 +77,7 @@ def attach_mapping(entry,mapping):
         raise ValueError("invalid mapping")
     out=deepcopy(entry)
     out.update(mapping={str(k):v for k,v in mapping.items()},mapping_digest=entry["metadata"]["sha256"],status="awaiting_results")
-    for k in ("result_checked_at","result_digest","result_retry_at","result_attempts"):out.pop(k,None)
+    for k in ("result_checked_at","result_digest","result_retry_at","result_attempts","fbt_meeting_id","fbt_race_ids","fbt_physical_ids"):out.pop(k,None)
     return out
 
 def failure(entry,now,kind):
