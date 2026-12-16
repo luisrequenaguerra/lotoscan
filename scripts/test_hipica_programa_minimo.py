@@ -14,6 +14,9 @@ class ProgramMinimumTests(unittest.TestCase):
         meta=parse_program_text(fixture(),DATE,SOURCE)
         self.assertEqual(meta["races"],REFERENCE["races"])
         self.assertEqual([x["ordinal"] for x in bind_program(meta,MEETING)["mapping"].values()],[2,3,4,5,6])
+    def test_mixed_language_time_label(self):
+        meta=parse_program_text(fixture().replace("A las 21:15","A les 21:15"),DATE,SOURCE)
+        self.assertEqual(meta["races"],REFERENCE["races"])
     def test_wrong_document(self):
         for bad in (fixture().replace("12 de noviembre","13 de noviembre"),fixture().replace("Son Pardo","Madrid"),fixture().replace("5ª CARRERA","4ª CARRERA"),fixture().replace("21:15","19:07"),fixture().replace("SUBDIRECCIÓN DE COMUNICACIÓN","otro")):
             with self.assertRaises(ValueError):parse_program_text(bad,DATE,SOURCE)
