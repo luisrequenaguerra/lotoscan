@@ -1,4 +1,6 @@
+import {schedulePublicationObservation} from './publication-observation-adapter.mjs';
 import {scheduleNotificationRecovery} from './scheduler-recovery-adapter.mjs';
+import {executeSportsCalendar,scheduleSportsCalendar} from './sports-calendar-adapter.mjs';
 // LotoScan: observación y piloto acotado de entrada. Nunca consulta SELAE directamente.
 const STEP = 300;
 const HORIZON = 26 * 3600;
@@ -149,7 +151,7 @@ export async function readV2Synchronized(fetcher,token,now){
   return readSynchronized(fetcher,token,now,"v2");
 }
 
-export async function readSynchronized(fetcher, token, now, scope="lnac"){
+export async function readSynchronized(fetcher, token, now, scope="lnac",onHead=()=>{}){
   const v2=scope==="v2";
   if(!token)return review("missing_read_token");
   const headers={Accept:"application/vnd.github+json","User-Agent":"lotoscan-shadow",
@@ -187,6 +189,9 @@ export async function readSynchronized(fetcher, token, now, scope="lnac"){
     phase="validate";
     if(head.ref!=="refs/heads/main"||head.object?.type!=="commit")return review("invalid_head");
     const sha=head.object.sha;
+    // Read-only notification observer reuses this validated head; never lets
+    // a diagnostic failure change the established lottery planning path.
+    if(typeof sha==="string"&&SHA.test(sha)){try{onHead(sha)}catch{}}
     let basis=null;
     if(plan?.source!==sha&&(v2?validV2Basis(plan?.basis):validBasis(plan?.basis))&&typeof sha==="string"&&SHA.test(sha)){
       stage="basis";
@@ -529,6 +534,11 @@ export class DispatchProbeGate {
         (url,opts)=>globalThis.fetch(url,opts),
         ()=>readV2Synchronized((url,opts)=>globalThis.fetch(url,opts),this.env.GITHUB_READ_TOKEN,Math.floor(Date.now()/1000))));
     }
+    if(path==="/sports-calendar"){
+      let order;
+      try{order=await request.json();}catch{return Response.json({state:"invalid_json"});}
+      return Response.json(await executeSportsCalendar(this.storage,this.env.GITHUB_DISPATCH_TOKEN,order,this.env.SPORTS_CALENDAR_ENABLED,Date.now,(url,opts)=>globalThis.fetch(url,opts)));
+    }
     if(path!=="/dispatch")return new Response("Not found",{status:404});
     const result=await this.run();
     return Response.json({probeId:PROBE_ID,...result});
@@ -558,9 +568,11 @@ export class DispatchProbeGate {
 // Cron entrypoint. No public endpoint; only the two explicitly bounded pilot orders.
 export default {
   async scheduled(_event,env,ctx){
+    // Independent sports maintenance. Disabled until runner and real dispatch are verified.
+    scheduleSportsCalendar(env,ctx,{report:r=>console.log(JSON.stringify({component:"sports_calendar",...r}))});
     // Separate recovery from all lottery dispatch and external data reads.
     scheduleNotificationRecovery(_event,env,ctx,{report:r=>console.log(JSON.stringify({component:'notifications_recovery',...r}))});
-    const result=await readSynchronized((url,options)=>globalThis.fetch(url,options),env.GITHUB_READ_TOKEN,Math.floor(Date.now()/1000));
+    const result=await readSynchronized((url,options)=>globalThis.fetch(url,options),env.GITHUB_READ_TOKEN,Math.floor(Date.now()/1000),"lnac",head=>schedulePublicationObservation(_event,env,ctx,head,{report:r=>console.log(JSON.stringify({component:"notifications_publication_observe",...r}))}));
     console.log(JSON.stringify({component:"lnac_sync_shadow",...result}));
     const order=pilotIntent(result,Date.now());
     if(order){

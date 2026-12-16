@@ -51,3 +51,11 @@ test("isolated simulation checks all nine decision paths without dispatch",async
   assert.equal(r.externalRequests,0);
   assert.equal(r.dispatch,false);
 });
+
+test("validated head is offered once, diagnostic exception cannot alter planning",async()=>{
+ const p=snapshots[1],t=p.starts+3600,heads=[];
+ const mock=async(url,opts)=>new Response(JSON.stringify(url.includes("/contents/")?p:{ref:"refs/heads/main",object:{type:"commit",sha:p.source}}));
+ const baseline=await readSynchronized(mock,"dummy",t);
+ assert.deepEqual(await readSynchronized(mock,"dummy",t,"lnac",h=>{heads.push(h);throw Error("diagnostic failure")}),baseline);
+ assert.deepEqual(heads,[p.source]);
+});
