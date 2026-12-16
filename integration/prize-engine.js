@@ -2710,6 +2710,32 @@ function sportsJornadas(game,calendar){
  }
  return [...group.values()].filter(a=>a.length===1).map(a=>a[0]).sort((a,b)=>b.start.localeCompare(a.start)||Number(b.jornada)-Number(a.jornada));
 }
+function nextSportsJornada(game,calendar,today){
+ if(!iso(today))return null;
+ return sportsJornadas(game,calendar).filter(r=>r.status!=='published'&&r.start>=today)
+  .sort((a,b)=>a.start.localeCompare(b.start)||Number(a.jornada)-Number(b.jornada))[0]||null;
+}
+function sportsMatchTeams(game,calendar,season,jornada,date){
+ const code=sportsCode(game);if(!code)return [];
+ const catalog=sportsJornadas(game,calendar);
+ const selected=catalog.filter(r=>season&&jornada?r.season===season&&r.jornada===String(Number(jornada)):r.date===date);
+ if(selected.length!==1)return [];
+ const r=selected[0];
+ const valid=matches=>{
+  const count=code==='LAQU'?15:6;
+  if(!Array.isArray(matches)||matches.length!==count)return [];
+  const pairs=matches.map(m=>[m?.local,m?.visitante]);
+  if(pairs.some(p=>p.some(n=>typeof n!=='string'||!n.trim()||n.length>120)||p[0]===p[1])||new Set(pairs.map(p=>JSON.stringify(p))).size!==count)return [];
+  return pairs;
+ };
+ if(r.status==='published'){
+  const item=OFFICIAL_DRAWS_UI[code]?.[r.date];
+  if(item?.source?.provider==='SELAE'&&String(item.draw?.id_sorteo)===r.id)return valid(item.result?.matches);
+  return [];
+ }
+ const matches=(calendar?.jornadas||[]).filter(x=>x.game_id===code&&x.temporada===r.season&&String(Number(x.jornada))===r.jornada&&x.fuente_confirmacion==='fechav3'&&/^\d{10}$/.test(String(x.id_sorteo))&&x.fecha_sorteo===r.date);
+ return matches.length===1?valid(matches[0].equipos):[];
+}
 function resolveSports(r){
  if(!sportsCode(r.game)||!validSeason(r.season)||!validRound(r.jornada))return {receipt:r};
  const matches=sportsOfficial(r.game).filter(x=>x.season===r.season&&x.jornada===String(Number(r.jornada)));
@@ -2786,7 +2812,7 @@ function price(r){
 }
 
 if(hipica)mergeHipicaArchive(hipica,OFFICIAL_DRAWS_UI);
-return Object.freeze({validate,check,dates,price,sportsJornadas});
+return Object.freeze({validate,check,dates,price,sportsJornadas,nextSportsJornada,sportsMatchTeams});
 }
 if(typeof module==='object'&&module.exports)module.exports={createPrizeEngine};
 else globalThis.LotoScanPrizeEngine=Object.freeze({createPrizeEngine});
