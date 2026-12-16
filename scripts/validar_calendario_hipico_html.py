@@ -25,7 +25,24 @@ def main():
         try:return raw.decode(charset)
         except UnicodeDecodeError:return raw.decode("windows-1252")
     try:
-        events=fbt_events(download(FBT+"/calendarioCarreras.php?anyo=0"),2026)
+        calendar=download(FBT+"/calendarioCarreras.php?anyo=0")
+        try:
+            events=fbt_events(calendar,2026)
+        except ValueError as exc:
+            # Small diagnostic of public literal syntax; do not make a further request.
+            from investigar_calendario_hipico_html import Markup
+            from hipica_calendario_html import Literal
+            import re
+            for script in Markup(calendar,FBT+"/calendarioCarreras.php").inline:
+                if "FullCalendar.Calendar" not in script:continue
+                for m in re.finditer(r"\bevents\s*:\s*(?=\[)",script):
+                    parser=Literal(script,m.end())
+                    try:parser.value()
+                    except ValueError:
+                        report["syntax_context"]=script[max(0,parser.pos-100):parser.pos+150]
+                        break
+                if "syntax_context" in report:break
+            raise exc
         report["2026_events"]=len(events)
         for date,venue,ident,label in [("2026-11-12",1,57496,"son_pardo"),("2026-11-01",2,57507,"manacor")]:
             rows=candidates(events,date,venue)
