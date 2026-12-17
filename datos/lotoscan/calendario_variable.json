@@ -148,7 +148,7 @@
     },
     {
       "apto_para_restringir_sondeo": false,
-      "confirmado_en": "2026-12-16T10:04:08.6094587Z",
+      "confirmado_en": "2026-12-17T08:15:28.574795+01:00",
       "equipos": [
         {
           "local": "Antequera Cf (m)",
@@ -217,17 +217,18 @@
       "fuente": "fechav3",
       "fuente_confirmacion": "fechav3",
       "game_id": "LAQU",
-      "horarios_informados": 12,
+      "horarios_informados": 7,
       "id_sorteo": "1331806075",
       "inicio": "2026-12-16",
       "jornada": 30,
       "partidos": 15,
-      "sha256_fuente": "3136ec5afc4061c9e348a319506760ba003adf65672a565680dc38a0827b1fdd",
-      "temporada": "2026-2027"
+      "sha256_fuente": "cb133211fb463a37f1d055f9d5da1a61b6b5160409b127d034d1d386dfb1872e",
+      "temporada": "2026-2027",
+      "ultimo_inicio_informado": "2026-12-17T21:00:00+01:00"
     },
     {
       "apto_para_restringir_sondeo": false,
-      "confirmado_en": "2026-12-16T10:04:16.4304570Z",
+      "confirmado_en": "2026-12-17T08:15:28.574795+01:00",
       "equipos": [
         {
           "local": "Antequera Cf",
@@ -260,13 +261,14 @@
       "fuente": "fechav3",
       "fuente_confirmacion": "fechav3",
       "game_id": "QGOL",
-      "horarios_informados": 4,
+      "horarios_informados": 2,
       "id_sorteo": "1331807085",
       "inicio": "2026-12-16",
       "jornada": 32,
       "partidos": 6,
-      "sha256_fuente": "e4d65c0a2f9626d241f0cae81357f30349ef0f0a0ebfb5f5ce3a94a931fa9e16",
-      "temporada": "2026-2027"
+      "sha256_fuente": "2a1ad0c3e048968ff124fa48e15ce1f8fd0e8198f116759611bdfd0608f79764",
+      "temporada": "2026-2027",
+      "ultimo_inicio_informado": "2026-12-17T21:00:00+01:00"
     },
     {
       "apto_para_restringir_sondeo": false,
