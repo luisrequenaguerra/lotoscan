@@ -28,7 +28,7 @@ for(const path of ['vendor/jsQR.js','vendor/zxing.js','vendor/LICENSE-jsqr.txt',
 assert.deepEqual((await readdir(out)).sort(),['icons','index.html','integration','vendor']);
 assert.doesNotMatch(await readFile(join(root,'index.html'),'utf8'),/data-lotoscan-native="true"/);
 assert.match(html,/id="nativeLaunch" aria-hidden="true"/);
-assert.match(html,/period=10000/);
+assert.match(html,/period=10000,minimum=3000,maximum=4000,fade=280/);
 assert.match(shell,/dispatchEvent\(new Event\('lotoscan-native-ready'\)\)/);
 assert.doesNotMatch(await readFile(join(root,'index.html'),'utf8'),/id="nativeLaunch"/);
 console.log('OK native bundle: local decoders, production engines unchanged, remote public data, approved launch, PWA isolated');
