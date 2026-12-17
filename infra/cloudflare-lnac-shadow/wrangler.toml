@@ -42,12 +42,12 @@ SPORTS_CALENDAR_ENABLED = "1"
 # Isolated staging recovery: verified real RPC receipt at 10:00:14 CET.
 NOTIFICATIONS_RECOVERY_ENABLED = "1"
 NOTIFICATIONS_RECOVERY_PROBE = "0"
-# Third pilot: intermediate delivery only 17 Dec 20:00–18 Dec 00:30 CET.
+# Third and manual pilots: bounded evening slots on 17 and 18 Dec.
 NOTIFICATIONS_FAST_DELIVERY_ENABLED = "1"
-# Temporary read-only observation pilot, hard stop 18 Dec 00:00 CET.
+# Bounded observation on 17–19 Dec; hard stop 19 Dec 13:00 CET.
 NOTIFICATIONS_PUBLICATION_OBSERVE_ENABLED = "1"
 # Isolated dispatch pilot after physical observation and workflow validation.
-# The observation gate stops orders at 18 Dec 00:00 CET.
+# The observation gate also covers manual registration and delayed results.
 NOTIFICATIONS_PUBLICATION_DISPATCH_ENABLED = "1"
 
 [[services]]
