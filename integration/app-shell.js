@@ -184,6 +184,7 @@
  // Preserve the preview navigation and editors; add shell panes to the same document.
  setPreviewScreen=function(id){
   if(!['appHome','appWallet','appDraws','appBalance','appGameForms','scanPanel','receiptSummary','manualEditor','quinielaEditor','quinigolEditor','quintupleEditor','nationalEditor','resultPanel'].includes(id))throw Error('Pantalla desconocida');
+  if(production&&id!=='scanPanel'&&(previewStream||cameraPending))stopPreviewCamera();
   view=id;generation++;
   nativeScreen(id);
   for(const name of screens)el(name).hidden=name!==id;
@@ -206,6 +207,7 @@
   if(id==='appDraws')void refreshDraws();
   if(id==='appBalance')void refreshBalance();
   if(manual)openManualGames();
+  else if(production&&id==='scanPanel')void startPreviewCamera(true);
  }
  // Any draft/editor visit can be dirty; explicit confirmation is always required to save.
  const originalBegin=beginManualGame;
