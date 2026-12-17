@@ -1,0 +1,159 @@
+{
+  "anyo": "2026",
+  "apuestas": "999452",
+  "cdc": "13318",
+  "combinacion": "X - 2 - X - 1 - 2 - 1 - 2 - 2 - 2 - 2 - 2 - X - 1 - 1 - 12",
+  "dia_semana": "miércoles",
+  "elige8": {
+    "activo": "1",
+    "gameid": "ELG8",
+    "relsorteoid_asociado": "1331813075"
+  },
+  "escrutinio": [
+    {
+      "categoria": 1,
+      "ganadores": "0",
+      "premio": "0",
+      "tipo": "Pleno al 15 "
+    },
+    {
+      "categoria": 2,
+      "ganadores": "4",
+      "premio": "29983,56",
+      "tipo": "1ª (14 Aciertos) "
+    },
+    {
+      "categoria": 3,
+      "ganadores": "120",
+      "premio": "468,49",
+      "tipo": "2ª (13 Aciertos) "
+    },
+    {
+      "categoria": 4,
+      "ganadores": "2222",
+      "premio": "25,3",
+      "tipo": "3ª (12 Aciertos) "
+    },
+    {
+      "categoria": 5,
+      "ganadores": "21321",
+      "premio": "2,64",
+      "tipo": "4ª (11 Aciertos) "
+    },
+    {
+      "categoria": 6,
+      "ganadores": "94556",
+      "premio": "0",
+      "tipo": "5ª (10 Aciertos) "
+    }
+  ],
+  "escrutinioElige8": [
+    {
+      "categoria": 1,
+      "ganadores": "158",
+      "premio": "109,58",
+      "tipo": "8 Acertados 8 "
+    }
+  ],
+  "fecha_sorteo": "2026-12-16 23:09:00",
+  "fondo_bote": "0",
+  "game_id": "LAQU",
+  "id_sorteo": "1331806075",
+  "jornada": "30",
+  "partidos": [
+    {
+      "local": "Antequera Cf (m)",
+      "marcador": "1 - 1",
+      "signo": "X ",
+      "visitante": "Villarreal (m)"
+    },
+    {
+      "local": "R. Zaragoza (m)",
+      "marcador": "0 - 3",
+      "signo": "2 ",
+      "visitante": "Barcelona (m)"
+    },
+    {
+      "local": "Fc Cartagena (m)",
+      "marcador": "1 - 1",
+      "signo": "X ",
+      "visitante": "Sevilla (m)"
+    },
+    {
+      "local": "Castellón (m)",
+      "marcador": "3 - 1",
+      "signo": "1 ",
+      "visitante": "Albacete (m)"
+    },
+    {
+      "local": "Arosa Sc (m)",
+      "marcador": "0 - 5",
+      "signo": "2 ",
+      "visitante": "At. Madrid (m)"
+    },
+    {
+      "local": "Cf Rayo Majadahonda (m)",
+      "marcador": "2 - 1",
+      "signo": "1 ",
+      "visitante": "Osasuna (m)"
+    },
+    {
+      "local": "Sant Andreu (m)",
+      "marcador": "1 - 2",
+      "signo": "2 ",
+      "visitante": "Valencia (m)"
+    },
+    {
+      "local": "Mirandés (m)",
+      "marcador": "1 - 2",
+      "signo": "2 ",
+      "visitante": "Deportivo (m)"
+    },
+    {
+      "local": "Cádiz (m)",
+      "marcador": "2 - 4",
+      "signo": "2 ",
+      "visitante": "Sporting (m)"
+    },
+    {
+      "local": "Granada (m)",
+      "marcador": "0 - 6",
+      "signo": "2 ",
+      "visitante": "Athletic Club (m)"
+    },
+    {
+      "local": "R. Ávila (m)",
+      "marcador": "1 - 3",
+      "signo": "2 ",
+      "visitante": "Real Madrid (m)"
+    },
+    {
+      "local": "Panathinaikos (m)",
+      "marcador": "1 - 1",
+      "signo": "X ",
+      "visitante": "Brighton (m)"
+    },
+    {
+      "local": "Atalanta (m)",
+      "marcador": "4 - 0",
+      "signo": "1 ",
+      "visitante": "Mjallby (m)"
+    },
+    {
+      "local": "Gent (m)",
+      "marcador": "2 - 0",
+      "signo": "1 ",
+      "visitante": "Brann (m)"
+    },
+    {
+      "local": "Ajax (m)",
+      "marcador": "1 - 2",
+      "signo": "1-2",
+      "visitante": "Getafe (m)"
+    }
+  ],
+  "premio_bote": "0",
+  "premios": "412273",
+  "recaudacion": "749589",
+  "temporada": "2026-2027"
+}
