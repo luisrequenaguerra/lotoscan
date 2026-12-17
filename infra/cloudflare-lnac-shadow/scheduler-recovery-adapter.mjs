@@ -21,7 +21,16 @@ async function recoverNotifications(event,env,{nowMs=()=>Date.now()}={}){
  if(!enabled(env,now))return {state:'disabled'};
  const slot=canonicalSlot(event,now);
  if(slot===null)return {state:'invalid_schedule'};
- if(slot%interval!==0)return {state:'skip'};
+ if(slot%interval!==0){
+  // Additional delivery-only slot. Never run publication recovery here.
+  if(env?.NOTIFICATIONS_FAST_DELIVERY_ENABLED!=='1'||env.NOTIFICATIONS_RECOVERY_ENABLED!=='1')return {state:'skip'};
+  try{
+   if(typeof env.NOTIFICATIONS_RECOVERY?.deliverPending!=='function')return {state:'missing_binding'};
+   const r=await env.NOTIFICATIONS_RECOVERY.deliverPending(slot);
+   if(['disabled','idle','invalid_slot'].includes(r?.state))return {state:r.state};
+   return r?.state==='processed'?{state:'fast_delivery_processed'}:{state:'invalid_response'};
+  }catch{return {state:'binding_unavailable'}}
+ }
  const probe=probeActive(env,now);
  if(probe&&(slot<probeStart||slot>=probeEnd))return {state:'disabled'};
  try{
