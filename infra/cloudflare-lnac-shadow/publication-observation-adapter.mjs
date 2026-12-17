@@ -16,12 +16,12 @@ async function observeScheduledPublication(event,env,head,{nowMs=()=>Date.now(),
   return observed.state==='candidate'?{...observed,checkpoint:r.checkpoint}:observed;
  }catch{return {state:'review',reason:'cursor_unavailable'}}
 }
-// Time-limited observation only. No recurring extra calls beyond this pilot.
-// 16 Dec 14:00–23:59 CET; no new cron, writes or workflow dispatch.
-const observationStart=Date.parse('2026-12-16T13:00:00Z'),observationEnd=Date.parse('2026-12-16T23:00:00Z');
+// Third isolated pilot: 17 Dec 20:00–23:59 CET; no new cron.
+const observationStart=Date.parse('2026-12-17T19:00:00Z'),observationEnd=Date.parse('2026-12-17T23:00:00Z');
+const publicationWindowOpen=now=>Number.isSafeInteger(now)&&now>=observationStart&&now<observationEnd;
 function schedulePublicationObservation(event,env,ctx,head,{nowMs=()=>Date.now(),report=()=>{},onCandidate=async()=>{},fetcher=(url,init)=>globalThis.fetch(url,init)}={}){
  const now=nowMs();
- if(env?.NOTIFICATIONS_PUBLICATION_OBSERVE_ENABLED!=='1'||!Number.isSafeInteger(now)||now<observationStart||now>=observationEnd)return false;
+ if(env?.NOTIFICATIONS_PUBLICATION_OBSERVE_ENABLED!=='1'||!publicationWindowOpen(now))return false;
  const slot=canonicalSlot(event,now);
  if(slot===null||slot%600000!==0||typeof ctx?.waitUntil!=='function')return false;
  try{
@@ -29,4 +29,4 @@ function schedulePublicationObservation(event,env,ctx,head,{nowMs=()=>Date.now()
   return true;
  }catch{return false}
 }
-export {observeScheduledPublication,schedulePublicationObservation};
+export {observeScheduledPublication,schedulePublicationObservation,publicationWindowOpen};
