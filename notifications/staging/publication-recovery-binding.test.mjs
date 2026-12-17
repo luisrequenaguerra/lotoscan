@@ -31,3 +31,22 @@ const publicWorker=createStatusWorker(async()=>{httpCalls++;return new Response(
 assert.equal((await publicWorker.fetch(new Request('https://lotoscan-notifications-staging.luis-requena-guerra.workers.dev/internal/recoverPending',{method:'POST'}),{LOTOSCAN_ENV:'notifications-staging-v1',PUBLICATION_PILOT_MODE:'attested-general-staging',PUBLICATION_INTAKE_ENABLED:'1'})).status,404);
 assert.equal(httpCalls,0);
 console.log('Recovery service binding: ten-minute slots, isolation, disabled guards, failure handling and no public route passed');
+
+ // Fast delivery is independent from recovery, only on the odd five-minute slot.
+const odd=slot+300000;let deliveryCalls=0,deliveryNow=odd+1000,deliveryResult={state:'idle'},deliveryReports=[];
+const fastEnv={...receiverEnv,PUBLICATION_FAST_DELIVERY_ENABLED:'1',LOTOSCAN_ENV:'notifications-staging-v1',PUBLICATION_PILOT_MODE:'attested-general-staging',PUBLICATION_INTAKE_ENABLED:'1'};
+const fast=createRecoveryBinding({nowMs:()=>deliveryNow,recover:{run:async()=>{throw Error('must not reconcile')}},deliver:async(e,t)=>{deliveryCalls++;assert.equal(e,fastEnv);assert.equal(t(),Math.floor(deliveryNow/1000));return deliveryResult},report:r=>deliveryReports.push(r)});
+assert.deepEqual(await fast.deliverPending(odd,{...fastEnv,PUBLICATION_FAST_DELIVERY_ENABLED:'0'}),{state:'disabled'});
+assert.deepEqual(await fast.deliverPending(odd,{...fastEnv,PUBLICATION_RECOVERY_ENABLED:'0'}),{state:'disabled'});
+assert.deepEqual(await fast.deliverPending(odd,{...fastEnv,LOTOSCAN_ENV:'production'}),{state:'disabled'});
+assert.deepEqual(await fast.deliverPending(odd,{...fastEnv,PUBLICATION_INTAKE_ENABLED:'0'}),{state:'disabled'});
+for(const t of [slot,odd+1,odd-600000,odd+600000,null,'1800000300000'])assert.deepEqual(await fast.deliverPending(t,fastEnv),{state:'invalid_slot'});
+assert.equal(deliveryCalls,0);
+assert.deepEqual(await fast.deliverPending(odd,fastEnv),{state:'idle'});assert.equal(deliveryCalls,1);
+deliveryResult={state:'processed',grouped:true,outcome:'sent'};
+assert.deepEqual(await fast.deliverPending(odd,fastEnv),{state:'processed'});assert.equal(deliveryCalls,2);
+assert.deepEqual(deliveryReports,[{state:'processed',grouped:true,outcome:'sent'}]);
+deliveryResult={state:'unexpected'};await assert.rejects(fast.deliverPending(odd,fastEnv),/fast delivery failed/);
+assert.equal((await publicWorker.fetch(new Request('https://lotoscan-notifications-staging.luis-requena-guerra.workers.dev/internal/deliverPending',{method:'POST'}),{LOTOSCAN_ENV:'notifications-staging-v1',PUBLICATION_PILOT_MODE:'attested-general-staging',PUBLICATION_INTAKE_ENABLED:'1'})).status,404);
+assert.equal(httpCalls,0);
+console.log('Fast delivery binding: disabled default, complementary slots, no public route, no reconciliation passed');
