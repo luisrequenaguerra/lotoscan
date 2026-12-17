@@ -6,5 +6,6 @@ export {default} from './publisher-status-worker.mjs';
 const recovery=createRecoveryBinding(),cursor=createPublicationCursor();
 export class PublicationRecovery extends WorkerEntrypoint {
  async recoverPending(scheduledTime){return recovery.recoverPending(scheduledTime,this.env)}
+ async deliverPending(scheduledTime){return recovery.deliverPending(scheduledTime,this.env)}
  async observePublication(scheduledTime){return cursor.observe(scheduledTime,this.env)}
 }
