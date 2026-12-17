@@ -41,6 +41,7 @@ PERSONAL_PILOT_PAGE = "1"
 PERSONAL_DELIVERY_ENABLED = "1"
 # Only the fixed fictional receipt can be dispatched; no general delivery.
 PERSONAL_DEMO_DELIVERY_ENABLED = "1"
+PERSONAL_REAL_PILOT_DELIVERY_ENABLED = "0"
 # One explicitly authorized transport test, guarded by durable one-shot receipt.
 PERSONAL_TEST_PUSH_ENABLED = "0"
 PERSONAL_VAPID_SUBJECT = "https://luisrequenaguerra.github.io/lotoscan/"
