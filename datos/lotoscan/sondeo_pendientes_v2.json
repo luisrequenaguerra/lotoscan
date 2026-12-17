@@ -1941,7 +1941,7 @@
       "evidence": [
         "daily_fallback"
       ],
-      "status": "temporary_error",
+      "status": "incomplete",
       "last_attempt": "2026-12-17T23:30:43.879589+01:00",
       "http_attempts": 2,
       "game": "QUPL",
