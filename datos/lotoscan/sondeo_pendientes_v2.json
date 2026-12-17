@@ -1012,9 +1012,9 @@
         "fixed_calendar",
         "observed_response"
       ],
-      "status": "incomplete",
-      "last_attempt": "2026-12-17T22:05:36.501908+01:00",
-      "http_attempts": 1,
+      "status": "temporary_error",
+      "last_attempt": "2026-12-17T22:50:32.276460+01:00",
+      "http_attempts": 2,
       "observed_id": "1331904151",
       "game": "LAPR",
       "date": "2026-12-17"
