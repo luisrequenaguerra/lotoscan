@@ -70,8 +70,8 @@ addForeign();assert.deepEqual(await runReal(),{state:'idle'});removeForeign();as
 db.prepare("UPDATE ticket_heads SET revision=3,state='pending' WHERE installation_id=? AND ticket_id=?").run(id,demoId);
 db.prepare("INSERT INTO pending_tickets VALUES (?,?,3,'synthetic-third',?)").run(id,demoId,now+3600);
 assert.deepEqual(await runReal(),{state:'idle'});assert.equal(calls,2);
-db.prepare("DELETE FROM pending_tickets WHERE ticket_id=?").run(demoId);
-db.prepare("UPDATE ticket_heads SET state='deleted' WHERE ticket_id=?").run(demoId);
+// A deletion is a new revision, never an in-place transition.
+db.prepare("UPDATE ticket_heads SET revision=4,state='deleted' WHERE ticket_id=?").run(demoId);
 // An unexpected owner introduced after readiness must also stop the send at
 // the final atomic authorization, not just at the initial idle probe.
 assert.deepEqual(await runReal(real,{make:async(...args)=>{
