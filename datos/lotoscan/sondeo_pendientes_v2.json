@@ -608,9 +608,10 @@
     {
       "evidence": [
         "fixed_calendar",
-        "observed_response"
+        "observed_response",
+        "historical_identity"
       ],
-      "status": "publication_pending",
+      "status": "published_complete",
       "last_attempt": "2026-12-17T22:05:28.501470+01:00",
       "http_attempts": 1,
       "observed_id": "1331914101",
