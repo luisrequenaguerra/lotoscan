@@ -1,5 +1,6 @@
 // Same-origin personal pilot transport; disabled until explicit activation.
 import {demoId,demoRecord} from './personal-demo-fixture.mjs';
+import {manualId,manualRecord,allowedDate,manualPilotEnabled} from './personal-manual-record.mjs';
 import {makePersonalRuntime} from './personal-runtime.mjs';
 import {readIntakeBytes} from './publication-intake-crypto.mjs';
 const origin='https://lotoscan-notifications-staging.luis-requena-guerra.workers.dev';
@@ -12,6 +13,9 @@ const routes=Object.freeze({
  remove:['installationId,revision,ticketId,token','tickets','remove'],
  revoke:['installationId,token','revocation','revoke'],
  // Old cached clients cannot register a different receipt under the same revision.
+ 'manual-sync':['bets,drawDate,installationId,reintegro,revision,token','tickets','sync'],
+ 'manual-status':['installationId,revision,token','tickets','status'],
+ 'manual-remove':['installationId,revision,token','tickets','remove'],
  'demo-third-sync':['installationId,revision,token','tickets','sync'],
  'demo-status':['installationId,revision,token','tickets','status'],
  'demo-remove':['installationId,revision,token','tickets','remove']
@@ -24,7 +28,9 @@ function createPersonalHttp(makeRuntime=makePersonalRuntime){
   const op=u.pathname.slice(prefix.length),route=Object.hasOwn(routes,op)?routes[op]:null;
   if(!route||u.origin!==origin||u.search||env?.LOTOSCAN_ENV!=='notifications-staging-v1'||env.PERSONAL_PILOT_ENABLED!=='1'||env.PERSONAL_KEY_SETUP_PAGE!=='0'||env.PUBLICATION_PILOT_MODE!=='attested-general-staging')return response(404,{state:'not_found'});
   // Enrollment-only stage: do not accept receipts or renewal until separately enabled.
-  const demo=op.startsWith('demo-');
+  const demo=op.startsWith('demo-'),manual=op.startsWith('manual-');
+  if(manual&&!manualPilotEnabled(env))return response(404,{state:'not_found'});
+  if(env.PERSONAL_MANUAL_PILOT_ENABLED==='1'&&['sync','status','remove'].includes(op))return response(404,{state:'not_found'});
   if(demo?env.PERSONAL_DEMO_TICKET_ENABLED!=='1':!['config','enroll','revoke'].includes(op)&&env.PERSONAL_TICKET_API_ENABLED!=='1')return response(404,{state:'not_found'});
   if(request.method!=='POST'||request.headers.get('content-type')!=='application/json'||request.headers.get('origin')!==origin)return response(403,{state:'request_rejected'});
   let input;
@@ -36,10 +42,14 @@ function createPersonalHttp(makeRuntime=makePersonalRuntime){
   if(op!=='config'&&(typeof input.installationId!=='string'||!/^[a-f0-9]{32}$/.test(input.installationId)||typeof input.token!=='string'||!/^[a-f0-9]{64}$/.test(input.token)))return response(400,{state:'invalid'});
   if(op==='sync'&&(!Array.isArray(input.items)||input.items.length<1||input.items.length>4||input.items.some(x=>x?.ticketId===demoId)))return response(400,{state:'invalid'});
   if(!demo&&['status','remove'].includes(op)&&input.ticketId===demoId)return response(400,{state:'invalid'});
-  if(demo&&(!Number.isSafeInteger(input.revision)||input.revision<1))return response(400,{state:'invalid'});
+  if((demo||manual)&&(!Number.isSafeInteger(input.revision)||input.revision<1))return response(400,{state:'invalid'});
+  let entered;
+  if(op==='manual-sync'){
+   try{if(!allowedDate(input.drawDate))throw Error('date');entered=manualRecord(input.drawDate,input.bets,input.reintegro)}catch{return response(400,{state:'invalid'})}
+  }
   try{
    const runtime=await makeRuntime(env);
-   const payload=demo?{...input,ticketId:demoId,...(op==='demo-third-sync'?{record:demoRecord()}:{})}:op==='config'?input.invite:input;
+   const payload=manual?{installationId:input.installationId,token:input.token,ticketId:manualId,revision:input.revision,...(entered?{record:entered}:{})}:demo?{...input,ticketId:demoId,...(op==='demo-third-sync'?{record:demoRecord()}:{})}:op==='config'?input.invite:input;
    const result=await runtime[route[1]][route[2]](payload);
    return response(200,{result});
   }catch{return response(503,{state:'unavailable'})}
