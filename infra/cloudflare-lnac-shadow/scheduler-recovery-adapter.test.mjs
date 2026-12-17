@@ -113,3 +113,11 @@ test('optional odd slot sends only to private delivery method; even slot unchang
  const before=Date.parse('2026-12-17T18:55:00Z');
  assert.deepEqual(await recoverNotifications({...event,scheduledTime:before},env,{nowMs:()=>before+1000}),{state:'skip'});
 });
+
+test('manual pilot adds only bounded evening intermediate slots',async()=>{
+ let calls=0;const env={NOTIFICATIONS_RECOVERY_ENABLED:'1',NOTIFICATIONS_FAST_DELIVERY_ENABLED:'1',NOTIFICATIONS_RECOVERY:{deliverPending:async()=>{calls++;return {state:'idle'}}}};
+ for(const [stamp,state] of [['2026-12-18T18:55:00Z','skip'],['2026-12-18T19:05:00Z','idle'],['2026-12-18T23:25:00Z','idle'],['2026-12-18T23:35:00Z','skip']]){
+  const t=Date.parse(stamp);assert.deepEqual(await recoverNotifications({cron:'*/5 * * * *',scheduledTime:t},env,{nowMs:()=>t+500}),{state});
+ }
+ assert.equal(calls,2);
+});
