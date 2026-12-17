@@ -147,7 +147,9 @@ for(const path of ['index.html','integracion-app/index.html','preview-reconocimi
  }
  assert.equal(decoder.readCode128(null,raster(code('4','100','6','09','001','01234'))),null,'other prefix');
  assert(html.includes('if(!parsed)parsed=await decodeNationalImage'));
- assert(html.includes('décimos de Lotería Nacional ordinarios y extraordinarios'));
+ // Public copy is not part of barcode support; verify the real capture pipeline instead.
+ assert(html.includes('function parseNationalBarcode('));
+ assert(html.includes('readCode128(z,image)'));
  assert(html.includes("nationalCalendarRequested=true"));assert(html.includes("printedNationalTitle(r)"));
  console.log('OK '+path+': Thursday and Saturday recognition, official calendar, leading zeros, invalid codes, Christmas, prize model guard and future draw');
 }
