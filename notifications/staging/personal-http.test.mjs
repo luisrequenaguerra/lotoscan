@@ -23,11 +23,12 @@ assert.equal((await call('sync',{...owner,items:[{ticketId:'one',revision:1,reco
 assert.equal((await call('sync',{...owner,items:Array(5).fill({})})).status,400);
 assert.deepEqual(await (await call('sync',{...owner,items:[{ticketId:'one',revision:1,record:{}}]})).json(),{result:['registered']});
 const demoEnv={...env,PERSONAL_TICKET_API_ENABLED:'0',PERSONAL_DEMO_TICKET_ENABLED:'1'};
-assert.equal((await call('demo-next-sync',{...owner,revision:1},env)).status,404);
-assert.equal((await call('demo-next-sync',{...owner,revision:1,record:{}},demoEnv)).status,400);
-assert.equal((await call('demo-next-sync',{...owner,revision:0},demoEnv)).status,400);
-assert.deepEqual(await (await call('demo-next-sync',{...owner,revision:1},demoEnv)).json(),{result:'registered'});
-assert.equal(calls.at(-1).ticketId,'pilot-demo-20261215');assert.equal(calls.at(-1).record.drawDates[0],'2026-12-16');
+assert.equal((await call('demo-third-sync',{...owner,revision:1},env)).status,404);
+assert.equal((await call('demo-third-sync',{...owner,revision:1,record:{}},demoEnv)).status,400);
+assert.equal((await call('demo-third-sync',{...owner,revision:0},demoEnv)).status,400);
+assert.deepEqual(await (await call('demo-third-sync',{...owner,revision:1},demoEnv)).json(),{result:'registered'});
+assert.equal(calls.at(-1).ticketId,'pilot-demo-20261215');assert.equal(calls.at(-1).record.drawDates[0],'2026-12-17');
+assert.equal((await call('demo-next-sync',{...owner,revision:2},demoEnv)).status,404);
 assert.equal((await call('demo-sync',{...owner,revision:2},demoEnv)).status,404);
 assert.deepEqual(await (await call('demo-status',{...owner,revision:1},demoEnv)).json(),{result:{state:'pending',revision:1}});
 assert.deepEqual(await (await call('demo-remove',{...owner,revision:2},demoEnv)).json(),{result:'deleted'});

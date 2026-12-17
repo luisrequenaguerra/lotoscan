@@ -20,8 +20,8 @@ PUBLICATION_PILOT_MODE = "attested-general-staging"
 PUBLICATION_INTAKE_ENABLED = "1"
 # Staging recovery authorized after the verified real RPC receipt at 10:00:14 CET.
 PUBLICATION_RECOVERY_ENABLED = "1"
-# Complementary delivery slot: disabled until both Workers are validated.
-PUBLICATION_FAST_DELIVERY_ENABLED = "0"
+# Receiver enabled in isolated pilot; scheduler activation remains separate.
+PUBLICATION_FAST_DELIVERY_ENABLED = "1"
 PUBLICATION_RECOVERY_SOURCE = "binding"
 # Probe complete; historical receipt retained for audit.
 PUBLICATION_RECOVERY_PROBE = "0"

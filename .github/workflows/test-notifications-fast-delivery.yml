@@ -1,7 +1,7 @@
 name: Notificaciones - entrega intermedia offline
 on:
   push:
-    branches: ['integracion/notificaciones-envio-cinco-minutos']
+    branches: ['integracion/notificaciones-envio-cinco-minutos', 'integracion/notificaciones-tercera-prueba']
   pull_request:
     branches: ['feature/notificaciones-personales']
     paths: ['notifications/staging/**', '.github/workflows/test-notifications-fast-delivery.yml']
