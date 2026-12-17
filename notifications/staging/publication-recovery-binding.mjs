@@ -1,8 +1,8 @@
 // A narrow internal capability. No public fetch route, no publisher credentials shared.
 import {probeWindow,recordRecoveryProbe} from './publication-recovery-probe.mjs';
-import {runDemoDelivery} from './personal-demo-delivery.mjs';
+import {runPersonalDelivery} from './personal-delivery-mode.mjs';
 import {createGeneralRecovery,recoveryCron} from './publication-general-recovery.mjs';
-function createRecoveryBinding({nowMs=()=>Date.now(),deliver=runDemoDelivery,report=r=>console.log('publication-fast-delivery',JSON.stringify(r)),recover=createGeneralRecovery({report:r=>console.log('publication-recovery',JSON.stringify(r))})}={}){
+function createRecoveryBinding({nowMs=()=>Date.now(),deliver=runPersonalDelivery,report=r=>console.log('publication-fast-delivery',JSON.stringify(r)),recover=createGeneralRecovery({report:r=>console.log('publication-recovery',JSON.stringify(r))})}={}){
  async function recoverPending(scheduledTime,env){
   const now=nowMs(),probe=probeWindow(env,now,scheduledTime);
   if(!probe&&(env?.PUBLICATION_RECOVERY_ENABLED!=='1'||env.PUBLICATION_RECOVERY_SOURCE!=='binding'))return {state:'disabled'};
@@ -17,7 +17,7 @@ function createRecoveryBinding({nowMs=()=>Date.now(),deliver=runDemoDelivery,rep
   if(env?.PUBLICATION_FAST_DELIVERY_ENABLED!=='1'||env.PUBLICATION_RECOVERY_ENABLED!=='1'||env.PUBLICATION_RECOVERY_SOURCE!=='binding'||env.LOTOSCAN_ENV!=='notifications-staging-v1'||env.PUBLICATION_PILOT_MODE!=='attested-general-staging'||env.PUBLICATION_INTAKE_ENABLED!=='1')return {state:'disabled'};
   const now=nowMs();
   if(!Number.isSafeInteger(now)||!Number.isSafeInteger(scheduledTime)||scheduledTime<=0||scheduledTime%600000!==300000||scheduledTime>now+60000||now-scheduledTime>300000)return {state:'invalid_slot'};
-  // Preserve the demo-only owner, active-batch, grouping and durable outbox guards.
+  // Preserve the selected pilot mode, active-batch, grouping and durable outbox guards.
   try{
    const r=await deliver(env,()=>Math.floor(nowMs()/1000));
    if(['disabled','idle'].includes(r?.state))return {state:r.state};

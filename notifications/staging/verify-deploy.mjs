@@ -36,6 +36,7 @@ assert.match(config,/^PERSONAL_TICKET_API_ENABLED = "0"$/m);
 assert.match(config,/^PERSONAL_DEMO_TICKET_ENABLED = "1"$/m);
 assert.match(config,/^PERSONAL_DELIVERY_ENABLED = "1"$/m);
 assert.match(config,/^PERSONAL_DEMO_DELIVERY_ENABLED = "1"$/m);
+assert.match(config,/^PERSONAL_REAL_PILOT_DELIVERY_ENABLED = "0"$/m);
 assert.match(config,/^PERSONAL_TEST_PUSH_ENABLED = "0"$/m);
 assert.match(config,/^PERSONAL_KEY_SETUP_PAGE = "0"$/m);
 assert.doesNotMatch(entry,/personalKeySetup/);

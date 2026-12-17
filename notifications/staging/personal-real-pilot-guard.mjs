@@ -1,0 +1,7 @@
+// Real-receipt pilot is limited to the already invited staging device.
+// Historical demo receipts may remain, but no live demo work may cross modes.
+import {demoId} from './personal-demo-fixture.mjs';
+const demo="'"+demoId+"'";
+const realPilotFence="EXISTS(SELECT 1 FROM installations i JOIN personal_pilot_invitation p ON p.slot=1 AND p.consumed_id=i.id WHERE i.platform='web') AND (SELECT count(*) FROM installations)=1 AND EXISTS(SELECT 1 FROM notification_test_guard WHERE id=1 AND environment='lotoscan-notifications-staging-v1') AND NOT EXISTS(SELECT 1 FROM publication_batches WHERE state='active' AND superseded_by IS NULL) AND NOT EXISTS(SELECT 1 FROM pending_tickets WHERE ticket_id="+demo+") AND NOT EXISTS(SELECT 1 FROM ticket_heads WHERE ticket_id="+demo+" AND state='pending') AND NOT EXISTS(SELECT 1 FROM notices WHERE ticket_id="+demo+" AND status='queued') AND NOT EXISTS(SELECT 1 FROM notification_deliveries d JOIN notices n ON n.delivery_id=d.id WHERE d.state IN ('prepared','dispatching') AND n.ticket_id="+demo+")";
+const realPilotEnabled=e=>e?.LOTOSCAN_ENV==='notifications-staging-v1'&&e.PERSONAL_PILOT_ENABLED==='1'&&e.PERSONAL_TICKET_API_ENABLED==='1'&&e.PERSONAL_REAL_PILOT_DELIVERY_ENABLED==='1'&&e.PERSONAL_DEMO_TICKET_ENABLED==='0'&&e.PERSONAL_DEMO_DELIVERY_ENABLED==='0'&&e.PERSONAL_TEST_PUSH_ENABLED==='0'&&e.PERSONAL_DELIVERY_ENABLED==='1';
+export {realPilotFence,realPilotEnabled};

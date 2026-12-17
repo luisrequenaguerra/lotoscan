@@ -1,10 +1,10 @@
 // Recovery of already accepted staging publications only. No polling of result sources.
-import {runDemoDelivery} from './personal-demo-delivery.mjs';
+import {runPersonalDelivery} from './personal-delivery-mode.mjs';
 import {generalPublication} from './publication-general-staging.mjs';
 const recoveryCron='*/10 * * * *';
 const validKey=k=>typeof k==='string'&&/^[a-f0-9]{64}$/.test(k);
 const dueSql="SELECT EXISTS(SELECT 1 FROM publication_batches b WHERE b.state='active' AND b.superseded_by IS NULL AND (NOT EXISTS(SELECT 1 FROM publication_jobs j WHERE j.release=b.release AND j.state<>'done') OR EXISTS(SELECT 1 FROM publication_jobs j WHERE j.release=b.release AND j.state='queued' AND j.available_at<=?) OR EXISTS(SELECT 1 FROM publication_jobs j WHERE j.release=b.release AND j.state='leased' AND j.lease_until<=?))) AS due, EXISTS(SELECT 1 FROM notification_test_guard WHERE id=1 AND environment='lotoscan-notifications-staging-v1') AS guarded";
-function createGeneralRecovery({nowSeconds=()=>Math.floor(Date.now()/1000),runTick=(env,now)=>generalPublication({v:1,op:'tick'},env,{webcrypto:crypto,fetcher:globalThis.fetch,nowSeconds:now}),report=()=>{},runDelivery=runDemoDelivery}={}){
+function createGeneralRecovery({nowSeconds=()=>Math.floor(Date.now()/1000),runTick=(env,now)=>generalPublication({v:1,op:'tick'},env,{webcrypto:crypto,fetcher:globalThis.fetch,nowSeconds:now}),report=()=>{},runDelivery=runPersonalDelivery}={}){
  async function run(event,env){
   const source=event?.source??'cron';
   if(!['cron','binding'].includes(source)||source!==(env?.PUBLICATION_RECOVERY_SOURCE??'cron'))return {state:'disabled'};
@@ -19,7 +19,7 @@ function createGeneralRecovery({nowSeconds=()=>Math.floor(Date.now()/1000),runTi
    if(row.due===0){
     const delivery=await runDelivery(env,nowSeconds);
     if(delivery.state==='processed'){
-     report({state:'demo_delivery',grouped:delivery.grouped,outcome:delivery.outcome});
+     report({state:env.PERSONAL_REAL_PILOT_DELIVERY_ENABLED==='1'?'real_pilot_delivery':'demo_delivery',grouped:delivery.grouped,outcome:delivery.outcome});
      return {state:'processed',pages:0,failed:0,stale:0,finished:0};
     }
     return {state:'idle'};

@@ -21,6 +21,9 @@ assert.deepEqual(await (await call('config',{invite})).json(),{result:{state:'re
 assert.deepEqual(calls,[invite]);
 assert.equal((await call('sync',{...owner,items:[{ticketId:'one',revision:1,record:{}}]},{...env,PERSONAL_TICKET_API_ENABLED:'0'})).status,404);
 assert.equal((await call('sync',{...owner,items:Array(5).fill({})})).status,400);
+assert.equal((await call('sync',{...owner,items:[{ticketId:'pilot-demo-20261215',revision:4,record:{}}]})).status,400);
+assert.equal((await call('remove',{...owner,ticketId:'pilot-demo-20261215',revision:4})).status,400);
+assert.equal((await call('status',{...owner,ticketId:'pilot-demo-20261215',revision:4})).status,400);
 assert.deepEqual(await (await call('sync',{...owner,items:[{ticketId:'one',revision:1,record:{}}]})).json(),{result:['registered']});
 const demoEnv={...env,PERSONAL_TICKET_API_ENABLED:'0',PERSONAL_DEMO_TICKET_ENABLED:'1'};
 assert.equal((await call('demo-third-sync',{...owner,revision:1},env)).status,404);
