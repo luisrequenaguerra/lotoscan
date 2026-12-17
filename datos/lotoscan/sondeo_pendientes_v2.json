@@ -1199,12 +1199,22 @@
         "daily_fallback",
         "observed_response"
       ],
-      "status": "incomplete",
-      "last_attempt": "2026-12-17T08:00:29.669538+01:00",
-      "http_attempts": 9,
+      "status": "temporary_error",
+      "last_attempt": "2026-12-17T20:00:28.592411+01:00",
+      "http_attempts": 10,
       "observed_id": "1331806075",
       "game": "LAQU",
       "date": "2026-12-16"
+    },
+    {
+      "evidence": [
+        "daily_fallback"
+      ],
+      "status": "unverified",
+      "last_attempt": null,
+      "http_attempts": 0,
+      "game": "LAQU",
+      "date": "2026-12-17"
     },
     {
       "evidence": [
@@ -1457,6 +1467,16 @@
     },
     {
       "evidence": [
+        "daily_fallback"
+      ],
+      "status": "unverified",
+      "last_attempt": null,
+      "http_attempts": 0,
+      "game": "LOTU",
+      "date": "2026-12-17"
+    },
+    {
+      "evidence": [
         "historical_identity"
       ],
       "status": "published_complete",
@@ -1658,6 +1678,16 @@
       "observed_id": "1331807085",
       "game": "QGOL",
       "date": "2026-12-16"
+    },
+    {
+      "evidence": [
+        "daily_fallback"
+      ],
+      "status": "unverified",
+      "last_attempt": null,
+      "http_attempts": 0,
+      "game": "QGOL",
+      "date": "2026-12-17"
     },
     {
       "evidence": [
@@ -1897,6 +1927,16 @@
       "http_attempts": 2,
       "game": "QUPL",
       "date": "2026-12-16"
+    },
+    {
+      "evidence": [
+        "daily_fallback"
+      ],
+      "status": "unverified",
+      "last_attempt": null,
+      "http_attempts": 0,
+      "game": "QUPL",
+      "date": "2026-12-17"
     }
   ]
 }
