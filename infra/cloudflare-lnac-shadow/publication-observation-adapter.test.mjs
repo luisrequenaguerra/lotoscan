@@ -39,3 +39,12 @@ test('observation pilot reuses waitUntil and ends automatically, no work outside
  assert.equal(schedulePublicationObservation(event,env,ctx,a,opts),true);
  await Promise.all(tasks);assert.equal(reads,1);assert.deepEqual(reports,[{state:'idle'}]);
 });
+
+test('manual pilot only within registration, evening and next morning windows',()=>{
+ for(const [start,end] of [['2026-12-18T07:00:00Z','2026-12-18T12:00:00Z'],['2026-12-18T19:00:00Z','2026-12-18T23:00:00Z'],['2026-12-19T07:00:00Z','2026-12-19T12:00:00Z']]){
+  assert.equal(publicationWindowOpen(Date.parse(start)-1),false);
+  assert.equal(publicationWindowOpen(Date.parse(start)),true);
+  assert.equal(publicationWindowOpen(Date.parse(end)-1),true);
+  assert.equal(publicationWindowOpen(Date.parse(end)),false);
+ }
+});
