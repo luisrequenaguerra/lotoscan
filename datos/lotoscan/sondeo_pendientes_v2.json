@@ -1208,9 +1208,9 @@
         "daily_fallback",
         "observed_response"
       ],
-      "status": "incomplete",
-      "last_attempt": "2026-12-17T22:20:33.731735+01:00",
-      "http_attempts": 14,
+      "status": "temporary_error",
+      "last_attempt": "2026-12-17T23:05:46.718176+01:00",
+      "http_attempts": 15,
       "observed_id": "1331806075",
       "game": "LAQU",
       "date": "2026-12-16"
