@@ -10,6 +10,10 @@ assert.equal((html.match(/fetch\('https:\/\/luisrequenaguerra\.github\.io\/lotos
 assert.match(shell,/const resultUrl=p=>new URL\(p,'https:\/\/luisrequenaguerra\.github\.io\/lotoscan\/'\)/);
 assert.match(shell,/dataset\.lotoscanNative!=='true'&&'serviceWorker' in navigator/);
 assert.match(html,/Permite el acceso a la cámara en los ajustes de LotoScan/);
+assert.match(shell,/else if\(production&&id==='scanPanel'\)void startPreviewCamera\(true\)/);
+assert.match(html,/cameraPending\|\|previewStream\|\|\(automatic&&cameraAutoBlocked\)/);
+assert.match(html,/document\.addEventListener\('pause'/);
+assert.doesNotMatch(html,/Fotografiar con cámara del iPhone|Versión experimental · QR de resguardos/);
 assert.match(html,/getUserMedia\(\{video:\{facingMode:\{ideal:'environment'\},width:\{ideal:1920\},height:\{ideal:1080\}\},audio:false\}\)/);
 assert.match(html,/visibilitychange',\(\)=>\{if\(document\.hidden\)\{scanSequence\+\+;stopPreviewCamera\(\)/);
 assert.match(shell,/createNativeWalletSession\(globalThis\.Capacitor,W\)/);
