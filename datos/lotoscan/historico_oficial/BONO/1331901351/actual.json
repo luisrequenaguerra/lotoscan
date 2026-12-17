@@ -1,0 +1,52 @@
+{
+  "anyo": "2026",
+  "apuestas": "4670700",
+  "cdc": "13319",
+  "combinacion": "10 - 15 - 20 - 27 - 39 - 47 C(14) R(0)",
+  "dia_semana": "jueves",
+  "escrutinio": [
+    {
+      "categoria": 1,
+      "ganadores": "0",
+      "premio": "0",
+      "tipo": "1ª  (6 Aciertos) "
+    },
+    {
+      "categoria": 2,
+      "ganadores": "0",
+      "premio": "0",
+      "tipo": "2ª  (5 Aciertos + C) "
+    },
+    {
+      "categoria": 3,
+      "ganadores": "86",
+      "premio": "2541,64",
+      "tipo": "3ª  (5 Aciertos) "
+    },
+    {
+      "categoria": 4,
+      "ganadores": "4193",
+      "premio": "26,06",
+      "tipo": "4ª  (4 Aciertos) "
+    },
+    {
+      "categoria": 5,
+      "ganadores": "80576",
+      "premio": "4",
+      "tipo": "5ª  (3 Aciertos) "
+    },
+    {
+      "categoria": 6,
+      "ganadores": "467040",
+      "premio": "0,5",
+      "tipo": "Reintegro"
+    }
+  ],
+  "fecha_sorteo": "2026-12-17 21:33:00",
+  "fondo_bote": "398575",
+  "game_id": "BONO",
+  "id_sorteo": "1331901351",
+  "premio_bote": "600000",
+  "premios": "1284442",
+  "recaudacion": "2335350"
+}
