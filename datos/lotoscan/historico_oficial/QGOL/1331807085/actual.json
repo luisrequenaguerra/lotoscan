@@ -1,0 +1,86 @@
+{
+  "anyo": "2026",
+  "apuestas": "81474",
+  "cdc": "13318",
+  "combinacion": " 11 - 0M - 0M - 12 - 0M - 1M",
+  "dia_semana": "miércoles",
+  "escrutinio": [
+    {
+      "categoria": 1,
+      "ganadores": "1",
+      "premio": "59474,2",
+      "tipo": "1ª  (6 Aciertos) "
+    },
+    {
+      "categoria": 2,
+      "ganadores": "57",
+      "premio": "128,64",
+      "tipo": "2ª  (5 Aciertos) "
+    },
+    {
+      "categoria": 3,
+      "ganadores": "1216",
+      "premio": "10,72",
+      "tipo": "3ª  (4 Aciertos) "
+    },
+    {
+      "categoria": 4,
+      "ganadores": "9424",
+      "premio": "0",
+      "tipo": "4ª  (3 Aciertos) "
+    },
+    {
+      "categoria": 5,
+      "ganadores": "23662",
+      "premio": "0",
+      "tipo": "5ª  (2 Aciertos) "
+    }
+  ],
+  "fecha_sorteo": "2026-12-16 22:54:00",
+  "fondo_bote": "51326",
+  "game_id": "QGOL",
+  "id_sorteo": "1331807085",
+  "jornada": "32",
+  "partidos": [
+    {
+      "local": "Antequera Cf",
+      "marcador": "1 - 1",
+      "signo": "1-1",
+      "visitante": "Villarreal"
+    },
+    {
+      "local": "R. Zaragoza",
+      "marcador": "0 - 3",
+      "signo": "0-M",
+      "visitante": "Barcelona"
+    },
+    {
+      "local": "Arosa Sc",
+      "marcador": "0 - 5",
+      "signo": "0-M",
+      "visitante": "At. Madrid"
+    },
+    {
+      "local": "Mirandés",
+      "marcador": "1 - 2",
+      "signo": "1-2",
+      "visitante": "Deportivo"
+    },
+    {
+      "local": "Granada",
+      "marcador": "0 - 6",
+      "signo": "0-M",
+      "visitante": "Athletic Club"
+    },
+    {
+      "local": "R. Ávila",
+      "marcador": "1 - 3",
+      "signo": "1-M",
+      "visitante": "Real Madrid"
+    }
+  ],
+  "premio_bote": "55000",
+  "premios": "44810",
+  "recaudacion": "81474",
+  "temporada": "2026-2027"
+}
