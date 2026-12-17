@@ -101,6 +101,100 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
     console.log('OK standalone simulated safe-area geometry');
    }finally{await standalonePage.close();}
 
+   // A physical camera is not available in CI. Simulate permission, stream
+   // and delayed resolution, but exercise the actual production navigation.
+   const cam=await context.newPage();
+   try{
+    await cam.addInitScript(()=>{
+     const t=window.cameraTest={calls:0,stops:0,pending:[],constraints:[],gallery:0};
+     // Keep the mock attached to the navigator itself: WebKit may recreate
+     // the MediaDevices wrapper after a denied permission.
+     const media={getUserMedia:constraints=>{
+      t.calls++;t.constraints.push(constraints);return new Promise((resolve,reject)=>t.pending.push({resolve,reject}));
+     }};
+     Object.defineProperty(navigator,'mediaDevices',{configurable:true,get:()=>media});
+     t.manualEvents=0;
+     document.addEventListener('click',e=>{if(e.target.id==='takePhoto')t.manualEvents++;},true);
+     t.allow=()=>t.pending.shift().resolve({getTracks:()=>[{stop:()=>t.stops++}]});
+     t.deny=()=>t.pending.shift().reject(new DOMException('Denied by test','NotAllowedError'));
+    });
+    await cam.goto(app);
+    await cam.bringToFront();
+    await cam.locator('#appHome').waitFor({state:'visible'});
+    await cam.evaluate(()=>{
+     const video=document.getElementById('previewVideo');
+     Object.defineProperty(video,'srcObject',{configurable:true,writable:true,value:null});
+     video.play=async()=>{};
+     // Recognition and contour detection are covered separately.
+     startPaperGuide=()=>{};startLiveQR=()=>{};
+     document.getElementById('galleryFile').click=()=>window.cameraTest.gallery++;
+    });
+    // WebKit's synthetic mobile tap can miss a fixed navigation button
+    // after an automatic scroll. Exercise the actual bound click handler
+    // and verify the resulting pane before proceeding with simulated media.
+    const nav=async screen=>{
+     await cam.locator('#appNav button[data-screen="'+screen+'"]').evaluate(button=>button.click());
+     assert.equal(await cam.locator('#'+screen).isVisible(),true,'navigation to '+screen);
+    };
+    const counts=()=>cam.evaluate(()=>[window.cameraTest.calls,window.cameraTest.stops]);
+    const allow=async()=>{
+     try{await cam.waitForFunction(()=>window.cameraTest.pending.length===1,{},{timeout:5000});}
+     catch(error){console.error('Camera state',await cam.evaluate(()=>({calls:window.cameraTest.calls,stops:window.cameraTest.stops,pending:cameraPending,blocked:cameraAutoBlocked,stream:!!previewStream,hidden:document.hidden,scannerHidden:el('scanPanel').hidden,buttonDisabled:el('takePhoto').disabled,manualEvents:window.cameraTest.manualEvents,handler:typeof el('takePhoto').onclick,status:el('scanStatus').textContent})));throw error;}
+     await cam.evaluate(()=>window.cameraTest.allow());
+    };
+    // The camera is simulated: dispatch the explicit button action without a
+    // WebKit touch/scroll race when stopping the stream changes the layout.
+    const open=async()=>{
+     await cam.waitForFunction(()=>!cameraPending&&document.visibilityState==='visible');
+     assert.equal(await cam.locator('#scanPanel').isVisible(),true,'camera button on scanner');
+     assert.equal(await cam.locator('#takePhoto').isEnabled(),true,'manual camera retry enabled');
+     // A synthetic dispatch exercises the bound DOM event without WebKit's
+     // disabled-button click suppression from the prior permission prompt.
+     const dispatched=await cam.locator('#takePhoto').evaluate(button=>{
+      const before=window.cameraTest.manualEvents;
+      button.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}));
+      return window.cameraTest.manualEvents-before;
+     });
+     assert.equal(dispatched,1,'manual retry click reached the DOM');
+    };
+    const live=()=>cam.locator('#captureLive').waitFor({state:'visible'});
+    assert.deepEqual(await counts(),[0,0],'startup must not access the camera');
+    await cam.locator('#appHome').getByRole('button',{name:/Escanear boleto/}).click();
+    assert.deepEqual(await counts(),[1,0]);
+    assert.equal(await cam.evaluate(()=>window.cameraTest.constraints[0].audio),false);
+    assert.equal(await cam.evaluate(()=>window.cameraTest.constraints[0].video.facingMode.ideal),'environment');
+    await cam.evaluate(()=>window.cameraTest.deny());
+    await cam.locator('#nativePhoto').waitFor({state:'visible'});
+    await nav('appHome');await nav('scanPanel');
+    assert.deepEqual(await counts(),[1,0],'do not repeatedly prompt after denial');
+    await open();await allow();await live();
+    assert.deepEqual(await counts(),[2,0]);
+    await cam.locator('#pickPhoto').click();
+    assert.deepEqual(await counts(),[2,1]);
+    assert.equal(await cam.evaluate(()=>window.cameraTest.gallery),1);
+    await open();await allow();await live();
+    await cam.locator('#openManual').click();
+    assert.deepEqual(await counts(),[3,2]);
+    assert.equal(await cam.locator('#manualGames').isVisible(),true);
+    await nav('appHome');await nav('scanPanel');await allow();await live();
+    await nav('appWallet');assert.deepEqual(await counts(),[4,3]);
+    // Late permission resolution after leaving must release every track.
+    await nav('scanPanel');await nav('appHome');await allow();
+    await cam.waitForFunction(()=>window.cameraTest.stops===4);
+    assert.deepEqual(await counts(),[5,4]);
+    await nav('scanPanel');await allow();await live();
+    await cam.evaluate(()=>document.dispatchEvent(new Event('pause')));
+    assert.deepEqual(await counts(),[6,5]);
+    assert.equal(await cam.locator('#captureLive').isVisible(),false);
+    await open();await allow();await live();
+    await cam.locator('#closeLive').click();assert.deepEqual(await counts(),[7,6]);
+    await cam.evaluate(()=>setPreviewScreen('resultPanel'));
+    await cam.locator('#resultNew').click();await allow();await live();
+    assert.deepEqual(await counts(),[8,6]);
+    await nav('appHome');assert.deepEqual(await counts(),[8,7]);
+    console.log('OK automatic camera: explicit scan, denied fallback, no repeated prompt, gallery/manual, late stream, pause, next ticket and navigation');
+   }finally{await cam.close();}
+
   }
   // Exact approved vector set rendered in all three game selectors.
   const paths=fs.readFileSync('tests/fixtures/legacy-production-index.txt','utf8').match(/const GAME_ICON_PATHS=Object.freeze\([\s\S]*?\n\}\);/)[0];
