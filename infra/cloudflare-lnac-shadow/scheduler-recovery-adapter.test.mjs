@@ -88,6 +88,7 @@ test('staging activation logs idle only during observation window, no extra RPC'
 });
 
 test('optional odd slot sends only to private delivery method; even slot unchanged',async()=>{
+ const slot=Date.parse('2026-12-17T21:10:00Z'),nowMs=()=>slot+500,event={cron:'*/5 * * * *',scheduledTime:slot};
  const odd=slot+300000,clock=()=>odd+15000,oddEvent={...event,scheduledTime:odd+14000};
  const seen=[],env={NOTIFICATIONS_RECOVERY_ENABLED:'1',NOTIFICATIONS_FAST_DELIVERY_ENABLED:'1',NOTIFICATIONS_RECOVERY:{
   recoverPending:async t=>{seen.push(['recovery',t]);return {state:'idle'}},
@@ -106,5 +107,9 @@ test('optional odd slot sends only to private delivery method; even slot unchang
  assert.equal(scheduleNotificationRecovery(oddEvent,env,{waitUntil:p=>tasks.push(p)},{nowMs:clock,report:r=>logs.push(r)}),true);
  await Promise.all(tasks);assert.deepEqual(logs,[{state:'fast_delivery_processed'}]);
  const cfg=readFileSync(new URL('wrangler.toml',import.meta.url),'utf8');
- assert.match(cfg,/^NOTIFICATIONS_FAST_DELIVERY_ENABLED = "0"$/m);
+ assert.match(cfg,/^NOTIFICATIONS_FAST_DELIVERY_ENABLED = "1"$/m);
+ const outside=Date.parse('2026-12-17T23:35:00Z');
+ assert.deepEqual(await recoverNotifications({...event,scheduledTime:outside},env,{nowMs:()=>outside+1000}),{state:'skip'});
+ const before=Date.parse('2026-12-17T18:55:00Z');
+ assert.deepEqual(await recoverNotifications({...event,scheduledTime:before},env,{nowMs:()=>before+1000}),{state:'skip'});
 });

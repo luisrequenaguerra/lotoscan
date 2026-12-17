@@ -1,6 +1,6 @@
 // Bounded internal dispatch, opt-in and off in the deployed configuration.
 // A confirmed GitHub response is acceptance of an order, not completed work.
-import {observeScheduledPublication} from './publication-observation-adapter.mjs';
+import {observeScheduledPublication,publicationWindowOpen} from './publication-observation-adapter.mjs';
 const sha=s=>typeof s==='string'&&/^[a-f0-9]{40}$/.test(s);
 const URL='https://api.github.com/repos/luisrequenaguerra/lotoscan/actions/workflows/notifications-cloudflare-publication.yml/dispatches';
 const cooldown=600000,cap=12,dayMs=86400000;
@@ -12,6 +12,7 @@ function makePublicationOrder(result,head,slot,now){
  return result?.state==='candidate'&&validOrder(o,now)?o:null;
 }
 async function revalidatePublication(order,env,{clock=()=>Date.now(),fetcher=(url,init)=>globalThis.fetch(url,init)}={}){
+ if(!publicationWindowOpen(clock())||!publicationWindowOpen(order.slot))return {state:'disabled'};
  return observeScheduledPublication({cron:'*/5 * * * *',scheduledTime:order.slot},env,order.head,{nowMs:clock,fetcher});
 }
 async function executePublicationDispatch(storage,token,order,enabled,clock,fetcher,revalidate){
