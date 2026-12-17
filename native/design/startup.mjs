@@ -99,6 +99,7 @@ export function decorateStartup(html,png){
 #nativeLaunch{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;background:${colors.background};pointer-events:auto;opacity:1;transition:opacity ${fadeMs}ms ease-out;animation:nativeLaunchFailsafe 1ms ${maximumMs+fadeMs+120}ms forwards}
 #nativeLaunch svg{width:37vw;max-width:170px;height:auto;display:block}
 #nativeLaunch.finished{opacity:0;pointer-events:none}
+#nativeLaunch.awaiting{animation-play-state:paused}
 @keyframes nativeLaunchFailsafe{to{opacity:0;visibility:hidden;pointer-events:none}}
 @media(prefers-reduced-motion:reduce){#nativeLaunch{transition:none}}
 `;
@@ -111,7 +112,7 @@ ${pathsAt.toString().replace(/^export /,'')}
 const bands=${JSON.stringify(g.bands)},period=${periodMs},minimum=${minimumMs},maximum=${maximumMs},fade=${fadeMs};
 const layer=document.getElementById('nativeLaunch'),bars=document.getElementById('nativeLaunchBars');
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
-let start=null,raf=0,finished=false,closing=false,ready=false,minimumReached=false,minimumTimer=0,deadline=0,fadeTimer=0;
+let start=null,raf=0,finished=false,closing=false,ready=false,started=false,minimumReached=false,minimumTimer=0,deadline=0,fadeTimer=0;
 function remove(){
  if(finished)return;finished=true;cancelAnimationFrame(raf);clearTimeout(minimumTimer);clearTimeout(deadline);clearTimeout(fadeTimer);layer.remove();
 }
@@ -122,7 +123,7 @@ function close(){
  // The logo continues rotating while fading out.
  fadeTimer=setTimeout(remove,fade+20);
 }
-function maybeClose(){if(ready&&(minimumReached||motion.matches))close();}
+function maybeClose(){if(started&&ready&&(minimumReached||motion.matches))close();}
 const draw=t=>{
  if(finished||document.hidden||motion.matches)return;
  if(start===null){
@@ -134,17 +135,23 @@ const draw=t=>{
 };
 window.addEventListener('lotoscan-native-ready',()=>{ready=true;maybeClose();},{once:true});
 window.addEventListener('pagehide',remove,{once:true});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)remove();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(started)remove();}else begin();});
 motion.addEventListener?.('change',()=>{
  if(motion.matches){cancelAnimationFrame(raf);bars.setAttribute('d',pathsAt(0,bands));maybeClose();}
- else if(!closing&&!finished){start=null;minimumReached=false;clearTimeout(minimumTimer);raf=requestAnimationFrame(draw);}
+ else if(started&&!closing&&!finished){start=null;minimumReached=false;clearTimeout(minimumTimer);raf=requestAnimationFrame(draw);}
 });
-if(document.hidden)remove();
-else{
+function begin(){
+ if(started||finished||document.hidden)return;
+ started=true;layer.classList.remove('awaiting');
  if(!motion.matches)raf=requestAnimationFrame(draw);
  // No indefinite splash even if rendering or application initialization fails.
  deadline=setTimeout(close,motion.matches?900:maximum);
+ maybeClose();
 }
+// Some WebViews load before they are visible. Do not spend the animation
+// budget behind the system splash; start at the first visible frame.
+if(document.hidden)layer.classList.add('awaiting');
+else begin();
 })();`;
  if(!html.includes('</head>')||!html.includes('<body>')||html.includes('id="nativeLaunch"'))throw Error('Native launch markers');
  return html.replace('</head>','<style>'+css+'</style></head>').replace('<body>','<body><div id="nativeLaunch" aria-hidden="true">'+svgMark(g)+'</div><script>'+runtime+'</script>');
