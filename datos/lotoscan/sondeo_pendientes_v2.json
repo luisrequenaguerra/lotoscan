@@ -1672,9 +1672,9 @@
         "daily_fallback",
         "observed_response"
       ],
-      "status": "incomplete",
-      "last_attempt": "2026-12-17T20:00:36.593150+01:00",
-      "http_attempts": 10,
+      "status": "temporary_error",
+      "last_attempt": "2026-12-17T20:35:37.071272+01:00",
+      "http_attempts": 11,
       "observed_id": "1331807085",
       "game": "QGOL",
       "date": "2026-12-16"
