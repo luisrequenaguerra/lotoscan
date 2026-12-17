@@ -20,5 +20,5 @@ function dateBounds(now=Date.now()){
 function allowedDate(day,now=Date.now()){
  const {min,max}=dateBounds(now);return typeof day==='string'&&day>=min&&day<=max;
 }
-const manualPilotEnabled=e=>e?.PERSONAL_MANUAL_PILOT_ENABLED==='1'&&e.PERSONAL_TICKET_API_ENABLED==='1'&&e.PERSONAL_REAL_PILOT_DELIVERY_ENABLED==='1'&&e.PERSONAL_DEMO_TICKET_ENABLED==='0'&&e.PERSONAL_DEMO_DELIVERY_ENABLED==='0'&&e.PERSONAL_TEST_PUSH_ENABLED==='0'&&e.PERSONAL_DELIVERY_ENABLED==='1'&&e.PERSONAL_PILOT_ENABLED==='1'&&e.LOTOSCAN_ENV==='notifications-staging-v1';
+const manualPilotEnabled=e=>e?.PERSONAL_MANUAL_DRAW_DATE==='2026-12-18'&&e.PERSONAL_MANUAL_PILOT_ENABLED==='1'&&e.PERSONAL_TICKET_API_ENABLED==='1'&&e.PERSONAL_REAL_PILOT_DELIVERY_ENABLED==='1'&&e.PERSONAL_DEMO_TICKET_ENABLED==='0'&&e.PERSONAL_DEMO_DELIVERY_ENABLED==='0'&&e.PERSONAL_TEST_PUSH_ENABLED==='0'&&e.PERSONAL_DELIVERY_ENABLED==='1'&&e.PERSONAL_PILOT_ENABLED==='1'&&e.LOTOSCAN_ENV==='notifications-staging-v1';
 export {manualId,manualRecord,madridDay,dateBounds,allowedDate,manualPilotEnabled};
