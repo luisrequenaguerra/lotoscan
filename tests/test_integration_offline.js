@@ -293,6 +293,14 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
     assert.equal(date,'2026-12-12');await choice.click();
     assert.equal(await cold.locator('#'+prefix+'Jornada').inputValue(),jornada);
     assert.equal(await cold.locator('#'+prefix+'Season').inputValue(),'2026-2027');
+    await cold.locator('#'+trigger).click();
+    const selected=cold.locator('#'+calendar+' .sportsRoundList button.on[data-jornada="'+jornada+'"]');
+    await selected.waitFor({state:'visible'});
+    assert.deepEqual(await selected.locator('small').evaluateAll(nodes=>nodes.map(n=>getComputedStyle(n).color)),['rgb(255, 255, 255)','rgb(255, 255, 255)']);
+    const unselected=cold.locator('#'+calendar+' .sportsRoundList button[data-jornada]:not(.on) small');
+    assert.ok(await unselected.count()>0);
+    assert.ok((await unselected.evaluateAll(nodes=>nodes.map(n=>getComputedStyle(n).color))).every(color=>color==='rgb(113, 121, 106)'));
+    await selected.click();
     return date;
    }
    await cold.locator('#'+calendar).getByRole('button',{name:'Mes siguiente'}).click();
