@@ -87,6 +87,55 @@ class Production(unittest.TestCase):
         self.assertEqual(git(remote,"rev-parse","main"),git(work,"rev-parse","HEAD"))
         self.assertTrue(report["draws"][0]["source"]["live_verified"])
         self.assertEqual(git(work,"status","--porcelain"),"")
+    def test_morning_sports_response_reused_without_result_publication(self):
+        from calendario_deportivo_json import official_row
+        from calendario_deportivo_v2 import CALENDAR
+        from actualizar_resultados_130 import write_json
+        from pendientes_sondeo_v2 import load,save
+        from planificador_sondeo_v2 import migrate
+        base,remote,work=self.local_repo()
+        before=read(work/INTERFACE)
+        # Independent synthetic football round beyond archived results.
+        day=max(DAY,(dt.date.fromisoformat(max(before['games']['LAQU']))+dt.timedelta(days=1)).isoformat())
+        morning=dt.datetime.combine(dt.date.fromisoformat(day)+dt.timedelta(days=1),dt.time(8),TZ)
+        item=read(ROOT/'tests/fixtures/calendario_deportivo_fechav3_20261130.json')['responses']['LAQU'][0]
+        season_year=dt.date.fromisoformat(day).year-(dt.date.fromisoformat(day).month<7)
+        season=f'{season_year}-{season_year+1}'
+        item.update(fecha_sorteo=day+' 00:00:00',temporada=season,jornada=90,id_sorteo='9999999988')
+        for i,m in enumerate(item['partidos']):
+            m['fecha']=(dt.date.fromisoformat(day)+dt.timedelta(days=1)).strftime('%Y/%m/%d')+' 21:00:00' if i else None
+        # The fixture has no complete scrutiny; ensure the result stays pending.
+        item['escrutinio']=[]
+        body=json.dumps([item]).encode()
+        old=official_row('LAQU',{'date':day,'jornada':90,'temporada':season},body,morning-dt.timedelta(days=1))
+        write_json(work/CALENDAR,{'version':1,'jornadas':[old],'mantenimiento':{'modo':'json'}})
+        records=load(work/LEDGER)
+        k=('LAQU',day);row=migrate({'LAQU':[day]})[k]
+        row.update(evidence=['observed_response'],status='incomplete',observed_id='9999999988')
+        records[k]=row;save(work/LEDGER,records)
+        git(work,'add','--',str(CALENDAR),str(LEDGER))
+        git(work,'commit','-m','Prepare synthetic active football round')
+        git(work,'push','origin','HEAD:main')
+        calls=[];clock=[morning.timestamp()]
+        def opener(request,timeout):
+            calls.append(request.full_url);self.assertIn('game_id=LAQU',request.full_url)
+            return Response(body)
+        def sports_only(*args,**kw):
+            p,expected,done=make_plan(*args,**kw)
+            self.assertIn(k,p['targets']+p['deferred'])
+            p['targets']=[k];p['fallback']=[]
+            return p,expected,done
+        with patch('produccion_sondeo_v2.make_plan',side_effect=sports_only):
+            report=run_cycle(work,base/'shared',at=morning,clock=lambda:clock[0],
+                             sleep=lambda n:None,opener=opener)
+        self.assertEqual(len(calls),1)
+        self.assertFalse(report['published']);self.assertTrue(report['rows'][0]['calendar_reused'])
+        new=read(work/CALENDAR)['jornadas'][0]
+        self.assertEqual(new['confirmado_en'],morning.isoformat())
+        self.assertEqual(new['estado'],'por_confirmar')
+        self.assertEqual(read(work/INTERFACE),before)
+        self.assertEqual(read(work/CALENDAR),json.loads(git(remote,'show','main:'+str(CALENDAR))))
+        self.assertEqual(git(work,'status','--porcelain'),'')
     def test_403_stops_and_persists(self):
         base,remote,work=self.local_repo()
         before=read(work/INTERFACE);calls=[];clock=[NOW.timestamp()]

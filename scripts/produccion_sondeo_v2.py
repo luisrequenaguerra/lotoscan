@@ -20,6 +20,7 @@ from coordinador_sondeo_v2 import inventory
 from calendario_variable import load as load_calendar
 from preparar_calendario_inicial import seed
 from calendario_deportivo_v2 import load_registry,suppress_fallback
+from calendario_deportivo_json import reuse_morning_observation
 from pendientes_sondeo_v2 import load,save,merge_legacy
 from planificador_sondeo_v2 import plan,record_attempt,migrate,TZ,VARIABLE,window,draw_day
 from presupuesto_sondeo_v2 import SharedBudget
@@ -184,6 +185,7 @@ def run_cycle(root,out,*,force=False,read_only=False,plan_only=False,at=None,
         report["real_http"]+=1
         status=None;retry=None;raw=None
         outcome="temporary_error"
+        calendar_update=None
         try:
             try:
                 with opener(Request(row["url"],headers=HEADERS),timeout=22) as response:
@@ -214,6 +216,13 @@ def run_cycle(root,out,*,force=False,read_only=False,plan_only=False,at=None,
                                 records[k]["evidence"].append("observed_response")
                             records[k]["observed_id"]=ident
                             expected[k]=ident
+                    # Only reuse a successfully decoded, identity-consistent
+                    # sports observation. The result validator remains independent.
+                    if not read_only and not force and game in ("LAQU","QGOL") and len(observed)==1:
+                        seen_id=str(observed[0].get("id_sorteo",""))
+                        if expected.get(k)==seen_id:
+                            calendar_update=reuse_morning_observation(
+                                load_registry(root),game,day,raw,dt.datetime.fromtimestamp(clock(),TZ))
                     result=candidate(root,raw,game,day,expected.get(k))
                     row.update(state=result["state"],errors=result.get("errors",[]))
                     if result["state"]=="staged_only":
@@ -238,7 +247,12 @@ def run_cycle(root,out,*,force=False,read_only=False,plan_only=False,at=None,
                 budget.control.save()
             records[k]["status"]=outcome
             save(root/LEDGER,records)
-            persist_control(root,"LotoScan V2: settle HTTP request and pending draw")
+            paths=(STATE,LEDGER)
+            if calendar_update is not None:
+                write_json(root/CALENDAR,calendar_update)
+                paths+=(CALENDAR,)
+                row["calendar_reused"]=True
+            persist_control(root,"LotoScan V2: settle HTTP request and pending draw",paths)
             print("V2_RESULT",json.dumps(row,ensure_ascii=False),flush=True)
             report_now()
         if stop:break
