@@ -1218,7 +1218,7 @@
       "evidence": [
         "daily_fallback"
       ],
-      "status": "temporary_error",
+      "status": "incomplete",
       "last_attempt": "2026-12-17T22:50:40.277097+01:00",
       "http_attempts": 2,
       "game": "LAQU",
