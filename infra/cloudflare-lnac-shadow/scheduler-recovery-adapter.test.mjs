@@ -86,3 +86,25 @@ test('staging activation logs idle only during observation window, no extra RPC'
  assert.equal(scheduleNotificationRecovery({cron:event.cron,scheduledTime:later},env,{waitUntil:p=>tasks.push(p)},{nowMs:()=>later+200,report:r=>reports.push(r)}),true);
  await Promise.all(tasks);assert.deepEqual(reports,[{state:'idle'}]);assert.equal(calls,2);
 });
+
+test('optional odd slot sends only to private delivery method; even slot unchanged',async()=>{
+ const odd=slot+300000,clock=()=>odd+15000,oddEvent={...event,scheduledTime:odd+14000};
+ const seen=[],env={NOTIFICATIONS_RECOVERY_ENABLED:'1',NOTIFICATIONS_FAST_DELIVERY_ENABLED:'1',NOTIFICATIONS_RECOVERY:{
+  recoverPending:async t=>{seen.push(['recovery',t]);return {state:'idle'}},
+  deliverPending:async t=>{seen.push(['delivery',t]);return {state:'processed',private:'not exposed'}}
+ }};
+ assert.deepEqual(await recoverNotifications(oddEvent,{...env,NOTIFICATIONS_FAST_DELIVERY_ENABLED:'0'},{nowMs:clock}),{state:'skip'});
+ assert.deepEqual(await recoverNotifications(oddEvent,{...env,NOTIFICATIONS_RECOVERY_ENABLED:'0'},{nowMs:clock}),{state:'disabled'});
+ assert.deepEqual(seen,[]);
+ assert.deepEqual(await recoverNotifications(oddEvent,env,{nowMs:clock}),{state:'fast_delivery_processed'});
+ assert.deepEqual(await recoverNotifications(event,env,{nowMs}),{state:'idle'});
+ assert.deepEqual(seen,[['delivery',odd],['recovery',slot]]);
+ assert.deepEqual(await recoverNotifications(oddEvent,{...env,NOTIFICATIONS_RECOVERY:{}},{nowMs:clock}),{state:'missing_binding'});
+ assert.deepEqual(await recoverNotifications(oddEvent,{...env,NOTIFICATIONS_RECOVERY:{deliverPending:async()=>({state:'unexpected'})}},{nowMs:clock}),{state:'invalid_response'});
+ assert.deepEqual(await recoverNotifications(oddEvent,{...env,NOTIFICATIONS_RECOVERY:{deliverPending:async()=>{throw Error('offline')}}},{nowMs:clock}),{state:'binding_unavailable'});
+ const tasks=[],logs=[];
+ assert.equal(scheduleNotificationRecovery(oddEvent,env,{waitUntil:p=>tasks.push(p)},{nowMs:clock,report:r=>logs.push(r)}),true);
+ await Promise.all(tasks);assert.deepEqual(logs,[{state:'fast_delivery_processed'}]);
+ const cfg=readFileSync(new URL('wrangler.toml',import.meta.url),'utf8');
+ assert.match(cfg,/^NOTIFICATIONS_FAST_DELIVERY_ENABLED = "0"$/m);
+});
