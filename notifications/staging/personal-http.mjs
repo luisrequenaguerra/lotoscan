@@ -34,7 +34,8 @@ function createPersonalHttp(makeRuntime=makePersonalRuntime){
    if(typeof input.invite!=='string'||!/^[a-f0-9]{32}$/.test(input.invite))return response(400,{state:'invalid'});
   }
   if(op!=='config'&&(typeof input.installationId!=='string'||!/^[a-f0-9]{32}$/.test(input.installationId)||typeof input.token!=='string'||!/^[a-f0-9]{64}$/.test(input.token)))return response(400,{state:'invalid'});
-  if(op==='sync'&&(!Array.isArray(input.items)||input.items.length<1||input.items.length>4))return response(400,{state:'invalid'});
+  if(op==='sync'&&(!Array.isArray(input.items)||input.items.length<1||input.items.length>4||input.items.some(x=>x?.ticketId===demoId)))return response(400,{state:'invalid'});
+  if(!demo&&['status','remove'].includes(op)&&input.ticketId===demoId)return response(400,{state:'invalid'});
   if(demo&&(!Number.isSafeInteger(input.revision)||input.revision<1))return response(400,{state:'invalid'});
   try{
    const runtime=await makeRuntime(env);
