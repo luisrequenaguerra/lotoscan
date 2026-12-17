@@ -21,7 +21,7 @@ const routes=Object.freeze({
  'demo-remove':['installationId,revision,token','tickets','remove']
 });
 const response=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
-function createPersonalHttp(makeRuntime=makePersonalRuntime){
+function createPersonalHttp(makeRuntime=makePersonalRuntime,nowMs=()=>Date.now()){
  return async function handle(request,env){
   const u=new URL(request.url),prefix='/personal/api/';
   if(!u.pathname.startsWith(prefix))return null;
@@ -45,7 +45,7 @@ function createPersonalHttp(makeRuntime=makePersonalRuntime){
   if((demo||manual)&&(!Number.isSafeInteger(input.revision)||input.revision<1))return response(400,{state:'invalid'});
   let entered;
   if(op==='manual-sync'){
-   try{if(!allowedDate(input.drawDate))throw Error('date');entered=manualRecord(input.drawDate,input.bets,input.reintegro)}catch{return response(400,{state:'invalid'})}
+   try{if(input.drawDate!==env.PERSONAL_MANUAL_DRAW_DATE||!allowedDate(input.drawDate,nowMs()))throw Error('date');entered=manualRecord(input.drawDate,input.bets,input.reintegro)}catch{return response(400,{state:'invalid'})}
   }
   try{
    const runtime=await makeRuntime(env);
