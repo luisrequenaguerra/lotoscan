@@ -9,6 +9,7 @@ const adapter={prepare(sql){return {first:async()=>db.prepare(sql).get()??null,b
 import {webcrypto} from 'node:crypto';
 import crypt from '../crypto.js';
 import {runDemoDelivery} from './personal-demo-delivery.mjs';
+import {runRealPilotDelivery,runPersonalDelivery} from './personal-delivery-mode.mjs';
 import {demoId} from './personal-demo-fixture.mjs';
 import {makeDeliveryRuntime} from './delivery-runtime.mjs';
 let now=1800000000;const raw=webcrypto.getRandomValues(new Uint8Array(32)),hex=b=>Buffer.from(b).toString('hex'),b64=b=>Buffer.from(b).toString('base64url');
@@ -47,4 +48,40 @@ assert.deepEqual(await run(),{state:'idle'});now+=120;
 assert.deepEqual(await run(),{state:'processed',grouped:true,outcome:'sent'});assert.deepEqual(await run(),{state:'idle'});assert.equal(calls,2);
 assert.equal(db.prepare("SELECT count(*) n FROM notification_deliveries WHERE state='sent'").get().n,2);
 assert.equal(db.prepare("SELECT count(*) n FROM notices WHERE status='sent'").get().n,2);
+// Real mode deliberately cannot activate with any demo or test-push flag.
+const real={...env,PERSONAL_REAL_PILOT_DELIVERY_ENABLED:'1',PERSONAL_TICKET_API_ENABLED:'1',PERSONAL_DEMO_TICKET_ENABLED:'0',PERSONAL_DEMO_DELIVERY_ENABLED:'0'};
+const runReal=(e=real,extra={})=>runRealPilotDelivery(e,()=>now,{webcrypto,fetcher,...extra});
+assert.deepEqual(await runReal(env),{state:'disabled'});
+assert.deepEqual(await runPersonalDelivery({...env,PERSONAL_REAL_PILOT_DELIVERY_ENABLED:'1'},()=>now,{webcrypto,fetcher}),{state:'disabled'});
+for(const key of ['PERSONAL_DEMO_TICKET_ENABLED','PERSONAL_DEMO_DELIVERY_ENABLED','PERSONAL_TEST_PUSH_ENABLED'])assert.deepEqual(await runReal({...real,[key]:'1'}),{state:'disabled'});
+assert.deepEqual(await runReal(),{state:'idle'});
+const addNotice=ticket=>{
+ db.prepare("INSERT INTO ticket_heads VALUES (?, ?,1,'pending')").run(id,ticket);
+ db.prepare("INSERT INTO pending_tickets VALUES (?,?,1,'synthetic',?)").run(id,ticket,now+3600);
+ db.prepare("INSERT INTO notices(installation_id,ticket_id,revision,ready_at,expires_at) VALUES (?,?,1,?,?)").run(id,ticket,now,now+3600);
+};
+addNotice('real-pilot-first');addNotice('real-pilot-second');
+assert.deepEqual(await runReal(),{state:'idle'});now+=120;
+const other='f'.repeat(32);
+const addForeign=()=>db.prepare("INSERT INTO installations VALUES (?,?,'web','fixture',?)").run(other,'9'.repeat(64),now+3600);
+const removeForeign=()=>db.prepare("DELETE FROM installations WHERE id=?").run(other);
+addForeign();assert.deepEqual(await runReal(),{state:'idle'});removeForeign();assert.equal(calls,2);
+// A demo revision still pending blocks all real delivery, even before a notice.
+db.prepare("UPDATE ticket_heads SET revision=3,state='pending' WHERE installation_id=? AND ticket_id=?").run(id,demoId);
+db.prepare("INSERT INTO pending_tickets VALUES (?,?,3,'synthetic-third',?)").run(id,demoId,now+3600);
+assert.deepEqual(await runReal(),{state:'idle'});assert.equal(calls,2);
+db.prepare("DELETE FROM pending_tickets WHERE ticket_id=?").run(demoId);
+db.prepare("UPDATE ticket_heads SET state='deleted' WHERE ticket_id=?").run(demoId);
+// An unexpected owner introduced after readiness must also stop the send at
+// the final atomic authorization, not just at the initial idle probe.
+assert.deepEqual(await runReal(real,{make:async(...args)=>{
+ const runtime=await makeDeliveryRuntime(...args);addForeign();return runtime;
+}}),{state:'processed',grouped:true,outcome:'cancelled'});
+assert.equal(calls,2);removeForeign();
+assert.deepEqual(await runReal(),{state:'processed',grouped:true,outcome:'sent'});
+assert.equal(calls,3);
+assert.equal(db.prepare("SELECT count(*) n FROM notices WHERE ticket_id LIKE 'real-pilot-%' AND status='sent'").get().n,2);
+assert.deepEqual(await runReal(),{state:'idle'});assert.equal(calls,3);
+assert.deepEqual(await runPersonalDelivery(real,()=>now,{webcrypto,fetcher}),{state:'idle'});
+console.log('Real pilot delivery: disabled default, exclusive modes, historic demo preserved, one owner, live demo blocked, final authorization race, grouping and no duplicate verified');
 db.close();console.log('Demo delivery: one fictional ticket only, 120-second grouping, no idle send, durable no duplicate, actual crypto with simulated Apple passed');
