@@ -107,9 +107,14 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
    try{
     await cam.addInitScript(()=>{
      const t=window.cameraTest={calls:0,stops:0,pending:[],constraints:[],gallery:0};
-     Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:constraints=>{
+     // Keep the mock attached to the navigator itself: WebKit may recreate
+     // the MediaDevices wrapper after a denied permission.
+     const media={getUserMedia:constraints=>{
       t.calls++;t.constraints.push(constraints);return new Promise((resolve,reject)=>t.pending.push({resolve,reject}));
-     }});
+     }};
+     Object.defineProperty(navigator,'mediaDevices',{configurable:true,get:()=>media});
+     t.manualEvents=0;
+     document.addEventListener('click',e=>{if(e.target.id==='takePhoto')t.manualEvents++;},true);
      t.allow=()=>t.pending.shift().resolve({getTracks:()=>[{stop:()=>t.stops++}]});
      t.deny=()=>t.pending.shift().reject(new DOMException('Denied by test','NotAllowedError'));
     });
@@ -134,7 +139,7 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
     const counts=()=>cam.evaluate(()=>[window.cameraTest.calls,window.cameraTest.stops]);
     const allow=async()=>{
      try{await cam.waitForFunction(()=>window.cameraTest.pending.length===1,{},{timeout:5000});}
-     catch(error){console.error('Camera state',await cam.evaluate(()=>({calls:window.cameraTest.calls,stops:window.cameraTest.stops,pending:cameraPending,blocked:cameraAutoBlocked,stream:!!previewStream,hidden:document.hidden,scannerHidden:el('scanPanel').hidden,buttonDisabled:el('takePhoto').disabled})));throw error;}
+     catch(error){console.error('Camera state',await cam.evaluate(()=>({calls:window.cameraTest.calls,stops:window.cameraTest.stops,pending:cameraPending,blocked:cameraAutoBlocked,stream:!!previewStream,hidden:document.hidden,scannerHidden:el('scanPanel').hidden,buttonDisabled:el('takePhoto').disabled,manualEvents:window.cameraTest.manualEvents,handler:typeof el('takePhoto').onclick,status:el('scanStatus').textContent})));throw error;}
      await cam.evaluate(()=>window.cameraTest.allow());
     };
     // The camera is simulated: dispatch the explicit button action without a
@@ -143,7 +148,14 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
      await cam.waitForFunction(()=>!cameraPending&&document.visibilityState==='visible');
      assert.equal(await cam.locator('#scanPanel').isVisible(),true,'camera button on scanner');
      assert.equal(await cam.locator('#takePhoto').isEnabled(),true,'manual camera retry enabled');
-     await cam.locator('#takePhoto').evaluate(button=>button.click());
+     // A synthetic dispatch exercises the bound DOM event without WebKit's
+     // disabled-button click suppression from the prior permission prompt.
+     const dispatched=await cam.locator('#takePhoto').evaluate(button=>{
+      const before=window.cameraTest.manualEvents;
+      button.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}));
+      return window.cameraTest.manualEvents-before;
+     });
+     assert.equal(dispatched,1,'manual retry click reached the DOM');
     };
     const live=()=>cam.locator('#captureLive').waitFor({state:'visible'});
     assert.deepEqual(await counts(),[0,0],'startup must not access the camera');
