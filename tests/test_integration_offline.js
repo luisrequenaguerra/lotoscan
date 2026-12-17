@@ -124,12 +124,27 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
      startPaperGuide=()=>{};startLiveQR=()=>{};
      document.getElementById('galleryFile').click=()=>window.cameraTest.gallery++;
     });
-    const nav=screen=>cam.locator('#appNav button[data-screen="'+screen+'"]').click();
+    // WebKit's synthetic mobile tap can miss a fixed navigation button
+    // after an automatic scroll. Exercise the actual bound click handler
+    // and verify the resulting pane before proceeding with simulated media.
+    const nav=async screen=>{
+     await cam.locator('#appNav button[data-screen="'+screen+'"]').evaluate(button=>button.click());
+     assert.equal(await cam.locator('#'+screen).isVisible(),true,'navigation to '+screen);
+    };
     const counts=()=>cam.evaluate(()=>[window.cameraTest.calls,window.cameraTest.stops]);
-    const allow=async()=>{await cam.waitForFunction(()=>window.cameraTest.pending.length===1,{},{timeout:5000});await cam.evaluate(()=>window.cameraTest.allow());};
+    const allow=async()=>{
+     try{await cam.waitForFunction(()=>window.cameraTest.pending.length===1,{},{timeout:5000});}
+     catch(error){console.error('Camera state',await cam.evaluate(()=>({calls:window.cameraTest.calls,stops:window.cameraTest.stops,pending:cameraPending,blocked:cameraAutoBlocked,stream:!!previewStream,hidden:document.hidden,scannerHidden:el('scanPanel').hidden,buttonDisabled:el('takePhoto').disabled})));throw error;}
+     await cam.evaluate(()=>window.cameraTest.allow());
+    };
     // The camera is simulated: dispatch the explicit button action without a
     // WebKit touch/scroll race when stopping the stream changes the layout.
-    const open=async()=>{await cam.waitForFunction(()=>!cameraPending&&document.visibilityState==='visible');await cam.locator('#takePhoto').evaluate(button=>button.click());};
+    const open=async()=>{
+     await cam.waitForFunction(()=>!cameraPending&&document.visibilityState==='visible');
+     assert.equal(await cam.locator('#scanPanel').isVisible(),true,'camera button on scanner');
+     assert.equal(await cam.locator('#takePhoto').isEnabled(),true,'manual camera retry enabled');
+     await cam.locator('#takePhoto').evaluate(button=>button.click());
+    };
     const live=()=>cam.locator('#captureLive').waitFor({state:'visible'});
     assert.deepEqual(await counts(),[0,0],'startup must not access the camera');
     await cam.locator('#appHome').getByRole('button',{name:/Escanear boleto/}).click();
