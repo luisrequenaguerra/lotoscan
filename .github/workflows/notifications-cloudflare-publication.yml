@@ -18,13 +18,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      # 17 Dec 20:00 CET to 18 Dec 13:00 CET; delayed accepted orders may finish.
+      # 17 Dec 20:00 CET to 19 Dec 13:00 CET; delayed accepted orders may finish.
       - name: Limit the isolated pilot to the test window
         id: window
         shell: bash
         run: |
           now=$(date -u +%s)
-          if (( now >= 1797534000 && now < 1797595200 )); then
+          if (( now >= 1797534000 && now < 1797681600 )); then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           else
             echo "enabled=false" >> "$GITHUB_OUTPUT"
