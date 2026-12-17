@@ -16,9 +16,10 @@ async function observeScheduledPublication(event,env,head,{nowMs=()=>Date.now(),
   return observed.state==='candidate'?{...observed,checkpoint:r.checkpoint}:observed;
  }catch{return {state:'review',reason:'cursor_unavailable'}}
 }
-// Third isolated pilot: 17 Dec 20:00–23:59 CET; no new cron.
+// Existing third pilot plus manual pilot registration and publication windows (CET).
 const observationStart=Date.parse('2026-12-17T19:00:00Z'),observationEnd=Date.parse('2026-12-17T23:00:00Z');
-const publicationWindowOpen=now=>Number.isSafeInteger(now)&&now>=observationStart&&now<observationEnd;
+const extraWindows=[['2026-12-18T07:00:00Z','2026-12-18T12:00:00Z'],['2026-12-18T19:00:00Z','2026-12-18T23:00:00Z'],['2026-12-19T07:00:00Z','2026-12-19T12:00:00Z']].map(w=>w.map(Date.parse));
+const publicationWindowOpen=now=>Number.isSafeInteger(now)&&((now>=observationStart&&now<observationEnd)||extraWindows.some(([start,end])=>now>=start&&now<end));
 function schedulePublicationObservation(event,env,ctx,head,{nowMs=()=>Date.now(),report=()=>{},onCandidate=async()=>{},fetcher=(url,init)=>globalThis.fetch(url,init)}={}){
  const now=nowMs();
  if(env?.NOTIFICATIONS_PUBLICATION_OBSERVE_ENABLED!=='1'||!publicationWindowOpen(now))return false;

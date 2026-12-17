@@ -1,6 +1,8 @@
 // Only normalize the scheduler input; the receiver still requires a canonical slot.
 const cron='*/5 * * * *',step=300000,interval=600000;
 const fastStart=Date.parse('2026-12-17T19:00:00Z'),fastEnd=Date.parse('2026-12-17T23:30:00Z');
+const nextFastStart=Date.parse('2026-12-18T19:00:00Z'),nextFastEnd=Date.parse('2026-12-18T23:30:00Z');
+const fastWindow=t=>(t>=fastStart&&t<fastEnd)||(t>=nextFastStart&&t<nextFastEnd);
 const probeStart=Date.parse('2026-12-15T08:00:00Z'),probeEnd=Date.parse('2026-12-15T12:00:00Z');
 const probeActive=(env,now)=>env?.NOTIFICATIONS_RECOVERY_PROBE==='1'&&env.NOTIFICATIONS_RECOVERY_ENABLED==='0'&&Number.isSafeInteger(now)&&now>=probeStart&&now<probeEnd;
 const enabled=(env,now)=>env?.NOTIFICATIONS_RECOVERY_ENABLED==='1'||probeActive(env,now);
@@ -24,7 +26,7 @@ async function recoverNotifications(event,env,{nowMs=()=>Date.now()}={}){
  if(slot===null)return {state:'invalid_schedule'};
  if(slot%interval!==0){
   // Additional delivery-only slot. Never run publication recovery here.
-  if(env?.NOTIFICATIONS_FAST_DELIVERY_ENABLED!=='1'||env.NOTIFICATIONS_RECOVERY_ENABLED!=='1'||now<fastStart||now>=fastEnd||slot<fastStart||slot>=fastEnd)return {state:'skip'};
+  if(env?.NOTIFICATIONS_FAST_DELIVERY_ENABLED!=='1'||env.NOTIFICATIONS_RECOVERY_ENABLED!=='1'||!fastWindow(now)||!fastWindow(slot))return {state:'skip'};
   try{
    if(typeof env.NOTIFICATIONS_RECOVERY?.deliverPending!=='function')return {state:'missing_binding'};
    const r=await env.NOTIFICATIONS_RECOVERY.deliverPending(slot);
