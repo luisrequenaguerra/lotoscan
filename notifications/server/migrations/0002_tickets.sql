@@ -30,7 +30,6 @@ CREATE TABLE notices (
 CREATE INDEX notices_due ON notices(status,ready_at,installation_id);
 CREATE INDEX pending_expiry ON pending_tickets(expires_at);
 CREATE INDEX notices_expiry ON notices(expires_at);
-CREATE INDEX installations_expiry ON installations(expires_at);
 -- Application inserts a notice only after a definitive trusted engine result.
 -- Guard against deleted, expired, superseded or already-processed tickets.
 CREATE TRIGGER notice_requires_pending BEFORE INSERT ON notices
