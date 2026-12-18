@@ -477,6 +477,16 @@
     },
     {
       "evidence": [
+        "fixed_calendar"
+      ],
+      "status": "pending",
+      "last_attempt": null,
+      "http_attempts": 0,
+      "game": "BONO",
+      "date": "2026-12-18"
+    },
+    {
+      "evidence": [
         "historical_identity",
         "fixed_calendar"
       ],
@@ -817,6 +827,16 @@
       "observed_id": "1331702100",
       "game": "EMIL",
       "date": "2026-12-15"
+    },
+    {
+      "evidence": [
+        "fixed_calendar"
+      ],
+      "status": "pending",
+      "last_attempt": null,
+      "http_attempts": 0,
+      "game": "EMIL",
+      "date": "2026-12-18"
     },
     {
       "evidence": [
@@ -1228,6 +1248,16 @@
     },
     {
       "evidence": [
+        "daily_fallback"
+      ],
+      "status": "temporary_error",
+      "last_attempt": "2026-12-18T20:00:33.527360+01:00",
+      "http_attempts": 1,
+      "game": "LAQU",
+      "date": "2026-12-18"
+    },
+    {
+      "evidence": [
         "confirmed_calendar"
       ],
       "status": "pending",
@@ -1487,6 +1517,16 @@
     },
     {
       "evidence": [
+        "daily_fallback"
+      ],
+      "status": "unverified",
+      "last_attempt": null,
+      "http_attempts": 0,
+      "game": "LOTU",
+      "date": "2026-12-18"
+    },
+    {
+      "evidence": [
         "historical_identity"
       ],
       "status": "published_complete",
@@ -1699,6 +1739,16 @@
       "http_attempts": 2,
       "game": "QGOL",
       "date": "2026-12-17"
+    },
+    {
+      "evidence": [
+        "daily_fallback"
+      ],
+      "status": "unverified",
+      "last_attempt": null,
+      "http_attempts": 0,
+      "game": "QGOL",
+      "date": "2026-12-18"
     },
     {
       "evidence": [
@@ -1948,6 +1998,16 @@
       "http_attempts": 2,
       "game": "QUPL",
       "date": "2026-12-17"
+    },
+    {
+      "evidence": [
+        "daily_fallback"
+      ],
+      "status": "unverified",
+      "last_attempt": null,
+      "http_attempts": 0,
+      "game": "QUPL",
+      "date": "2026-12-18"
     }
   ]
 }
