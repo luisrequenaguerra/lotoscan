@@ -6,10 +6,11 @@ import {createProjection} from './receipt-projection.mjs';
 import {createPersonalJournal} from './personal-journal.mjs';
 import {createPersonalSync} from './personal-sync.mjs';
 import {createPersonalConsent} from './personal-consent.mjs';
+import {createNotificationPolicy} from './policy.mjs';
 const validId=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(s);
 function createWalletNotifications({storage,installationId,engine,readWallet,transport,unsubscribe,available=()=>false}){
  if(typeof readWallet!=='function'||typeof available!=='function'||typeof unsubscribe!=='function')throw Error('notification configuration');
- const projection=createProjection(engine),consent=createPersonalConsent({storage,installationId,transport,unsubscribe});
+ const policy=createNotificationPolicy(),projection=createProjection(engine),consent=createPersonalConsent({storage,installationId,transport,unsubscribe});
  const enabled=()=>available()===true&&consent.isEnabled();
  const journal=createPersonalJournal({storage,installationId,project:projection.project});
  const sync=createPersonalSync({journal,transport,isEnabled:enabled});
@@ -33,7 +34,7 @@ function createWalletNotifications({storage,installationId,engine,readWallet,tra
    const w=await readWallet();
    if(!w||w.format!=='lotoscan-integration-wallet'||w.version!==1||!Array.isArray(w.records))throw Error('wallet unavailable');
    if(!enabled())return {state:'disabled',requests:0};
-   const records=[],ids=new Set();let unsupported=0,legacy=0;
+   const records=[],ids=new Set();let unsupported=0,legacy=0,settled=0;
    const previous=new Map(journal.list().map(e=>[e.ticketId,e]));
    // Complete snapshot, never the filtered visible list. Legacy imports
    // remain local until their identity and receipt can be certified.
@@ -43,16 +44,25 @@ function createWalletNotifications({storage,installationId,engine,readWallet,tra
     ids.add(record.id);
     const p=projection.project(record);
     if(!p){unsupported++;continue}
+    // Do not register already checked historical records on first opt-in.
+    // Keep an existing registration even if local results have just appeared:
+    // deleting it here could cancel a legitimate queued notification.
+    if(!previous.has(record.id)&&policy.classifyCheck(engine.check(p.receipt),p.drawDates)!==null){settled++;continue}
     records.push({id:record.id,...p});
    }
    // Explicit bounded failure before any mutation or transport if the audited
    // journal capacity is exceeded. Never silently omit or evict a ticket.
-   if(new Set([...previous.keys(),...records.map(r=>r.id)]).size>100)return {state:'capacity',requests:0,legacy,unsupported};
+   if(new Set([...previous.keys(),...records.map(r=>r.id)]).size>100)return {state:'capacity',requests:0,legacy,unsupported,settled};
    await sync.reconcile(records);
    const result=await sync.flush();
-   return {...result,legacy,unsupported,...view(),state:result.state};
+   const {state:consentState,...counts}=view();
+   return {...result,legacy,unsupported,settled,consentState,...counts};
   }finally{busy=false}
  }
- return Object.freeze({view,activate,reconcile,deactivate:()=>consent.deactivate()});
+ async function deactivate(){
+  const state=consent.state();
+  return state==='disabled'||state==='revoked'?{state}:consent.deactivate();
+ }
+ return Object.freeze({view,activate,reconcile,deactivate});
 }
 export {createWalletNotifications};
