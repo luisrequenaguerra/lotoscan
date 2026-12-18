@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from calendario_deportivo_json import parse_hints, official_row, source_url, STATE, known_identity
+from calendario_deportivo_json import parse_hints, official_row, source_url, STATE, known_identity, reuse_morning_observation
 from calendario_deportivo_v2 import maintenance, CALENDAR, suppress_fallback
 from calendario_deportivo import TZ
 from preparar_calendario_inicial import seed
@@ -50,6 +50,50 @@ class JSONCalendar(unittest.TestCase):
         self.assertEqual(official_row('LAQU',hint('LAQU'),json.dumps(data).encode(),AT,full),full)
         data[0]['id_sorteo']='1330406999'
         with self.assertRaises(ValueError):official_row('LAQU',hint('LAQU'),json.dumps(data).encode(),AT,r)
+    def test_shared_morning_observation_avoids_two_requests(self):
+        morning=dt.datetime(2026,12,3,8,0,tzinfo=TZ)
+        rows=[]
+        for game in ('LAQU','QGOL'):
+            item=payload(game)
+            del item[0]['partidos'][0]['fecha']
+            r=official_row(game,hint(game),json.dumps(item).encode(),AT)
+            r['fin']='2026-12-03'
+            rows.append(r)
+        data={'version':1,'jornadas':rows,'mantenimiento':{'modo':'json'}}
+        before=copy.deepcopy(data)
+        for game in ('LAQU','QGOL'):
+            item=payload(game);del item[0]['partidos'][0]['fecha']
+            data=reuse_morning_observation(data,game,'2026-12-02',json.dumps(item).encode(),morning)
+            self.assertIsNotNone(data)
+        self.assertEqual(before['jornadas'],rows)
+        self.assertTrue(all(r['confirmado_en'].startswith('2026-12-03') for r in data['jornadas']))
+        self.assertTrue(all(r['estado']=='por_confirmar' and not r['apto_para_restringir_sondeo'] for r in data['jornadas']))
+        with tempfile.TemporaryDirectory() as tmp,patch('produccion_sondeo_v2.persist_control'):
+            root=Path(tmp);write_json(root/CALENDAR,data)
+            calls=[]
+            def fetch(endpoint,intent):
+                intent();calls.append(endpoint)
+                return b'"No hay registros"',{'http':200,'attempts':1}
+            maintenance(root,morning+dt.timedelta(minutes=15),fetch,lambda g,s:(html(g),{'http':200,'attempts':1}))
+            self.assertEqual(len(calls),4)  # available budget redirected to future rounds
+            self.assertTrue(all(not x.endswith('20261202') for x in calls))
+    def test_reuse_rejects_bad_identity_time_or_inactive_round(self):
+        morning=dt.datetime(2026,12,3,8,0,tzinfo=TZ)
+        item=payload('LAQU');del item[0]['partidos'][0]['fecha']
+        body=json.dumps(item).encode()
+        old=official_row('LAQU',hint('LAQU'),body,AT)
+        old['fin']='2026-12-03'
+        data={'version':1,'jornadas':[old],'mantenimiento':{'modo':'json'}}
+        before=copy.deepcopy(data)
+        for t in (morning.replace(hour=7),morning.replace(hour=11),morning+dt.timedelta(days=1)):
+            self.assertIsNone(reuse_morning_observation(data,'LAQU','2026-12-02',body,t))
+        for bad in (b'[]',raw('QGOL'),b'not json'):
+            self.assertIsNone(reuse_morning_observation(data,'LAQU','2026-12-02',bad,morning))
+        item[0]['id_sorteo']='1330406999'
+        self.assertIsNone(reuse_morning_observation(data,'LAQU','2026-12-02',json.dumps(item).encode(),morning))
+        self.assertEqual(data,before)
+        new=reuse_morning_observation(data,'LAQU','2026-12-02',body,morning)
+        self.assertIsNone(reuse_morning_observation(new,'LAQU','2026-12-02',body,morning+dt.timedelta(minutes=5)))
     def test_bad_payloads(self):
         for x in ([],[payload('LAQU')[0]]*2,'No hay registros',payload('QGOL')):
             with self.assertRaises(ValueError):official_row('LAQU',hint('LAQU'),json.dumps(x).encode(),AT)

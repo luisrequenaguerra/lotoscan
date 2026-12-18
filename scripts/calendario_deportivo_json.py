@@ -145,6 +145,33 @@ def known_identity(row):
                 and row["inicio"]<=str(day)<=row["fin"] and bool(ordered_teams(row.get("equipos"),row["game_id"])))
     except (ValueError,TypeError,KeyError,AttributeError):return False
 
+def reuse_morning_observation(data,game,day,raw,observed_at):
+    """Reuse an actual V2 HTTP 200 for an already known, active sports round.
+
+    No raw-response cache, no additional HTTP, no inferred identities, no
+    result writes. Only one accepted observation per local morning/day.
+    A failed or ambiguous projection leaves the calendar exactly unchanged.
+    """
+    if game not in GAMES or observed_at.utcoffset() is None:return None
+    local=observed_at.astimezone(TZ);stamp=local.date().isoformat()
+    if not dt.time(8)<=local.time()<dt.time(10,30):return None
+    if data["mantenimiento"].get("modo")!="json":return None
+    rows=data["jornadas"]
+    same=[r for r in rows if r.get("game_id")==game and r.get("fecha_sorteo")==day]
+    if len(same)!=1:return None
+    old=same[0]
+    if not known_identity(old) or old["estado"]!="por_confirmar" or not old["inicio"]<=stamp<=old["fin"]:return None
+    if str(old.get("confirmado_en",""))[:10]>=stamp:return None
+    try:
+        hint={"date":day,"jornada":old["jornada"],"temporada":old["temporada"]}
+        new=official_row(game,hint,raw,local,old)
+        proposed=[new if r is old else r for r in rows]
+        validate(proposed)
+    except (ValueError,TypeError,KeyError,AttributeError,UnicodeError):return None
+    # Keep a trace of the shared response; the ordinary calendar gate already
+    # skips a draw whose official observation was confirmed on this local day.
+    return {**data,"jornadas":sorted(proposed,key=lambda r:(r["inicio"],r["game_id"]))}
+
 def run(root,now,data,fetch,discover,save_registry,save_state,history):
     """At most four SELAE requests/day, two/game; intent persisted before each.
     Cache only six date hints per game; confirm at most three upcoming draws.
