@@ -272,7 +272,7 @@
     },
     {
       "apto_para_restringir_sondeo": false,
-      "confirmado_en": "2026-12-16T10:04:24.2375296Z",
+      "confirmado_en": "2026-12-18T08:15:26.808153+01:00",
       "consulta_desde": "2026-12-21T23:30:00+01:00",
       "equipos": [
         {
@@ -349,7 +349,8 @@
       "partidos": 15,
       "sha256_fuente": "bada80899eac08bed5cc5104f1ffaa0c70766462ef8532c375ebf72cb453f653",
       "temporada": "2026-2027",
-      "ultimo_inicio": "2026-12-21T21:00:00+01:00"
+      "ultimo_inicio": "2026-12-21T21:00:00+01:00",
+      "ultimo_inicio_informado": "2026-12-21T21:00:00+01:00"
     },
     {
       "apto_para_restringir_sondeo": false,
