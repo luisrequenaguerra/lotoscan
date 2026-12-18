@@ -833,11 +833,13 @@
     },
     {
       "evidence": [
-        "fixed_calendar"
+        "fixed_calendar",
+        "observed_response"
       ],
-      "status": "temporary_error",
+      "status": "publication_pending",
       "last_attempt": "2026-12-18T23:35:35.959639+01:00",
       "http_attempts": 1,
+      "observed_id": "1332002101",
       "game": "EMIL",
       "date": "2026-12-18"
     },
