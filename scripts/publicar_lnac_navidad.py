@@ -30,7 +30,7 @@ def update(root,year,query=poll):
     return "published"
 def scheduled_window(now):
     minute=now.hour*60+now.minute
-    return now.month==12 and ((now.day==22 and 8*60+30<=minute<=23*60+59) or (now.day==23 and 8*60<=minute<=23*60+59))
+    return now.month==12 and ((now.day==22 and 12*60+45<=minute<=23*60+59) or (now.day==23 and 8*60<=minute<=23*60+59))
 if __name__=="__main__":
     now=datetime.now(ZoneInfo("Europe/Madrid"))
     import argparse

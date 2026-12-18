@@ -1,9 +1,11 @@
 """Consulta anual LNAC 108. Resultado completo o pendiente; sin publicación."""
 import json,re,time
+from datetime import datetime,timezone
+from pathlib import Path
 from actualizar_resultados_130 import BASE
 from transporte_lnac_compartido import fetch
 from normalizar_lnac_108 import normalize
-from motor_navidad_108 import calculate
+from motor_navidad_108 import calculate,QUOTAS
 from consultar_navidad_119 import premios_mayores
 from collections import Counter
 def discover(raw,year):
@@ -30,22 +32,46 @@ def assess(raw,entries,year,draw):
         return {"status":"complete","data":data}
     except (ValueError,TypeError,KeyError,AttributeError) as e:
         return {"status":"pending","reason":str(e)}
-def poll(year):
+def calendar_id(year,root=Path(".")):
+    """Use only the uniquely identified official calendar row; otherwise discover."""
+    try:
+        registry=json.loads((Path(root)/"datos/lotoscan/lnac/calendario.json").read_text())
+        rows=[r for r in registry["draws"].values() if r.get("date")==f"{year}-12-22"]
+        if len(rows)!=1:return None
+        row=rows[0];draw=str(row.get("id",""))
+        if row.get("kind")!="navidad" or row.get("model")!=108 or "NAVIDAD" not in row.get("name","").upper():return None
+        return draw if re.fullmatch(r"[0-9]{6,20}",draw) else None
+    except (OSError,ValueError,TypeError,KeyError,AttributeError):return None
+
+def major_ready(raw,year,draw):
+    if not isinstance(raw,dict) or str(raw.get("drawIdSorteo"))!=draw or raw.get("modelDraw")!=108 or not str(raw.get("fechaSorteo","")).startswith(f"{year}-12-22") or "NAVIDAD" not in str(raw.get("nombreDelSorteo","")).upper():
+        raise ValueError("Identidad del sorteo incorrecta")
+    majors=premios_mayores(raw)
+    if len(majors)!=13 or any(len(v)!=1 or v[0]["prize_raw"]<=0 for v in majors.values()) or Counter(v[0]["categoria"] for v in majors.values())!=QUOTAS:
+        raise ValueError("Premios mayores incompletos o inválidos")
+
+def poll(year,root=Path(".")):
     evidence=[]
     def get(url):
         raw,meta=fetch(url,retries=0)
         evidence.append({"url":url,"network":meta})
+        print("NAVIDAD_SOURCE",json.dumps({"at":datetime.now(timezone.utc).isoformat(),"url":url,"http":meta.get("http"),"error":meta.get("error"),"bytes":meta.get("bytes")},ensure_ascii=False),flush=True)
         if not raw:raise ValueError("Fuente no disponible")
         return raw
     try:
-        draw=discover(get(BASE+f"fechav3?game_id=LNAC&fecha_sorteo={year}1222"),year)
-        time.sleep(5)
+        draw=calendar_id(year,root)
+        if draw is None:
+            draw=discover(get(BASE+f"fechav3?game_id=LNAC&fecha_sorteo={year}1222"),year)
+            time.sleep(5)
         raw=json.loads(get(BASE+"resultados2?idsorteo="+draw))
+        major_ready(raw,year,draw)
+        print("NAVIDAD_MAJORS_READY",datetime.now(timezone.utc).isoformat(),flush=True)
         time.sleep(5)
         html=get("https://www.loteriasyapuestas.es/es/loteria-nacional/tablas-y-alambres?drawId="+draw).decode("utf-8")
         result=assess(raw,extract(html),year,draw)
     except (ValueError,TypeError,KeyError,AttributeError,OSError) as e:
         result={"status":"pending","reason":str(e)}
+    print("NAVIDAD_ASSESS",json.dumps({"at":datetime.now(timezone.utc).isoformat(),"status":result["status"],"reason":result.get("reason"),"sources":len(evidence)},ensure_ascii=False),flush=True)
     return {**result,"evidence":evidence}
 if __name__=="__main__":
     import argparse
