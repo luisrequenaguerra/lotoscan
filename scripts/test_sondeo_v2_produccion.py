@@ -87,6 +87,36 @@ class Production(unittest.TestCase):
         self.assertEqual(git(remote,"rev-parse","main"),git(work,"rev-parse","HEAD"))
         self.assertTrue(report["draws"][0]["source"]["live_verified"])
         self.assertEqual(git(work,"status","--porcelain"),"")
+    def test_settlement_timeout_retries_without_second_selae_request(self):
+        from persistencia_git_v2 import push_confirmed,remote_git
+        base,remote,work=self.local_repo()
+        before=read(work/INTERFACE)
+        item=read(work/HISTORY/"BONO"/before["games"]["BONO"][LATEST]["draw"]["id_sorteo"]/"actual.json")
+        item["fecha_sorteo"]=DAY+" 21:30:00";item["id_sorteo"]="9999999900"
+        calls=[];settlements=[];clock=[NOW.timestamp()]
+        def opener(request,timeout):
+            calls.append(request.full_url)
+            durable=json.loads(git(remote,"show","main:"+str(STATE)))
+            self.assertGreater(durable["until"],clock[0])
+            return Response(json.dumps([item]).encode())
+        def remote_run(root,*args):
+            if args[0]=="push" and "settle HTTP request" in git(root,"log","-1","--format=%s"):
+                settlements.append(git(root,"rev-parse","HEAD"))
+                if len(settlements)==1:
+                    raise subprocess.TimeoutExpired("git push",30)
+            return remote_git(root,*args)
+        def push(root):
+            return push_confirmed(root,run=remote_run,sleep=lambda n:None)
+        with patch("produccion_sondeo_v2.push_confirmed",side_effect=push):
+            report=run_cycle(work,base/"out",at=NOW,clock=lambda:clock[0],sleep=lambda n:None,opener=opener,limit=1)
+        self.assertEqual(len(calls),1)
+        self.assertEqual(len(settlements),2)
+        self.assertEqual(settlements[0],settlements[1])
+        self.assertTrue(report["published"])
+        self.assertTrue(report["rows"][0]["settlement_persisted"])
+        self.assertNotIn("reservation_previous_until",read(work/STATE))
+        self.assertEqual(read(work/STATE),json.loads(git(remote,"show","main:"+str(STATE))))
+
     def test_morning_sports_response_reused_without_result_publication(self):
         from calendario_deportivo_json import official_row
         from calendario_deportivo_v2 import CALENDAR
