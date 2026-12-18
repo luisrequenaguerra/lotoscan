@@ -19,7 +19,7 @@ function createTicketRegistry({db,auth,cipher,project,ticketKeys,isPending,nowSe
  }
  async function put({installationId:id,token,ticketId,revision,record}){
   const row=await authorize(id,token,ticketId,revision);if(!row)return 'unauthorized';
-  if(!await current())return 'retry_publication';
+  if(snapshotRelease===null||!await current())return 'retry_publication';
   const projected=project(record);if(!projected)return 'unsupported';
   const keys=ticketKeys(projected);
   if(!Array.isArray(keys)||keys.length<1||keys.length>31||new Set(keys).size!==keys.length||keys.some(k=>typeof k!=='string'||!/^[A-Z]{4}:(?:date:\d{4}-\d{2}-\d{2}|round:\d{4}-\d{4}:\d{1,3})$/.test(k)))return 'unsupported';
