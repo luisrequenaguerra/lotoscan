@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {v2RecurringOrder,executeV2Recurring} from "./dashboard-worker.mjs";
+import {v2RecurringOrder,executeV2Recurring,v2RecoveryEvidence,readV2RecoveryEvidence} from "./dashboard-worker.mjs";
 const source="a".repeat(40),key="b".repeat(64),other="c".repeat(64),next="d".repeat(64);
 const start=Date.parse("2026-12-13T21:40:00Z");
 const base={scope:"v2",action:"candidate",dispatch:false,source,lane:"general",generated:start/1000-7200,expires:start/1000+26*3600,targets:[{game:"BONO",date:"2026-12-13",key}]};
@@ -9,9 +9,9 @@ function store(){
  return {keys,get meta(){return meta;},sql:{exec(q,...a){
   if(q.startsWith("CREATE"))return {};
   if(q.startsWith("SELECT day"))return {toArray:()=>meta?[meta]:[]};
-  if(q.startsWith("SELECT id"))return {toArray:()=>keys.has(a[0])?[{id:a[0]}]:[]};
+  if(q.startsWith("SELECT id"))return {toArray:()=>keys.has(a[0])?[{id:a[0],at:keys.get(a[0])}]:[]};
   if(q.startsWith("DELETE")){for(const [k,v] of keys)if(v<a[0])keys.delete(k);return {};}
-  if(q.startsWith("INSERT INTO v2_recurring_keys")){assert(!keys.has(a[0]));keys.set(a[0],a[1]);return {};}
+  if(q.startsWith("INSERT OR REPLACE INTO v2_recurring_keys")){keys.set(a[0],a[1]);return {};}
   if(q.startsWith("INSERT OR REPLACE")){meta={day:a[0],count:a[1],last:a[2],state:a[3]};return {};}
   if(q.startsWith("UPDATE")){meta.state=a[0];return {};}
   throw Error("unexpected SQL");
@@ -95,4 +95,42 @@ test("distinct due game can start ten minutes later; old key remains deduplicate
  assert.equal((await run(later,first+20*60000)).state,"already_attempted");
  assert.equal(calls.length,2);
  assert.equal(s.meta.count,2);
+});
+
+test("interrupted batch: newer plan with unchanged EMIL intent recovers once, no repeat of BONO",async()=>{
+ const s=store(),calls=[],checks=[];
+ const first={...base,targets:[{game:"BONO",date:"2026-12-13",key},{game:"EMIL",date:"2026-12-13",key:other}]};
+ const later=start+65*60000;
+ const updated={...first,source:"f".repeat(40),generated:Math.floor((later-60000)/1000),targets:[{game:"EMIL",date:"2026-12-13",key:other}]};
+ const send=async(u,o)=>{calls.push(JSON.parse(JSON.parse(o.body).inputs.cloudflare_keys));return new Response(null,{status:204});};
+ const run=(r,at,check)=>executeV2Recurring(s,"fake",order(r,at),"1",()=>at,send,async()=>r,check);
+ assert.equal((await run(first,start)).state,"accepted");
+ assert.equal((await run(updated,later,async times=>{checks.push(times);return true;})).state,"accepted");
+ assert.deepEqual(calls,[[key,other].sort(),[other]]);
+ assert.deepEqual(checks,[[start]]);
+ assert.equal((await run(updated,later+20*60000,async()=>true)).state,"already_attempted");
+});
+test("no recovery with stale plan, missing proof, active run or changed revalidation",async()=>{
+ const s=store(),calls=[];
+ const send=async(u,o)=>{calls.push(o);return new Response(null,{status:204});};
+ const run=(r,t,proof,revalidate=async()=>r)=>executeV2Recurring(s,"fake",order(r,t),"1",()=>t,send,revalidate,proof);
+ assert.equal((await run(base,start)).state,"accepted");
+ const later=start+30*60000,fresh={...base,generated:Math.floor((later-1000)/1000)};
+ assert.equal((await run(base,later,async()=>true)).state,"already_attempted");
+ assert.equal((await run(fresh,later,async()=>false)).state,"already_attempted");
+ let reads=0;
+ assert.equal((await run(fresh,later,async()=>true,async()=>++reads===1?fresh:{...fresh,source:"f".repeat(40)})).state,"already_attempted");
+ assert.equal(calls.length,1);
+});
+test("recovery proof requires terminal matching workflow and no active runs",async()=>{
+ const now=start+3600000,created=new Date(start+1000).toISOString(),updated=new Date(start+60000).toISOString();
+ const finished={created_at:created,updated_at:updated,status:"completed",event:"workflow_dispatch",conclusion:"failure"};
+ const data=rows=>({total_count:rows.length,workflow_runs:rows});
+ assert.equal(v2RecoveryEvidence(data([finished]),[start],now),true);
+ assert.equal(v2RecoveryEvidence(data([finished,{...finished,status:"queued"}]),[start],now),false);
+ assert.equal(v2RecoveryEvidence(data([{...finished,event:"schedule"}]),[start],now),false);
+ assert.equal(v2RecoveryEvidence(data([finished]),[start+600000],now),false);
+ assert.equal(v2RecoveryEvidence({total_count:2,workflow_runs:[finished]},[start],now),false);
+ assert.equal(await readV2RecoveryEvidence(async()=>new Response(null,{status:403}),"read",[start],now),false);
+ assert.equal(await readV2RecoveryEvidence(async()=>new Response(JSON.stringify(data([finished])),{status:200}),"read",[start],now),true);
 });
