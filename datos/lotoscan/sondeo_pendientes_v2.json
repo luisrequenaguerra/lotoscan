@@ -480,8 +480,8 @@
         "fixed_calendar"
       ],
       "status": "temporary_error",
-      "last_attempt": "2026-12-18T21:50:32.264623+01:00",
-      "http_attempts": 1,
+      "last_attempt": "2026-12-18T22:55:33.326544+01:00",
+      "http_attempts": 2,
       "game": "BONO",
       "date": "2026-12-18"
     },
