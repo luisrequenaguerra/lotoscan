@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'notifications/client/**'
+      - 'notifications/server/**'
       - '.github/workflows/test-notifications-wallet.yml'
       - 'integration/wallet-v1.js'
       - 'integration/prize-engine.js'
@@ -22,3 +23,4 @@ jobs:
         with:
           node-version: '22.16.0'
       - run: node notifications/client/wallet-notifications.test.mjs
+      - run: node notifications/server/enrollment.test.mjs
