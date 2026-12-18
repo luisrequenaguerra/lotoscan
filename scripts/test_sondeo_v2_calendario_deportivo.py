@@ -38,8 +38,23 @@ class SportsCalendar(unittest.TestCase):
         self.assertLess(workflow.index("id: ventana"),workflow.index("Maintain calendar using V2 protected budget"))
         self.assertNotIn("tesseract",workflow)
         self.assertNotIn("pymupdf",workflow)
-        self.assertIn("cron: '27 9-12 * * *'",workflow)
-        self.assertIn("cron: '57 10 * * *'",workflow)
+        self.assertIn("cron: '27 9,12 * * *'",workflow)
+        self.assertEqual(workflow.count("- cron:"),1)
+        self.assertNotIn("cron: '27 9-12 * * *'",workflow)
+        self.assertNotIn("cron: '57 10 * * *'",workflow)
+    # Validate the two independent backups against the refreshed main snapshot.
+    def test_two_independent_backups_all_year(self):
+        day=dt.date(2027,1,1)
+        for offset in range(365):
+            local_day=day+dt.timedelta(days=offset)
+            slots=[dt.datetime.combine(local_day,dt.time(h,27),dt.timezone.utc).astimezone(TZ) for h in (9,12)]
+            self.assertTrue(all(maintenance_window(s) and s.date()==local_day and s.time()>dt.time(9) for s in slots))
+            self.assertEqual(slots[1]-slots[0],dt.timedelta(hours=3))
+            self.assertTrue(all(maintenance_window(s,local_day.isoformat()) for s in slots))
+        workflow=(ROOT/".github/workflows/calendario-deportivo-v2.yml").read_text()
+        self.assertIn("workflow_dispatch:",workflow)
+        self.assertIn("group: lotoscan-historico-oficial",workflow)
+        self.assertIn("sincronizar_v2_desde_main.py",workflow)
     def test_confirmed_late_only(self):
         rows=seed()["jornadas"]
         now=dt.datetime(2026,12,4,0,45,tzinfo=TZ)

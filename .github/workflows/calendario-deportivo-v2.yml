@@ -1,7 +1,7 @@
 name: LotoScan - Calendario deportivo V2
 on:
   push:
-    branches: [main, 'optimizacion/calendario-deportivo-ventana', 'optimizacion/calendario-deportivo-json', 'optimizacion/entrada-cloudflare-calendario-deportivo']
+    branches: [main, 'optimizacion/calendario-deportivo-ventana', 'optimizacion/calendario-deportivo-json', 'optimizacion/entrada-cloudflare-calendario-deportivo', 'optimizacion/respaldo-calendario-deportivo-dos']
     paths:
       - '.github/workflows/calendario-deportivo-v2.yml'
       - 'scripts/calendario_deportivo_v2.py'
@@ -17,10 +17,9 @@ on:
         required: false
         default: ''
   schedule:
-    # Same UTC slots; daylight recovery window and daily per-draw cap.
-    - cron: '27 9-12 * * *'
-    # Additional recovery slot inside the existing local maintenance window.
-    - cron: '57 10 * * *'
+    # Independent backups after the 08:15 Madrid Cloudflare activation.
+    # 10:27/13:27 winter or 11:27/14:27 summer; both inside the guard.
+    - cron: '27 9,12 * * *'
 permissions:
   contents: write
 env:
