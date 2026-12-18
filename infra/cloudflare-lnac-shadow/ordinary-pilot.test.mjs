@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {pilotSlot,activityDecision,inspectOrdinary,executeOrdinaryPilot,scheduleOrdinaryPilot} from "./ordinary-pilot.mjs";
+import {pilotSlot,activityDecision,budgetDecision,inspectOrdinary,executeOrdinaryPilot,scheduleOrdinaryPilot} from "./ordinary-pilot.mjs";
 const now=Date.parse("2026-12-24T21:10:00Z"),slot=pilotSlot(now),order={slot};
 const sha="a".repeat(40), env={LNAC_ORDINARY_PILOT_MODE:"dispatch",GITHUB_READ_TOKEN:"read",GITHUB_DISPATCH_TOKEN:"write"};
 const response=(obj,status=200)=>({status,json:async()=>obj});
@@ -14,13 +14,14 @@ function store(){
   if(q.startsWith("UPDATE"))rows.get(args[1]).state=args[0];
  }}};
 }
-function fetcher({published=false,runs=[],post=204,id="1332609103",kind="ordinario",missing=false}={}){
+function fetcher({published=false,runs=[],post=204,id="1332609103",kind="ordinario",missing=false,budget={last:0,until:0,reservations_v2:[]}}={}){
  const calls=[];
  const fn=async(url,opt)=>{
   calls.push({url,opt});
   if(url.endsWith("/git/ref/heads/main"))return response({object:{sha}});
   if(url.includes("/manifest.json?"))return response({draws:published?[{date:"2026-12-24",file:"result.json"}]:[]});
   if(url.includes("/calendario.json?"))return response({draws:missing?{}:{[id]:{id,kind,date:"2026-12-24",status:"programado"}}});
+  if(url.includes("/estado.json?"))return response(budget);
   if(url.includes("/runs?"))return response({total_count:runs.length,workflow_runs:runs});
   if(url.endsWith("/dispatches")){if(post==="throw")throw Error("network");return response({},post);}
   throw Error("unexpected URL");
@@ -38,7 +39,7 @@ test("reads pinned main, exact Python-compatible key",async()=>{
  assert.equal(r.state,"candidate");
  const key=createHash("sha256").update(JSON.stringify(["2026-12-24","1332609103",slot])).digest("hex");
  assert.deepEqual(r.order,{source:sha,slot,day:"2026-12-24",key});
- assert.equal(f.calls.filter(c=>c.url.includes("?ref="+sha)).length,2);
+ assert.equal(f.calls.filter(c=>c.url.includes("?ref="+sha)).length,3);
 });
 test("published, missing, special and wrong identity fail closed",async()=>{
  for(const [options,state] of [[{published:true},"existing_publication"],[{missing:true},"review_identity"],[{kind:"extraordinario"},"review_identity"],[{id:"123456789"},"review_identity"]]){
@@ -87,4 +88,33 @@ test("cron adapter disabled by default; stale event never schedules",()=>{
  const ctx={waitUntil:()=>assert.fail("should not schedule")};
  assert.equal(scheduleOrdinaryPilot({cron:"*/5 * * * *",scheduledTime:now},{},ctx,{clock:()=>now}),false);
  assert.equal(scheduleOrdinaryPilot({cron:"*/5 * * * *",scheduledTime:now-600000},env,ctx,{clock:()=>now}),false);
+});
+
+test("budget preflight blocks protected, exhausted and recent shared HTTP",async()=>{
+ const n=now/1000;
+ const cases=[
+ [{last:n-600,until:n+60,reservations_v2:[n-600]},"http_deferred"],
+ [{last:n-400,until:0,reservations_v2:[n-900,n-800,n-700,n-600,n-500,n-400]},"http_deferred"],
+ [{last:n-60,until:0,reservations_v2:[n-60]},"recent_shared_http"],
+ [{last:n-600,until:0},"http_deferred"],
+ [{last:n-600,until:0,reservations_v2:null},"review_http"],
+ [{last:n-600,until:0,reservations_v2:[n-500]},"review_http"],
+ [{last:n-600,until:0,reservations_v2:[n-600]},"candidate"]
+ ];
+ for(const [budget,expected] of cases){
+  assert.equal(budgetDecision(budget,now),expected);
+  const f=fetcher({budget});
+  const result=await executeOrdinaryPilot(store(),env,order,()=>now,f.fn);
+  assert.equal(result.state,expected==="candidate"?"accepted":expected);
+  assert.equal(f.calls.filter(c=>c.opt.method==="POST").length,expected==="candidate"?1:0);
+ }
+});
+test("shared budget changes after durable reservation: no dispatch",async()=>{
+ const f=fetcher(),s=store();let reads=0;
+ const fn=async(url,opt)=>{
+  if(url.includes("/estado.json?")&&++reads===2)return response({last:now/1000-1,until:now/1000+3600,reservations_v2:[now/1000-1]});
+  return f.fn(url,opt);
+ };
+ assert.equal((await executeOrdinaryPilot(s,env,order,()=>now,fn)).state,"http_deferred");
+ assert.equal(f.calls.filter(c=>c.opt.method==="POST").length,0);
 });

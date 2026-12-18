@@ -25,6 +25,21 @@ export function activityDecision(data,now){
  if(data.total_count>data.workflow_runs.length&&oldest>now-RECENT)return "review_runs";
  return "candidate";
 }
+// Mirror the runner's read-only budget precheck. No reservation or HTTP to SELAE.
+export function budgetDecision(state,nowMs){
+ const now=nowMs/1000, stamp=x=>typeof x==="number"&&Number.isFinite(x)&&x>=0;
+ if(!stamp(now)||!state||!stamp(state.last)||!stamp(state.until))return "review_http";
+ const ledger=Object.hasOwn(state,"reservations_v2")?state.reservations_v2:[];
+ if(!Array.isArray(ledger)||ledger.some((t,i)=>!stamp(t)||(i>0&&t<ledger[i-1]))||
+    (ledger.length&&ledger.at(-1)>state.last))return "review_http";
+ if(now<state.until||now<state.last)return "http_deferred";
+ if(state.last&&now-state.last<3600&&!Object.hasOwn(state,"reservations_v2"))return "http_deferred";
+ if(state.last>(ledger.at(-1)??0)&&now-state.last<3600)return "http_deferred";
+ const remaining=Math.max(0,9-ledger.filter(t=>now-t<3600).length);
+ if(remaining<4)return "http_deferred";
+ if(state.last&&now-state.last<300)return "recent_shared_http";
+ return "candidate";
+}
 export async function inspectOrdinary(fetcher,token,now){
  const slot=pilotSlot(now);
  if(!slot||!token)return {state:"disabled_or_invalid"};
@@ -45,6 +60,8 @@ export async function inspectOrdinary(fetcher,token,now){
   if(!calendar?.draws||typeof calendar.draws!=="object"||Array.isArray(calendar.draws))return {state:"review_calendar"};
   const rows=Object.values(calendar.draws).filter(r=>r?.date===DAY);
   if(rows.length!==1||rows[0].kind!=="ordinario"||String(rows[0].id)!==ID||rows[0].status==="publicado")return {state:"review_identity"};
+  const budget=budgetDecision(await read("datos/lotoscan/control_http/estado.json"),now);
+  if(budget!=="candidate")return {state:budget};
   const runs=await get(WORKFLOW+"/runs?branch=main&per_page=100");
   const state=activityDecision(runs,now);
   if(state!=="candidate")return {state};
