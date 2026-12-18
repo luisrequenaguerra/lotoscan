@@ -42,6 +42,7 @@ class SportsCalendar(unittest.TestCase):
         self.assertEqual(workflow.count("- cron:"),1)
         self.assertNotIn("cron: '27 9-12 * * *'",workflow)
         self.assertNotIn("cron: '57 10 * * *'",workflow)
+    # Validate the two independent backups against the refreshed main snapshot.
     def test_two_independent_backups_all_year(self):
         day=dt.date(2027,1,1)
         for offset in range(365):
