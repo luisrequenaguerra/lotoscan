@@ -438,9 +438,34 @@ export function v2RecurringOrder(r,enabled,now){
   if(!selected.length)return null;
   return {source:r.source,lane:r.lane,keys:selected,expires:r.expires};
 }
-export async function executeV2Recurring(storage,token,order,enabled,clock,fetcher,revalidate){
+// A dispatch receipt is not a provider receipt. An unchanged intent in a newer
+// synchronized plan means its durable last_attempt has not advanced.
+export function v2RecoveryEvidence(data,previous,now){
+  if(!Array.isArray(data?.workflow_runs)||!Number.isSafeInteger(data.total_count)||data.total_count<0||
+     data.workflow_runs.length!==Math.min(data.total_count,100)||!Number.isSafeInteger(now))return false;
+  const completed=[];
+  for(const r of data.workflow_runs){
+    const created=Date.parse(r?.created_at),updated=Date.parse(r?.updated_at);
+    if(!Number.isFinite(created)||!Number.isFinite(updated)||created>now+60000||
+       updated<created||updated>now+60000||r.status!=="completed")return false;
+    if(r.event==="workflow_dispatch"&&["success","failure","cancelled","timed_out"].includes(r.conclusion))
+      completed.push(created);
+  }
+  return previous.every(at=>completed.some(t=>t>=at-60000&&t<=at+300000));
+}
+export async function readV2RecoveryEvidence(fetcher,token,previous,now){
+  if(!token||!previous.length)return false;
+  try{
+    const r=await fetcher(API+"/actions/workflows/sondeo-nocturno-selectivo.yml/runs?branch=main&per_page=100",
+      {headers:{Accept:"application/vnd.github+json","User-Agent":"lotoscan-v2-recovery",Authorization:"Bearer "+token,"X-GitHub-Api-Version":"2022-11-28"},redirect:"manual"});
+    return r.status===200&&v2RecoveryEvidence(await r.json(),previous,now);
+  }catch{return false;}
+}
+const V2_RECOVERY_LEASE=20*60*1000;
+export async function executeV2Recurring(storage,token,order,enabled,clock,fetcher,revalidate,recover=async()=>false){
   if(enabled!=="1"||!token||!order)return {state:"disabled_or_invalid"};
-  const current=v2RecurringOrder(await revalidate(),enabled,clock());
+  const observed=await revalidate();
+  const current=v2RecurringOrder(observed,enabled,clock());
   if(!current||current.source!==order.source||current.lane!==order.lane||
      current.expires!==order.expires||JSON.stringify(current.keys)!==JSON.stringify(order.keys))
     return {state:"changed_before_reservation"};
@@ -448,6 +473,24 @@ export async function executeV2Recurring(storage,token,order,enabled,clock,fetch
   if(!Number.isSafeInteger(now)||now<0||now>=current.expires*1000)return {state:"expired_or_invalid_clock"};
   sql.exec("CREATE TABLE IF NOT EXISTS v2_recurring_keys (id TEXT PRIMARY KEY, at INTEGER NOT NULL)");
   sql.exec("CREATE TABLE IF NOT EXISTS v2_recurring_meta (id INTEGER PRIMARY KEY, day INTEGER NOT NULL, count INTEGER NOT NULL, last INTEGER NOT NULL, state TEXT NOT NULL)");
+  // Existing rows retain their original meaning. Do not clear the old ledger.
+  const keyTime=k=>sql.exec("SELECT id,at FROM v2_recurring_keys WHERE id=?",k).toArray()[0]?.at;
+  const eligible=new Map();
+  for(const k of current.keys){
+    const at=keyTime(k);
+    if(Number.isSafeInteger(at)&&now-at>=V2_RECOVERY_LEASE&&observed.generated*1000>at)
+      eligible.set(k,at);
+  }
+  let recovered=new Map();
+  if(eligible.size){
+    const checked=await recover([...new Set(eligible.values())],now);
+    if(checked===true){
+      const again=await revalidate();
+      const verified=v2RecurringOrder(again,enabled,clock());
+      if(verified&&again.generated===observed.generated&&JSON.stringify(verified)===JSON.stringify(current))
+        recovered=eligible;
+    }
+  }
   const claim=storage.transactionSync(()=>{
     const meta=sql.exec("SELECT day,count,last,state FROM v2_recurring_meta WHERE id=1").toArray()[0];
     if(meta&&(now<meta.last||day<meta.day))return {state:"clock_regression"};
@@ -456,9 +499,12 @@ export async function executeV2Recurring(storage,token,order,enabled,clock,fetch
     const count=meta?.day===day?meta.count:0;
     if(count>=V2_CAP)return {state:"daily_cap"};
     sql.exec("DELETE FROM v2_recurring_keys WHERE at<?",now-RETAIN);
-    const unseen=current.keys.filter(k=>!sql.exec("SELECT id FROM v2_recurring_keys WHERE id=?",k).toArray().length);
+    const unseen=current.keys.filter(k=>{
+      const at=keyTime(k);
+      return at===undefined||(recovered.has(k)&&recovered.get(k)===at&&meta?.state==="accepted");
+    });
     if(!unseen.length)return {state:"already_attempted"};
-    for(const k of unseen)sql.exec("INSERT INTO v2_recurring_keys(id,at) VALUES (?,?)",k,now);
+    for(const k of unseen)sql.exec("INSERT OR REPLACE INTO v2_recurring_keys(id,at) VALUES (?,?)",k,now);
     sql.exec("INSERT OR REPLACE INTO v2_recurring_meta(id,day,count,last,state) VALUES (1,?,?,?,?)",day,count+1,now,"reserved");
     return {state:"reserved",keys:unseen};
   });
@@ -535,7 +581,8 @@ export class DispatchProbeGate {
       try{order=await request.json();}catch{return Response.json({state:"invalid_json"});}
       return Response.json(await executeV2Recurring(this.storage,this.env.GITHUB_DISPATCH_TOKEN,order,this.env.V2_RECURRING_ENABLED,Date.now,
         (url,opts)=>globalThis.fetch(url,opts),
-        ()=>readV2Synchronized((url,opts)=>globalThis.fetch(url,opts),this.env.GITHUB_READ_TOKEN,Math.floor(Date.now()/1000))));
+        ()=>readV2Synchronized((url,opts)=>globalThis.fetch(url,opts),this.env.GITHUB_READ_TOKEN,Math.floor(Date.now()/1000)),
+        (previous,now)=>readV2RecoveryEvidence((url,opts)=>globalThis.fetch(url,opts),this.env.GITHUB_READ_TOKEN,previous,now)));
     }
     if(path==="/notification-publication"){
       if(this.env.NOTIFICATIONS_PUBLICATION_DISPATCH_ENABLED!=="1")return Response.json({state:"disabled"});
