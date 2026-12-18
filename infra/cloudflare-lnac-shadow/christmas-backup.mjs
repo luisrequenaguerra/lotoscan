@@ -3,6 +3,11 @@ const API="https://api.github.com/repos/luisrequenaguerra/lotoscan";
 const WORKFLOW=API+"/actions/workflows/433212242";
 const SLOTS=["12:20","12:50","13:20","13:50"].map(t=>"2026-12-22T"+t+":00Z");
 const FIVE=300000, RECENT=20*60000;
+// Four read-only preflight slots, one each day before the draw.
+const PREFLIGHT=[18,19,20,21].map(d=>Date.parse(`2026-12-${d}T12:20:00Z`));
+export function preflightAt(now){
+ return Number.isSafeInteger(now)&&PREFLIGHT.some(t=>now>=t&&now-t<FIVE);
+}
 export function orderAt(now){
  if(!Number.isSafeInteger(now))return null;
  const slot=SLOTS.find(s=>now>=Date.parse(s)&&now-Date.parse(s)<FIVE);
@@ -75,12 +80,18 @@ export async function executeChristmasBackup(storage,env,order,clock,fetcher){
 }
 export function scheduleChristmasBackup(event,env,ctx,{clock=Date.now,report=()=>{}}={}){
  if(!["observe","dispatch"].includes(env.NAVIDAD_BACKUP_MODE)||event?.cron!=="*/5 * * * *")return false;
- const now=clock(),order=orderAt(now);
- if(!order||typeof ctx?.waitUntil!=="function")return false;
+ const now=clock(),order=orderAt(now),preflight=preflightAt(now);
+ if((!order&&!preflight)||typeof ctx?.waitUntil!=="function")return false;
  const raw=event.scheduledTime;
  if(!Number.isSafeInteger(raw)||raw<=0)return false;
  const stamp=raw<100000000000?raw*1000:raw;
- if(stamp>now+60000||now-stamp>=FIVE||orderAt(stamp)?.slot!==order.slot)return false;
+ if(stamp>now+60000||now-stamp>=FIVE)return false;
+ if(preflight){
+  if(!preflightAt(stamp)||Math.floor(stamp/FIVE)!==Math.floor(now/FIVE))return false;
+  ctx.waitUntil(inspectChristmas(globalThis.fetch,env.GITHUB_READ_TOKEN,now).then(state=>report({state,preflight:true,dispatch:false})));
+  return true;
+ }
+ if(orderAt(stamp)?.slot!==order.slot)return false;
  ctx.waitUntil((async()=>{
   try{
    const gate=env.DISPATCH_PROBE_GATE.get(env.DISPATCH_PROBE_GATE.idFromName("christmas-backup-2026"));

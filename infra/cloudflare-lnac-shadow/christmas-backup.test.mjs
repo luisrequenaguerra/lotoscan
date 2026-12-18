@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {orderAt,activityDecision,inspectChristmas,executeChristmasBackup,scheduleChristmasBackup} from "./christmas-backup.mjs";
+import {orderAt,preflightAt,activityDecision,inspectChristmas,executeChristmasBackup,scheduleChristmasBackup} from "./christmas-backup.mjs";
 const now=Date.parse("2026-12-22T12:20:00Z"), order=orderAt(now);
 const stamp=n=>new Date(n).toISOString();
 const response=(obj,status=200)=>({status,json:async()=>obj});
@@ -71,4 +71,11 @@ test("cron adapter never schedules outside or disabled",()=>{
  const ctx={waitUntil:()=>assert.fail("should not schedule")};
  assert.equal(scheduleChristmasBackup({cron:"*/5 * * * *",scheduledTime:now},{},ctx,{clock:()=>now}),false);
  assert.equal(scheduleChristmasBackup({cron:"*/5 * * * *",scheduledTime:now-600000},env,ctx,{clock:()=>now}),false);
+});
+
+test("preflight is read-only and never creates a production order",()=>{
+ for(const d of [18,19,20,21]){
+  const t=Date.parse("2026-12-"+d+"T12:20:00Z");assert.equal(preflightAt(t),true);assert.equal(preflightAt(t+300000),false);assert.equal(orderAt(t),null);
+ }
+ assert.equal(preflightAt(now),false);assert.equal(preflightAt(Date.parse("2027-12-21T12:20:00Z")),false);
 });

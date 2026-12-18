@@ -33,6 +33,8 @@ new_sqlite_classes = ["DispatchProbeGate"]
 
 # Enabled after verified production calendar pilot 49090149538. Independent GitHub backup remains.
 [vars]
+# Christmas 2026: read-only API preflight; dispatch remains disabled pending verification.
+NAVIDAD_BACKUP_MODE = "observe"
 LNAC_RECURRING_ENABLED = "1"
 # Enabled after production V2 pilot 49161066488; all GitHub V2 schedules remain.
 V2_RECURRING_ENABLED = "1"
