@@ -13,7 +13,7 @@ assert.equal(allowedDate('2026-12-17',Date.parse('2026-12-17T23:10:00Z')),false)
 const origin='https://lotoscan-notifications-staging.luis-requena-guerra.workers.dev',env={LOTOSCAN_ENV:'notifications-staging-v1',PERSONAL_PILOT_PAGE:'1',PERSONAL_KEY_SETUP_PAGE:'0',PUBLICATION_PILOT_MODE:'attested-general-staging',PERSONAL_PILOT_ENABLED:'1',PERSONAL_TICKET_API_ENABLED:'1',PERSONAL_REAL_PILOT_DELIVERY_ENABLED:'1',PERSONAL_MANUAL_PILOT_ENABLED:'1',PERSONAL_MANUAL_DRAW_DATE:'2026-12-18',PERSONAL_DEMO_TICKET_ENABLED:'0',PERSONAL_DEMO_DELIVERY_ENABLED:'0',PERSONAL_TEST_PUSH_ENABLED:'0',PERSONAL_DELIVERY_ENABLED:'1'};
 assert.equal(manualPilotEnabled(env),true);
 const asset=(p,e=env)=>personalPilotAssets(new Request(origin+'/personal/'+p),e);
-const html=await asset('').text();assert.match(html,/manual-app\.js/);assert.match(html,/No necesitas comprar nada/);assert.doesNotMatch(html,/id="demo"/);
+const html=await asset('').text();assert.match(html,/manual-app-v2\.js/);assert.match(html,/No necesitas comprar nada/);assert.doesNotMatch(html,/id="demo"/);
 assert.equal(asset('manual-app.js',{...env,PERSONAL_MANUAL_PILOT_ENABLED:'0'}),null);
 const app=await asset('manual-app.js').text();assert.match(app,/renderManual\(x\)/);assert.match(app,/readOnly=true/);assert.doesNotMatch(app,/demo-third-sync|lotoscan_tickets/);new Function(app.replace(/^import .*;$/gm,''));
 const data=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
@@ -50,4 +50,33 @@ assert.deepEqual(received[0],{...owner,ticketId:manualId,revision:1,record:manua
 assert.equal((await call('manual-status',{...owner,revision:1})).status,200);
 assert.equal((await call('manual-remove',{...owner,revision:2})).status,200);
 assert.ok(received.every(x=>x.ticketId===manualId));
+// Exercise the actual served app's button handlers, not just its controller.
+const liveStorage=new Map([
+ ['lotoscan_pilot_device_v1',JSON.stringify({v:1,...owner,invite:null})],
+ ['lotoscan_notification_consent_v1',JSON.stringify({version:1,installationId:owner.installationId,state:'enabled'})]
+]);
+const nodes=new Map(),node=id=>{if(!nodes.has(id))nodes.set(id,{value:'',textContent:'',hidden:false,disabled:false});return nodes.get(id)};
+const document={getElementById:node},localStorage={getItem:k=>liveStorage.get(k)??null,setItem:(k,v)=>liveStorage.set(k,v)};
+const registration={scope:origin+'/personal/',pushManager:{}},navigator={standalone:true,serviceWorker:{register:async()=>registration,ready:Promise.resolve(registration)}};
+const requests=[];let release;
+const fetch=async(url,init)=>{
+ requests.push({url,body:JSON.parse(init.body)});
+ await new Promise(resolve=>{release=resolve});
+ return {ok:true,json:async()=>({result:'registered'})};
+};
+const consentSrc=await asset('consent.js').text(),{createPersonalConsent}=await import(data(consentSrc));
+const served=await asset('manual-app-v2.js').text();
+assert.match(served,/manual-controller-v2\.js/);
+const boot=new Function('document','localStorage','navigator','window','isSecureContext','matchMedia','location','fetch','createPersonalConsent','createController','dateBounds',served.replace(/^import .*;$/gm,''));
+boot(document,localStorage,navigator,{PushManager:function(){},Notification:function(){}},true,()=>({matches:true}),{origin},fetch,createPersonalConsent,createController,dateBounds);
+await new Promise(resolve=>setTimeout(resolve,0));
+assert.equal(node('manual-register').disabled,false);
+node('manual-bet-1').value='2 5 11 15 20 22';node('manual-bet-2').value='1 3 7 9 24 26';node('manual-refund').value='6';
+const click=node('manual-register').onclick();
+assert.equal(node('manual-status').textContent,'Registrando…');assert.equal(node('manual-register').disabled,true);
+assert.equal(requests.length,1);assert.deepEqual(requests[0].body.bets,[[2,5,11,15,20,22],[1,3,7,9,24,26]]);
+release();await click;
+assert.equal(node('manual-status').textContent,'Boleto registrado; pendiente de comprobar.');assert.equal(node('manual-register').disabled,false);
+await node('manual-register').onclick();assert.equal(requests.length,1);
+console.log('Manual pilot UI: actual served click handler, visible busy state, successful registration and no duplicate request verified');
 console.log('Manual pilot: real shared engine projection, Madrid dates, input validation, isolated journal, restart, exact id, mode gates and no purchase verified');
