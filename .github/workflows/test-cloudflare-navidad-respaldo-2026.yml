@@ -1,0 +1,18 @@
+name: Cloudflare Navidad 2026 - respaldo acotado
+on:
+  push:
+    branches: ['optimizacion/cloudflare-navidad-respaldo-2026']
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          cd infra/cloudflare-lnac-shadow
+          sudo unshare --net -- node --test *.test.mjs
+          git diff --exit-code
