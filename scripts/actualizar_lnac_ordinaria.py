@@ -62,6 +62,8 @@ def main():
     p.add_argument('--date')
     p.add_argument('--slot')
     p.add_argument('--force',action='store_true')
+    p.add_argument('--planned-at',help='Cloudflare: franja ISO local previamente autorizada')
+    p.add_argument('--expected-id',help='Cloudflare: ID de calendario previamente autorizado')
     p.add_argument('--self-test',action='store_true')
     a=p.parse_args()
     if a.self_test:
@@ -71,7 +73,19 @@ def main():
             assert (str(result) if result else None)==expected,(stamp,result)
         print('PASS Madrid winter/summer and midnight')
         return
-    if a.date:
+    if a.planned_at or a.expected_id:
+        if not a.planned_at or not re.fullmatch(r'[0-9]{6,20}',a.expected_id or '') or a.date or a.slot or a.force:
+            raise ValueError('Invalid Cloudflare invocation')
+        planned=datetime.fromisoformat(a.planned_at)
+        if planned.utcoffset() is None or planned.astimezone(ZoneInfo('Europe/Madrid')).isoformat()!=a.planned_at or planned.second or planned.microsecond:
+            raise ValueError('Invalid planned slot')
+        elapsed=datetime.now(ZoneInfo('UTC'))-planned
+        if not timedelta(0)<=elapsed<timedelta(minutes=20):
+            print('Cloudflare slot expired; no requests');return
+        day=target_date(planned)
+        if day is None:
+            print('Invalid Cloudflare slot; no requests');return
+    elif a.date:
         day=date.fromisoformat(a.date)
     else:
         now=datetime.now(ZoneInfo('UTC'))
@@ -104,6 +118,8 @@ def main():
         if len(matches)!=1:raise ValueError('Missing or ambiguous draw')
         ident=str(matches[0]['id_sorteo'])
         if not re.fullmatch(r'[0-9]{6,20}',ident):raise ValueError('Invalid ID')
+        if a.expected_id and ident!=a.expected_id:
+            print('Cloudflare draw identity changed; no further requests');return
         time.sleep(5)
         raw,net=fetch(BASE+'resultados2?idsorteo='+ident,retries=0)
         if not raw:raise RuntimeError(str(net))
@@ -111,6 +127,8 @@ def main():
         assert str(d['drawIdSorteo'])==ident and d['fechaSorteo'][:10]==str(day)
         source=BASE+'resultados2?idsorteo='+ident
     else:source=BASE+'resultados1'
+    if a.expected_id and str(d.get('drawIdSorteo'))!=a.expected_id:
+        print('Cloudflare draw identity changed; no further requests');return
     if d.get('tipoSorteoGeneral') not in ('J','S') or d.get('premioEspecial') is not None or Decimal(str(d.get('precioDecimo'))) != (3 if day.weekday()==3 else 6):
         print('Nonordinary draw deferred',day);return
     store(d,source)

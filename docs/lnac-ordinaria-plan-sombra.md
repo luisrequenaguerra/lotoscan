@@ -5,3 +5,6 @@ No autoriza peticiones, no activa GitHub, no modifica registros ni sustituye los
 
 ## Contrato de entrada experimental
 Una intención identifica fecha, ID de sorteo y franja local. Se rechazan fuente desactualizada, identidad cambiada, hora fuera de ventana (propuesta inicial: 20 minutos), archivo ya publicado, calendario desconocido y presupuesto global no disponible. Es una prevalidación sin efectos; aún no implementa deduplicación persistente ni reserva. No se conectará a producción antes de probar esos controles y verificar el piloto de Navidad.
+
+## Entrada de producción propuesta (no desplegada)
+La orden remota contiene fecha, commit, franja local, clave, y requiere solo_lectura=false. Si falta un parámetro o el estado no es actual, no se ejecuta. Conserva todos los cron existentes; no convierte la fecha automática en una recuperación manual. El motor revalida la ventana de 20 minutos, exige el identificador de calendario y deja de consultar si no coincide. Precheck de cuatro peticiones disponibles (peor caso existente) y cinco minutos sin HTTP compartido; el transporte sigue reservando cada petición. Falta adaptador Cloudflare, deduplicación durable de órdenes y piloto; no integrar ni desplegar antes de Navidad sin evaluación separada.
