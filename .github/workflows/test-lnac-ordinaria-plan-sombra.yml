@@ -14,6 +14,7 @@ jobs:
           persist-credentials: false
       - run: |
           sudo unshare --net -- python3 -B scripts/test_planificador_lnac_ordinaria_sombra.py
+          sudo unshare --net -- python3 -B scripts/test_validar_orden_lnac_ordinaria_cloudflare.py
           sudo unshare --net -- python3 -B scripts/planificador_lnac_ordinaria_sombra.py --at '2026-12-19T12:00:00+01:00'
           sudo unshare --net -- python3 -B scripts/planificador_lnac_ordinaria_sombra.py --at '2026-12-24T20:00:00+01:00'
           git diff --exit-code

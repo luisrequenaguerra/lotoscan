@@ -73,7 +73,12 @@ def inspect(root, day, registry, manifest):
         return "other_game_cycle"
     if rows[0]["kind"] != "ordinario":
         return "review"
+    if not re.fullmatch(r"[0-9]{6,20}", str(rows[0].get("id", ""))):
+        return "review"
     return "candidate"
+
+def intent(day, ident, slot):
+    return hashlib.sha256(json.dumps([day, ident, slot], separators=(",", ":")).encode()).hexdigest()
 
 def export(root, now):
     if now.utcoffset() is None:
@@ -91,8 +96,12 @@ def export(root, now):
             continue
         if day not in decisions:
             decisions[day] = inspect(root, day, registry, manifest)
-        slots.append(dict(at=at.astimezone(MADRID).isoformat(),
-                          date=day.isoformat(), decision=decisions[day]))
+        entry = dict(at=at.astimezone(MADRID).isoformat(),
+                     date=day.isoformat(), decision=decisions[day])
+        if decisions[day] == "candidate":
+            row = next(r for r in registry["draws"].values() if r["date"] == day.isoformat())
+            entry["key"] = intent(entry["date"], str(row["id"]), entry["at"])
+        slots.append(entry)
     return dict(mode="shadow_only", scope="lnac_ordinaria", real_http=0,
                 dispatch=False, slots=slots)
 
