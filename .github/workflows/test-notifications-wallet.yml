@@ -24,3 +24,4 @@ jobs:
           node-version: '22.16.0'
       - run: node notifications/client/wallet-notifications.test.mjs
       - run: node notifications/server/enrollment.test.mjs
+      - run: node notifications/server/ticket-registry.test.mjs
