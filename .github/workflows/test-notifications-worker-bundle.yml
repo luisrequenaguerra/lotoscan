@@ -39,6 +39,6 @@ jobs:
           "$wrangler" d1 migrations apply NOTIFICATIONS_DB --local --persist-to "$RUNNER_TEMP/notification-d1" --config "$config"
           "$wrangler" d1 execute NOTIFICATIONS_DB --local --persist-to "$RUNNER_TEMP/notification-d1" --config "$config" --command 'SELECT count(*) AS guard_rows FROM notification_production_guard'
           "$wrangler" deploy --dry-run --outdir "$RUNNER_TEMP/notification-worker-bundle" --config "$config"
-          test -s "$RUNNER_TEMP/notification-worker-bundle/worker.js"
+          test -s "$RUNNER_TEMP/notification-worker-bundle/worker-entrypoint.js"
           rm "$config"
           git diff --exit-code
