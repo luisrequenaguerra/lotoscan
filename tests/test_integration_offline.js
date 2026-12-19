@@ -82,6 +82,37 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
    assert.equal(installation.display,'standalone');assert.equal(installation.manifestCached,true);
    assert.deepEqual(installation.checks,[[180,180,2],[192,192,2],[512,512,2]]);
    console.log('OK PWA manifest, relative scope and cached opaque install icons');
+   // Settings in the actual production shell, not a separate demo page.
+   const settings=await context.newPage();
+   try{
+    await settings.goto(app);
+    await settings.locator('#appHome').waitFor({state:'visible'});
+    const before=await settings.evaluate(()=>localStorage.getItem('lotoscan_integration_wallet_v1'));
+    const tabs=await settings.locator('#appNav button').count();
+    assert.equal(tabs,5);
+    assert.equal(await settings.locator('#appSettingsOpen').innerText(),'Ajustes');
+    await settings.locator('#appSettingsOpen').evaluate(b=>b.click());
+    assert.equal(await settings.locator('#appSettings').isVisible(),true);
+    assert.equal(await settings.locator('#appHome').isVisible(),false);
+    assert.equal(await settings.locator('#appNav button[data-screen="appHome"]').getAttribute('aria-current'),'page');
+    assert.equal(await settings.locator('#appNotificationsSwitch').getAttribute('aria-checked'),'false');
+    assert.equal(await settings.locator('#appNotificationsSwitch').isDisabled(),true);
+    assert.match(await settings.locator('#appNotificationsDescription').innerText(),/incluso con LotoScan cerrado/);
+    assert.doesNotMatch(await settings.locator('#appSettings').innerText(),/Solo recibirás avisos/);
+    await settings.locator('#appNotificationsSwitch').evaluate(b=>b.click());
+    assert.equal(await settings.locator('#appNotificationsSwitch').getAttribute('aria-checked'),'false');
+    assert.equal(await settings.evaluate(()=>localStorage.getItem('lotoscan_notifications_wallet_consent_v1')),null);
+    await settings.locator('#appSettingsBack').evaluate(b=>b.click());
+    assert.equal(await settings.locator('#appHome').isVisible(),true);
+    assert.equal(await settings.locator('#appSettings').isVisible(),false);
+    assert.equal(await settings.evaluate(()=>localStorage.getItem('lotoscan_integration_wallet_v1')),before);
+    await settings.locator('#appSettingsOpen').evaluate(b=>b.click());
+    await settings.locator('#appNav button[data-screen="appWallet"]').evaluate(b=>b.click());
+    assert.equal(await settings.locator('#appWallet').isVisible(),true);
+    assert.equal(await settings.locator('#appSettings').isVisible(),false);
+    console.log('OK main app settings, unchanged five tabs, disabled-by-default notification switch, no consent or wallet mutation');
+   }finally{await settings.close();}
+
    // Apply the actual production standalone rules to a disposable page to
    // simulate nonzero insets on CI, where no physical notch is available.
    const standalonePage=await context.newPage();
