@@ -1,0 +1,32 @@
+name: Notificaciones - primera publicacion de produccion
+on:
+  push:
+    branches: [operaciones/notificaciones-inicializacion-20261219]
+    paths:
+      - '.github/workflows/notifications-production-initialization.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: notifications-production-publication
+  cancel-in-progress: false
+jobs:
+  initialize:
+    if: github.repository == 'luisrequenaguerra/lotoscan' && github.ref == 'refs/heads/operaciones/notificaciones-inicializacion-20261219'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 7387ff64babbfa6b310fe661c3373e288a77fe4a
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22.16.0'
+      - name: Authenticate and reconcile the latest verified publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LOTOSCAN_PRODUCTION_PUBLISHER: '1'
+          PRODUCTION_PUBLICATION_INTAKE_KEY: ${{ secrets.PRODUCTION_PUBLICATION_INTAKE_KEY }}
+        run: node notifications/server/publisher-general-cli.mjs
