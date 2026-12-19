@@ -23,3 +23,5 @@ La plantilla `wrangler.example.toml` no contiene identificadores reales ni secre
 ## Base de datos creada por el titular (19/12/2026)
 
 Se ha confirmado el nombre y UUID de la D1 de producción, con jurisdicción Unión Europea y región Europa oriental, replicación desactivada. `wrangler.toml` vincula la base mediante `NOTIFICATIONS_DB` (no el nombre sugerido DB). El endpoint workers.dev se habilita para comprobar únicamente la respuesta cerrada; las seis funciones siguen desactivadas, sin cron ni secretos. Conectar exclusivamente el nuevo Worker a la rama `feature/notificaciones-lotoscan`, directorio raíz `notifications/server`, desactivar builds de preview. Primer despliegue: `npx --yes wrangler@4.173.1 deploy`. Aplicar las migraciones a la base remota en un paso separado tras verificar el binding y los permisos. No autorizar guard ni checkpoint todavía. El ensayo local conserva el UUID sintético y no accede a D1 remota.
+
+19/12/2026: rama de producción confirmada en el panel de Cloudflare; iniciar primer despliegue cerrado desde esta rama. No ejecutar migraciones remotas ni activar servicios en este paso.
