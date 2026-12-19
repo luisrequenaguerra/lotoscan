@@ -17,7 +17,9 @@ function startProductionCycle(event,env,ctx,{clock=()=>Date.now(),report=()=>{},
  const recovery=Promise.resolve().then(()=>env.NOTIFICATIONS_PRODUCTION.cycle(slot)).catch(()=>({state:'unavailable'}));
  ctx.waitUntil(recovery.then(s=>{
   if(!valid(s)){report({state:'cursor_unavailable'});return}
-  if(s.recovery!=='idle'||s.cleanup!=='skip')report({state:'ready',recovery:s.recovery,cleanup:s.cleanup});
+  // Commissioning: prove idle RPC without data exposure or extra work. After
+  // dispatch activation, retain only an hourly idle heartbeat and active work.
+  if(!dispatchEnabled(env)||slot%3600000===0||s.recovery!=='idle'||s.cleanup!=='skip')report({state:'ready',recovery:s.recovery,cleanup:s.cleanup});
  }).catch(()=>{}));
  let used=false;
  return head=>{

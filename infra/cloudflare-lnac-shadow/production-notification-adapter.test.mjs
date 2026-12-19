@@ -8,9 +8,9 @@ const slot=1800000000000,a='a'.repeat(40),b='b'.repeat(40),c='c'.repeat(40),even
 const ready={state:'ready',checkpoint:a,active:null,deliveryDue:false,recovery:'idle',cleanup:'skip'};
 const run={path:'dynamic/pages/pages-build-deployment',event:'dynamic',status:'completed',conclusion:'success',head_branch:'main',head_sha:b,repository:repo,head_repository:repo,id:123,updated_at:new Date(slot-10000).toISOString().replace('.000Z','Z')};
 const order={checkpoint:a,head:b,release:b,runId:123,slot};
-test('production uses the existing cron, closed flags and dedicated binding only',()=>{
+test('production uses the existing cron, dashboard-managed flags and dedicated binding only',()=>{
  const config=readFileSync(new URL('wrangler.toml',import.meta.url),'utf8'),worker=readFileSync(new URL('dashboard-worker.mjs',import.meta.url),'utf8');
- assert.match(config,/crons = \["\*\/5 \* \* \* \*"\]/);assert.match(config,/NOTIFICATIONS_PRODUCTION_ENABLED = "0"/);assert.match(config,/NOTIFICATIONS_PRODUCTION_DISPATCH_ENABLED = "0"/);assert.match(config,/binding = "NOTIFICATIONS_PRODUCTION"\nservice = "lotoscan-notifications-production"\nentrypoint = "ProductionRecovery"/);
+ assert.match(config,/crons = \["\*\/5 \* \* \* \*"\]/);assert.match(config,/^keep_vars = true$/m);assert.doesNotMatch(config,/^NOTIFICATIONS_PRODUCTION_(?:DISPATCH_)?ENABLED\s*=/m);assert.match(config,/binding = "NOTIFICATIONS_PRODUCTION"\nservice = "lotoscan-notifications-production"\nentrypoint = "ProductionRecovery"/);
  assert.doesNotMatch(config,/lotoscan-notifications-staging/);assert.match(worker,/startProductionCycle\(_event,env,ctx,/);
  assert.doesNotMatch(worker,/scheduleNotificationRecovery\(_event|schedulePublicationObservation\(_event/);
 });
@@ -44,4 +44,15 @@ test('durable cap, retry after one hour, same slot deduplication and changed cur
  db.prepare('UPDATE notification_production_dispatch SET count=12').run();
  assert.equal((await go(slot+4800000,{checkpoint:c,release:b},{state:'candidate',checkpoint:c,release:b,runId:123})).state,'daily_cap');
  db.close();
+});
+
+test('commissioning proves an idle RPC without dispatch or a second call; after activation idle logs only hourly',async()=>{
+ const tasks=[],logs=[];let calls=0;
+ const env={NOTIFICATIONS_PRODUCTION_ENABLED:'1',NOTIFICATIONS_PRODUCTION_DISPATCH_ENABLED:'0',NOTIFICATIONS_PRODUCTION:{cycle:async()=>{calls++;return ready}}};
+ const ctx={waitUntil:p=>tasks.push(p)};
+ const check=async(e,at)=>{logs.length=0;startProductionCycle({...event,scheduledTime:at},e,ctx,{clock:()=>at+1000,report:r=>logs.push(r),onOrder:()=>{throw Error('unexpected dispatch')},fetcher:()=>{throw Error('unexpected network')}})(a);await Promise.all(tasks)};
+ await check({},slot+600000);assert.equal(calls,0);assert.deepEqual(logs,[]);
+ await check(env,slot+600000);assert.equal(calls,1);assert.deepEqual(logs,[{state:'ready',recovery:'idle',cleanup:'skip'}]);
+ await check({...env,NOTIFICATIONS_PRODUCTION_DISPATCH_ENABLED:'1'},slot+600000);assert.equal(calls,2);assert.deepEqual(logs,[]);
+ await check({...env,NOTIFICATIONS_PRODUCTION_DISPATCH_ENABLED:'1'},slot);assert.equal(calls,3);assert.deepEqual(logs,[{state:'ready',recovery:'idle',cleanup:'skip'}]);
 });
