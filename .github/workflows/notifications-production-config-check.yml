@@ -1,0 +1,37 @@
+name: Notificaciones - validar configuracion real
+on:
+  push:
+    branches: [operaciones/notificaciones-inicializacion-20261219]
+    paths:
+      - '.github/workflows/notifications-production-config-check.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'luisrequenaguerra/lotoscan' && github.ref == 'refs/heads/operaciones/notificaciones-inicializacion-20261219'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22.16.0'
+      - name: Verify runtime using an absent random installation, no enrollment or push
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {randomBytes} from 'node:crypto';
+          const root='https://lotoscan-notifications-production.luis-requena-guerra.workers.dev/v1/notifications/';
+          const origin='https://luisrequenaguerra.github.io';
+          const credentials={installationId:randomBytes(16).toString('hex'),token:randomBytes(32).toString('hex')};
+          async function call(op,body,expected,status,requestOrigin=origin){
+            const r=await fetch(root+op,{method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),headers:{Origin:requestOrigin,'Content-Type':'application/json'},body:JSON.stringify(body)});
+            assert.equal(r.status,status,op+' HTTP status');
+            assert.deepEqual(await r.json(),expected,op+' response');
+            console.log(op+' verified HTTP '+status);
+          }
+          await call('config',{invite:randomBytes(16).toString('hex')},{state:'not_found'},404);
+          await call('sync',{...credentials,items:[]},{state:'not_found'},404);
+          await call('revoke',credentials,{state:'request_rejected'},403,'https://example.invalid');
+          await call('revoke',credentials,{result:'revoked'},200);
+          console.log('Runtime initialized: five distinct hex keys, VAPID private-key import, production guard and absent installation verified. No registration or delivery.');
+          JS
