@@ -30,9 +30,10 @@ async function readJson(body){
   return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
  }finally{if(!done){try{await reader.cancel()}catch{}}reader.releaseLock()}
 }
-function createProductionHttp({makeRuntime,apiOrigin,appOrigin}){
+function createProductionHttp({makeRuntime,apiOrigin,appOrigin,appOrigins=[appOrigin]}){
  const httpsOrigin=s=>typeof s==='string'&&/^https:\/\/[^/]+$/.test(s)&&new URL(s).origin===s;
- if(typeof makeRuntime!=='function'||!httpsOrigin(apiOrigin)||!httpsOrigin(appOrigin)||apiOrigin.includes('staging'))throw Error('invalid production HTTP configuration');
+ if(typeof makeRuntime!=='function'||!httpsOrigin(apiOrigin)||!Array.isArray(appOrigins)||!appOrigins.length||!appOrigins.every(httpsOrigin)||apiOrigin.includes('staging'))throw Error('invalid production HTTP configuration');
+ const allowedOrigins=new Set(appOrigins);
  const prefix='/v1/notifications/';
  return async function handle(request,env){
   const u=new URL(request.url);if(!u.pathname.startsWith(prefix))return null;
@@ -41,8 +42,9 @@ function createProductionHttp({makeRuntime,apiOrigin,appOrigin}){
   const reply=(status,data)=>new Response(JSON.stringify(data),{status,headers});
   // Deployment switch is separate from enrollment/ticket switches; default off.
   if(u.origin!==apiOrigin||u.search||!route||env?.LOTOSCAN_ENV!=='notifications-production-v1'||env.NOTIFICATIONS_API_ENABLED!=='1')return reply(404,{state:'not_found'});
-  if(request.headers.get('Origin')!==appOrigin)return reply(403,{state:'request_rejected'});
-  headers['Access-Control-Allow-Origin']=appOrigin;
+  const requestOrigin=request.headers.get('Origin');
+  if(!allowedOrigins.has(requestOrigin))return reply(403,{state:'request_rejected'});
+  headers['Access-Control-Allow-Origin']=requestOrigin;
   if(['config','enroll'].includes(op)&&env.NOTIFICATIONS_ENROLLMENT_ENABLED!=='1'||['sync','status','remove','renew'].includes(op)&&env.NOTIFICATIONS_TICKETS_ENABLED!=='1')return reply(404,{state:'not_found'});
   if(request.method==='OPTIONS'){
    if(request.headers.get('Access-Control-Request-Method')!=='POST'||(request.headers.get('Access-Control-Request-Headers')??'').toLowerCase().trim()!=='content-type')return reply(403,{state:'request_rejected'});

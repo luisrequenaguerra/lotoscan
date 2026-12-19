@@ -23,5 +23,21 @@ assert.equal((await w.fetch(req('/internal/publication-v1'),enabled)).status,200
 const renewRequest=()=>new Request(api+'/v1/notifications/renew',{method:'POST',headers:{Origin:app,'Content-Type':'application/json'},body:JSON.stringify({installationId:'a'.repeat(32),token:'b'.repeat(64),subscription:{}})});
 assert.equal((await w.fetch(renewRequest(),enabled)).status,404);
 assert.deepEqual(await (await w.fetch(renewRequest(),{...enabled,NOTIFICATIONS_ENROLLMENT_ENABLED:'0',NOTIFICATIONS_TICKETS_ENABLED:'1'})).json(),{result:{state:'current',expiresAt:2000000000}});
+const cloud='https://lotoscan-web-preview.luis-requena-guerra.workers.dev';
+const preflight=origin=>new Request(api+'/v1/notifications/config',{method:'OPTIONS',headers:{Origin:origin,'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'content-type'}});
+for(const origin of [app,cloud]){
+ const pre=await w.fetch(preflight(origin),enabled);
+ assert.equal(pre.status,204);assert.equal(pre.headers.get('Access-Control-Allow-Origin'),origin);assert.match(pre.headers.get('Vary'),/Origin/);
+ const post=await w.fetch(req('/v1/notifications/config',api,{Origin:origin}),enabled);
+ assert.equal(post.status,200);assert.equal(post.headers.get('Access-Control-Allow-Origin'),origin);
+ assert.deepEqual(await post.json(),{result:{state:'unavailable'}});
+}
+const beforeRejected=runtimes;
+for(const origin of [cloud+'.evil.test','https://other.luis-requena-guerra.workers.dev','https://lotoscan-notifications-staging.luis-requena-guerra.workers.dev','null']){
+ const bad=await w.fetch(preflight(origin),enabled);assert.equal(bad.status,403);assert.equal(bad.headers.get('Access-Control-Allow-Origin'),null);
+ assert.equal((await w.fetch(req('/v1/notifications/config',api,{Origin:origin}),enabled)).status,403);
+}
+assert.equal(runtimes,beforeRejected);
+assert.equal((await w.fetch(preflight(cloud),{...enabled,NOTIFICATIONS_ENROLLMENT_ENABLED:'0'})).status,404);
 assert.equal(typeof worker.scheduled,'undefined');
 console.log('Production Worker: closed by default, fixed origin, isolated public and signed publisher routes, no test routes or independent cron passed');

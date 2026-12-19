@@ -35,5 +35,15 @@ try{
  mounted.refresh();mounted.resumed();mounted.changed();
  assert.equal(netCalls,0);assert.equal(pushCalls,0);assert.equal(promptCalls,0);assert.equal(memory.size,0);
  await mounted.toggle();assert.equal(promptCalls,1);assert.equal(netCalls,0);assert.equal(pushCalls,0);assert.equal(memory.size,0);
+ const cloudScope='https://lotoscan-web-preview.luis-requena-guerra.workers.dev/';
+ const cfOpts={...opts,scope:cloudScope,registration:{...opts.registration,scope:cloudScope},navigator:{...opts.navigator,serviceWorker:{controller:{scriptURL:cloudScope+'sw.js'}}}};
+ assert.ok(mountProductionSettings(cfOpts));
+ assert.equal(initialButton.disabled,false);assert.equal(initialButton['aria-checked'],'false');
+ assert.equal(mountProductionSettings({...cfOpts,scope:cloudScope+'integracion-app/'}),null);
+ assert.equal(mountProductionSettings({...cfOpts,registration:opts.registration}),null);
+ assert.equal(mountProductionSettings({...cfOpts,navigator:opts.navigator}),null);
+ const other='https://other.luis-requena-guerra.workers.dev/';
+ assert.equal(mountProductionSettings({...cfOpts,scope:other,registration:{...cfOpts.registration,scope:other},navigator:{...cfOpts.navigator,serviceWorker:{controller:{scriptURL:other+'sw.js'}}}}),null);
+ assert.equal(netCalls,0);assert.equal(pushCalls,0);assert.equal(memory.size,0);
 }finally{globalThis.fetch=originalFetch}
 console.log('Production settings: disabled default, explicit invitation and permission gesture, offline recovery, opt-out and no background requests without consent passed');

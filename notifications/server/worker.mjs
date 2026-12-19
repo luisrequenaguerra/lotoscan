@@ -3,7 +3,8 @@
 import {createProductionHttp} from './http.mjs';
 import {makeProductionRuntime} from './runtime.mjs';
 import {createProductionPublicationHttp} from './publication-http.mjs';
-const APP_ORIGIN='https://luisrequenaguerra.github.io';
+// Exact app hosts only, not a wildcard for workers.dev or preview deployments.
+const APP_ORIGINS=Object.freeze(['https://luisrequenaguerra.github.io','https://lotoscan-web-preview.luis-requena-guerra.workers.dev']);
 const unavailable=(status=404)=>new Response(JSON.stringify({state:status===404?'not_found':'unavailable'}),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 function createWorker({makeRuntime=makeProductionRuntime,makePublisher=createProductionPublicationHttp}={}){
  return Object.freeze({
@@ -22,7 +23,7 @@ function createWorker({makeRuntime=makeProductionRuntime,makePublisher=createPro
     }
     if(u.pathname.startsWith('/v1/notifications/')){
      if(env.NOTIFICATIONS_API_ENABLED!=='1')return unavailable();
-     return await createProductionHttp({makeRuntime,apiOrigin:origin,appOrigin:APP_ORIGIN})(request,env)??unavailable();
+     return await createProductionHttp({makeRuntime,apiOrigin:origin,appOrigins:APP_ORIGINS})(request,env)??unavailable();
     }
     return unavailable();
    }catch{return unavailable(503)}
