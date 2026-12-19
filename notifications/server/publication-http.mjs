@@ -1,0 +1,43 @@
+// Signed, private publisher control. Never callable from browser origins.
+// No bootstrap from an HTTP request; initial empty database baseline is an
+// explicit offline administrative operation. No enrollment or push route here.
+import {intakeCrypto,readIntakeBytes} from './publication-intake-crypto.mjs';
+import {createAttestationStore} from './publication-attestation-store.mjs';
+import {createAttestedIntake} from './publication-attested-intake.mjs';
+import {createAttestedArtifactVerifier} from './publication-attested-artifacts.mjs';
+import {makePublicationRuntime,assertProductionPublication,publicationKeys} from './publication-runtime.mjs';
+const exact=(x,k)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join(',')===k;
+function createProductionPublicationHttp({apiOrigin,webcrypto=crypto,fetcher=(url,init)=>globalThis.fetch(url,init),nowSeconds=()=>Math.floor(Date.now()/1000)}){
+ if(typeof apiOrigin!=='string'||!/^https:\/\/[^/]+$/.test(apiOrigin)||new URL(apiOrigin).origin!==apiOrigin||apiOrigin.includes('staging'))throw Error('invalid publisher origin');
+ const response=(status,body)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+ const err=(status,error)=>response(status,{ok:false,error});
+ return async function handle(request,env){
+  const u=new URL(request.url);
+  if(u.pathname!=='/internal/publication-v1')return null;
+  if(u.origin!==apiOrigin||u.search||env?.LOTOSCAN_ENV!=='notifications-production-v1'||env.NOTIFICATIONS_PUBLICATION_ENABLED!=='1'||!env.NOTIFICATIONS_DB)return err(404,'not_found');
+  if(request.method!=='POST'||request.headers.get('Content-Type')!=='application/json'||request.headers.has('Origin'))return err(405,'method_not_allowed');
+  const timestamp=request.headers.get('x-lotoscan-timestamp'),signature=request.headers.get('x-lotoscan-signature'),now=nowSeconds();
+  if(!Number.isSafeInteger(now)||!timestamp||!/^[1-9]\d{0,12}$/.test(timestamp)||Math.abs(now-Number(timestamp))>300||!signature||!/^[a-f0-9]{64}$/.test(signature))return err(401,'unauthorized');
+  let bytes;try{bytes=await readIntakeBytes(request.body)}catch{return err(400,'invalid_body')}
+  try{
+   const keys=publicationKeys(env),{verify}=await intakeCrypto(webcrypto,keys[4]);
+   if(!await verify(timestamp,bytes,signature))return err(401,'unauthorized');
+   // All database and artifact reads occur AFTER authentication.
+   await assertProductionPublication(env);
+   let body;try{body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}catch{return err(400,'invalid_request')}
+   const store=createAttestationStore(env.NOTIFICATIONS_DB);
+   const planning=()=>store.planningStatus();
+   if(exact(body,'op,v')&&body.v===1&&body.op==='status')return response(200,{ok:true,...await planning()});
+   if(exact(body,'op,v')&&body.v===1&&body.op==='tick'){
+    const result=await (await makePublicationRuntime(env,webcrypto,fetcher,nowSeconds)).tick(1);
+    return response(200,{ok:true,...await planning(),result});
+   }
+   if(body?.v!==2||body.op!=='submit')return err(403,'publication_only');
+   if(!Array.isArray(body.plan?.events)||body.plan.events.length>8)return err(409,'publication_event_budget');
+   const verifier=createAttestedArtifactVerifier({webcrypto,fetcher,nowSeconds});
+   const result=await createAttestedIntake({store,verify,verifyArtifacts:verifier.verifyArtifacts,nowSeconds}).handle({timestamp,signature,bytes});
+   return response(result.status,result.body);
+  }catch{return err(503,'publication_unavailable')}
+ };
+}
+export {createProductionPublicationHttp};
