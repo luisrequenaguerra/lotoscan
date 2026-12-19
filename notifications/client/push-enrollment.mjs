@@ -9,13 +9,14 @@ const id=s=>typeof s==='string'&&/^[a-f0-9]{32}$/.test(s);
 const token=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
 function createPushEnrollment({storage,registration,expectedScope,transportFor,makeWallet,available=()=>false,webcrypto=crypto,decodeKey=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)),nowSeconds=()=>Math.floor(Date.now()/1000)}){
  if(!registration||registration.scope!==expectedScope||!registration.pushManager||typeof transportFor!=='function'||typeof makeWallet!=='function')throw Error('invalid main-app push scope');
- const push=registration.pushManager;
+ const push=registration.pushManager,day=86400,renewWindow=14*day;
+ let renewalRetryAt=0;
  let busy=false,prepared=null,wallet=null,walletOwner=null;
  const read=()=>{
   const raw=storage.getItem(deviceKey);
   if(raw===null)return {raw,value:null};
   const x=JSON.parse(raw);
-  if(x?.v!==1||!id(x.installationId)||!token(x.token)||!(x.invite===null||id(x.invite)))throw Error('invalid device state');
+  if(x?.v!==1||!id(x.installationId)||!token(x.token)||!(x.invite===null||id(x.invite))||(x.expiresAt!==undefined&&(!Number.isSafeInteger(x.expiresAt)||x.expiresAt<=0))||(x.renewAfter!==undefined&&(!Number.isSafeInteger(x.renewAfter)||x.renewAfter<0))||(x.renewalBlocked!==undefined&&typeof x.renewalBlocked!=='boolean'))throw Error('invalid device state');
   return {raw,value:x};
  };
  function save(before,value){
@@ -39,7 +40,7 @@ function createPushEnrollment({storage,registration,expectedScope,transportFor,m
    const x=read().value;
    if(!x)return {state:active()?'disabled':'unavailable',ready:!!prepared&&!busy,busy};
    const state=consent(x).state();
-   return {state:state==='disabled'&&x.invite?'enrollment_pending':state,ready:!!prepared&&!busy,busy};
+   return {state:state==='disabled'&&x.invite?'enrollment_pending':state,ready:!!prepared&&!busy,busy,renewalDue:state==='enabled'&&nowSeconds()>=Math.max(x.renewAfter??0,renewalRetryAt)};
   }catch{return {state:'unavailable',ready:false,busy}}
  }
  function retire(before){
@@ -60,7 +61,7 @@ function createPushEnrollment({storage,registration,expectedScope,transportFor,m
   if(storage.getItem(deviceKey)!==null)throw Error('device cleanup unverified');
   storage.removeItem(consentKey);
   if(storage.getItem(consentKey)!==null)throw Error('consent cleanup unverified');
-  wallet=null;walletOwner=null;
+  wallet=null;walletOwner=null;renewalRetryAt=0;
  }
  // Only prepare a supplied private rollout invitation. No permission request.
  async function prepare(invite){
@@ -94,7 +95,7 @@ function createPushEnrollment({storage,registration,expectedScope,transportFor,m
   // Keep the durable invitation until consent is confirmed. An interrupted
   // response can be replayed with the same device credentials and subscription.
   walletFor(x).activate(r);
-  save(before,{...x,invite:null});
+  save(before,{...x,invite:null,expiresAt:r.expiresAt,renewAfter:Math.min(r.expiresAt,Math.max(nowSeconds()+day,r.expiresAt-renewWindow)),renewalBlocked:false});
   return {state:'enabled'};
  }
  // This function must be called directly from the switch click. subscribe()
@@ -128,10 +129,28 @@ function createPushEnrollment({storage,registration,expectedScope,transportFor,m
   if(busy||!active())return {state:'disabled',requests:0};
   busy=true;
   try{
-   const x=read().value;
+   let before=read(),x=before.value;
    if(!x||!consent(x).isEnabled())return {state:'disabled',requests:0};
-   // A missing push subscription is not an enabled delivery channel.
-   if(!await push.getSubscription())return {state:'needs_subscription',requests:0};
+   const sub=await push.getSubscription();
+   if(!sub)return {state:'needs_subscription',requests:0};
+   // Only an already consenting device, on an existing foreground sync.
+   // Persist the next check; no new timers or permission prompts.
+   if(nowSeconds()>=Math.max(x.renewAfter??0,renewalRetryAt)){
+    if(!active()||!consent(x).isEnabled()||read().raw!==before.raw)return {state:'disabled',requests:0};
+    renewalRetryAt=nowSeconds()+900;
+    const r=await transport(x).renew(sub.toJSON());
+    if(!active()||!consent(x).isEnabled()||read().raw!==before.raw)return {state:'disabled',requests:0};
+    if(['subscription_changed','unavailable'].includes(r?.state)){
+     save(before,{...x,renewalBlocked:true,renewAfter:nowSeconds()+day});
+     return {state:'needs_reenrollment',requests:0};
+    }
+    const now=nowSeconds();
+    if(!['renewed','current'].includes(r?.state)||!Number.isSafeInteger(r.expiresAt)||r.expiresAt<=now)return {state:'interrupted',requests:0};
+    before=save(before,{...x,expiresAt:r.expiresAt,renewAfter:Math.min(r.expiresAt,Math.max(now+day,r.expiresAt-renewWindow)),renewalBlocked:false});
+    x=before.value;renewalRetryAt=0;
+   }
+   if(x.renewalBlocked||x.expiresAt!==undefined&&x.expiresAt<=nowSeconds())return {state:'needs_reenrollment',requests:0};
+   if(x.expiresAt===undefined)return {state:'interrupted',requests:0};
    return await walletFor(x).reconcile();
   }catch{return {state:'interrupted',requests:0}}finally{busy=false}
  }

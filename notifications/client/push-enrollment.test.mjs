@@ -7,6 +7,7 @@ const memory=new Map([['lotoscan_integration_wallet_v1','untouched']]);
 const storage={getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,String(v)),removeItem:k=>memory.delete(k)};
 const invite='a'.repeat(32),scope='https://luisrequenaguerra.github.io/lotoscan/';
 const publicKey='B'+'A'.repeat(86);
+let now=1800000000,renewCalls=0,renewResult=null;
 let enabled=false,sub=null,subscribeCalls=0,configCalls=0,enrollCalls=0,syncCalls=0,revokeCalls=0,loseResponse=true,failRevoke=true,remoteOwner=null;
 const reg={scope,pushManager:{getSubscription:async()=>sub,subscribe:opts=>{
  subscribeCalls++;assert.equal(opts.userVisibleOnly,true);assert.equal(opts.applicationServerKey.length,65);
@@ -15,14 +16,15 @@ const reg={scope,pushManager:{getSubscription:async()=>sub,subscribe:opts=>{
 }}};
 const transportFor=owner=>({
  config:async i=>{configCalls++;assert.match(i,/^[a-f0-9]{32}$/);return {state:'ready',publicKey}},
- enroll:async(i,s)=>{enrollCalls++;assert.ok(s.endpoint);if(remoteOwner)assert.deepEqual(owner,remoteOwner);remoteOwner=owner;if(loseResponse){loseResponse=false;throw Error('response lost')}return {state:'enrolled',installationId:owner.installationId,expiresAt:2000000000}},
+ enroll:async(i,s)=>{enrollCalls++;assert.ok(s.endpoint);if(remoteOwner)assert.deepEqual(owner,remoteOwner);remoteOwner=owner;if(loseResponse){loseResponse=false;throw Error('response lost')}return {state:'enrolled',installationId:owner.installationId,expiresAt:now+90*86400}},
+ renew:async s=>{renewCalls++;assert.ok(s.endpoint);assert.deepEqual(owner,remoteOwner);return renewResult??{state:'renewed',expiresAt:now+90*86400}},
  revoke:async()=>{revokeCalls++;if(failRevoke)throw Error('network');remoteOwner=null;return 'revoked'}
 });
 const makeWallet=({installationId,transport,unsubscribe,available})=>{
  const consent=createPersonalConsent({storage,installationId,transport,unsubscribe});
  return {activate:()=>consent.activate(),reconcile:async()=>{assert.equal(available(),true);assert.equal(consent.isEnabled(),true);syncCalls++;return {state:'completed',requests:1}}};
 };
-const opts={storage,registration:reg,expectedScope:scope,transportFor,makeWallet,available:()=>enabled,webcrypto,nowSeconds:()=>1800000000};
+const opts={storage,registration:reg,expectedScope:scope,transportFor,makeWallet,available:()=>enabled,webcrypto,nowSeconds:()=>now};
 let c=createPushEnrollment(opts);
 assert.throws(()=>createPushEnrollment({...opts,expectedScope:scope+'other/'}),/scope/);
 assert.equal(c.view().state,'unavailable');assert.equal((await c.prepare(invite)).state,'unavailable');assert.equal(configCalls,0);
@@ -37,6 +39,18 @@ c=createPushEnrollment(opts);assert.equal(c.view().state,'enrollment_pending');a
 assert.equal((await c.recover()).state,'enabled');assert.equal(enrollCalls,2);
 assert.equal(JSON.parse(storage.getItem(deviceKey)).invite,null);
 assert.equal((await c.reconcile()).state,'completed');assert.equal(syncCalls,1);
+// Recovering a lost enrollment response also stores the real expiration.
+assert.equal(renewCalls,0);assert.equal(c.view().renewalDue,false);
+now+=76*86400;
+assert.equal(c.view().renewalDue,true);
+assert.equal((await c.reconcile()).state,'completed');assert.equal(renewCalls,1);
+assert.equal(JSON.parse(storage.getItem(deviceKey)).expiresAt,now+90*86400);
+c=createPushEnrollment(opts);assert.equal(c.view().renewalDue,false);
+assert.equal((await c.reconcile()).state,'completed');assert.equal(renewCalls,1);
+now+=76*86400;renewResult={state:'subscription_changed'};
+assert.equal((await c.reconcile()).state,'needs_reenrollment');assert.equal(renewCalls,2);
+assert.equal((await c.reconcile()).state,'needs_reenrollment');assert.equal(renewCalls,2);
+assert.equal(subscribeCalls,1);renewResult=null;
 memory.set(journalKey,JSON.stringify({version:1,installationId:first.installationId,entries:[]}));
 assert.equal((await c.deactivate()).state,'revoking');assert.equal(sub,null);
 assert.equal((await c.reconcile()).state,'disabled');assert.equal(revokeCalls,1);
