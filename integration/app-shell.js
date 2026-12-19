@@ -652,6 +652,16 @@
  setPreviewScreen('appHome');updateSourceNotice();void refreshHome();
  // Keep the preview's nested scope separate; the production root has its own shell.
  const appRoot=production?siteRoot:new URL('integracion-app/',siteRoot);
+ // Coarse local diagnostic only: no IDs, wallet data, secrets or telemetry.
+ const notificationDiagnostic=code=>{
+  if(NOTIFICATIONS_ROLLOUT&&hasSettings&&!notificationsBridge){
+   el('appNotificationsStatus').textContent='Las notificaciones todavía no están disponibles. ['+code+' · v29]';
+  }
+ };
+ if(NOTIFICATIONS_ROLLOUT&&hasSettings)notificationDiagnostic(
+  siteRoot.href!=='https://luisrequenaguerra.github.io/lotoscan/'?'origen':
+  document.documentElement.dataset.lotoscanNative==='true'?'nativa':
+  !('serviceWorker' in navigator)?'sin-worker':'inicio');
  if('serviceWorker' in navigator&&(location.pathname===appRoot.pathname||location.pathname===new URL('index.html',appRoot).pathname)){
   const sw=navigator.serviceWorker;
   navigator.serviceWorker.register(new URL('sw.js',appRoot).href,{scope:appRoot.href,updateViaCache:'none'}).then(reg=>{
@@ -659,11 +669,18 @@
    if(!production)return;
    if(NOTIFICATIONS_ROLLOUT&&hasSettings&&document.documentElement.dataset.lotoscanNative!=='true'){
     const attach=async()=>{
-     if(notificationsBridge||!reg.active||reg.active.state!=='activated'||!sw.controller)return;
+     if(notificationsBridge)return;
+     if(siteRoot.href!=='https://luisrequenaguerra.github.io/lotoscan/'||reg.scope!==siteRoot.href){notificationDiagnostic('origen');return;}
+     if(!(navigator.standalone===true||window.matchMedia?.('(display-mode: standalone)').matches)){notificationDiagnostic('no-instalada');return;}
+     if(!reg.active||reg.active.state!=='activated'){notificationDiagnostic('activando');return;}
+     if(!sw.controller||sw.controller.scriptURL!==new URL('sw.js',siteRoot).href){notificationDiagnostic('controlador');return;}
+     if(!reg.pushManager){notificationDiagnostic('sin-push');return;}
+     notificationDiagnostic('cargando');
      try{
       const {mountProductionSettings}=await import(new URL('notifications/client/settings-bridge.mjs',siteRoot).href);
       if(!notificationsBridge)notificationsBridge=mountProductionSettings({rollout:NOTIFICATIONS_ROLLOUT,registration:reg,scope:siteRoot.href,storage:localStorage,wallet:W,makeEngine:()=>E.createPrizeEngine({games:OFFICIAL_DRAWS_UI,hipica:archive,national}),button:el('appNotificationsSwitch'),status:el('appNotificationsStatus'),document,window,navigator});
-     }catch{/* Remain disabled if the exact production runtime is unavailable. */}
+      if(!notificationsBridge)notificationDiagnostic('montaje');
+     }catch{notificationDiagnostic('modulo');}
     };
     // The controller can change while its worker is still activating.
     // Retry on worker state changes and foreground entry, not by network polling.
@@ -724,6 +741,6 @@
     activationTimer=setTimeout(()=>{if(requested)el('pwaUpdateProgressMessage').textContent='Si no se completa, cierra LotoScan y vuelve a abrirlo. Tus boletos guardados se conservan.';},12000);
     try{waiting.postMessage({type:'LOTOSCAN_ACTIVATE_UPDATE'},[channel.port2]);}catch{channel.port1.close();fail('error');}
    };
-  }).catch(()=>{/* Optional offline capability. */});
+  }).catch(()=>{notificationDiagnostic('registro-worker');});
  }
 })();
