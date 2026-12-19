@@ -13,3 +13,5 @@ enabled = false
 binding = "NOTIFICATIONS_DB"
 database_name = "lotoscan-notifications-production-db"
 database_id = "eb95dd43-08ce-45c5-a5fa-940b9102ed31"
+
+# Rebuild after configuring the dedicated Cloudflare production branch.
