@@ -26,7 +26,7 @@ assert.equal((await admin.cancel(hash)).state,'cancelled');
 assert.equal((await admin.cancel(hash)).state,'unavailable');
 const c=await admin.issue(24);assert.equal(c.expiresAt,now+86400);
 const ch=await admissionDigest(webcrypto,c.code);
-db.prepare("INSERT INTO installations VALUES (?,?, 'web',?,?,?,?)").run('a'.repeat(32),'b'.repeat(64),'cipher','fingerprint',ch,now+86400);
+db.prepare("INSERT INTO installations VALUES (?,?, 'web',?,?,?,?)").run('a'.repeat(32),'b'.repeat(64),'cipher','e'.repeat(64),ch,now+86400);
 assert.equal((await admin.cancel(ch)).state,'unavailable');
 assert.equal((await admin.status()).used,1);
 now+=3600;assert.equal((await admin.status()).expired,1);
