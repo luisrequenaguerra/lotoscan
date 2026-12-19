@@ -6,6 +6,7 @@ import {createAttestationStore} from './publication-attestation-store.mjs';
 import {createAttestedIntake} from './publication-attested-intake.mjs';
 import {createAttestedArtifactVerifier} from './publication-attested-artifacts.mjs';
 import {makeDeliveryRuntime} from './delivery-runtime.mjs';
+import {publicationClear} from './delivery-fence.mjs';
 import {createNotificationCleanup} from './notification-cleanup.mjs';
 import {makePublicationRuntime,assertProductionPublication,publicationKeys} from './publication-runtime.mjs';
 const exact=(x,k)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join(',')===k;
@@ -28,7 +29,17 @@ function createProductionPublicationHttp({apiOrigin,webcrypto=crypto,fetcher=(ur
    await assertProductionPublication(env);
    let body;try{body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}catch{return err(400,'invalid_request')}
    const store=createAttestationStore(env.NOTIFICATIONS_DB);
-   const planning=()=>store.planningStatus();
+   const planning=async()=>{
+    const s=await store.planningStatus();
+    let deliveryDue=false;
+    if(env.NOTIFICATIONS_DELIVERY_ENABLED==='1'&&s.active===null&&s.checkpoint!==null){
+     const t=nowSeconds();
+     // Only authenticated publisher receives this boolean, no ticket/device IDs.
+     const r=await env.NOTIFICATIONS_DB.prepare("SELECT CASE WHEN "+publicationClear+" AND (EXISTS(SELECT 1 FROM notification_deliveries WHERE state='prepared' AND available_at<=? AND attempts<4) OR EXISTS(SELECT 1 FROM notification_deliveries WHERE state='dispatching' AND dispatch_until<=?) OR EXISTS(SELECT 1 FROM notices n JOIN installations i ON i.id=n.installation_id JOIN ticket_heads h ON h.installation_id=n.installation_id AND h.ticket_id=n.ticket_id AND h.revision=n.revision WHERE n.status='queued' AND n.delivery_id IS NULL AND n.ready_at<=? AND n.expires_at>? AND i.expires_at>? AND i.platform='web' AND h.state='closed' AND NOT EXISTS(SELECT 1 FROM notification_deliveries d WHERE d.installation_id=n.installation_id AND d.state IN ('prepared','dispatching')))) THEN 1 ELSE 0 END AS due").bind(t,t,t-120,t,t).first();
+     deliveryDue=r?.due===1;
+    }
+    return {...s,protocol:'lotoscan-production-publication-v1',deliveryDue};
+   };
    if(exact(body,'op,v')&&body.v===1&&body.op==='status')return response(200,{ok:true,...await planning()});
    if(exact(body,'op,v')&&body.v===1&&body.op==='tick'){
     const result=await (await makePublicationRuntime(env,webcrypto,fetcher,nowSeconds)).tick(1);

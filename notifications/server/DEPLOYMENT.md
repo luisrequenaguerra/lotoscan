@@ -11,3 +11,7 @@ Estado: código preparado, no desplegado. Nombre propuesto: `lotoscan-notificati
 - Publicador: integrar el productor existente con la firma HMAC de dominio `lotoscan-production-publication-intake-v1` y la clave exclusiva de producción. Rutas firmadas status, submit y tick. Un tick procesa una página y, si está habilitado, un envío. La limpieza tiene su operación firmada separada. Reutilizar el planificador existente, incluyendo recuperación después de los 120 s de agrupación; aún no conectado. No consultar SELAE desde este Worker.
 - Origen web autorizado actual: https://luisrequenaguerra.github.io. Cambiar explícitamente al migrar la app. No habilitar otros orígenes sin revisar. Las primeras altas requieren invitación.
 - Antes de activar la entrega: verificar la ruta del Service Worker de la app, permisos, sincronización, recuperación, revocación, expiración y ausencia de duplicados. Esta implementación inicial admite Apple Web Push; Android y nativas necesitan sus transportes específicos.
+
+## Adaptador del publicador
+
+Preparado `notifications/server/publisher-general-cli.mjs`, todavía sin automatización activa. Solo funciona con `LOTOSCAN_PRODUCTION_PUBLISHER=1` y `PRODUCTION_PUBLICATION_INTAKE_KEY` (secreto de GitHub distinto del piloto). Usa la URL propuesta exacta del Worker; comprobarla antes de activar. El estado firmado indica si hay una entrega vencida, de modo que un ciclo de recuperación no necesita reconstruir los resultados cuando no cambia el checkpoint. La conexión con el planificador y el despliegue real siguen pendientes.
