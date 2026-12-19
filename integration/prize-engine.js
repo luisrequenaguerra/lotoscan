@@ -5,6 +5,7 @@
 'use strict';
 function createPrizeEngine({games={},hipica=null,national={},strictHorseEvidence=false}={}){
  // Isolate embedded UMD modules from both Node and browser global state.
+ // Their dependencies are embedded in this same scope, not external files.
  const globalThis={},module=undefined;
  // Require provenance, identity and complete normalized issue metadata before settlement.
  const OFFICIAL_DRAWS_UI=Object.create(null);
@@ -492,7 +493,7 @@ function officialUiIntegrity(draw,game,t){
 }
 ;
 /* Adaptador de combinaciones ordinarias. No calcula premios ni certifica modalidades SELAE. */
-(function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./receipt.js'):root.LotoScanReceipt);if(typeof module==='object'&&module.exports)module.exports=api;else root.LotoScanEuromillonesEntries=api;})(typeof globalThis!=='undefined'?globalThis:this,function(receipt){
+(function(root,factory){const api=factory(root.LotoScanReceipt);if(typeof module==='object'&&module.exports)module.exports=api;else root.LotoScanEuromillonesEntries=api;})(typeof globalThis!=='undefined'?globalThis:this,function(receipt){
 'use strict';
 function combinations(values,k){const out=[];function visit(start,chosen){if(chosen.length===k){out.push(chosen);return;}for(let i=start;i<=values.length-(k-chosen.length);i++)visit(i+1,[...chosen,values[i]]);}visit(0,[]);return out;}
 function expand(r){
@@ -510,7 +511,7 @@ return Object.freeze({expand});
 });
 
 /* Puente experimental: reutiliza el motor oficial, sin duplicar categorías ni importes. */
-(function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./euromillones-entries.js'):root.LotoScanEuromillonesEntries);if(typeof module==='object'&&module.exports)module.exports=api;else root.LotoScanEuromillonesCheck=api;})(typeof globalThis!=='undefined'?globalThis:this,function(entries){
+(function(root,factory){const api=factory(root.LotoScanEuromillonesEntries);if(typeof module==='object'&&module.exports)module.exports=api;else root.LotoScanEuromillonesCheck=api;})(typeof globalThis!=='undefined'?globalThis:this,function(entries){
 'use strict';
 function check(receipt,officialCheck,draw){
  const expanded=entries.expand(receipt);
@@ -598,7 +599,7 @@ return Object.freeze({validateBonoloto,price,expandBonoloto,MULTIPLE_COUNTS});
 });
 
 /* Puente experimental: categorías delegadas al motor existente; reintegro unitario agrupado. */
-(function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./bonoloto-receipt.js'):root.LotoScanBonolotoReceipt);if(typeof module==='object'&&module.exports)module.exports=api;else root.LotoScanBonolotoCheck=api;})(typeof globalThis!=='undefined'?globalThis:this,function(model){
+(function(root,factory){const api=factory(root.LotoScanBonolotoReceipt);if(typeof module==='object'&&module.exports)module.exports=api;else root.LotoScanBonolotoCheck=api;})(typeof globalThis!=='undefined'?globalThis:this,function(model){
 'use strict';
 const {validateBonoloto,expandBonoloto}=model;
 function check(r,officialCheck){
