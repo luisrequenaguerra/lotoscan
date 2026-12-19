@@ -2,6 +2,7 @@
 # No public HTTP route; separate least-privilege GitHub credentials.
 name = "lotoscan-lnac-observacion"
 main = "dashboard-worker.mjs"
+keep_vars = true
 compatibility_date = "2026-12-11"
 workers_dev = false
 preview_urls = false
@@ -41,9 +42,8 @@ V2_RECURRING_ENABLED = "1"
 # Sports calendar: opt-in after isolated dispatch tests and runner date guard.
 SPORTS_CALENDAR_ENABLED = "1"
 
-# Permanent production integration: deploy closed, activate separately.
-NOTIFICATIONS_PRODUCTION_ENABLED = "0"
-NOTIFICATIONS_PRODUCTION_DISPATCH_ENABLED = "0"
+# Notification switches are managed in the production dashboard.
+# Missing switches are disabled in code; preserve manual enable/disable on redeploy.
 
 [[services]]
 binding = "NOTIFICATIONS_PRODUCTION"

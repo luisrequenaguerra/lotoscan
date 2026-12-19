@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {recoverNotifications,scheduleNotificationRecovery,canonicalSlot} from './scheduler-recovery-adapter.mjs';
 const slot=1800000000000, nowMs=()=>slot+500, event={cron:'*/5 * * * *',scheduledTime:slot};
-test('existing cron preserved, named service, authorized staging recovery, independent entrypoint',()=>{
+test('existing cron preserved, named service, authorized production recovery, independent entrypoint',()=>{
  const config=readFileSync(new URL('wrangler.toml',import.meta.url),'utf8'), worker=readFileSync(new URL('dashboard-worker.mjs',import.meta.url),'utf8');
  assert.equal((config.match(/^crons\s*=/gm)||[]).length,1);
  assert.match(config,/^crons = \["\*\/5 \* \* \* \*"\]$/m);
  assert.match(config,/^LNAC_RECURRING_ENABLED = "1"$/m);assert.match(config,/^V2_RECURRING_ENABLED = "1"$/m);
- assert.match(config,/^NOTIFICATIONS_PRODUCTION_ENABLED = "0"$/m);
- assert.match(config,/^NOTIFICATIONS_PRODUCTION_DISPATCH_ENABLED = "0"$/m);
+ assert.match(config,/^keep_vars = true$/m);
+ assert.doesNotMatch(config,/^NOTIFICATIONS_PRODUCTION_(?:DISPATCH_)?ENABLED\s*=/m);
  assert.match(config,/\[\[services\]\]\nbinding = "NOTIFICATIONS_PRODUCTION"\nservice = "lotoscan-notifications-production"\nentrypoint = "ProductionRecovery"/);
  assert.match(worker,/startProductionCycle\(_event,env,ctx,/);
  assert.doesNotMatch(worker,/PUBLICATION_INTAKE_KEY|PUBLICATION_SIGNING_KEY/);
