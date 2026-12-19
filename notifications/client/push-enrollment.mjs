@@ -1,0 +1,154 @@
+// Production PWA enrollment controller. Internal only: no prompt on load,
+// no staging storage, no native permission calls, no timer or public invite UI.
+// Instantiate only for the exact main-app service worker and authorized rollout.
+import {createPersonalConsent,KEY as consentKey} from './personal-consent.mjs';
+import {KEY as journalKey} from './personal-journal.mjs';
+const deviceKey='lotoscan_notifications_wallet_device_v1';
+const hex=b=>Array.from(b,v=>v.toString(16).padStart(2,'0')).join('');
+const id=s=>typeof s==='string'&&/^[a-f0-9]{32}$/.test(s);
+const token=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
+function createPushEnrollment({storage,registration,expectedScope,transportFor,makeWallet,available=()=>false,webcrypto=crypto,decodeKey=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)),nowSeconds=()=>Math.floor(Date.now()/1000)}){
+ if(!registration||registration.scope!==expectedScope||!registration.pushManager||typeof transportFor!=='function'||typeof makeWallet!=='function')throw Error('invalid main-app push scope');
+ const push=registration.pushManager;
+ let busy=false,prepared=null,wallet=null,walletOwner=null;
+ const read=()=>{
+  const raw=storage.getItem(deviceKey);
+  if(raw===null)return {raw,value:null};
+  const x=JSON.parse(raw);
+  if(x?.v!==1||!id(x.installationId)||!token(x.token)||!(x.invite===null||id(x.invite)))throw Error('invalid device state');
+  return {raw,value:x};
+ };
+ function save(before,value){
+  const raw=JSON.stringify(value);
+  if(storage.getItem(deviceKey)!==before.raw)throw Error('device changed');
+  storage.setItem(deviceKey,raw);
+  if(storage.getItem(deviceKey)!==raw)throw Error('device persistence unverified');
+  return {raw,value};
+ }
+ const active=()=>available()===true;
+ const credentials=x=>({installationId:x.installationId,token:x.token});
+ const transport=x=>transportFor(credentials(x));
+ const unsubscribe=async()=>{const sub=await push.getSubscription();return !sub||await sub.unsubscribe()===true};
+ const consent=x=>createPersonalConsent({storage,installationId:x.installationId,transport:transport(x),unsubscribe});
+ function walletFor(x){
+  if(walletOwner!==x.installationId){wallet=makeWallet({installationId:x.installationId,transport:transport(x),unsubscribe,available:active});walletOwner=x.installationId}
+  return wallet;
+ }
+ function view(){
+  try{
+   const x=read().value;
+   if(!x)return {state:active()?'disabled':'unavailable',ready:!!prepared&&!busy,busy};
+   const state=consent(x).state();
+   return {state:state==='disabled'&&x.invite?'enrollment_pending':state,ready:!!prepared&&!busy,busy};
+  }catch{return {state:'unavailable',ready:false,busy}}
+ }
+ function retire(before){
+  const x=before.value;
+  if(!x||consent(x).state()!=='revoked')throw Error('revocation not confirmed');
+  // Only erase notification-specific records belonging to the retired owner.
+  for(const key of [journalKey,consentKey]){
+   const raw=storage.getItem(key);
+   if(raw!==null&&JSON.parse(raw)?.installationId!==x.installationId)throw Error('notification owner mismatch');
+  }
+  // Clear journal first. If interrupted, the revoked marker still blocks sync.
+  storage.removeItem(journalKey);
+  if(storage.getItem(journalKey)!==null)throw Error('journal cleanup unverified');
+  if(storage.getItem(deviceKey)!==before.raw)throw Error('device changed');
+  // Clear device before consent, so an interrupted cleanup cannot reuse an old
+  // credential. A leftover consent marker prevents fresh activation.
+  storage.removeItem(deviceKey);
+  if(storage.getItem(deviceKey)!==null)throw Error('device cleanup unverified');
+  storage.removeItem(consentKey);
+  if(storage.getItem(consentKey)!==null)throw Error('consent cleanup unverified');
+  wallet=null;walletOwner=null;
+ }
+ // Only prepare a supplied private rollout invitation. No permission request.
+ async function prepare(invite){
+  if(busy||!active()||!id(invite))return {state:'unavailable'};
+  busy=true;prepared=null;
+  try{
+   let before=read();
+   if(before.value){
+    const state=consent(before.value).state();
+    if(state==='revoked'){retire(before);before=read()}
+    else if(state!=='disabled'||before.value.invite!==invite)return {state:'unavailable'};
+   }
+   if(!before.value&&(storage.getItem(consentKey)!==null||storage.getItem(journalKey)!==null))throw Error('orphan notification state');
+   const existing=await push.getSubscription();
+   if(existing)return {state:before.value?'recover':'subscription_exists'};
+   const x=before.value??{v:1,installationId:hex(webcrypto.getRandomValues(new Uint8Array(16))),token:hex(webcrypto.getRandomValues(new Uint8Array(32))),invite};
+   const conf=await transport(x).config(invite);
+   if(conf?.state!=='ready'||typeof conf.publicKey!=='string'||!/^B[A-Za-z0-9_-]{86}$/.test(conf.publicKey))return {state:'unavailable'};
+   const key=decodeKey(conf.publicKey);
+   if(!(key instanceof Uint8Array)||key.length!==65||key[0]!==4||!active())return {state:'unavailable'};
+   const saved=before.value?before:save(before,x);
+   if(read().raw!==saved.raw)throw Error('device changed');
+   prepared={raw:saved.raw,key};return {state:'ready'};
+  }catch{return {state:'unavailable'}}finally{busy=false}
+ }
+ async function finish(before,sub){
+  const x=before.value;
+  if(!active()||read().raw!==before.raw||!sub||typeof sub.toJSON!=='function')return {state:'enrollment_pending'};
+  const r=await transport(x).enroll(x.invite,sub.toJSON());
+  if(!active()||read().raw!==before.raw||r?.state!=='enrolled'||r.installationId!==x.installationId||!Number.isSafeInteger(r.expiresAt)||r.expiresAt<=nowSeconds())return {state:'enrollment_pending'};
+  // Keep the durable invitation until consent is confirmed. An interrupted
+  // response can be replayed with the same device credentials and subscription.
+  walletFor(x).activate(r);
+  save(before,{...x,invite:null});
+  return {state:'enabled'};
+ }
+ // This function must be called directly from the switch click. subscribe()
+ // happens synchronously before the first await, preserving iOS user activation.
+ async function activate(){
+  if(busy||!active()||!prepared)return {state:'unavailable'};
+  busy=true;
+  const config=prepared;prepared=null;
+  try{
+   const before=read(),x=before.value;
+   if(!x?.invite||before.raw!==config.raw||consent(x).state()!=='disabled')return {state:'unavailable'};
+   const sub=await push.subscribe({userVisibleOnly:true,applicationServerKey:config.key});
+   return await finish(before,sub);
+  }catch{return {state:'enrollment_pending'}}finally{busy=false}
+ }
+ // No permission dialog or blind subscription on launch; explicit retry only.
+ async function recover(){
+  if(busy||!active())return {state:'unavailable'};
+  busy=true;prepared=null;
+  try{
+   const before=read(),x=before.value;
+   if(!x?.invite)return {state:'unavailable'};
+   if(consent(x).state()==='enabled'){save(before,{...x,invite:null});return {state:'enabled'}}
+   if(consent(x).state()!=='disabled')return {state:'unavailable'};
+   const sub=await push.getSubscription();
+   if(!sub)return {state:'needs_permission'};
+   return await finish(before,sub);
+  }catch{return {state:'enrollment_pending'}}finally{busy=false}
+ }
+ async function reconcile(){
+  if(busy||!active())return {state:'disabled',requests:0};
+  busy=true;
+  try{
+   const x=read().value;
+   if(!x||!consent(x).isEnabled())return {state:'disabled',requests:0};
+   // A missing push subscription is not an enabled delivery channel.
+   if(!await push.getSubscription())return {state:'needs_subscription',requests:0};
+   return await walletFor(x).reconcile();
+  }catch{return {state:'interrupted',requests:0}}finally{busy=false}
+ }
+ async function deactivate(){
+  if(busy)return {state:'busy'};
+  busy=true;prepared=null;
+  try{
+   const before=read(),x=before.value;
+   if(!x)return {state:'disabled'};
+   // Even after a lost enrollment response or a disabled enrollment switch,
+   // cancel both browser subscription and server device before reporting off.
+   return await consent(x).deactivate();
+  }catch{return {state:'revoking'}}finally{busy=false}
+ }
+ async function prepareStored(){
+  try{const x=read().value;return x?.invite?await prepare(x.invite):{state:'unavailable'}}catch{return {state:'unavailable'}}
+ }
+ return Object.freeze({view,prepare,prepareStored,activate,recover,reconcile,deactivate});
+}
+export {createPushEnrollment,deviceKey};

@@ -9,6 +9,7 @@ on:
       - 'sw.js'
       - 'manifest.webmanifest'
       - 'integration/**'
+      - 'notifications/client/**'
       - 'icons/**'
       - 'resultados/**'
       - 'datos/lotoscan/calendario_variable.json'

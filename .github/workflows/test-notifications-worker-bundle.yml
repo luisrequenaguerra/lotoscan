@@ -1,0 +1,44 @@
+name: Notificaciones - Empaquetado Worker local
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'notifications/server/**'
+      - 'notifications/client/**'
+      - 'integration/prize-engine.js'
+      - 'integration/wallet-v1.js'
+      - 'integration/wallet-service.js'
+      - '.github/workflows/test-notifications-worker-bundle.yml'
+permissions:
+  contents: read
+jobs:
+  dry-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+      CLOUDFLARE_API_TOKEN: ''
+      CLOUDFLARE_ACCOUNT_ID: ''
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: Validate closed production template and empty database
+        run: node notifications/server/verify-deploy.mjs --local-rehearsal
+      - name: Install pinned local bundler
+        run: npm install --prefix "$RUNNER_TEMP/notification-worker-tools" --no-audit --no-fund --fetch-retries=1 wrangler@4.173.1
+      - name: Apply migrations to disposable local D1 and compile without deployment
+        shell: bash
+        run: |
+          set -euo pipefail
+          config="notifications/server/.wrangler-local-rehearsal.toml"
+          wrangler="$RUNNER_TEMP/notification-worker-tools/node_modules/.bin/wrangler"
+          "$wrangler" d1 migrations apply NOTIFICATIONS_DB --local --persist-to "$RUNNER_TEMP/notification-d1" --config "$config"
+          "$wrangler" d1 execute NOTIFICATIONS_DB --local --persist-to "$RUNNER_TEMP/notification-d1" --config "$config" --command 'SELECT count(*) AS guard_rows FROM notification_production_guard'
+          "$wrangler" deploy --dry-run --outdir "$RUNNER_TEMP/notification-worker-bundle" --config "$config"
+          test -s "$RUNNER_TEMP/notification-worker-bundle/worker.js"
+          rm "$config"
+          git diff --exit-code

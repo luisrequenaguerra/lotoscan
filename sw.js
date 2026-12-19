@@ -1,12 +1,13 @@
 /* LotoScan public offline shell. Bump RELEASE for every shell publication.
    The worker scope is the repository root; only the main app shell is intercepted. */
 'use strict';
-const RELEASE='2026-12-17-auto-camera-23';
+const RELEASE='2026-12-19-notification-settings-26';
 const PREFIX='lotoscan-public-shell-';
 const CACHE=PREFIX+RELEASE,LIBS='lotoscan-public-decoders-v1';
 const root=new URL(self.registration.scope);
 const index=new URL('index.html',root).href;
 const shell=[index,...['wallet-v1.js','prize-engine.js','wallet-service.js','app-shell.js','game-selector-colors.css'].map(p=>new URL('integration/'+p,root).href)];
+shell.push(...["notifications/client/personal-consent.mjs","notifications/client/personal-journal.mjs","notifications/client/personal-sync.mjs","notifications/client/policy.mjs","notifications/client/receipt-projection.mjs","notifications/client/transport.mjs","notifications/client/wallet-notifications.mjs","notifications/client/push-enrollment.mjs","notifications/client/settings-bridge.mjs"].map(p=>new URL(p,root).href));
 const installAssets=['manifest.webmanifest','icons/apple-touch-icon.png','icons/icon-192.png','icons/icon-512.png'].map(p=>new URL(p,root).href);
 const installSet=new Set(installAssets);
 const shellSet=new Set(shell);
@@ -76,4 +77,43 @@ self.addEventListener('fetch',event=>{
  if(shellSet.has(url.href)){event.respondWith(mainClientResponse(event,()=>shellResponse(url.href,request)));return;}
  if(request.destination==='script'&&request.mode==='cors'&&decoders.has(url.href))event.respondWith(mainClientResponse(event,()=>decoderResponse(request)));
  // Other URLs, including result JSON, always pass through to the normal fetch.
+});
+
+// Production personal Web Push. The server sends only a fixed generic text;
+// never render caller-controlled prize amounts, links, HTML or pilot messages.
+// The separate production payload marker deliberately rejects staging pushes.
+const PERSONAL_PUSH_TYPE='lotoscan-personal-v1';
+const PERSONAL_BODIES=new Set(['Tienes un boleto comprobado.','Tienes boletos comprobados.']);
+function validPersonalPush(value){
+ return value!==null&&typeof value==='object'&&!Array.isArray(value)&&
+  Object.keys(value).sort().join(',')==='body,title,type'&&
+  value.type===PERSONAL_PUSH_TYPE&&value.title==='LotoScan'&&PERSONAL_BODIES.has(value.body);
+}
+self.addEventListener('push',event=>{
+ let payload;
+ try{
+  if(!event.data)return;
+  const raw=event.data.text();
+  if(typeof raw!=='string'||raw.length>512)return;
+  payload=JSON.parse(raw);
+ }catch{return;}
+ if(!validPersonalPush(payload))return;
+ event.waitUntil(self.registration.showNotification('LotoScan',{
+  body:payload.body,icon:new URL('icons/icon-192.png',root).href,
+  data:{type:PERSONAL_PUSH_TYPE}
+ }));
+});
+self.addEventListener('notificationclick',event=>{
+ const d=event.notification?.data;
+ if(!d||Object.keys(d).join(',')!=='type'||d.type!==PERSONAL_PUSH_TYPE)return;
+ event.notification.close();
+ event.waitUntil((async()=>{
+  const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+  // Focus the existing app without navigation or reload: preserve any
+  // unfinished manual entry or scanner session. Never focus a laboratory.
+  for(const client of windows){
+   try{if(isMain(new URL(client.url))&&typeof client.focus==='function'){await client.focus();return;}}catch{}
+  }
+  if(typeof self.clients.openWindow==='function')await self.clients.openWindow(root.href);
+ })());
 });

@@ -40,7 +40,10 @@ class PreviewTests(unittest.TestCase):
         self.assertFalse((public/"inventory.json").exists())
         self.assertFalse((public/"wrangler.json").exists())
         self.assertFalse((public/"datos/lotoscan/control_http").exists())
-        self.assertFalse((public/"notifications").exists())
+        self.assertFalse((public/"notifications/server").exists())
+        self.assertFalse((public/"notifications/staging").exists())
+        self.assertEqual(sorted(p.relative_to(public).as_posix() for p in (public/"notifications").rglob("*") if p.is_file()),sorted(n for n in names if n.startswith("notifications/client/")))
+        self.assertFalse(any(p.name.endswith(".test.mjs") for p in (public/"notifications").rglob("*")))
 
     def test_headers_public_not_credentialed_and_revalidate(self):
         prepare(ROOT,self.dest)

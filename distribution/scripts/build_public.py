@@ -17,6 +17,15 @@ SHELL = (
     "integration/wallet-v1.js", "integration/wallet-service.js",
     "integration/prize-engine.js",
     "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png",
+    "notifications/client/personal-consent.mjs",
+    "notifications/client/personal-journal.mjs",
+    "notifications/client/personal-sync.mjs",
+    "notifications/client/policy.mjs",
+    "notifications/client/receipt-projection.mjs",
+    "notifications/client/transport.mjs",
+    "notifications/client/wallet-notifications.mjs",
+    "notifications/client/push-enrollment.mjs",
+    "notifications/client/settings-bridge.mjs",
 )
 DATA = (
     "datos/lotoscan/calendario_variable.json",

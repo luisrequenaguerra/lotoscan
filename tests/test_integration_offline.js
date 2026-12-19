@@ -25,7 +25,18 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
  const server=http.createServer((req,res)=>{
   const u=new URL(req.url,'http://127.0.0.1');
   reads.set(u.pathname,(reads.get(u.pathname)||0)+1);
-  if(down){req.socket.destroy();return;}
+  if(down){
+   // WebKit's Linux NetworkProcess repeatedly crashes after abrupt socket
+   // destruction (including localStorage disappearing and unrelated navigation
+   // failing). Serve an explicit uncacheable origin outage instead for WebKit.
+   // No application asset or result is available during the outage. Chromium
+   // retains both hard disconnect and browser-level offline emulation.
+   if(process.env.BROWSER==='webkit'){
+    res.writeHead(503,{'Cache-Control':'no-store','Content-Type':'text/plain','Retry-After':'60'});
+    res.end('Test origin unavailable');return;
+   }
+   req.socket.destroy();return;
+  }
   const local=prefix&&u.pathname.startsWith(prefix+'/')?u.pathname.slice(prefix.length):u.pathname;
   if(local==='/resultados/selae-interfaz.json'){
    res.setHeader('content-type','application/json');res.setHeader('cache-control','no-store');
@@ -40,9 +51,9 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   if(!p.startsWith(root+path.sep)){res.writeHead(403);return res.end();}
   fs.readFile(p,(err,data)=>{
    if(err){res.writeHead(404);return res.end();}
-   res.setHeader('content-type',p.endsWith('.html')?'text/html':p.endsWith('.js')?'text/javascript':p.endsWith('.json')?'application/json':p.endsWith('.webmanifest')?'application/manifest+json':p.endsWith('.png')?'image/png':p.endsWith('.css')?'text/css':'application/octet-stream');
+   res.setHeader('content-type',p.endsWith('.html')?'text/html':(p.endsWith('.js')||p.endsWith('.mjs'))?'text/javascript':p.endsWith('.json')?'application/json':p.endsWith('.webmanifest')?'application/manifest+json':p.endsWith('.png')?'image/png':p.endsWith('.css')?'text/css':'application/octet-stream');
    // Do not let the HTTP cache substitute an old fixture version for the SW cache.
-   if(name===index||name===worker||name.startsWith('/integracion-app/')||name.startsWith('/integration/'))res.setHeader('cache-control','no-store');
+   if(name===index||name===worker||name.startsWith('/integracion-app/')||name.startsWith('/integration/')||name.startsWith('/notifications/client/'))res.setHeader('cache-control','no-store');
    if(upgrade&&name===worker)data=String(data).replace("const RELEASE='"+shellVersion+"'","const RELEASE='"+nextVersion+"'");
    if(upgrade&&name===index)data=String(data).replace('</head>','<meta name="lotoscan-ci-release" content="next"></head>');
    if(upgrade&&name==='/integration/app-shell.js')data=String(data)+'\n;globalThis.__lotoscanCiRelease="next";\n';
@@ -82,6 +93,37 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
    assert.equal(installation.display,'standalone');assert.equal(installation.manifestCached,true);
    assert.deepEqual(installation.checks,[[180,180,2],[192,192,2],[512,512,2]]);
    console.log('OK PWA manifest, relative scope and cached opaque install icons');
+   // Settings in the actual production shell, not a separate demo page.
+   const settings=await context.newPage();
+   try{
+    await settings.goto(app);
+    await settings.locator('#appHome').waitFor({state:'visible'});
+    const before=await settings.evaluate(()=>localStorage.getItem('lotoscan_integration_wallet_v1'));
+    const tabs=await settings.locator('#appNav button').count();
+    assert.equal(tabs,5);
+    assert.equal(await settings.locator('#appSettingsOpen').innerText(),'Ajustes');
+    await settings.locator('#appSettingsOpen').evaluate(b=>b.click());
+    assert.equal(await settings.locator('#appSettings').isVisible(),true);
+    assert.equal(await settings.locator('#appHome').isVisible(),false);
+    assert.equal(await settings.locator('#appNav button[data-screen="appHome"]').getAttribute('aria-current'),'page');
+    assert.equal(await settings.locator('#appNotificationsSwitch').getAttribute('aria-checked'),'false');
+    assert.equal(await settings.locator('#appNotificationsSwitch').isDisabled(),true);
+    assert.match(await settings.locator('#appNotificationsDescription').innerText(),/incluso con LotoScan cerrado/);
+    assert.doesNotMatch(await settings.locator('#appSettings').innerText(),/Solo recibirás avisos/);
+    await settings.locator('#appNotificationsSwitch').evaluate(b=>b.click());
+    assert.equal(await settings.locator('#appNotificationsSwitch').getAttribute('aria-checked'),'false');
+    assert.equal(await settings.evaluate(()=>localStorage.getItem('lotoscan_notifications_wallet_consent_v1')),null);
+    await settings.locator('#appSettingsBack').evaluate(b=>b.click());
+    assert.equal(await settings.locator('#appHome').isVisible(),true);
+    assert.equal(await settings.locator('#appSettings').isVisible(),false);
+    assert.equal(await settings.evaluate(()=>localStorage.getItem('lotoscan_integration_wallet_v1')),before);
+    await settings.locator('#appSettingsOpen').evaluate(b=>b.click());
+    await settings.locator('#appNav button[data-screen="appWallet"]').evaluate(b=>b.click());
+    assert.equal(await settings.locator('#appWallet').isVisible(),true);
+    assert.equal(await settings.locator('#appSettings').isVisible(),false);
+    console.log('OK main app settings, unchanged five tabs, disabled-by-default notification switch, no consent or wallet mutation');
+   }finally{await settings.close();}
+
    // Apply the actual production standalone rules to a disposable page to
    // simulate nonzero insets on CI, where no physical notch is available.
    const standalonePage=await context.newPage();
@@ -297,8 +339,10 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   assert.equal(await page.evaluate(()=>caches.delete('lotoscan-preview-public-results-v1')),true);
   // Close the original document and create a fresh one without any server.
   // WebKit's offline emulation returned an internal navigation error in CI.
-  // For both engines, first simulate an actual unavailable origin by dropping
-  // every incoming connection. Chromium additionally disables network access.
+  // Both engines deny all origin assets/results during the outage. Chromium
+  // tests disconnected transport; WebKit tests a 503 origin failure without
+  // crashing its Linux networking process. Cache and persistence assertions
+  // remain identical; a real Safari device test is still needed for hard loss.
   const emulateOffline=process.env.BROWSER!=='webkit';
   stage='first offline cold start';
   down=true;
@@ -311,7 +355,7 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   await cold.locator('#appHome').waitFor({state:'visible'});
   assert.equal(await cold.evaluate(()=>!!navigator.serviceWorker.controller),true);
   assert.equal(reads.get(prefix+entry)||0,before,'navigation must come from the cached shell');
-  console.log('OK cold start from service worker with origin disconnected');
+  console.log('OK cold start from service worker with origin unavailable ('+(emulateOffline?'disconnected':'HTTP 503')+')');
   await cold.locator('#appNav button[data-screen="appWallet"]').click();
   try{
    await cold.locator('#allTickets .ticket-entry.state-won').waitFor();
@@ -370,7 +414,11 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   await cold.waitForFunction(()=>document.querySelector('#appSourceNotice').hidden,{},{timeout:20000});
   assert.equal(await cold.evaluate(k=>localStorage.getItem(k),storageKey),updated);
   console.log('OK new public result resolved the existing pending receipt without rewriting tickets');
-  const outside=await context.newPage();await outside.goto(base+'/outside-test.html');
+  stage='out-of-scope navigation';
+  // Keep this uncontrolled page alive until the activation checks below.
+  const outside=await context.newPage();
+  await outside.goto(base+'/outside-test.html');
+  assert.equal(await outside.title(),'Outside');
   assert.equal(await outside.evaluate(()=>!!navigator.serviceWorker.controller),false);
   stage='manual forms offline';
   // Test actual manual form controls for all ten games, not injected QR data.
@@ -583,6 +631,7 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
    },{app,shellPrefix}).catch(e=>({error:String(e)})));
    throw e;
   }
+  await outside.close();
   // The next real document and its subsequent offline reopen must both use
   // the new HTML and JavaScript; those independent assertions remain below.
   const upgraded=await context.newPage();upgraded.on('pageerror',recordError);
@@ -622,8 +671,16 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   await finalPage.locator('#appNav button[data-screen="appWallet"]').click();
   await finalPage.locator('#appRecoverLegacy').waitFor({state:'visible'});
   finalPage.on('dialog',d=>d.accept());
-  await finalPage.locator('#appRecoverLegacy').click();
-  await finalPage.locator('#appNotice').getByText(/Boletos anteriores recuperados: 3/).waitFor({timeout:90000});
+  // Match the existing WebKit fixed-tab workaround: invoke the actual bound
+  // button handler instead of a potentially misplaced synthetic mobile tap.
+  // Keep the real confirmation dialog and all post-write persistence checks.
+  await finalPage.locator('#appRecoverLegacy').evaluate(b=>{b.click();});
+  try{
+   await finalPage.locator('#appNotice').getByText(/Boletos anteriores recuperados: 3/).waitFor({timeout:90000});
+  }catch(e){
+   console.error('Legacy recovery diagnostic',await finalPage.evaluate(()=>({notice:document.getElementById('appNotice').textContent,legacyPresent:localStorage.getItem('lotoscan_tickets_v010')!==null,walletPresent:localStorage.getItem('lotoscan_integration_wallet_v1')!==null,visibility:document.visibilityState})).catch(e=>({error:String(e)})));
+   throw e;
+  }
   const combinedRaw=await finalPage.evaluate(k=>localStorage.getItem(k),storageKey);
   assert.ok(combinedRaw!==null,'Storage disappeared after recovery; this must block publication');
   const combined=JSON.parse(combinedRaw);
@@ -633,12 +690,12 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   assert.ok(recovered.every(r=>r.kind==='legacy'));
   assert.deepEqual(recovered.map(r=>r.original),legacy);
   assert.equal(await finalPage.evaluate(k=>localStorage.getItem(k),oldKey),originalRaw);
-  await finalPage.locator('#appRecoverLegacy').click();
+  await finalPage.locator('#appRecoverLegacy').evaluate(b=>{b.click();});
   await finalPage.locator('#appNotice').getByText(/ya están en tu cartera/).waitFor({timeout:90000});
   assert.equal(await finalPage.evaluate(k=>localStorage.getItem(k),storageKey),combinedRaw);
   const broken='{"incomplete":true}';
   await finalPage.evaluate(({key,value})=>localStorage.setItem(key,value),{key:oldKey,value:broken});
-  await finalPage.locator('#appRecoverLegacy').click();
+  await finalPage.locator('#appRecoverLegacy').evaluate(b=>{b.click();});
   await finalPage.locator('#appNotice').getByText(/No se han recuperado los boletos/).waitFor();
   assert.equal(await finalPage.evaluate(k=>localStorage.getItem(k),storageKey),combinedRaw);
   assert.equal(await finalPage.evaluate(k=>localStorage.getItem(k),oldKey),broken);
