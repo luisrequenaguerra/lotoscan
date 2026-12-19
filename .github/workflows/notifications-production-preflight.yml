@@ -1,0 +1,40 @@
+name: Notificaciones - preflight de produccion solo lectura
+on:
+  push:
+    branches: [operaciones/notificaciones-preflight-produccion]
+    paths:
+      - '.github/workflows/notifications-production-preflight.yml'
+permissions: {}
+jobs:
+  verify:
+    if: github.repository == 'luisrequenaguerra/lotoscan' && github.ref == 'refs/heads/operaciones/notificaciones-preflight-produccion'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22.16.0'
+      - name: Read signed production cursor without processing or changing data
+        env:
+          PRODUCTION_PUBLICATION_INTAKE_KEY: ${{ secrets.PRODUCTION_PUBLICATION_INTAKE_KEY }}
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {createHmac} from 'node:crypto';
+          const key=process.env.PRODUCTION_PUBLICATION_INTAKE_KEY;
+          assert.ok(/^[a-f0-9]{64}$/.test(key??''),'production credential missing');
+          const body=JSON.stringify({v:1,op:'status'}),ts=String(Math.floor(Date.now()/1000));
+          const sig=createHmac('sha256',Buffer.from(key,'hex')).update('lotoscan-production-publication-intake-v1\n'+ts+'\n'+body).digest('hex');
+          const url='https://lotoscan-notifications-production.luis-requena-guerra.workers.dev/internal/publication-v1';
+          const r=await fetch(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),headers:{'Content-Type':'application/json','X-LotoScan-Timestamp':ts,'X-LotoScan-Signature':sig},body});
+          assert.equal(r.status,200,'production signed status HTTP');
+          const s=await r.json(),sha=x=>typeof x==='string'&&/^[a-f0-9]{40}$/.test(x);
+          assert.equal(s.ok,true);
+          assert.equal(s.protocol,'lotoscan-production-publication-v1');
+          assert.ok(sha(s.checkpoint),'valid initialized checkpoint required');
+          assert.ok(s.active===null||sha(s.active)&&s.active!==s.checkpoint,'invalid active publication');
+          assert.ok(Array.isArray(s.carry)&&s.carry.length<=256,'invalid carry');
+          assert.equal(typeof s.deliveryDue,'boolean');
+          console.log(JSON.stringify({checkpoint:s.checkpoint,active:s.active,carryCount:s.carry.length,deliveryDue:s.deliveryDue,protocol:s.protocol}));
+          console.log('Read-only preflight passed. No tick, submit, cleanup, enrollment, or delivery.');
+          JS
