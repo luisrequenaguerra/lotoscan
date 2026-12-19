@@ -1,0 +1,26 @@
+name: Notificaciones - verificacion inicial de publicacion
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/test-notifications-publication-baseline.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify-baseline:
+    if: github.repository == 'luisrequenaguerra/lotoscan' && github.event.pull_request.head.ref == 'feature/notificaciones-lotoscan' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22.16.0'
+      - name: Verify published bytes and immutable ancestry without production credentials
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node notifications/server/pages-plan-cli.mjs d11111cac5350ecb26155db6a806a6f8e139f6d4 fa5af0fac3c45040b79d421562003f3f3d55c000
