@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {webcrypto} from 'node:crypto';
+import {historicalFixture} from './pipeline-fixture.mjs';
+import {horseFixture,horseRow} from './horse-quality-fixture.mjs';
+import {createRegistrationSnapshotReader} from './registration-snapshot-reader.mjs';
+import {makeAttestation,deploymentEvidence} from './publication-attestation.mjs';
+import wallet from '../../integration/wallet-v1.js';
+import prize from '../../integration/prize-engine.js';
+import service from '../../integration/wallet-service.js';
+const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');
+db.exec(`CREATE TABLE publication_checkpoint(id INTEGER,release TEXT);CREATE TABLE publication_batches(release TEXT,base_release TEXT,state TEXT,superseded_by TEXT,events_json TEXT,blocked_json TEXT);CREATE TABLE publication_attestations(release TEXT,base_release TEXT,events_json TEXT,blocked_json TEXT,proof_json TEXT);CREATE TABLE notification_production_guard(id INTEGER,environment TEXT);INSERT INTO notification_production_guard VALUES(1,'lotoscan-notifications-production-v1');`);
+const base='a'.repeat(40),release='b'.repeat(40),now=1800000000,repo='luisrequenaguerra/lotoscan',day='2026-12-12',next='2026-12-13';
+const root='resultados/selae-interfaz.json',hip='resultados/hipica-complementaria.json',manifest='resultados/lnac/manifest.json',national='resultados/lnac/1331409100.json';
+const codes=['BONO','LAPR','EMIL','EDMS','ELGR','LAQU','QGOL','LOTU','QUPL'];
+const original=historicalFixture.games.BONO[day];
+const docs={[root]:{provider:'SELAE',schema_version:'1',games:Object.fromEntries(codes.map(c=>[c,{[day]:{...structuredClone(original),draw:{...original.draw,game_id:c}},[next]:{...structuredClone(original),draw:{...original.draw,date:next,game_id:c},issues:['incomplete']}}]))},[hip]:{},[manifest]:{version:1,draws:[{date:day,file:'./'+national}]},[national]:{drawIdSorteo:'1331409100',fechaSorteo:day,modelDraw:88,primerPremio:{}}};
+let bytes,reads=0,calls=[],alter=null,race=false;
+const hash=async b=>Buffer.from(await webcrypto.subtle.digest('SHA-256',b)).toString('hex');
+async function install(){
+ bytes=Object.fromEntries(Object.entries(docs).map(([p,d])=>[p,new TextEncoder().encode(JSON.stringify(d))]));
+ const artifacts={normal:await hash(bytes[root]),hipica:await hash(bytes[hip]),national:await hash(bytes[manifest])};
+ const evidence=deploymentEvidence({id:123,path:'dynamic/pages/pages-build-deployment',event:'dynamic',status:'completed',conclusion:'success',head_branch:'main',head_sha:release,repository:{full_name:repo},head_repository:{full_name:repo},updated_at:'2026-12-14T21:01:28Z'},release);
+ const att=makeAttestation({from:base,to:release,events:[],blocked:[],conflicts:[]},evidence,artifacts,now);
+ db.exec('DELETE FROM publication_checkpoint;DELETE FROM publication_batches;DELETE FROM publication_attestations');
+ db.prepare('INSERT INTO publication_checkpoint VALUES(1,?)').run(release);
+ db.prepare("INSERT INTO publication_batches VALUES(?,?,'done',NULL,'[]','[]')").run(release,base);
+ db.prepare("INSERT INTO publication_attestations VALUES(?,?,'[]','[]',?)").run(release,base,JSON.stringify(att.proof));
+}
+await install();
+const adapter={prepare(sql){reads++;return {first:async()=>db.prepare(sql).get()??null,bind:(...args)=>({sql,args,first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({success:true,results:db.prepare(sql).all(...args)})})}},batch:async statements=>{db.exec('BEGIN');try{const result=statements.map(s=>({success:true,results:db.prepare(s.sql).all(...s.args)}));db.exec('COMMIT');return result}catch(e){db.exec('ROLLBACK');throw e}}};
+const fetcher=async(url,init)=>{
+ assert.equal(init.redirect,'manual');assert.equal(init.method,'GET');
+ const raw='https://raw.githubusercontent.com/'+repo+'/'+release+'/',live='https://luisrequenaguerra.github.io/lotoscan/';
+ assert.ok(url.startsWith(raw)||url.startsWith(live));const p=url.slice((url.startsWith(raw)?raw:live).length);
+ assert.ok(bytes[p]);calls.push(p);
+ if(race){db.prepare("INSERT INTO publication_batches VALUES(?,?,'active',NULL,'[]','[]')").run('c'.repeat(40),release);race=false}
+ return new Response(alter===p&&url.startsWith(live)?'{}':bytes[p],{status:200});
+};
+const reader=createRegistrationSnapshotReader({db:adapter,webcrypto,fetcher,nowSeconds:()=>now});
+const engine=prize.createPrizeEngine(),svc=service.createWalletService(wallet,engine);
+function record(game,date,number,extra){const a=svc.adaptLegacy({game,date,number,extra,...(['bonoloto','quiniela'].includes(game)?{entries:[number,number]}:{}),...(game==='lototurf'?{reintegro:2}:{})});assert.equal(a.ready,true,JSON.stringify(a));return svc.make({id:'ticket',receipt:a.receipt,origin:'manual',createdAt:'2026-12-12T00:00:00Z'})}
+const bono=record('bonoloto',day,[1,3,4,7,8,9],0);
+assert.deepEqual(await reader.load({kind:'receipt'}),{state:'unsupported'});assert.equal(reads,0);assert.equal(calls.length,0);
+let got=await reader.load(bono);assert.equal(got.state,'ready');assert.equal(got.snapshotRelease,release);assert.deepEqual(got.trustedSnapshot,{games:{BONO:{[day]:original}},national:{}});assert.deepEqual(calls,[root,root]);assert.equal(reads,2);
+assert.notEqual(prize.createPrizeEngine(got.trustedSnapshot).check(bono.receipt).state,'pending');
+calls=[];got=await reader.load(record('bonoloto',next,[1,3,4,7,8,9],0));assert.deepEqual(got.trustedSnapshot,{games:{BONO:{}},national:{}});assert.deepEqual(calls,[root,root]);
+calls=[];const ln=record('loteria_nacional',day,'12345',null);
+got=await reader.load(ln);assert.deepEqual(got.trustedSnapshot,{games:{},national:{[day]:docs[national]}});assert.deepEqual(calls,[manifest,manifest,national,national]);
+calls=[];got=await reader.load(record('loteria_nacional',next,'12345',null));assert.deepEqual(got.trustedSnapshot,{games:{},national:{}});assert.deepEqual(calls,[manifest,manifest]);
+alter=root;await assert.rejects(reader.load(bono),/served artifact differs/);alter=null;
+race=true;assert.deepEqual(await reader.load(bono),{state:'retry_publication'});calls=[];assert.deepEqual(await reader.load(bono),{state:'retry_publication'});assert.equal(calls.length,0);
+await install();db.exec('DELETE FROM notification_production_guard');assert.deepEqual(await reader.load(bono),{state:'retry_publication'});assert.equal(calls.length,0);
+db.exec("INSERT INTO notification_production_guard VALUES(1,'lotoscan-notifications-production-v1')");
+docs[manifest].draws.push(structuredClone(docs[manifest].draws[0]));await install();await assert.rejects(reader.load(ln),/national ambiguity/);
+docs[manifest].draws.pop();docs[manifest].draws[0].file='./resultados/lnac/../manifest.json';await install();await assert.rejects(reader.load(ln),/unsupported national filename/);
+// Restore the manifest and verify the extra horse document boundary.
+docs[manifest].draws[0].file='./'+national;
+docs[root].games.LOTU[day]=horseRow('LOTU',day);
+docs[hip][day]=horseFixture(day);
+const horseGate=prize.createPrizeEngine();
+assert.equal(horseGate.horseEvidenceReady('LOTU',day,docs[root].games.LOTU[day],docs[hip][day]),true);
+assert.equal(horseGate.horseEvidenceReady('LOTU',day,docs[root].games.LOTU[day],null),false);
+const contrary=structuredClone(docs[hip][day]);contrary.final[4].winners=[2];contrary.final[4].order=[2,1,3];
+assert.equal(horseGate.horseEvidenceReady('LOTU',day,docs[root].games.LOTU[day],contrary),false);
+const qrow=horseRow('QUPL',day);
+assert.equal(horseGate.horseEvidenceReady('QUPL',day,qrow,docs[hip][day]),true);
+const partial=structuredClone(docs[hip][day]);delete partial.final[5];
+assert.equal(horseGate.horseEvidenceReady('QUPL',day,qrow,partial),false);
+
+await install();
+calls=[];const lotu=record('lototurf',day,[1,2,3,4,5,6],1);
+got=await reader.load(lotu);
+assert.deepEqual(got.trustedSnapshot,{games:{LOTU:{[day]:docs[root].games.LOTU[day]}},national:{},hipica:{[day]:docs[hip][day]}});
+assert.deepEqual(calls,[root,root,hip,hip]);
+delete docs[hip][day];await install();calls=[];
+got=await reader.load(lotu);
+assert.deepEqual(got.trustedSnapshot,{games:{LOTU:{}},national:{},hipica:{}});
+assert.deepEqual(calls,[root,root,hip,hip]);
+// Sports: resolve a saved start date to the final round's actual date.
+const q=record('quiniela',day,'11111111111111','0-0');
+const receipt={...q.receipt,jornada:'15',season:'2026-2027',evidence:{jornada:{source:'manual',state:'confirmed'}}};
+const sport=svc.make({id:'sport',receipt,origin:'manual',createdAt:'2026-12-12T00:00:00Z'});
+docs[root].games.LAQU[next]={...structuredClone(original),draw:{...original.draw,date:next,game_id:'LAQU',jornada:'15',temporada:'2026-2027'}};
+await install();calls=[];
+got=await reader.load(sport);
+assert.deepEqual(got.trustedSnapshot,{games:{LAQU:{[next]:docs[root].games.LAQU[next]}},national:{}});
+assert.deepEqual(calls,[root,root]);
+docs[root].games.LAQU[day]={...structuredClone(original),draw:{...original.draw,game_id:'LAQU',jornada:'15',temporada:'2026-2027'}};
+await install();await assert.rejects(reader.load(sport),/sports ambiguity/);
+// One bounded batch shares verified archive bytes, never cross-request cache.
+calls=[];const beforeBatchReads=reads;
+let batch=await reader.loadMany(Array(8).fill(bono));
+assert.equal(batch.length,8);assert.ok(batch.every(x=>x.state==='ready'));
+assert.deepEqual(calls,[root,root]);assert.equal(reads-beforeBatchReads,2);
+assert.notEqual(batch[0].trustedSnapshot.games.BONO[day],batch[1].trustedSnapshot.games.BONO[day]);
+calls=[];batch=await reader.loadMany([bono,ln,ln,{kind:'receipt'},record('loteria_nacional',next,'12345',null)]);
+assert.deepEqual(batch.map(x=>x.state),['ready','ready','ready','unsupported','ready']);
+assert.deepEqual(calls,[root,root,manifest,manifest,national,national]);
+calls=[];await reader.loadMany([bono,bono]);assert.deepEqual(calls,[root,root]);
+calls=[];await assert.rejects(reader.loadMany(Array(9).fill(bono)),/batch limit/);assert.equal(calls.length,0);
+race=true;batch=await reader.loadMany([bono,bono,{kind:'receipt'}]);
+assert.deepEqual(batch.map(x=>x.state),['retry_publication','retry_publication','unsupported']);
+await install();
+console.log('Production registration snapshot: official artifact digests, immutable and served bytes, national identity, sports round, horse evidence, shared bounded batch and checkpoint race passed');
