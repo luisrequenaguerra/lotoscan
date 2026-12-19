@@ -1,25 +1,14 @@
-# Initial closed production deployment. Owner-created EU D1, separate from staging.
-# All features remain off; public endpoint returns 404 until separately authorized.
+# Existing production deployment: runtime variables are managed in Cloudflare.
+# Omit vars entirely so keep_vars preserves explicitly configured live values.
 name = "lotoscan-notifications-production"
-main = "worker.mjs"
+main = "worker-entrypoint.mjs"
+keep_vars = true
 compatibility_date = "2026-12-19"
 workers_dev = true
 preview_urls = false
 
 [observability]
 enabled = false
-
-[vars]
-LOTOSCAN_ENV = "notifications-production-v1"
-NOTIFICATIONS_API_ORIGIN = "https://lotoscan-notifications-production.luis-requena-guerra.workers.dev"
-NOTIFICATIONS_MAX_DEVICES = "10"
-NOTIFICATIONS_VAPID_SUBJECT = "https://luisrequenaguerra.github.io/lotoscan/"
-NOTIFICATIONS_API_ENABLED = "0"
-NOTIFICATIONS_ENROLLMENT_ENABLED = "0"
-NOTIFICATIONS_TICKETS_ENABLED = "0"
-NOTIFICATIONS_PUBLICATION_ENABLED = "0"
-NOTIFICATIONS_DELIVERY_ENABLED = "0"
-NOTIFICATIONS_CLEANUP_ENABLED = "0"
 
 [[d1_databases]]
 binding = "NOTIFICATIONS_DB"
