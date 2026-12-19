@@ -95,7 +95,7 @@ function createPushEnrollment({storage,registration,expectedScope,transportFor,m
   // Keep the durable invitation until consent is confirmed. An interrupted
   // response can be replayed with the same device credentials and subscription.
   walletFor(x).activate(r);
-  save(before,{...x,invite:null,expiresAt:r.expiresAt,renewAfter:Math.max(nowSeconds(),r.expiresAt-renewWindow),renewalBlocked:false});
+  save(before,{...x,invite:null,expiresAt:r.expiresAt,renewAfter:Math.min(r.expiresAt,Math.max(nowSeconds()+day,r.expiresAt-renewWindow)),renewalBlocked:false});
   return {state:'enabled'};
  }
  // This function must be called directly from the switch click. subscribe()
