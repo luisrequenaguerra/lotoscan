@@ -15,7 +15,7 @@ function bindSettings({enrollment,button,status,cancel,askInvite,online=()=>true
   button.disabled=running||s.busy||!online()||s.state==='unavailable';
   cancel.hidden=s.state!=='enrollment_pending';
   cancel.disabled=running||s.busy;
-  const labels={unavailable:closed,disabled:'Desactivadas.',revoked:'Desactivadas.',revoking:'Baja pendiente de confirmar. Pulsa para reintentar.',enabled:'Activadas.',enrollment_pending:'Activación pendiente. Pulsa para continuar.'};
+  const labels={unavailable:closed,disabled:'Acceso inicial mediante invitación privada.',revoked:'Desactivadas. Necesitas una nueva invitación.',revoking:'Baja pendiente de confirmar. Pulsa para reintentar.',enabled:'Activadas.',enrollment_pending:'Activación pendiente. Pulsa para continuar.'};
   status.textContent=running?'Procesando…':!online()?'Sin conexión. Los cambios pendientes se reintentarán al conectar.':detail||(s.ready?'Pulsa el interruptor para permitir las notificaciones.':labels[s.state]||closed);
  }
  async function sync(force=false){
@@ -52,7 +52,7 @@ function bindSettings({enrollment,button,status,cancel,askInvite,online=()=>true
    if(r.state==='enabled'){activateSync=true;queued=true;}
    else if(r.state==='ready')detail='Pulsa el interruptor para permitir las notificaciones.';
    else if(r.state==='enrollment_pending')detail='Activación sin confirmar. Revisa los permisos y vuelve a pulsar.';
-   else if(r.state==='unavailable'||r.state==='subscription_exists')detail='No se ha podido preparar la activación.';
+   else if(r.state==='unavailable'||r.state==='subscription_exists')detail='No se ha podido preparar la activación. Comprueba que la invitación sea válida y no haya caducado.';
    else if(r.state==='recover')detail='Pulsa para recuperar el registro.';
   }catch{detail='No se ha podido completar la operación.'}
   finally{running=false;render();}
