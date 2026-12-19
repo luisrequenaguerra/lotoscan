@@ -415,12 +415,11 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   assert.equal(await cold.evaluate(k=>localStorage.getItem(k),storageKey),updated);
   console.log('OK new public result resolved the existing pending receipt without rewriting tickets');
   stage='out-of-scope navigation';
+  // Keep this uncontrolled page alive until the activation checks below.
   const outside=await context.newPage();
-  try{
-   await outside.goto(base+'/outside-test.html');
-   assert.equal(await outside.title(),'Outside');
-   assert.equal(await outside.evaluate(()=>!!navigator.serviceWorker.controller),false);
-  }finally{await outside.close();}
+  await outside.goto(base+'/outside-test.html');
+  assert.equal(await outside.title(),'Outside');
+  assert.equal(await outside.evaluate(()=>!!navigator.serviceWorker.controller),false);
   stage='manual forms offline';
   // Test actual manual form controls for all ten games, not injected QR data.
   down=true;
@@ -632,6 +631,7 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
    },{app,shellPrefix}).catch(e=>({error:String(e)})));
    throw e;
   }
+  await outside.close();
   // The next real document and its subsequent offline reopen must both use
   // the new HTML and JavaScript; those independent assertions remain below.
   const upgraded=await context.newPage();upgraded.on('pageerror',recordError);
