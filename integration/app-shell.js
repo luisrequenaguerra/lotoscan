@@ -9,8 +9,8 @@
  // The recognition laboratory shares this shell but not production settings.
  const hasSettings=production&&!!document.getElementById('appSettings');
  if(hasSettings)screens.push('appSettings');
- // Closed until the separate production Worker, baseline and deployment are audited.
- const NOTIFICATIONS_ROLLOUT=false;
+ // Invitation-only production PWA. Server enrollment and delivery retain independent gates.
+ const NOTIFICATIONS_ROLLOUT=true;
  let notificationsBridge=null;
  const nativeScreen=setPreviewScreen;
  let view='appHome',generation=0,editId=null,detailId=null,dirty=false,restored=null,busy=false,period='year',archive=null,activeReads=0;
@@ -665,7 +665,25 @@
       if(!notificationsBridge)notificationsBridge=mountProductionSettings({rollout:NOTIFICATIONS_ROLLOUT,registration:reg,scope:siteRoot.href,storage:localStorage,wallet:W,makeEngine:()=>E.createPrizeEngine({games:OFFICIAL_DRAWS_UI,hipica:archive,national}),button:el('appNotificationsSwitch'),status:el('appNotificationsStatus'),document,window,navigator});
      }catch{/* Remain disabled if the exact production runtime is unavailable. */}
     };
-    sw.addEventListener('controllerchange',()=>void attach());void attach();
+    // The controller can change while its worker is still activating.
+    // Retry on worker state changes and foreground entry, not by network polling.
+    const seen=new WeakSet();
+    const watchNotifications=worker=>{
+     if(!worker||seen.has(worker))return;
+     seen.add(worker);worker.addEventListener('statechange',()=>void attach());
+    };
+    const tryAttach=()=>{
+     if(notificationsBridge)return;
+     watchNotifications(reg.active);watchNotifications(reg.waiting);watchNotifications(reg.installing);
+     void attach();
+    };
+    sw.addEventListener('controllerchange',tryAttach);
+    reg.addEventListener('updatefound',tryAttach);
+    window.addEventListener('focus',tryAttach);
+    window.addEventListener('pageshow',tryAttach);
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')tryAttach();});
+    void sw.ready.then(tryAttach).catch(()=>{});
+    tryAttach();
    }
    const box=el('pwaUpdate'),dialog=el('pwaUpdateProgress');
    let dismissed=false,requested=false,lastCheck=-Infinity,checking=false,activationTimer=null;
