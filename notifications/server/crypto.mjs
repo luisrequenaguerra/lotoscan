@@ -18,7 +18,7 @@ function createCrypto(webcrypto, keyring, activeKeyId) {
  }
  function aad(ctx,kid){
   if(!ctx||!id(ctx.installationId)||!['receipt','endpoint'].includes(ctx.purpose))throw Error('Invalid context');
-  if(ctx.purpose==='receipt'&&(!id(ctx.ticketId)||!Number.isSafeInteger(ctx.revision)||ctx.revision<1))throw Error('Invalid context');
+  if(ctx.purpose==='receipt'&&(!(typeof ctx.ticketId==='string'&&/^(?:[A-Za-z0-9_-]{1,128}|receipt:[A-Za-z0-9_-]{1,120})$/.test(ctx.ticketId))||!Number.isSafeInteger(ctx.revision)||ctx.revision<1))throw Error('Invalid context');
   if(ctx.purpose==='endpoint'&&(ctx.ticketId!==undefined||ctx.revision!==undefined))throw Error('Invalid context');
   return enc.encode(JSON.stringify(['lotoscan-notifications-v1',kid,ctx.purpose,ctx.installationId,ctx.ticketId??null,ctx.revision??null]));
  }

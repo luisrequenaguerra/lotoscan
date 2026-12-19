@@ -13,7 +13,7 @@ const engine=prize.createPrizeEngine(),project=createProjection(engine).project,
 const batchRouteBudget=8;
 const validId=s=>typeof s==='string'&&/^[a-f0-9]{32}$/.test(s);
 const validToken=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
-const validTicket=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(s);
+const validTicket=s=>typeof s==='string'&&/^(?:[A-Za-z0-9_-]{1,128}|receipt:[A-Za-z0-9_-]{1,120})$/.test(s);
 const validRevision=n=>Number.isSafeInteger(n)&&n>=1;
 function createProductionTicketService({db,auth,cipher,reader,nowSeconds=()=>Math.floor(Date.now()/1000)}){
  if(typeof reader?.load!=='function'||typeof reader?.loadMany!=='function')throw Error('trusted production snapshot reader required');

@@ -7,7 +7,7 @@ import {createPersonalJournal} from './personal-journal.mjs';
 import {createPersonalSync} from './personal-sync.mjs';
 import {createPersonalConsent} from './personal-consent.mjs';
 import {createNotificationPolicy} from './policy.mjs';
-const validId=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(s);
+const validId=s=>typeof s==='string'&&/^(?:[A-Za-z0-9_-]{1,128}|receipt:[A-Za-z0-9_-]{1,120})$/.test(s);
 function createWalletNotifications({storage,installationId,engine,readWallet,transport,unsubscribe,available=()=>false}){
  if(typeof readWallet!=='function'||typeof available!=='function'||typeof unsubscribe!=='function')throw Error('notification configuration');
  const policy=createNotificationPolicy(),projection=createProjection(engine),consent=createPersonalConsent({storage,installationId,transport,unsubscribe});

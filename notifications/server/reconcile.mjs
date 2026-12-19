@@ -2,7 +2,7 @@ import {productionGuard} from './delivery-fence.mjs';
 function createReconciler({store,openReceipt,makeChecker,nowSeconds}){
  const limit=25,states=new Set(['won','lost','matched_unpaid']);
  const validId=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(s);
- function validCursor(c){return c===null||(c&&validId(c.installation_id)&&validId(c.ticket_id)&&Number.isSafeInteger(c.revision)&&c.revision>0)}
+ function validCursor(c){return c===null||(c&&validId(c.installation_id)&&(typeof c.ticket_id==='string'&&/^(?:[A-Za-z0-9_-]{1,128}|receipt:[A-Za-z0-9_-]{1,120})$/.test(c.ticket_id))&&Number.isSafeInteger(c.revision)&&c.revision>0)}
  // Internal only. trustedPublication is a server-side dependency, never parsed from HTTP.
  // Caller must verify immutable publication identity, content and digest.
  async function page(trustedPublication,cursor=null){

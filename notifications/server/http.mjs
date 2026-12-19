@@ -10,7 +10,7 @@ const routes=Object.freeze({
 });
 const id=x=>typeof x==='string'&&/^[a-f0-9]{32}$/.test(x);
 const token=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
-const ticket=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x)&&!x.startsWith('pilot-');
+const ticket=x=>typeof x==='string'&&/^(?:[A-Za-z0-9_-]{1,128}|receipt:[A-Za-z0-9_-]{1,120})$/.test(x)&&!x.startsWith('pilot-');
 const revision=x=>Number.isSafeInteger(x)&&x>=1;
 const exact=(x,keys)=>x!==null&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join(',')===keys;
 const maxBytes=65536;

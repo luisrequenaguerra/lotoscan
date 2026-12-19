@@ -10,7 +10,7 @@ function createPersonalSync({journal,transport,isEnabled}){
   if(!Array.isArray(records)||records.length>100)throw Error('wallet scope invalid');
   const ids=new Set();
   for(const record of records){
-   if(!record||typeof record.id!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(record.id)||ids.has(record.id))throw Error('wallet identity invalid');
+   if(!record||typeof record.id!=='string'||!/^(?:[A-Za-z0-9_-]{1,128}|receipt:[A-Za-z0-9_-]{1,120})$/.test(record.id)||ids.has(record.id))throw Error('wallet identity invalid');
    ids.add(record.id);
   }
   // The caller supplies the complete saved wallet, never a filtered UI list.

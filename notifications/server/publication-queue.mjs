@@ -4,7 +4,7 @@ const hex=(s,n)=>typeof s==='string'&&s.length===n&&/^[a-f0-9]+$/.test(s);
 const time=n=>Number.isSafeInteger(n)&&n>=0&&n<=Number.MAX_SAFE_INTEGER-86400;
 const keyOk=s=>typeof s==='string'&&/^(BONO|LAPR|EMIL|EDMS|ELGR|LAQU|QGOL|LOTU|QUPL|LNAC):\d{4}-\d{2}-\d{2}$/.test(s);
 const id=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(s);
-const cursorOk=c=>c===null||(c&&Object.keys(c).sort().join(',')==='installation_id,revision,ticket_id'&&id(c.installation_id)&&id(c.ticket_id)&&Number.isSafeInteger(c.revision)&&c.revision>0);
+const cursorOk=c=>c===null||(c&&Object.keys(c).sort().join(',')==='installation_id,revision,ticket_id'&&id(c.installation_id)&&(typeof c.ticket_id==='string'&&/^(?:[A-Za-z0-9_-]{1,128}|receipt:[A-Za-z0-9_-]{1,120})$/.test(c.ticket_id))&&Number.isSafeInteger(c.revision)&&c.revision>0);
 const canonical=x=>Array.isArray(x)?x.map(canonical):x!==null&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
 const json=x=>JSON.stringify(canonical(x));
 function createPublicationQueue(db){

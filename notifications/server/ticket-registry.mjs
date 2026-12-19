@@ -9,7 +9,7 @@ function createTicketRegistry({db,auth,cipher,project,ticketKeys,isPending,nowSe
  async function current(){return !!await q("SELECT 1 AS valid WHERE 1=1"+fence,...fenceArgs).first()}
 
  const validId=s=>typeof s==='string'&&/^[a-f0-9]{32}$/.test(s);
- const validTicket=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(s);
+ const validTicket=s=>typeof s==='string'&&/^(?:[A-Za-z0-9_-]{1,128}|receipt:[A-Za-z0-9_-]{1,120})$/.test(s);
  const validRevision=n=>Number.isSafeInteger(n)&&n>=1;
  function clock(){const n=nowSeconds();if(!Number.isSafeInteger(n)||n<0)throw Error('clock');return n}
  async function authorize(id,token,ticketId,revision){

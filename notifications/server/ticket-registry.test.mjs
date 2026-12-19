@@ -34,7 +34,7 @@ function attest(from,to,finish=false){
  if(finish)db.prepare("UPDATE publication_batches SET state='done' WHERE release=?").run(to);
 }
 const empty={games:{},national:{}},make=(release=releaseA,other={})=>createEngineTicketRegistry({db:adapter,auth,cipher,trustedSnapshot:empty,snapshotRelease:release,nowSeconds:()=>clock,...other});
-const date='2026-12-20',ticketId='same-local-id';
+const date='2026-12-20',ticketId='receipt:8e780bc2-71bb-4718-aefa-653c09d76112';
 function request(owner,revision=1,n=0){
  const evidence=Object.fromEntries(['game','drawDate','modality','selections','complements.reintegro'].map(k=>[k,{source:'manual',state:'confirmed'}]));
  return {installationId:owner.id,token:owner.token,ticketId,revision,record:{kind:'receipt',schemaVersion:1,drawDates:[date],receipt:{game:'bonoloto',drawDate:date,drawCode:null,drawCount:1,subscription:0,modality:'several',selections:[{main:[1,3,7,9,11,13],extra:[]},{main:[2,4,8,10,12,14],extra:[]}],amountCents:null,complements:{reintegro:n},evidence}}};
@@ -94,7 +94,7 @@ const loadMany=async records=>{loads++;return records.map(projected=>({state:'re
 const tickets=createProductionTicketService({db:adapter,auth,cipher,reader:{loadMany,load:async r=>(await loadMany([r]))[0]},nowSeconds:()=>clock});
 const handle=createProductionHttp({apiOrigin,appOrigin,makeRuntime:async()=>{runtimes++;return {tickets,enrollment}}});
 const raw=(op,body,options={})=>handle(new Request(apiOrigin+'/v1/notifications/'+op,{method:'POST',headers:{Origin:appOrigin,'Content-Type':'application/json',...options.headers},body:JSON.stringify(body)}),options.env??env);
-const owner=()=>({installationId:b.id,token:b.token}),item={ticketId:'api-ticket',revision:1,record:request(b).record};
+const owner=()=>({installationId:b.id,token:b.token}),item={ticketId:'receipt:4b4d8c5f-d8db-4fe2-9fd7-bc2d7041d2de',revision:1,record:request(b).record};
 assert.equal((await raw('sync',{...owner(),items:[item]},{env:{...env,NOTIFICATIONS_API_ENABLED:'0'}})).status,404);
 assert.equal((await raw('sync',{...owner(),items:[item]},{env:{...env,NOTIFICATIONS_TICKETS_ENABLED:'0'}})).status,404);
 const foreign=await raw('sync',{...owner(),items:[item]},{headers:{Origin:'https://elsewhere.example'}});
@@ -103,6 +103,7 @@ assert.equal((await raw('sync',{...owner(),items:[item,item]})).status,400);
 assert.equal((await raw('sync',{...owner(),items:[{...item,ticketId:'pilot-demo-20261215'}]})).status,400);
 assert.equal((await raw('sync',{...owner(),items:[{...item,record:{x:'x'.repeat(66000)}}]})).status,400);
 assert.equal((await raw('sync',{...owner(),items:[{...item,release:releaseB}]})).status,400);
+for(const invalid of ['receipt:','other:abc','receipt:bad/path','receipt:bad:again','receipt:'+'a'.repeat(121)])assert.equal((await raw('sync',{...owner(),items:[{...item,ticketId:invalid}]})).status,400);
 assert.equal(runtimes,0);assert.equal(loads,0);
 const preflight=await handle(new Request(apiOrigin+'/v1/notifications/sync',{method:'OPTIONS',headers:{Origin:appOrigin,'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'content-type'}}),env);
 assert.equal(preflight.status,204);assert.equal(preflight.headers.get('Access-Control-Allow-Origin'),appOrigin);assert.equal(runtimes,0);
