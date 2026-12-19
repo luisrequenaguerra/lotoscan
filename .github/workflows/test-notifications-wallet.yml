@@ -27,3 +27,4 @@ jobs:
       - run: node notifications/server/ticket-registry.test.mjs
       - run: node notifications/client/push-enrollment.test.mjs
       - run: node notifications/server/registration-snapshot-reader.test.mjs
+      - run: node notifications/server/delivery.test.mjs
