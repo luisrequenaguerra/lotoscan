@@ -1060,11 +1060,13 @@
     },
     {
       "evidence": [
-        "fixed_calendar"
+        "fixed_calendar",
+        "observed_response"
       ],
-      "status": "temporary_error",
+      "status": "incomplete",
       "last_attempt": "2026-12-19T22:00:35.552724+01:00",
       "http_attempts": 1,
+      "observed_id": "1332104152",
       "game": "LAPR",
       "date": "2026-12-19"
     },
