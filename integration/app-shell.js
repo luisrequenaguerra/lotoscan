@@ -6,6 +6,9 @@
  const names={euromillones:'Euromillones',bonoloto:'Bonoloto',primitiva:'La Primitiva',eurodreams:'EuroDreams',gordo:'El Gordo de la Primitiva',quiniela:'La Quiniela',quinigol:'El Quinigol',lototurf:'Lototurf',quintuple:'Quíntuple Plus',quintuple_plus:'Quíntuple Plus',loteria_nacional:'Lotería Nacional'};
  const codes={euromillones:'EMIL',bonoloto:'BONO',primitiva:'LAPR',eurodreams:'EDMS',gordo:'ELGR',quiniela:'LAQU',quinigol:'QGOL',lototurf:'LOTU',quintuple:'QUPL'};
  const screens=['appHome','appWallet','appDraws','appBalance','appGameForms'];
+ // The recognition laboratory shares this shell but not production settings.
+ const hasSettings=production&&!!document.getElementById('appSettings');
+ if(hasSettings)screens.push('appSettings');
  const nativeScreen=setPreviewScreen;
  let view='appHome',generation=0,editId=null,detailId=null,dirty=false,restored=null,busy=false,period='year',archive=null,activeReads=0;
  const national={}, sources=new Map();
@@ -178,12 +181,12 @@
   catch{if(token===generation)el('homeTickets').textContent='No se ha podido abrir la cartera; no se ha modificado.';}
  }
  function navHighlight(id){
-  const active=id==='appGameForms'?gameFormsOrigin:screens.includes(id)?id:id==='resultPanel'&&detailId?'appWallet':'scanPanel';
+  const active=id==='appSettings'?'appHome':id==='appGameForms'?gameFormsOrigin:screens.includes(id)?id:id==='resultPanel'&&detailId?'appWallet':'scanPanel';
   for(const b of document.querySelectorAll('#appNav button')){b.classList.toggle('active',b.dataset.screen===active);if(b.dataset.screen===active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}
  }
  // Preserve the preview navigation and editors; add shell panes to the same document.
  setPreviewScreen=function(id){
-  if(!['appHome','appWallet','appDraws','appBalance','appGameForms','scanPanel','receiptSummary','manualEditor','quinielaEditor','quinigolEditor','quintupleEditor','nationalEditor','resultPanel'].includes(id))throw Error('Pantalla desconocida');
+  if(![...screens,'scanPanel','receiptSummary','manualEditor','quinielaEditor','quinigolEditor','quintupleEditor','nationalEditor','resultPanel'].includes(id))throw Error('Pantalla desconocida');
   if(production&&id!=='scanPanel'&&(previewStream||cameraPending))stopPreviewCamera();
   view=id;generation++;
   nativeScreen(id);
@@ -206,6 +209,7 @@
   if(id==='appWallet')void refreshWallet();
   if(id==='appDraws')void refreshDraws();
   if(id==='appBalance')void refreshBalance();
+  if(id==='appSettings')el('appSettingsTitle').focus({preventScroll:true});
   if(manual)openManualGames();
   else if(production&&id==='scanPanel')void startPreviewCamera(true);
  }
@@ -544,6 +548,12 @@
  for(const b of document.querySelectorAll('#appNav button'))b.onclick=()=>navigate(b.dataset.screen);
  const mapping={home:'appHome',scan:'scanPanel',tickets:'appWallet',draws:'appDraws',results:'appBalance',gameForms:'appGameForms'};
  window.go=id=>navigate(mapping[id]||id);
+ if(hasSettings){
+  el('appSettingsOpen').onclick=()=>navigate('appSettings');
+  el('appSettingsBack').onclick=()=>{navigate('appHome');if(view==='appHome')el('appSettingsOpen').focus({preventScroll:true});};
+  // Notifications stay disabled until a separately verified production
+  // runtime is connected. Never prompt for permissions from navigation.
+ }
  window.openGameForm=game=>begin(game==='quintuple_plus'?'quintuple':game);
  window.renderTickets=()=>void refreshWallet();
  window.setBalancePeriod=value=>{period=value;void refreshBalance();};
