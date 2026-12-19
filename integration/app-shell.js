@@ -653,15 +653,16 @@
  // Keep the preview's nested scope separate; the production root has its own shell.
  const appRoot=production?siteRoot:new URL('integracion-app/',siteRoot);
  // Coarse local diagnostic only: no IDs, wallet data, secrets or telemetry.
+ const notificationScopes=Object.freeze(['https://luisrequenaguerra.github.io/lotoscan/','https://lotoscan-web-preview.luis-requena-guerra.workers.dev/']);
  const publicAddress=value=>{try{const u=new URL(value);return u.origin+u.pathname;}catch{return 'desconocido';}};
  const notificationDiagnostic=(code,scope)=>{
   if(NOTIFICATIONS_ROLLOUT&&hasSettings&&!notificationsBridge){
    const detail=code==='origen'||code==='ambito'?' Aplicación: '+publicAddress(location.href)+'. Raíz: '+publicAddress(siteRoot.href)+(scope?' · Ámbito: '+publicAddress(scope):''):'';
-   el('appNotificationsStatus').textContent='Las notificaciones todavía no están disponibles. ['+code+' · v30]'+detail;
+   el('appNotificationsStatus').textContent='Las notificaciones todavía no están disponibles. ['+code+' · v31]'+detail;
   }
  };
  if(NOTIFICATIONS_ROLLOUT&&hasSettings)notificationDiagnostic(
-  siteRoot.href!=='https://luisrequenaguerra.github.io/lotoscan/'?'origen':
+  !notificationScopes.includes(siteRoot.href)?'origen':
   document.documentElement.dataset.lotoscanNative==='true'?'nativa':
   !('serviceWorker' in navigator)?'sin-worker':'inicio');
  if('serviceWorker' in navigator&&(location.pathname===appRoot.pathname||location.pathname===new URL('index.html',appRoot).pathname)){
@@ -672,7 +673,7 @@
    if(NOTIFICATIONS_ROLLOUT&&hasSettings&&document.documentElement.dataset.lotoscanNative!=='true'){
     const attach=async()=>{
      if(notificationsBridge)return;
-     if(siteRoot.href!=='https://luisrequenaguerra.github.io/lotoscan/'){notificationDiagnostic('origen',reg.scope);return;}
+     if(!notificationScopes.includes(siteRoot.href)){notificationDiagnostic('origen',reg.scope);return;}
      if(reg.scope!==siteRoot.href){notificationDiagnostic('ambito',reg.scope);return;}
      if(!(navigator.standalone===true||window.matchMedia?.('(display-mode: standalone)').matches)){notificationDiagnostic('no-instalada');return;}
      if(!reg.active||reg.active.state!=='activated'){notificationDiagnostic('activando');return;}

@@ -3,7 +3,7 @@
 import {createPushEnrollment} from './push-enrollment.mjs';
 import {createNotificationTransport} from './transport.mjs';
 import {createWalletNotifications} from './wallet-notifications.mjs';
-const APP_SCOPE='https://luisrequenaguerra.github.io/lotoscan/';
+const APP_SCOPES=Object.freeze(['https://luisrequenaguerra.github.io/lotoscan/','https://lotoscan-web-preview.luis-requena-guerra.workers.dev/']);
 const API_ORIGIN='https://lotoscan-notifications-production.luis-requena-guerra.workers.dev';
 const closed='Las notificaciones todavía no están disponibles.';
 function bindSettings({enrollment,button,status,cancel,askInvite,online=()=>true,visible=()=>true,now=()=>Date.now()}){
@@ -73,8 +73,8 @@ function bindSettings({enrollment,button,status,cancel,askInvite,online=()=>true
  });
 }
 function mountProductionSettings({rollout,registration,scope,storage,wallet,makeEngine,button,status,document,window,navigator}){
- if(rollout!==true||scope!==APP_SCOPE||registration?.scope!==APP_SCOPE||!registration.active||registration.active.state!=='activated'||!registration.pushManager||document.documentElement.dataset.lotoscanNative==='true'||!(navigator.standalone===true||window.matchMedia?.('(display-mode: standalone)').matches))return null;
- const current=()=>navigator.serviceWorker.controller?.scriptURL===new URL('sw.js',APP_SCOPE).href;
+ if(rollout!==true||!APP_SCOPES.includes(scope)||registration?.scope!==scope||!registration.active||registration.active.state!=='activated'||!registration.pushManager||document.documentElement.dataset.lotoscanNative==='true'||!(navigator.standalone===true||window.matchMedia?.('(display-mode: standalone)').matches))return null;
+ const current=()=>navigator.serviceWorker.controller?.scriptURL===new URL('sw.js',scope).href;
  if(!current())return null;
  const transportFor=credentials=>createNotificationTransport({apiOrigin:API_ORIGIN,owner:()=>credentials});
  const makeWallet=opts=>{
@@ -83,7 +83,7 @@ function mountProductionSettings({rollout,registration,scope,storage,wallet,make
   const adapter=createWalletNotifications({...opts,storage,engine,readWallet:()=>wallet.read(storage).wallet});
   return {activate:r=>adapter.activate(r),reconcile:()=>{fresh=makeEngine();return adapter.reconcile()}};
  };
- const enrollment=createPushEnrollment({storage,registration,expectedScope:APP_SCOPE,transportFor,makeWallet,available:current});
+ const enrollment=createPushEnrollment({storage,registration,expectedScope:scope,transportFor,makeWallet,available:current});
  const cancel=document.createElement('button');cancel.type='button';cancel.className='textbtn';cancel.textContent='Cancelar activación';cancel.hidden=true;status.after(cancel);
  const bridge=bindSettings({enrollment,button,status,cancel,askInvite:()=>window.prompt('Introduce el código de activación de LotoScan.'),online:()=>navigator.onLine!==false,visible:()=>document.visibilityState==='visible'});
  bridge.refresh();
