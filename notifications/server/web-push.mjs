@@ -68,7 +68,7 @@ async function sendPayload({webcrypto,validateSubscription,vapid,fetcher,nowSeco
   // before making any network request. Manual never follows a redirect.
   const result=await fetcher(sub.endpoint,{method:'POST',redirect:'manual',headers:{Authorization:authorization,'Content-Encoding':'aes128gcm','Content-Type':'application/octet-stream',TTL:'300',Urgency:'normal'},body});
   const outcome=classifyPush(result.status);
-  if(payload.type==='lotoscan-personal'&&result.status===429){
+  if(payload.type==='lotoscan-personal-v1'&&result.status===429){
    const after=result.headers?.get('retry-after');
    const delay=after==null?0:/^\d+$/.test(after)?Number(after):Math.max(0,Math.ceil(Date.parse(after)/1000-nowSeconds()));
    return {outcome,status:result.status,retryAfterSeconds:Number.isSafeInteger(delay)?delay:86401};
@@ -79,7 +79,7 @@ async function sendPayload({webcrypto,validateSubscription,vapid,fetcher,nowSeco
 async function sendPersonalPush(deps,subscription,count){
  if(!Number.isInteger(count)||count<1||count>100)throw Error('invalid notice count');
  if(typeof deps.beforeSend!=='function')throw Error('missing final authorization');
- const result=await sendPayload(deps,subscription,{type:'lotoscan-personal',title:'LotoScan',body:count===1?'Tienes un boleto comprobado.':'Tienes boletos comprobados.'});
+ const result=await sendPayload(deps,subscription,{type:'lotoscan-personal-v1',title:'LotoScan',body:count===1?'Tienes un boleto comprobado.':'Tienes boletos comprobados.'});
  // Only an explicit rate-limit rejection is retried for personal alerts.
  // A timeout or server error can be ambiguous after receipt by the provider.
  return result.outcome==='transient'&&result.status!==429?{...result,outcome:'unknown'}:result;

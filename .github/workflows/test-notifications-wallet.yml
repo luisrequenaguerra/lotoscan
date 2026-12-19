@@ -3,6 +3,7 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - 'sw.js'
       - 'notifications/client/**'
       - 'notifications/server/**'
       - '.github/workflows/test-notifications-wallet.yml'
@@ -31,3 +32,4 @@ jobs:
       - run: node notifications/server/publication-runtime.test.mjs
       - run: node notifications/server/worker.test.mjs
       - run: node notifications/server/publisher-general-cycle.test.mjs
+      - run: node notifications/client/push-receiver.test.mjs
