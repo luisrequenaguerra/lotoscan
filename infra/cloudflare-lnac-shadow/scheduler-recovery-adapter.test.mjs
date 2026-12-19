@@ -107,7 +107,7 @@ test('optional odd slot sends only to private delivery method; even slot unchang
  assert.equal(scheduleNotificationRecovery(oddEvent,env,{waitUntil:p=>tasks.push(p)},{nowMs:clock,report:r=>logs.push(r)}),true);
  await Promise.all(tasks);assert.deepEqual(logs,[{state:'fast_delivery_processed'}]);
  const cfg=readFileSync(new URL('wrangler.toml',import.meta.url),'utf8');
- assert.match(cfg,/^NOTIFICATIONS_FAST_DELIVERY_ENABLED = "1"$/m);
+ assert.doesNotMatch(cfg,/^NOTIFICATIONS_FAST_DELIVERY_ENABLED\s*=/m);
  const outside=Date.parse('2026-12-17T23:35:00Z');
  assert.deepEqual(await recoverNotifications({...event,scheduledTime:outside},env,{nowMs:()=>outside+1000}),{state:'skip'});
  const before=Date.parse('2026-12-17T18:55:00Z');
