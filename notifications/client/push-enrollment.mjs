@@ -146,6 +146,9 @@ function createPushEnrollment({storage,registration,expectedScope,transportFor,m
    return await consent(x).deactivate();
   }catch{return {state:'revoking'}}finally{busy=false}
  }
- return Object.freeze({view,prepare,activate,recover,reconcile,deactivate});
+ async function prepareStored(){
+  try{const x=read().value;return x?.invite?await prepare(x.invite):{state:'unavailable'}}catch{return {state:'unavailable'}}
+ }
+ return Object.freeze({view,prepare,prepareStored,activate,recover,reconcile,deactivate});
 }
 export {createPushEnrollment,deviceKey};

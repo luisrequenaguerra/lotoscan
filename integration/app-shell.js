@@ -9,6 +9,9 @@
  // The recognition laboratory shares this shell but not production settings.
  const hasSettings=production&&!!document.getElementById('appSettings');
  if(hasSettings)screens.push('appSettings');
+ // Closed until the separate production Worker, baseline and deployment are audited.
+ const NOTIFICATIONS_ROLLOUT=false;
+ let notificationsBridge=null;
  const nativeScreen=setPreviewScreen;
  let view='appHome',generation=0,editId=null,detailId=null,dirty=false,restored=null,busy=false,period='year',archive=null,activeReads=0;
  const national={}, sources=new Map();
@@ -175,6 +178,8 @@
    return perform();
   }finally{busy=false;}
  }
+ const mutateWallet=mutate;
+ mutate=async fn=>{const r=await mutateWallet(fn);if(r?.wallet)notificationsBridge?.changed();return r;};
  async function refreshHome(){
   const token=++generation;
   try{const w=W.read(localStorage).wallet;await loadFor(w.records);if(token!==generation||view!=='appHome')return;ui.setRecords(presentationRecords(w.records));ui.renderHome();}
@@ -551,8 +556,8 @@
  if(hasSettings){
   el('appSettingsOpen').onclick=()=>navigate('appSettings');
   el('appSettingsBack').onclick=()=>{navigate('appHome');if(view==='appHome')el('appSettingsOpen').focus({preventScroll:true});};
-  // Notifications stay disabled until a separately verified production
-  // runtime is connected. Never prompt for permissions from navigation.
+  // The disabled default remains until the verified rollout is enabled.
+  // No permission prompt or remote request on navigation.
  }
  window.openGameForm=game=>begin(game==='quintuple_plus'?'quintuple':game);
  window.renderTickets=()=>void refreshWallet();
@@ -570,11 +575,12 @@
   else if(view==='appBalance')void refreshBalance(true);
   else if(view==='resultPanel')void openRecord(detailId,true);
  }
- window.addEventListener('focus',()=>refreshVisible());
- document.addEventListener('visibilitychange',()=>refreshVisible());
- window.addEventListener('offline',updateSourceNotice);
+ window.addEventListener('focus',()=>{refreshVisible();notificationsBridge?.resumed();});
+ document.addEventListener('visibilitychange',()=>{refreshVisible();if(document.visibilityState==='visible')notificationsBridge?.resumed();});
+ window.addEventListener('offline',()=>{updateSourceNotice();notificationsBridge?.render();});
  let reconnecting=null;
  window.addEventListener('online',()=>{
+  notificationsBridge?.resumed();
   transportRetryAt=0;updateSourceNotice();if(reconnecting)return;
   // Revalidate all public files previously consulted, even if the user
   // is currently viewing only one game or is in the middle of a draft.
@@ -589,7 +595,7 @@
    reconnecting=null;updateSourceNotice();refreshVisible(true,false);
   });
  });
- setInterval(()=>refreshVisible(),30000);
+ setInterval(()=>{refreshVisible();notificationsBridge?.refresh();},30000);
  el('gameFormsBack').onclick=()=>navigate(gameFormsOrigin);
  ui.renderGames();
  // Explicit, additive recovery of the original same-origin wallet. Never
@@ -642,7 +648,7 @@
   message(result.status==='unchanged'?'La copia ya está en tu cartera. No se ha añadido ningún boleto.':'Copia importada: '+result.added+' añadidos y '+result.unchanged+' ya guardados. Se conservan todos los anteriores.');
  }catch(e){message(e.message||'No se pudo importar la copia.');}};
  el('appExport').onclick=()=>{try{const w=W.read(localStorage).wallet;if(w.records.some(x=>x.kind==='legacy')&&!window.confirm('La copia conserva todos los campos originales, incluidos posibles códigos privados. Guárdala solo en tu dispositivo. ¿Exportar?'))return;const url=URL.createObjectURL(new Blob([JSON.stringify(service().exportBackup(w))],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='lotoscan-integracion-'+keyDate()+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);}catch(e){message(e.message);}};
- window.addEventListener('storage',e=>{if(e.key===W.KEY){if(view==='appWallet')void refreshWallet();else if(view==='appBalance')void refreshBalance();else if(view==='appHome')refreshHome();else message('La cartera cambió en otra pestaña. Se comprobará antes de guardar.');}});
+ window.addEventListener('storage',e=>{if(e.key===W.KEY){notificationsBridge?.changed();if(view==='appWallet')void refreshWallet();else if(view==='appBalance')void refreshBalance();else if(view==='appHome')refreshHome();else message('La cartera cambió en otra pestaña. Se comprobará antes de guardar.');}});
  setPreviewScreen('appHome');updateSourceNotice();void refreshHome();
  // Keep the preview's nested scope separate; the production root has its own shell.
  const appRoot=production?siteRoot:new URL('integracion-app/',siteRoot);
@@ -651,6 +657,16 @@
   navigator.serviceWorker.register(new URL('sw.js',appRoot).href,{scope:appRoot.href,updateViaCache:'none'}).then(reg=>{
    // The shared preview retains its previous passive update behaviour.
    if(!production)return;
+   if(NOTIFICATIONS_ROLLOUT&&hasSettings&&document.documentElement.dataset.lotoscanNative!=='true'){
+    const attach=async()=>{
+     if(notificationsBridge||!reg.active||reg.active.state!=='activated'||!sw.controller)return;
+     try{
+      const {mountProductionSettings}=await import(new URL('notifications/client/settings-bridge.mjs',siteRoot).href);
+      if(!notificationsBridge)notificationsBridge=mountProductionSettings({rollout:NOTIFICATIONS_ROLLOUT,registration:reg,scope:siteRoot.href,storage:localStorage,wallet:W,makeEngine:()=>E.createPrizeEngine({games:OFFICIAL_DRAWS_UI,hipica:archive,national}),button:el('appNotificationsSwitch'),status:el('appNotificationsStatus'),document,window,navigator});
+     }catch{/* Remain disabled if the exact production runtime is unavailable. */}
+    };
+    sw.addEventListener('controllerchange',()=>void attach());void attach();
+   }
    const box=el('pwaUpdate'),dialog=el('pwaUpdateProgress');
    let dismissed=false,requested=false,lastCheck=-Infinity,checking=false,activationTimer=null;
    const notice=()=>{box.hidden=!(sw.controller&&reg.waiting?.state==='installed'&&!dismissed&&!requested);};

@@ -51,9 +51,9 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   if(!p.startsWith(root+path.sep)){res.writeHead(403);return res.end();}
   fs.readFile(p,(err,data)=>{
    if(err){res.writeHead(404);return res.end();}
-   res.setHeader('content-type',p.endsWith('.html')?'text/html':p.endsWith('.js')?'text/javascript':p.endsWith('.json')?'application/json':p.endsWith('.webmanifest')?'application/manifest+json':p.endsWith('.png')?'image/png':p.endsWith('.css')?'text/css':'application/octet-stream');
+   res.setHeader('content-type',p.endsWith('.html')?'text/html':(p.endsWith('.js')||p.endsWith('.mjs'))?'text/javascript':p.endsWith('.json')?'application/json':p.endsWith('.webmanifest')?'application/manifest+json':p.endsWith('.png')?'image/png':p.endsWith('.css')?'text/css':'application/octet-stream');
    // Do not let the HTTP cache substitute an old fixture version for the SW cache.
-   if(name===index||name===worker||name.startsWith('/integracion-app/')||name.startsWith('/integration/'))res.setHeader('cache-control','no-store');
+   if(name===index||name===worker||name.startsWith('/integracion-app/')||name.startsWith('/integration/')||name.startsWith('/notifications/client/'))res.setHeader('cache-control','no-store');
    if(upgrade&&name===worker)data=String(data).replace("const RELEASE='"+shellVersion+"'","const RELEASE='"+nextVersion+"'");
    if(upgrade&&name===index)data=String(data).replace('</head>','<meta name="lotoscan-ci-release" content="next"></head>');
    if(upgrade&&name==='/integration/app-shell.js')data=String(data)+'\n;globalThis.__lotoscanCiRelease="next";\n';

@@ -1,12 +1,13 @@
 /* LotoScan public offline shell. Bump RELEASE for every shell publication.
    The worker scope is the repository root; only the main app shell is intercepted. */
 'use strict';
-const RELEASE='2026-12-19-notification-receiver-25';
+const RELEASE='2026-12-19-notification-settings-26';
 const PREFIX='lotoscan-public-shell-';
 const CACHE=PREFIX+RELEASE,LIBS='lotoscan-public-decoders-v1';
 const root=new URL(self.registration.scope);
 const index=new URL('index.html',root).href;
 const shell=[index,...['wallet-v1.js','prize-engine.js','wallet-service.js','app-shell.js','game-selector-colors.css'].map(p=>new URL('integration/'+p,root).href)];
+shell.push(...["notifications/client/personal-consent.mjs","notifications/client/personal-journal.mjs","notifications/client/personal-sync.mjs","notifications/client/policy.mjs","notifications/client/receipt-projection.mjs","notifications/client/transport.mjs","notifications/client/wallet-notifications.mjs","notifications/client/push-enrollment.mjs","notifications/client/settings-bridge.mjs"].map(p=>new URL(p,root).href));
 const installAssets=['manifest.webmanifest','icons/apple-touch-icon.png','icons/icon-192.png','icons/icon-512.png'].map(p=>new URL(p,root).href);
 const installSet=new Set(installAssets);
 const shellSet=new Set(shell);

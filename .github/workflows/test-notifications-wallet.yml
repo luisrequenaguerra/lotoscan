@@ -33,3 +33,6 @@ jobs:
       - run: node notifications/server/worker.test.mjs
       - run: node notifications/server/publisher-general-cycle.test.mjs
       - run: node notifications/client/push-receiver.test.mjs
+      - run: node notifications/client/settings-bridge.test.mjs
+      - run: python3 -B tests/test_cloudflare_preview.py -v
+      - run: python3 -B tests/test_cloudflare_watch_paths.py -v

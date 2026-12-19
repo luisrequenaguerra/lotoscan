@@ -29,7 +29,8 @@ class BundleTests(unittest.TestCase):
         for name in ("scripts/private.py", ".github/workflows/private.yml",
                      "datos/lotoscan/control_http/private.json", "resultados/private.json",
                      "resultados/lnac/unreferenced.json", "native/secret.txt",
-                     "integration/unlisted.js", ".env"):
+                     "integration/unlisted.js", "notifications/server/private.mjs",
+                     "notifications/client/unlisted.test.mjs", "notifications/staging/private.mjs", ".env"):
             file = self.root / name
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text("must not be copied")
