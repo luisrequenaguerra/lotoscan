@@ -59,6 +59,27 @@ function createProductionEnrollment({db,auth,cipher,validateSubscription,publicK
   const row=await one(q("INSERT INTO installations(id,credential_hash,platform,endpoint_cipher,endpoint_fingerprint,admission_hash,expires_at) SELECT ?,?,'web',?,?,?,? WHERE "+guard+" AND EXISTS(SELECT 1 FROM enrollment_admissions WHERE invite_hash=? AND consumed_id IS NULL AND expires_at>?) AND NOT EXISTS(SELECT 1 FROM enrollment_admissions WHERE consumed_id=?) AND (SELECT count(*) FROM installations)<? ON CONFLICT DO NOTHING RETURNING id,expires_at",installationId,credential,sealed,fp,admission,expiresAt,admission,t,installationId,maxDevices));
   return row?{state:'enrolled',installationId,expiresAt:row.expires_at}:replay();
  }
+ // Renew only an existing, unexpired authenticated installation and the
+ // same browser subscription. Never revive deleted devices or change endpoints.
+ async function renew(input){
+  if(!input||Object.keys(input).sort().join(',')!=='installationId,subscription,token')return {state:'unavailable'};
+  const {installationId,token,subscription}=input;
+  if(!id(installationId)||!hash(token))return {state:'unavailable'};
+  const row=await q("SELECT id,credential_hash,endpoint_cipher,expires_at FROM installations WHERE id=? AND platform='web' AND "+guard,installationId).first();
+  if(!await auth.verify(row,installationId,token,now()))return {state:'unavailable'};
+  let clean;try{clean=await validateSubscription(subscription)}catch{return {state:'subscription_changed'}}
+  const old=await cipher.open(row.endpoint_cipher,{installationId,purpose:'endpoint'});
+  if(JSON.stringify(old)!==JSON.stringify(clean))return {state:'subscription_changed'};
+  const t=now();
+  if(row.expires_at<=t)return {state:'unavailable'};
+  if(row.expires_at-t>personalLifetime.window)return {state:'current',expiresAt:row.expires_at};
+  const expiry=personalLifetime.expiresAt(t,clean);
+  if(expiry<=row.expires_at)return {state:'current',expiresAt:row.expires_at};
+  // CAS also fences concurrent revocation, cleanup and another renewal.
+  // Pending receipts retain their immutable original coverage and revisions.
+  const updated=await one(q("UPDATE installations SET expires_at=? WHERE id=? AND platform='web' AND credential_hash=? AND endpoint_cipher=? AND expires_at=? AND expires_at>? AND "+guard+" RETURNING expires_at",expiry,installationId,row.credential_hash,row.endpoint_cipher,row.expires_at,t));
+  return updated?{state:'renewed',expiresAt:updated.expires_at}:{state:'retry'};
+ }
  async function revoke({installationId,token}={}){
   // Closing new enrollment must never prevent an existing owner from revoking.
   if(!id(installationId)||!hash(token))return 'unauthorized';
@@ -69,6 +90,6 @@ function createProductionEnrollment({db,auth,cipher,validateSubscription,publicK
   const deleted=await one(q("DELETE FROM installations WHERE id=? AND platform='web' AND credential_hash=? AND "+guard+" RETURNING id",installationId,row.credential_hash));
   return deleted?'revoked':'retry';
  }
- return Object.freeze({setupHash,config,enroll,revoke,fingerprint});
+ return Object.freeze({setupHash,config,enroll,renew,revoke,fingerprint});
 }
 export {admissionDigest,createProductionEnrollment};

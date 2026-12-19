@@ -20,12 +20,12 @@ function bindSettings({enrollment,button,status,cancel,askInvite,online=()=>true
  }
  async function sync(force=false){
   if(running){queued=true;return;}
-  if(!online()||!visible()||enrollment.view().state!=='enabled'||(!force&&(!queued||now()-lastSync<30000))){render();return;}
+  if(!online()||!visible()||enrollment.view().state!=='enabled'||(!force&&((!queued&&!enrollment.view().renewalDue)||now()-lastSync<30000))){render();return;}
   running=true;queued=false;lastSync=now();render();
   try{
    const r=await enrollment.reconcile();
    queued=queued||r.state==='interrupted'||r.pending>0;
-   detail=r.state==='needs_subscription'?'Permiso de notificaciones no disponible. Desactiva y vuelve a activar.':r.state==='capacity'?'Se ha alcanzado el límite de boletos de la fase inicial.':r.state==='interrupted'||r.pending>0?'Activadas. Sincronización pendiente.':r.needsAttention>0||r.unsupported>0?'Activadas. Algunos boletos requieren revisión.':'';
+   detail=r.state==='needs_reenrollment'?'La suscripción ya no es válida. Desactiva y vuelve a activar las notificaciones.':r.state==='needs_subscription'?'Permiso de notificaciones no disponible. Desactiva y vuelve a activar.':r.state==='capacity'?'Se ha alcanzado el límite de boletos de la fase inicial.':r.state==='interrupted'||r.pending>0?'Activadas. Sincronización pendiente.':r.needsAttention>0||r.unsupported>0?'Activadas. Algunos boletos requieren revisión.':'';
   }catch{queued=true;detail='Sincronización pendiente.'}
   finally{running=false;render();}
  }

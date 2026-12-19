@@ -22,6 +22,7 @@ function createNotificationTransport({apiOrigin,owner,fetcher=globalThis.fetch,t
   syncMany:items=>call('sync',{...credentials(),items}),
   status:({ticketId,revision})=>call('status',{...credentials(),ticketId,revision}),
   remove:({ticketId,revision})=>call('remove',{...credentials(),ticketId,revision}),
+  renew:subscription=>call('renew',{...credentials(),subscription}),
   revoke:()=>call('revoke',credentials())
  });
 }

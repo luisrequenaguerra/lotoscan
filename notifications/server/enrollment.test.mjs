@@ -49,10 +49,21 @@ assert.deepEqual(await cipher.open(rowB.endpoint_cipher,{installationId:b.id,pur
 await assert.rejects(cipher.open(rowA.endpoint_cipher,{installationId:b.id,purpose:'endpoint'}));
 assert.notEqual(rowA.endpoint_fingerprint,rowB.endpoint_fingerprint);
 for(const value of [a.token,b.token,sa.endpoint,sb.endpoint,ia,ib])assert.ok(!JSON.stringify(rows).includes(value));
+// Renewal is not an admission: even with new enrollment closed, an existing
+// owner can extend only the original unexpired subscription in the last 14 days.
+assert.deepEqual(await live.renew({installationId:a.id,token:b.token,subscription:sa}),{state:'unavailable'});
+assert.deepEqual(await live.renew({installationId:a.id,token:a.token,subscription:sb}),{state:'subscription_changed'});
+assert.deepEqual(await live.renew({installationId:a.id,token:a.token,subscription:sa}),{state:'current',expiresAt:now+90*86400});
+now+=76*86400;
+const renewal={installationId:a.id,token:a.token,subscription:sa};
+assert.deepEqual(await disabled.renew(renewal),{state:'renewed',expiresAt:now+90*86400});
+assert.deepEqual(await live.renew(renewal),{state:'current',expiresAt:now+90*86400});
+assert.equal(db.prepare('SELECT expires_at FROM installations WHERE id=?').get(a.id).expires_at,now+90*86400);
 assert.equal(await live.revoke({installationId:a.id,token:b.token}),'unauthorized');
 assert.equal(await live.revoke(ra),'revoked');
 assert.equal(db.prepare('SELECT count(*) n FROM installations').get().n,1);
 assert.deepEqual(await live.enroll(ra),{state:'unavailable'});
+assert.deepEqual(await live.renew(renewal),{state:'unavailable'});
 assert.deepEqual(await live.setupHash(ha),{state:'unavailable'});
 assert.equal((await live.setupHash(hc)).state,'invited');
 assert.deepEqual(await live.enroll(request(a,ic,sa)),{state:'unavailable'});
@@ -63,6 +74,8 @@ now+=1800;
 assert.deepEqual(await live.config(id),{state:'unavailable'});
 assert.deepEqual(await live.enroll(request(d,id,sub('d'))),{state:'unavailable'});
 assert.equal((await live.setupHash(he)).state,'invited');
+now+=91*86400;
+assert.deepEqual(await live.renew({installationId:c.id,token:c.token,subscription:sc}),{state:'unavailable'});
 db.exec('DELETE FROM notification_production_guard');
 assert.deepEqual(await live.config(ie),{state:'unavailable'});
 assert.equal(await live.revoke(request(c,ic,sc)),'unavailable');
