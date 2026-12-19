@@ -60,7 +60,8 @@ function createProductionEnrollment({db,auth,cipher,validateSubscription,publicK
   return row?{state:'enrolled',installationId,expiresAt:row.expires_at}:replay();
  }
  async function revoke({installationId,token}={}){
-  if(!enabled||!id(installationId)||!hash(token))return 'unauthorized';
+  // Closing new enrollment must never prevent an existing owner from revoking.
+  if(!id(installationId)||!hash(token))return 'unauthorized';
   const g=await q("SELECT 1 AS ready WHERE "+guard).first();if(!g)return 'unavailable';
   const row=await q("SELECT id,credential_hash,expires_at FROM installations WHERE id=? AND platform='web' AND "+guard,installationId).first();
   if(!row)return 'revoked';

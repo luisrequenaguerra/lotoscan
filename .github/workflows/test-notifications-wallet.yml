@@ -25,3 +25,4 @@ jobs:
       - run: node notifications/client/wallet-notifications.test.mjs
       - run: node notifications/server/enrollment.test.mjs
       - run: node notifications/server/ticket-registry.test.mjs
+      - run: node notifications/client/push-enrollment.test.mjs
