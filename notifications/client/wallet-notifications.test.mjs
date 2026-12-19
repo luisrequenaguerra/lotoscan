@@ -25,7 +25,8 @@ const make=(t,id=t.game)=>{
  const a=svc.adaptLegacy(t);assert.equal(a.ready,true,t.game+': '+a.message);
  return svc.make({id,receipt:a.receipt,origin:'manual',createdAt:'2026-12-18T00:00:00Z'});
 };
-const records=list.map(t=>make(t));
+const realId='receipt:8e780bc2-71bb-4718-aefa-653c09d76112';
+const records=list.map(t=>make(t,t.game==='loteria_nacional'?realId:t.game));
 const old=make({game:'bonoloto',date,number:row.result.numbers,entries:[row.result.numbers,[1,3,7,9,11,13]],extra:row.result.reintegro},'old');
 assert.ok(['won','lost','matched_unpaid'].includes(svc.checkRecord(old).state));
 const map=new Map(),storage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};
@@ -54,7 +55,7 @@ assert.deepEqual(calls,[['sync',4]]);assert.equal(storage.getItem(wallet.KEY),be
 // Actual persisted wallet and journal survive an app restart.
 lose=false;n=createWalletNotifications(opts);
 for(let i=0;i<4;i++)await n.reconcile();
-assert.equal(n.view().confirmed,10);assert.equal(remote.size,10);assert.ok(!remote.has('old'));
+assert.equal(n.view().confirmed,10);assert.equal(remote.size,10);assert.ok(remote.has(realId));assert.ok(!remote.has('old'));
 assert.deepEqual(new Set([...remote.values()].map(x=>x.record.receipt.game)),new Set(list.map(x=>x.game)));
 const count=calls.length;assert.equal((await n.reconcile()).requests,0);assert.equal(calls.length,count);
 assert.equal(storage.getItem(wallet.KEY),before);

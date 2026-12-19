@@ -3,7 +3,7 @@
 // One writer per installed app; the caller must serialize actions and reconcile
 // the saved wallet on launch. Persist before any remote mutation.
 const KEY='lotoscan_notifications_wallet_journal_v1';
-const validId=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(s);
+const validId=s=>typeof s==='string'&&/^(?:[A-Za-z0-9_-]{1,128}|receipt:[A-Za-z0-9_-]{1,120})$/.test(s);
 const validDevice=s=>typeof s==='string'&&/^[a-f0-9]{32}$/.test(s);
 const validRevision=n=>Number.isSafeInteger(n)&&n>=1;
 const object=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);

@@ -38,7 +38,7 @@ assert.equal(db.prepare('SELECT count(*) n FROM publication_attestations').get()
 assert.equal((await request(plan(base,release))).status,202);
 assert.equal((await request({v:1,op:'tick'})).status,200);
 assert.equal((await (await request({v:1,op:'status'})).json()).checkpoint,release);
-const owner='1'.repeat(32),admission='a'.repeat(64),ticket='real-engine-fixture';
+const owner='1'.repeat(32),admission='a'.repeat(64),ticket='receipt:8e780bc2-71bb-4718-aefa-653c09d76112';
 db.prepare('INSERT INTO enrollment_admissions(invite_hash,expires_at) VALUES(?,?)').run(admission,now+3600);
 db.prepare("INSERT INTO installations(id,credential_hash,platform,endpoint_cipher,endpoint_fingerprint,admission_hash,expires_at) VALUES(?,?,'web','synthetic',?,?,?)").run(owner,'b'.repeat(64),'c'.repeat(64),admission,now+3600);
 const cipher=createCrypto(webcrypto,new Map([['receipt1',Uint8Array.from(env.RECEIPT_ENCRYPTION_KEY.match(/../g),s=>parseInt(s,16))]]),'receipt1');
