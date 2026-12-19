@@ -25,7 +25,18 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
  const server=http.createServer((req,res)=>{
   const u=new URL(req.url,'http://127.0.0.1');
   reads.set(u.pathname,(reads.get(u.pathname)||0)+1);
-  if(down){req.socket.destroy();return;}
+  if(down){
+   // WebKit's Linux NetworkProcess repeatedly crashes after abrupt socket
+   // destruction (including localStorage disappearing and unrelated navigation
+   // failing). Serve an explicit uncacheable origin outage instead for WebKit.
+   // No application asset or result is available during the outage. Chromium
+   // retains both hard disconnect and browser-level offline emulation.
+   if(process.env.BROWSER==='webkit'){
+    res.writeHead(503,{'Cache-Control':'no-store','Content-Type':'text/plain','Retry-After':'60'});
+    res.end('Test origin unavailable');return;
+   }
+   req.socket.destroy();return;
+  }
   const local=prefix&&u.pathname.startsWith(prefix+'/')?u.pathname.slice(prefix.length):u.pathname;
   if(local==='/resultados/selae-interfaz.json'){
    res.setHeader('content-type','application/json');res.setHeader('cache-control','no-store');
@@ -328,8 +339,10 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   assert.equal(await page.evaluate(()=>caches.delete('lotoscan-preview-public-results-v1')),true);
   // Close the original document and create a fresh one without any server.
   // WebKit's offline emulation returned an internal navigation error in CI.
-  // For both engines, first simulate an actual unavailable origin by dropping
-  // every incoming connection. Chromium additionally disables network access.
+  // Both engines deny all origin assets/results during the outage. Chromium
+  // tests disconnected transport; WebKit tests a 503 origin failure without
+  // crashing its Linux networking process. Cache and persistence assertions
+  // remain identical; a real Safari device test is still needed for hard loss.
   const emulateOffline=process.env.BROWSER!=='webkit';
   stage='first offline cold start';
   down=true;
@@ -342,7 +355,7 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   await cold.locator('#appHome').waitFor({state:'visible'});
   assert.equal(await cold.evaluate(()=>!!navigator.serviceWorker.controller),true);
   assert.equal(reads.get(prefix+entry)||0,before,'navigation must come from the cached shell');
-  console.log('OK cold start from service worker with origin disconnected');
+  console.log('OK cold start from service worker with origin unavailable ('+(emulateOffline?'disconnected':'HTTP 503')+')');
   await cold.locator('#appNav button[data-screen="appWallet"]').click();
   try{
    await cold.locator('#allTickets .ticket-entry.state-won').waitFor();
@@ -401,8 +414,13 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   await cold.waitForFunction(()=>document.querySelector('#appSourceNotice').hidden,{},{timeout:20000});
   assert.equal(await cold.evaluate(k=>localStorage.getItem(k),storageKey),updated);
   console.log('OK new public result resolved the existing pending receipt without rewriting tickets');
-  const outside=await context.newPage();await outside.goto(base+'/outside-test.html');
-  assert.equal(await outside.evaluate(()=>!!navigator.serviceWorker.controller),false);
+  stage='out-of-scope navigation';
+  const outside=await context.newPage();
+  try{
+   await outside.goto(base+'/outside-test.html');
+   assert.equal(await outside.title(),'Outside');
+   assert.equal(await outside.evaluate(()=>!!navigator.serviceWorker.controller),false);
+  }finally{await outside.close();}
   stage='manual forms offline';
   // Test actual manual form controls for all ten games, not injected QR data.
   down=true;
