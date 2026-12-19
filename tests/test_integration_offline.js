@@ -653,8 +653,16 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   await finalPage.locator('#appNav button[data-screen="appWallet"]').click();
   await finalPage.locator('#appRecoverLegacy').waitFor({state:'visible'});
   finalPage.on('dialog',d=>d.accept());
-  await finalPage.locator('#appRecoverLegacy').click();
-  await finalPage.locator('#appNotice').getByText(/Boletos anteriores recuperados: 3/).waitFor({timeout:90000});
+  // Match the existing WebKit fixed-tab workaround: invoke the actual bound
+  // button handler instead of a potentially misplaced synthetic mobile tap.
+  // Keep the real confirmation dialog and all post-write persistence checks.
+  await finalPage.locator('#appRecoverLegacy').evaluate(b=>{b.click();});
+  try{
+   await finalPage.locator('#appNotice').getByText(/Boletos anteriores recuperados: 3/).waitFor({timeout:90000});
+  }catch(e){
+   console.error('Legacy recovery diagnostic',await finalPage.evaluate(()=>({notice:document.getElementById('appNotice').textContent,legacyPresent:localStorage.getItem('lotoscan_tickets_v010')!==null,walletPresent:localStorage.getItem('lotoscan_integration_wallet_v1')!==null,visibility:document.visibilityState})).catch(e=>({error:String(e)})));
+   throw e;
+  }
   const combinedRaw=await finalPage.evaluate(k=>localStorage.getItem(k),storageKey);
   assert.ok(combinedRaw!==null,'Storage disappeared after recovery; this must block publication');
   const combined=JSON.parse(combinedRaw);
@@ -664,12 +672,12 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   assert.ok(recovered.every(r=>r.kind==='legacy'));
   assert.deepEqual(recovered.map(r=>r.original),legacy);
   assert.equal(await finalPage.evaluate(k=>localStorage.getItem(k),oldKey),originalRaw);
-  await finalPage.locator('#appRecoverLegacy').click();
+  await finalPage.locator('#appRecoverLegacy').evaluate(b=>{b.click();});
   await finalPage.locator('#appNotice').getByText(/ya están en tu cartera/).waitFor({timeout:90000});
   assert.equal(await finalPage.evaluate(k=>localStorage.getItem(k),storageKey),combinedRaw);
   const broken='{"incomplete":true}';
   await finalPage.evaluate(({key,value})=>localStorage.setItem(key,value),{key:oldKey,value:broken});
-  await finalPage.locator('#appRecoverLegacy').click();
+  await finalPage.locator('#appRecoverLegacy').evaluate(b=>{b.click();});
   await finalPage.locator('#appNotice').getByText(/No se han recuperado los boletos/).waitFor();
   assert.equal(await finalPage.evaluate(k=>localStorage.getItem(k),storageKey),combinedRaw);
   assert.equal(await finalPage.evaluate(k=>localStorage.getItem(k),oldKey),broken);
