@@ -5,6 +5,8 @@ import {intakeCrypto,readIntakeBytes} from './publication-intake-crypto.mjs';
 import {createAttestationStore} from './publication-attestation-store.mjs';
 import {createAttestedIntake} from './publication-attested-intake.mjs';
 import {createAttestedArtifactVerifier} from './publication-attested-artifacts.mjs';
+import {makeDeliveryRuntime} from './delivery-runtime.mjs';
+import {createNotificationCleanup} from './notification-cleanup.mjs';
 import {makePublicationRuntime,assertProductionPublication,publicationKeys} from './publication-runtime.mjs';
 const exact=(x,k)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join(',')===k;
 function createProductionPublicationHttp({apiOrigin,webcrypto=crypto,fetcher=(url,init)=>globalThis.fetch(url,init),nowSeconds=()=>Math.floor(Date.now()/1000)}){
@@ -30,7 +32,23 @@ function createProductionPublicationHttp({apiOrigin,webcrypto=crypto,fetcher=(ur
    if(exact(body,'op,v')&&body.v===1&&body.op==='status')return response(200,{ok:true,...await planning()});
    if(exact(body,'op,v')&&body.v===1&&body.op==='tick'){
     const result=await (await makePublicationRuntime(env,webcrypto,fetcher,nowSeconds)).tick(1);
-    return response(200,{ok:true,...await planning(),result});
+    // The existing publisher/recovery caller drives at most one bounded
+    // reconciliation page and one delivery attempt. No separate cron required.
+    // Publication is processed first; the delivery store independently fences
+    // every send against a completed, attested checkpoint.
+    let delivery=null;
+    if(env.NOTIFICATIONS_DELIVERY_ENABLED==='1'){
+     try{delivery=await (await makeDeliveryRuntime(env,webcrypto,fetcher,nowSeconds)).tick()}
+     catch{delivery={error:true}}
+    }
+    return response(200,{ok:true,...await planning(),result,delivery});
+   }
+   // Cleanup is separately requested by the existing authenticated recovery
+   // caller, rather than added to every request or an independent schedule.
+   if(exact(body,'op,v')&&body.v===1&&body.op==='cleanup'){
+    if(env.NOTIFICATIONS_CLEANUP_ENABLED!=='1')return err(404,'not_found');
+    const result=await createNotificationCleanup({nowSeconds}).run(env);
+    return result===null?err(503,'cleanup_unavailable'):response(200,{ok:true,result});
    }
    if(body?.v!==2||body.op!=='submit')return err(403,'publication_only');
    if(!Array.isArray(body.plan?.events)||body.plan.events.length>8)return err(409,'publication_event_budget');

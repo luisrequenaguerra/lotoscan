@@ -1,0 +1,13 @@
+# Notificaciones LotoScan: despliegue de producción
+
+Estado: código preparado, no desplegado. Nombre propuesto: `lotoscan-notifications-production`. No reutilizar el Worker ni la D1 de LotoScan Personal.
+
+- Entrada: `notifications/server/worker.mjs`, desde la raíz del repositorio. Empaquetar las dependencias con Wrangler y verificar el bundle antes de desplegar.
+- Base D1 nueva: binding `NOTIFICATIONS_DB`. Aplicar las migraciones de `notifications/server/migrations/` en orden; no aplicarlas a staging. El guard queda vacío deliberadamente.
+- Variables: `LOTOSCAN_ENV=notifications-production-v1`, `NOTIFICATIONS_API_ORIGIN` (origen HTTPS exacto real del Worker, sin ruta), `NOTIFICATIONS_MAX_DEVICES=10`, `NOTIFICATIONS_VAPID_SUBJECT`.
+- Secretos independientes: ENDPOINT_ENCRYPTION_KEY, RECEIPT_ENCRYPTION_KEY, ENDPOINT_FINGERPRINT_KEY, PUBLICATION_SIGNING_KEY, PUBLICATION_INTAKE_KEY (cinco valores aleatorios distintos de 32 bytes en hexadecimal), NOTIFICATIONS_VAPID_JWK (par privado P-256 nuevo). No versionarlos ni compartirlos.
+- Interruptores iniciales: NOTIFICATIONS_API_ENABLED, NOTIFICATIONS_ENROLLMENT_ENABLED, NOTIFICATIONS_TICKETS_ENABLED, NOTIFICATIONS_PUBLICATION_ENABLED, NOTIFICATIONS_DELIVERY_ENABLED, NOTIFICATIONS_CLEANUP_ENABLED = 0. No programar cron adicional.
+- Inicialización: autorizar la base nueva de forma explícita, establecer un checkpoint base verificado y vacío, publicar y comprobar una transición real de main acreditada antes de registrar boletos. No crear un checkpoint terminado artificial ni reutilizar el staging.
+- Publicador: integrar el productor existente con la firma HMAC de dominio `lotoscan-production-publication-intake-v1` y la clave exclusiva de producción. Rutas firmadas status, submit y tick. Un tick procesa una página y, si está habilitado, un envío. La limpieza tiene su operación firmada separada. Reutilizar el planificador existente, incluyendo recuperación después de los 120 s de agrupación; aún no conectado. No consultar SELAE desde este Worker.
+- Origen web autorizado actual: https://luisrequenaguerra.github.io. Cambiar explícitamente al migrar la app. No habilitar otros orígenes sin revisar. Las primeras altas requieren invitación.
+- Antes de activar la entrega: verificar la ruta del Service Worker de la app, permisos, sincronización, recuperación, revocación, expiración y ausencia de duplicados. Esta implementación inicial admite Apple Web Push; Android y nativas necesitan sus transportes específicos.
