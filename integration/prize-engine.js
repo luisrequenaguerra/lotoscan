@@ -3,7 +3,7 @@
  * The caller must provide the official repository snapshot and manifest-resolved LNAC records.
  */
 'use strict';
-function createPrizeEngine({games={},hipica=null,national={}}={}){
+function createPrizeEngine({games={},hipica=null,national={},strictHorseEvidence=false}={}){
  // Isolate embedded UMD modules from both Node and browser global state.
  const globalThis={},module=undefined;
  // Require provenance, identity and complete normalized issue metadata before settlement.
@@ -2164,6 +2164,21 @@ function lototurfRaceEvidence(date,officialHorse,archive=HIPICA_DOCUMENTS){
  }
  return {status:'partial',record:rec,evidence:null};
 }
+// Notification callers require the final evidence from the exact published
+// archive, not embedded historical documents or a merely decisive selection.
+function horseEvidenceReady(code,date,row,doc){
+ if(!['LOTU','QUPL'].includes(code)||!LotoScanRules.dateOf(date)||!doc||doc.date!==date||row?.source?.provider!=='SELAE'||row.source.endpoint!=='fechav3'||row.draw?.game_id!==code||row.draw.date!==date||!/^\d{10}$/.test(row.draw.id_sorteo)||Number(row.draw.id_sorteo.slice(-3))!==doc.jornada||!Array.isArray(row.issues)||row.issues.some(x=>code!=='LOTU'||x!=='lototurf_C_R_semantics_pending_validation'))return false;
+ const w=row.result;
+ if(code==='LOTU'){
+  const raw=/^\s*(\d{1,2}(?:\s*-\s*\d{1,2}){5})\s+C\((\d{1,2})\)\s+R\((\d)\)\s*$/.exec(w?.raw_combination||'');
+  if(!raw||!lototurfInts(w.numbers,1,31,6,6)||Number(raw[2])!==w.complementary||Number(raw[3])!==w.reintegro||raw[1].split('-').map(Number).sort((a,b)=>a-b).join(',')!==w.numbers.slice().sort((a,b)=>a-b).join(','))return false;
+  return lototurfRaceEvidence(date,w.complementary,{[date]:doc}).status==='final';
+ }
+ if(!Array.isArray(w?.races)||w.races.length!==5||w.races.some(n=>!Number.isInteger(n)||n<1||n>20)||!Number.isInteger(w.second_fifth_race)||w.second_fifth_race===w.races[4])return false;
+ const raw=/^\s*(\d{1,2}(?:\s*-\s*\d{1,2}){4})\s+C\((\d{1,2})\)\s*$/.exec(w.raw_combination||'');
+ if(!raw||raw[1].split('-').map(Number).join(',')!==w.races.join(',')||Number(raw[2])!==w.second_fifth_race)return false;
+ return w.races.every((n,i)=>{const f=hipicaRaceRecord(date,i+1,{[date]:doc})?.final;return !!f&&f.winners.includes(n)&&(i!==4||f.second.includes(w.second_fifth_race))});
+}
 function settleLototurf(r,history,raceEvidence={}){
  const pending=(message,draw=null,components=[])=>({state:'pending',message,draw,components}),bets=expandLototurf(r);
  if(!bets)return pending('Resguardo no verificable.');
@@ -2765,6 +2780,7 @@ function check(r){
   if(r.game==='loteria_nacional')return settleNational(r,national[r.drawDate]);
   const code=codes[r.game],history=OFFICIAL_DRAWS_UI[code],draw=history?.[r.drawDate];
   if(draw&&r.drawCode!=null&&(!/^\d{1,3}$/.test(String(r.drawCode))||Number(r.drawCode)!==Number(String(draw.draw.id_sorteo??'').slice(-3))))return {...pending('Identificador de sorteo incompatible.'),...(r.game==='quintuple'?{state:'review'}:{})};
+  if(strictHorseEvidence&&['LOTU','QUPL'].includes(code)&&!horseEvidenceReady(code,r.drawDate,draw,HIPICA_DOCUMENTS[r.drawDate]))return pending('Documentación hípica final pendiente de verificar.');
   switch(r.game){
    case 'euromillones':return LotoScanEuromillonesCheck.check(r,officialUiCheck,draw);
    case 'bonoloto':return LotoScanBonolotoCheck.check(r,officialUiCheck);
@@ -2811,8 +2827,9 @@ function price(r){
  }catch{return unknown;}
 }
 
+if(strictHorseEvidence)for(const date of Object.keys(HIPICA_DOCUMENTS))delete HIPICA_DOCUMENTS[date];
 if(hipica)mergeHipicaArchive(hipica,OFFICIAL_DRAWS_UI);
-return Object.freeze({validate,check,dates,price,sportsJornadas,nextSportsJornada,sportsMatchTeams});
+return Object.freeze({validate,check,dates,price,sportsJornadas,nextSportsJornada,sportsMatchTeams,horseEvidenceReady});
 }
 if(typeof module==='object'&&module.exports)module.exports={createPrizeEngine};
 else globalThis.LotoScanPrizeEngine=Object.freeze({createPrizeEngine});

@@ -58,6 +58,16 @@ docs[manifest].draws.pop();docs[manifest].draws[0].file='./resultados/lnac/../ma
 docs[manifest].draws[0].file='./'+national;
 docs[root].games.LOTU[day]=horseRow('LOTU',day);
 docs[hip][day]=horseFixture(day);
+const horseGate=prize.createPrizeEngine();
+assert.equal(horseGate.horseEvidenceReady('LOTU',day,docs[root].games.LOTU[day],docs[hip][day]),true);
+assert.equal(horseGate.horseEvidenceReady('LOTU',day,docs[root].games.LOTU[day],null),false);
+const contrary=structuredClone(docs[hip][day]);contrary.final[4].winners=[2];contrary.final[4].order=[2,1,3];
+assert.equal(horseGate.horseEvidenceReady('LOTU',day,docs[root].games.LOTU[day],contrary),false);
+const qrow=horseRow('QUPL',day);
+assert.equal(horseGate.horseEvidenceReady('QUPL',day,qrow,docs[hip][day]),true);
+const partial=structuredClone(docs[hip][day]);delete partial.final[5];
+assert.equal(horseGate.horseEvidenceReady('QUPL',day,qrow,partial),false);
+
 await install();
 calls=[];const lotu=record('lototurf',day,[1,2,3,4,5,6],1);
 got=await reader.load(lotu);
