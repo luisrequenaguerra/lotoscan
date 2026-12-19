@@ -8,10 +8,10 @@ test('existing cron preserved, named service, authorized staging recovery, indep
  assert.equal((config.match(/^crons\s*=/gm)||[]).length,1);
  assert.match(config,/^crons = \["\*\/5 \* \* \* \*"\]$/m);
  assert.match(config,/^LNAC_RECURRING_ENABLED = "1"$/m);assert.match(config,/^V2_RECURRING_ENABLED = "1"$/m);
- assert.match(config,/^NOTIFICATIONS_RECOVERY_ENABLED = "1"$/m);
- assert.match(config,/^NOTIFICATIONS_RECOVERY_PROBE = "0"$/m);
- assert.match(config,/\[\[services\]\]\nbinding = "NOTIFICATIONS_RECOVERY"\nservice = "lotoscan-notifications-staging"\nentrypoint = "PublicationRecovery"/);
- assert.match(worker,/scheduleNotificationRecovery\(_event,env,ctx,/);
+ assert.match(config,/^NOTIFICATIONS_PRODUCTION_ENABLED = "0"$/m);
+ assert.match(config,/^NOTIFICATIONS_PRODUCTION_DISPATCH_ENABLED = "0"$/m);
+ assert.match(config,/\[\[services\]\]\nbinding = "NOTIFICATIONS_PRODUCTION"\nservice = "lotoscan-notifications-production"\nentrypoint = "ProductionRecovery"/);
+ assert.match(worker,/startProductionCycle\(_event,env,ctx,/);
  assert.doesNotMatch(worker,/PUBLICATION_INTAKE_KEY|PUBLICATION_SIGNING_KEY/);
 });
 test('disabled default, only even ten-minute slot, no shared credentials',async()=>{
@@ -107,7 +107,7 @@ test('optional odd slot sends only to private delivery method; even slot unchang
  assert.equal(scheduleNotificationRecovery(oddEvent,env,{waitUntil:p=>tasks.push(p)},{nowMs:clock,report:r=>logs.push(r)}),true);
  await Promise.all(tasks);assert.deepEqual(logs,[{state:'fast_delivery_processed'}]);
  const cfg=readFileSync(new URL('wrangler.toml',import.meta.url),'utf8');
- assert.match(cfg,/^NOTIFICATIONS_FAST_DELIVERY_ENABLED = "1"$/m);
+ assert.doesNotMatch(cfg,/^NOTIFICATIONS_FAST_DELIVERY_ENABLED\s*=/m);
  const outside=Date.parse('2026-12-17T23:35:00Z');
  assert.deepEqual(await recoverNotifications({...event,scheduledTime:outside},env,{nowMs:()=>outside+1000}),{state:'skip'});
  const before=Date.parse('2026-12-17T18:55:00Z');
