@@ -1,0 +1,24 @@
+name: Notificaciones - verificar archivos publicados en Pages
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/diagnostico-notificaciones-pages.yml'
+permissions:
+  contents: read
+jobs:
+  public-assets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Read current public shell and module media types
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://luisrequenaguerra.github.io/lotoscan
+          for p in sw.js integration/app-shell.js notifications/client/{personal-consent,personal-journal,personal-sync,policy,receipt-projection,transport,wallet-notifications,push-enrollment,settings-bridge}.mjs; do
+            echo "$p"
+            curl --silent --show-error --max-time 10 --retry 0 -o "$RUNNER_TEMP/public-asset" -w 'HTTP %{http_code} MIME %{content_type}\n' "$base/$p"
+            if [[ "$p" == sw.js ]]; then grep -m1 'const RELEASE=' "$RUNNER_TEMP/public-asset" || true; fi
+            if [[ "$p" == integration/app-shell.js ]]; then grep -m1 'const NOTIFICATIONS_ROLLOUT=' "$RUNNER_TEMP/public-asset" || true; fi
+          done
