@@ -26,6 +26,7 @@ assert.deepEqual(ops,[]);
 assert.deepEqual(await cycle(),{state:'ready',checkpoint:a,active:null,deliveryDue:false,recovery:'idle',cleanup:'skip'});
 assert.deepEqual(ops,['status']);ops=[];
 status={...base(),active:b};
+assert.deepEqual(await createSchedulerRecovery({env:{...env,NOTIFICATIONS_CLEANUP_ENABLED:'1'},nowMs:()=>slot+1000,webcrypto,makePublisher}).status(slot),{state:'ready',checkpoint:a,active:b,deliveryDue:false});assert.deepEqual(ops,['status']);ops=[];
 assert.equal((await cycle()).checkpoint,b);assert.deepEqual(ops,['status','tick']);ops=[];
 status={...base(),deliveryDue:true};assert.equal((await cycle()).recovery,'processed');assert.deepEqual(ops,['status','tick']);ops=[];
 status=base();assert.equal((await cycle({...env,NOTIFICATIONS_CLEANUP_ENABLED:'1'})).cleanup,'processed');assert.deepEqual(ops,['status','cleanup']);ops=[];

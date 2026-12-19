@@ -5,7 +5,7 @@ import {createProductionPublicationHttp} from './publication-http.mjs';
 const sha=s=>typeof s==='string'&&/^[a-f0-9]{40}$/.test(s);
 const valid=(s)=>s?.ok===true&&s.protocol==='lotoscan-production-publication-v1'&&sha(s.checkpoint)&&(s.active===null||sha(s.active)&&s.active!==s.checkpoint)&&typeof s.deliveryDue==='boolean';
 function createSchedulerRecovery({env,nowMs=()=>Date.now(),webcrypto=crypto,makePublisher=createProductionPublicationHttp}){
- async function cycle(slot){
+ async function cycle(slot,{readOnly=false}={}){
   if(env?.LOTOSCAN_ENV!=='notifications-production-v1'||env.NOTIFICATIONS_PUBLICATION_ENABLED!=='1'||env.NOTIFICATIONS_SCHEDULER_ENABLED!=='1')return {state:'disabled'};
   const now=nowMs();
   if(!Number.isSafeInteger(now)||!Number.isSafeInteger(slot)||slot<=0||slot%600000!==0||slot>now+60000||now-slot>300000)return {state:'invalid_slot'};
@@ -22,6 +22,7 @@ function createSchedulerRecovery({env,nowMs=()=>Date.now(),webcrypto=crypto,make
    }
    let s=await call('status');
    if(!valid(s))return {state:'unavailable'};
+   if(readOnly)return {state:'ready',checkpoint:s.checkpoint,active:s.active,deliveryDue:s.deliveryDue};
    let recovery='idle';
    if(s.active!==null||s.deliveryDue){
     s=await call('tick');
@@ -37,6 +38,6 @@ function createSchedulerRecovery({env,nowMs=()=>Date.now(),webcrypto=crypto,make
    return {state:'ready',checkpoint:s.checkpoint,active:s.active,deliveryDue:s.deliveryDue,recovery,cleanup};
   }catch{return {state:'unavailable'}}
  }
- return Object.freeze({cycle});
+ return Object.freeze({cycle,status:slot=>cycle(slot,{readOnly:true})});
 }
 export {createSchedulerRecovery};
