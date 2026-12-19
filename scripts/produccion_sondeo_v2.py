@@ -29,6 +29,7 @@ from fuente_sondeo_v2 import url,decode
 from validar_sondeo_v2 import response_candidates
 from publicacion_sondeo_v2 import candidate,HISTORY,INTERFACE,read
 from transaccion_sondeo_v2 import prepare,git
+from persistencia_git_v2 import push_confirmed
 from validar_orden_v2_cloudflare import select as select_cf
 
 STATE=Path("datos/lotoscan/control_http/estado.json")
@@ -47,7 +48,7 @@ def persist_control(root,message,paths=(STATE,LEDGER)):
     if not changed:return
     if not changed<=set(map(str,paths)):raise RuntimeError("unexpected control paths")
     git(root,"commit","-m",message)
-    git(root,"push","origin","HEAD:main")
+    push_confirmed(root)
 
 def within_window(now):
     return window(now)!="closed"
@@ -252,7 +253,12 @@ def run_cycle(root,out,*,force=False,read_only=False,plan_only=False,at=None,
                 write_json(root/CALENDAR,calendar_update)
                 paths+=(CALENDAR,)
                 row["calendar_reused"]=True
+            # Keep diagnostic evidence even when the subsequent Git write fails.
+            row["settlement_persisted"]=False
+            report_now()
+            print("V2_HTTP_RECEIPT",json.dumps({"game":game,"date":day,"http":status,"retry_after":retry,"state":row["state"]},ensure_ascii=False),flush=True)
             persist_control(root,"LotoScan V2: settle HTTP request and pending draw",paths)
+            row["settlement_persisted"]=True
             print("V2_RESULT",json.dumps(row,ensure_ascii=False),flush=True)
             report_now()
         if stop:break
@@ -280,7 +286,7 @@ def run_cycle(root,out,*,force=False,read_only=False,plan_only=False,at=None,
             if txn["changed"]:
                 git(root,"add","--",str(LEDGER),str(LEGACY))
                 git(root,"commit","--amend","--reset-author","-m","LotoScan V2: publish validated official results")
-                git(root,"push","origin","HEAD:main")
+                push_confirmed(root)
             else:persist_control(root,"LotoScan V2: close published pending draws",(LEDGER,LEGACY))
             draws=txn["draws"]
             for draw in draws:draw["source"].update(mode="live",live_verified=True)
