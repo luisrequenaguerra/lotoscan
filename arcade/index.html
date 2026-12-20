@@ -70,7 +70,7 @@ function makeLevel(){
 }
 function dock(){ball={x:pad.x,y:PAD_Y-R-2,vx:0,vy:0}}
 function serve(){let speed=208+level*38;ball.vx=speed*.36;ball.vy=-Math.sqrt(speed*speed-ball.vx*ball.vx);state='playing';hide()}
-function ready(){state='ready';dock();show('NIVEL '+(level+1),levels[level].name,'Mueve la plataforma y pulsa Lanzar para empezar.','Lanzar')}
+function ready(){state='ready';dock();show('NIVEL '+(level+1),levels[level].name,'Pulsa Lanzar y desliza el dedo para mover la plataforma.','Lanzar')}
 function start(){score=0;level=0;lives=3;makeLevel();ready()}
 function pause(){if(state==='paused'){state=pausedFrom;if(state==='ready')ready();else hide();return}if(state!=='playing'&&state!=='ready')return;pausedFrom=state;state='paused';keys.clear();show('DESCANSO','Pausa','Continúa cuando quieras.','Continuar')}
 function beep(freq,duration=.055){if(!sound||!audio||audio.state!=='running')return;try{const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime;o.type='triangle';o.frequency.value=freq;g.gain.setValueAtTime(.035,t);g.gain.exponentialRampToValueAtTime(.0001,t+duration);o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+duration)}catch{}}
