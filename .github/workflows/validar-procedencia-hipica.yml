@@ -21,6 +21,8 @@ jobs:
           sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_evidencia_hipica.py' -v
       - name: Both real December GHA archives in all four engines
         run: node scripts/test_hipica_drive_procedencia.js
+      - name: Withdrawals disclosure in historical draw cards
+        run: node scripts/test_hipica_retirados_sorteos.js
       - name: Existing prize regressions
         run: node scripts/test_hipica_sin_espera.js
       - name: Verify unchanged working tree
