@@ -666,7 +666,12 @@
   if(busy||!canLeave()){notificationDeferred.hidden=false;return;}
   pendingNotification=null;notificationDeferred.hidden=true;
   let found=[];
-  try{const wanted=new Set(ids);found=W.read(localStorage).wallet.records.filter(r=>r.kind==='receipt'&&wanted.has(r.id)).map(r=>r.id);}catch{}
+  const startGeneration=generation;
+  try{const wanted=new Set(ids),records=W.read(localStorage).wallet.records.filter(r=>r.kind==='receipt');
+   const tokens=await Promise.all(records.map(async r=>({id:r.id,target:Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('lotoscan-notification-target-v1:'+r.id))).slice(0,16),b=>b.toString(16).padStart(2,'0')).join('')})));
+   found=tokens.filter(r=>wanted.has(r.target)).map(r=>r.id);
+  }catch{}
+  if(startGeneration!==generation||busy||dirty){pendingNotification=ids.slice();notificationDeferred.hidden=false;return;}
   reset();notificationFilter=null;message('');
   if(ids.length===1&&found.length===1){setPreviewScreen('appWallet');await openRecord(found[0]);return;}
   notificationFilter=found.length?new Set(found):null;
