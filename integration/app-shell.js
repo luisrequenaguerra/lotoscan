@@ -12,6 +12,7 @@
  // Invitation-only production PWA. Server enrollment and delivery retain independent gates.
  const NOTIFICATIONS_ROLLOUT=true;
  let notificationsBridge=null;
+ let notificationFilter=null,pendingNotification=null;
  const nativeScreen=setPreviewScreen;
  let view='appHome',generation=0,editId=null,detailId=null,dirty=false,restored=null,busy=false,period='year',archive=null,activeReads=0;
  const national={}, sources=new Map();
@@ -209,7 +210,7 @@
  function navigate(id,manual=false){
   if(busy||!canLeave())return;
   if(id==='appGameForms'){gameFormsOrigin=view==='appWallet'?'appWallet':'appHome';el('gameFormsBack').textContent=gameFormsOrigin==='appHome'?'← Volver a Inicio':'← Volver a mis boletos';}
-  reset();message('');setPreviewScreen(id);
+  notificationFilter=null;reset();message('');setPreviewScreen(id);
   if(id==='appHome')refreshHome();
   if(id==='appWallet')void refreshWallet();
   if(id==='appDraws')void refreshDraws();
@@ -518,7 +519,7 @@
  }
  async function refreshWallet(quiet=false){
   const token=++generation,box=el('allTickets');if(!quiet)box.textContent='Cargando cartera…';
-  try{const w=W.read(localStorage).wallet;await loadFor(w.records);if(token!==generation||view!=='appWallet')return;ui.setRecords(presentationRecords(w.records));ui.renderWallet();}
+  try{const w=W.read(localStorage).wallet,records=notificationFilter?w.records.filter(r=>notificationFilter.has(r.id)):w.records;await loadFor(records);if(token!==generation||view!=='appWallet')return;ui.setRecords(presentationRecords(records));ui.renderWallet();notificationListBanner.hidden=!notificationFilter;}
   catch(e){if(token===generation)box.textContent=e.message||'Cartera no disponible.';}
  }
  async function refreshDraws(quiet=false){
@@ -649,7 +650,46 @@
  }catch(e){message(e.message||'No se pudo importar la copia.');}};
  el('appExport').onclick=()=>{try{const w=W.read(localStorage).wallet;if(w.records.some(x=>x.kind==='legacy')&&!window.confirm('La copia conserva todos los campos originales, incluidos posibles códigos privados. Guárdala solo en tu dispositivo. ¿Exportar?'))return;const url=URL.createObjectURL(new Blob([JSON.stringify(service().exportBackup(w))],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='lotoscan-integracion-'+keyDate()+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);}catch(e){message(e.message);}};
  window.addEventListener('storage',e=>{if(e.key===W.KEY){notificationsBridge?.changed();if(view==='appWallet')void refreshWallet();else if(view==='appBalance')void refreshBalance();else if(view==='appHome')refreshHome();else message('La cartera cambió en otra pestaña. Se comprobará antes de guardar.');}});
+ // A notification identifies only opaque local wallet IDs, never a remote URL.
+ const notificationListBanner=plain('div','','notice');
+ notificationListBanner.hidden=true;
+ notificationListBanner.append(plain('p','Boletos de esta notificación'),button('Ver todos mis boletos',()=>{notificationFilter=null;notificationListBanner.hidden=true;void refreshWallet();}));
+ el('allTickets').before(notificationListBanner);
+ const notificationDeferred=plain('div','','notice');
+ notificationDeferred.hidden=true;
+ notificationDeferred.append(plain('p','Tienes una notificación pendiente de abrir.'),button('Ver boleto(s) de la notificación',()=>{if(pendingNotification)void openNotification(pendingNotification);}));
+ el('appNotice').after(notificationDeferred);
+ function validNotificationIds(ids){return Array.isArray(ids)&&ids.length>=1&&ids.length<=100&&ids.every(id=>typeof id==='string'&&/^[a-f0-9]{32}$/.test(id))&&new Set(ids).size===ids.length;}
+ async function openNotification(ids){
+  if(!production||!validNotificationIds(ids))return;
+  pendingNotification=ids.slice();
+  if(busy||!canLeave()){notificationDeferred.hidden=false;return;}
+  pendingNotification=null;notificationDeferred.hidden=true;
+  let found=[];
+  try{const wanted=new Set(ids);found=W.read(localStorage).wallet.records.filter(r=>r.kind==='receipt'&&wanted.has(r.id)).map(r=>r.id);}catch{}
+  reset();notificationFilter=null;message('');
+  if(ids.length===1&&found.length===1){setPreviewScreen('appWallet');await openRecord(found[0]);return;}
+  notificationFilter=found.length?new Set(found):null;
+  el('gameFilter').value='all';setPreviewScreen('appWallet');
+  await refreshWallet();
+  if(!found.length)message('Los boletos de la notificación ya no están disponibles en esta cartera.');
+  else if(found.length<ids.length)message('Algunos boletos de la notificación ya no están disponibles.');
+ }
  setPreviewScreen('appHome');updateSourceNotice();void refreshHome();
+ if(production){
+  const consumeNotificationHash=()=>{
+   if(!location.hash.startsWith('#notified='))return;
+   const ids=location.hash.slice(10).split(',');
+   history.replaceState(history.state,'',location.pathname+location.search);
+   if(validNotificationIds(ids))void openNotification(ids);
+  };
+  if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{
+   if(e.source!==navigator.serviceWorker.controller||e.data?.type!=='LOTOSCAN_OPEN_NOTIFIED_TICKETS')return;
+   if(validNotificationIds(e.data.ticketIds))void openNotification(e.data.ticketIds);
+  });
+  window.addEventListener('hashchange',consumeNotificationHash);
+  consumeNotificationHash();
+ }
  // Keep the preview's nested scope separate; the production root has its own shell.
  const appRoot=production?siteRoot:new URL('integracion-app/',siteRoot);
  // Coarse local diagnostic only: no IDs, wallet data, secrets or telemetry.
