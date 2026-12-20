@@ -646,7 +646,7 @@ nav button{font-size:.75rem;color:#62675c;min-width:0;flex:1;min-height:44px}
 #appSettingsTitle:focus{outline:none}
 @media(prefers-reduced-motion:reduce){#appSettings .settings-switch-track,#appSettings .settings-switch-thumb{transition:none}}
 /* Arcade is deliberately visually separate from the wallet. */
-:where(.originalUI) .wallet-balance-link{width:100%;display:flex;align-items:center;text-align:left;gap:12px;padding:12px 14px;min-height:60px;border:1px solid var(--line);border-radius:14px;background:var(--paper);color:var(--ink);font:inherit;cursor:pointer;margin:0 0 16px}
+:where(.originalUI) .wallet-balance-link{width:100%;display:flex;align-items:center;text-align:left;gap:12px;padding:12px 14px;min-height:60px;border:1px solid var(--line);border-radius:14px;background:var(--paper);color:var(--ink);font:inherit;cursor:pointer;margin:18px 0 0}
 :where(.originalUI) .wallet-balance-icon{display:grid;place-items:center;flex:0 0 36px;height:36px;border-radius:9px;background:var(--olive2);color:#526148;font-size:21px}
 :where(.originalUI) .wallet-balance-copy{flex:1;min-width:0}
 :where(.originalUI) .wallet-balance-copy strong{display:block;font-size:.875rem}
@@ -692,10 +692,10 @@ body.arcade-active #appNav{background:#f3f0e5f5}
 </section>
 <section id="appWallet" hidden>
 <div class="eyebrow">TU COLECCIÓN</div><div class="tickets-heading"><h1>Mis boletos.</h1><button type="button" class="add-top" onclick="go('gameForms')" aria-label="Añadir boleto">＋ Añadir</button></div><p class="lead">Todos tus números, organizados y listos para comprobar.</p>
-<button type="button" class="wallet-balance-link" onclick="go('results')" aria-label="Consultar mi balance"><span class="wallet-balance-icon" aria-hidden="true">▥</span><span class="wallet-balance-copy"><strong>Mi balance</strong><small>Gastos y premios de tus boletos</small></span><span aria-hidden="true" class="wallet-balance-arrow">›</span></button>
 <div class="row" style="margin:18px 0 4px"><span class="eyebrow">TODOS TUS SORTEOS</span><span class="pill" id="ticketCount">4 boletos</span></div>
 <select id="gameFilter" class="game-filter" onchange="renderTickets()"><option value="all">Todos los juegos</option><option value="loteria_nacional">Lotería Nacional</option><option value="euromillones">Euromillones</option><option value="primitiva">La Primitiva</option><option value="bonoloto">Bonoloto</option><option value="gordo">El Gordo de la Primitiva</option><option value="quiniela">Quiniela</option><option value="quinigol">Quinigol</option><option value="lototurf">Lototurf</option><option value="quintuple_plus">Quíntuple Plus</option><option value="eurodreams">EuroDreams</option></select>
 <div class="portfolio-tools"><label for="ticketSort">Ordenar por</label><select id="ticketSort" class="game-filter" onchange="renderTickets()"><option value="prizes" selected>Premiados primero</option><option value="date_desc">Sorteo más reciente</option><option value="date_asc">Sorteo más antiguo</option><option value="added_desc">Añadidos recientemente</option><option value="number">Número</option></select></div><div class="portfolio-summary" id="portfolioSummary"></div><div id="allTickets"></div>
+<button type="button" class="wallet-balance-link" onclick="go('results')" aria-label="Consultar mi balance"><span class="wallet-balance-icon" aria-hidden="true">▥</span><span class="wallet-balance-copy"><strong>Mi balance</strong><small>Gastos y premios de tus boletos</small></span><span aria-hidden="true" class="wallet-balance-arrow">›</span></button>
 <div class="panel" style="padding:16px;margin:18px 0;background:#faf9f5">
  <div class="eyebrow">COPIA DE SEGURIDAD</div>
  <p class="ticketmeta" style="margin:8px 0 14px">Guarda tus boletos en un archivo JSON en Archivos del iPhone. Puedes recuperar una copia sin borrar tus boletos actuales.</p>
