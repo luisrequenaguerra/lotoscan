@@ -503,11 +503,14 @@
     },
     {
       "evidence": [
-        "fixed_calendar"
+        "fixed_calendar",
+        "observed_response",
+        "historical_identity"
       ],
-      "status": "pending",
-      "last_attempt": null,
-      "http_attempts": 0,
+      "status": "published_complete",
+      "last_attempt": "2026-12-20T21:55:32.708721+01:00",
+      "http_attempts": 1,
+      "observed_id": "1332201354",
       "game": "BONO",
       "date": "2026-12-20"
     },
@@ -726,11 +729,13 @@
     },
     {
       "evidence": [
-        "fixed_calendar"
+        "fixed_calendar",
+        "observed_response"
       ],
-      "status": "pending",
-      "last_attempt": null,
-      "http_attempts": 0,
+      "status": "incomplete",
+      "last_attempt": "2026-12-20T22:05:30.660124+01:00",
+      "http_attempts": 1,
+      "observed_id": "1332205051",
       "game": "ELGR",
       "date": "2026-12-20"
     },
@@ -1600,11 +1605,12 @@
     {
       "evidence": [
         "daily_fallback",
-        "observed_response"
+        "observed_response",
+        "historical_identity"
       ],
-      "status": "incomplete",
-      "last_attempt": "2026-12-20T20:35:36.664612+01:00",
-      "http_attempts": 2,
+      "status": "published_complete",
+      "last_attempt": "2026-12-20T21:45:32.775358+01:00",
+      "http_attempts": 4,
       "observed_id": "1332203078",
       "game": "LOTU",
       "date": "2026-12-20"
