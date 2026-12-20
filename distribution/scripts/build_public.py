@@ -12,7 +12,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 SHELL = (
-    "index.html", "sw.js", "manifest.webmanifest",
+    "index.html", "sw.js", "manifest.webmanifest", "arcade/index.html",
     "integration/app-shell.js", "integration/game-selector-colors.css",
     "integration/wallet-v1.js", "integration/wallet-service.js",
     "integration/prize-engine.js",
