@@ -513,6 +513,29 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   // Export using the real button. Transfer the downloaded file to a clean
   // browser context (a different device), with no pre-existing wallet.
   down=false;if(emulateOffline)await context.setOffline(false);
+  if(production){
+   stage='personal notification targets';
+   const {createHash}=require('node:crypto');
+   const target=id=>createHash('sha256').update('lotoscan-notification-target-v1:'+id).digest('hex').slice(0,32);
+   const one=target(added[0].id),two=target(added[1].id),missing=target('missing-ci-ticket');
+   const notified=await context.newPage();notified.on('pageerror',recordError);
+   try{
+    await notified.goto(app+'#notified='+one);
+    await notified.locator('#resultPanel').waitFor({state:'visible',timeout:60000});
+    assert.equal(await notified.evaluate(()=>location.hash),'');
+    await notified.evaluate(value=>{location.hash='notified='+value;},one+','+two);
+    await notified.locator('#appWallet').waitFor({state:'visible'});
+    await notified.waitForFunction(()=>document.querySelectorAll('#allTickets .ticket-entry').length===2);
+    assert.equal(await notified.getByText('Boletos de esta notificación',{exact:true}).isVisible(),true);
+    await notified.getByRole('button',{name:'Ver todos mis boletos'}).evaluate(b=>b.click());
+    await notified.waitForFunction(n=>document.querySelectorAll('#allTickets .ticket-entry').length===n,manualWallet.records.length);
+    await notified.evaluate(value=>{location.hash='notified='+value;},missing);
+    await notified.locator('#appNotice').getByText(/ya no están disponibles/).waitFor({timeout:60000});
+    assert.equal(await notified.evaluate(k=>localStorage.getItem(k),storageKey),manualSnapshot);
+    console.log('OK personal notification cold detail, grouped local filter, missing target and immutable wallet');
+   }finally{await notified.close();}
+  }
+  stage='backup export and import';
   await manualCold.locator('#appNav button[data-screen="appWallet"]').click();
   const downloadEvent=manualCold.waitForEvent('download');
   await manualCold.locator('#appExport').click();
