@@ -35,6 +35,7 @@ class BundleTests(unittest.TestCase):
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text("must not be copied")
         names = bundle.inventory(self.root)
+        self.assertIn('arcade/index.html', names)
         records = bundle.build(self.root, self.output)
         self.assertEqual([x["path"] for x in records], names)
         self.assertEqual(sorted(p.relative_to(self.output).as_posix()
