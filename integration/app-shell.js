@@ -8,13 +8,38 @@
  const screens=['appHome','appWallet','appDraws','appBalance','appGameForms'];
  const arcadeFrame=production?document.getElementById('appArcadeFrame'):null;
  if(arcadeFrame)screens.push('appArcade');
+ const arcadeBrands={menu:['LOTOSCAN','ARCADE.'],lotobreak:['LOTOBREAK','JUEGA. ROMPE. AVANZA.'],lotosnake:['LOTOSNAKE','GIRA. RECOGE. AVANZA.']};
+ const headerBrand=arcadeFrame?document.querySelector('.app>header .brand'):null,headerSubbrand=arcadeFrame?document.querySelector('.app>header .subbrand'):null;
+ const originalBrand=[headerBrand?.textContent,headerSubbrand?.textContent];
+ let arcadeRoute='menu';
+ function fitArcade(){
+  if(!arcadeFrame||!document.body.classList.contains('arcade-active'))return;
+  const bottom=document.getElementById('appNav').getBoundingClientRect().top,top=arcadeFrame.getBoundingClientRect().top;
+  arcadeFrame.style.setProperty('--arcade-viewport',Math.max(180,Math.floor(bottom-top))+'px');
+ }
+ function showArcadeBrand(active){
+  if(!headerBrand||!headerSubbrand)return;
+  const labels=active?arcadeBrands[arcadeRoute]:originalBrand;
+  headerBrand.textContent=labels[0];headerSubbrand.textContent=labels[1];
+ }
  function arcadeVisibility(active){
   if(!arcadeFrame)return;
   document.body.classList.toggle('arcade-active',active);
+  showArcadeBrand(active);
   if(active&&!arcadeFrame.hasAttribute('src'))arcadeFrame.src=arcadeFrame.dataset.src;
   if(arcadeFrame.hasAttribute('src'))arcadeFrame.contentWindow?.postMessage({type:'LOTOSCAN_ARCADE_VISIBILITY',active},window.location.origin);
+  if(active){fitArcade();requestAnimationFrame(fitArcade)}
  }
  arcadeFrame?.addEventListener('load',()=>arcadeVisibility(view==='appArcade'));
+ if(arcadeFrame){
+  window.addEventListener('message',e=>{
+   if(e.source!==arcadeFrame.contentWindow||e.origin!==window.location.origin||e.data?.type!=='LOTOSCAN_ARCADE_ROUTE'||!Object.hasOwn(arcadeBrands,e.data.route))return;
+   arcadeRoute=e.data.route;
+   if(view==='appArcade'){showArcadeBrand(true);fitArcade()}
+  });
+  window.addEventListener('resize',fitArcade);
+  window.visualViewport?.addEventListener('resize',fitArcade);
+ }
  // The recognition laboratory shares this shell but not production settings.
  const hasSettings=production&&!!document.getElementById('appSettings');
  if(hasSettings)screens.push('appSettings');
