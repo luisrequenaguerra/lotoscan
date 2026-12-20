@@ -1,0 +1,10 @@
+{
+  "name": "lotoscan-arcade-lab",
+  "compatibility_date": "2026-12-15",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./arcade",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "none"
+  }
+}
