@@ -1599,11 +1599,13 @@
     },
     {
       "evidence": [
-        "daily_fallback"
+        "daily_fallback",
+        "observed_response"
       ],
-      "status": "temporary_error",
+      "status": "incomplete",
       "last_attempt": "2026-12-20T20:00:36.858397+01:00",
       "http_attempts": 1,
+      "observed_id": "1332203078",
       "game": "LOTU",
       "date": "2026-12-20"
     },
