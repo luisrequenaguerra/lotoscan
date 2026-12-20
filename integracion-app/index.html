@@ -5140,6 +5140,31 @@ function drawsDateControl(code,date,dates){
  if(dates.length<2)return '<span class="draws-date">'+(date?drawsEsc(date.split('-').reverse().join('/')):'Sin publicar')+'</span>';
  return '<select class="draws-date draws-card-date" aria-label="Fecha del sorteo de '+drawsEsc(code==='LNAC'?'Lotería Nacional':DRAWS_LATEST_GAMES.find(([key])=>key===code)?.[1]||code)+'" data-latest="'+drawsEsc(dates[0])+'">'+dates.map(d=>'<option value="'+drawsEsc(d)+'"'+(d===date?' selected':'')+'>'+drawsEsc(d.split('-').reverse().join('/'))+'</option>').join('')+'</select>';
 }
+// Withdrawal details use the same validated evidence as the ticket motor.
+function drawsHipicaDetails(code,date,item){
+ if(code!=='LOTU'&&code!=='QUPL')return '';
+ const races=code==='LOTU'?[4]:[1,2,3,4,5];
+ const id=String(item?.draw?.id_sorteo??''),valid=item?.source?.provider==='SELAE'&&item.source.endpoint==='fechav3'&&item.draw?.date===date&&item.draw?.game_id===code&&/^\d{10}$/.test(id)&&Array.isArray(item.issues)&&item.issues.every(x=>code==='LOTU'&&x==='lototurf_C_R_semantics_pending_validation');
+ const other=OFFICIAL_DRAWS_UI[code==='LOTU'?'QUPL':'LOTU']?.[date];
+ const conflict=other&&(String(other.draw?.id_sorteo??'').slice(-3)!==id.slice(-3)||(code==='LOTU'?item?.result?.complementary!==other.result?.races?.[3]:item?.result?.races?.[3]!==other.result?.complementary));
+ let count=0,pending=0,rows='';
+ for(const i of races){
+  const rec=valid&&!conflict?hipicaRaceRecord(date,i):null;
+  const winner=code==='LOTU'?item?.result?.complementary:item?.result?.races?.[i-1];
+  const identity=rec&&rec.jornada===Number(id.slice(-3))&&Number.isInteger(winner);
+  const final=identity&&rec.final?.winners?.includes(winner)&&(code!=='QUPL'||i!==5||rec.final.second?.includes(item?.result?.second_fifth_race));
+  const nums=final?rec.withdrawn:identity?(rec.notices||[]).map(x=>x.horse):[];
+  if(!final)pending++;
+  if(!nums.length)continue;
+  const unique=[...new Set(nums)].sort((a,b)=>a-b);
+  count+=unique.length;
+  rows+='<div class="draws-match"><span>C.'+i+(code==='LOTU'?' · Lototurf':'')+(final?'':' · Aviso provisional')+'</span><strong>'+unique.map(n=>drawsEsc(String(n).padStart(2,'0'))).join(' · ')+'</strong></div>';
+ }
+ if(!count&&!pending)rows='<p class="ticketmeta">Sin retirados confirmados en '+(code==='LOTU'?'la cuarta carrera.':'las cinco carreras.')+'</p>';
+ if(pending)rows+='<p class="ticketmeta">'+(count?'Confirmación definitiva pendiente. ': '')+'Datos de retirados pendientes en '+(pending===1?'1 carrera.':pending+' carreras.')+'</p>';
+ const title='Caballos retirados'+(count?' · '+count:'');
+ return '<details class="draws-prizes draws-withdrawals"><summary>'+title+'</summary><div class="draws-prize-body"><div class="draws-prize-content"><div class="draws-matches">'+rows+'</div></div></div></details>';
+}
 function drawsLatestCard(code,name,selectedDate=null){
  const catalog=OFFICIAL_DRAWS_UI[code]||{};
  const dates=drawsOfficialDates(code,catalog);
@@ -5158,7 +5183,7 @@ function drawsLatestCard(code,name,selectedDate=null){
  if(code==='QUPL'){balls=(r.races||[]).map(n=>drawsBall(n)).join('');if(r.second_fifth_race!=null)extras.push('Segundo caballo de la 5.ª carrera: '+r.second_fifth_race)}
  const matches=Array.isArray(r.matches)?r.matches:[];
  const detail=matches.length?'<details class="draws-match-details"><summary>Ver '+matches.length+' partidos y marcadores</summary><div class="draws-matches">'+matches.map((m,i)=>'<div class="draws-match"><span>'+drawsEsc((i+1)+'. '+(m.local||'')+' – '+(m.visitante||''))+'</span><span><span class="draws-score">'+drawsEsc(m.marcador||'')+'</span> <span class="draws-pick">'+drawsEsc(m.signo||'')+'</span></span></div>').join('')+'</div></details>':'';
- return '<article class="draws-card" data-game="'+code+'">'+heading+(balls?'<div class="draws-balls">'+balls+'</div>':'<p class="notice">Combinación no disponible.</p>')+(extras.length?'<div class="draws-extra">'+extras.map(x=>{const pos=x.indexOf(': ');return pos>=0?'<span class="draws-extra-item">'+drawsEsc(x.slice(0,pos))+': <strong>'+drawsEsc(x.slice(pos+2))+'</strong></span>':'<span class="draws-extra-item">'+drawsEsc(x)+'</span>'}).join('')+'</div>':'')+detail+drawsPrizeDetails(code,date,item)+'</article>';
+ return '<article class="draws-card" data-game="'+code+'">'+heading+(balls?'<div class="draws-balls">'+balls+'</div>':'<p class="notice">Combinación no disponible.</p>')+(extras.length?'<div class="draws-extra">'+extras.map(x=>{const pos=x.indexOf(': ');return pos>=0?'<span class="draws-extra-item">'+drawsEsc(x.slice(0,pos))+': <strong>'+drawsEsc(x.slice(pos+2))+'</strong></span>':'<span class="draws-extra-item">'+drawsEsc(x)+'</span>'}).join('')+'</div>':'')+detail+drawsHipicaDetails(code,date,item)+drawsPrizeDetails(code,date,item)+'</article>';
 }
 function drawsNationalDates(){
  return [...new Set(getNationalDates())].filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)).sort().reverse();
@@ -5181,12 +5206,13 @@ function drawsLNACLatest(selectedDate=null){
 }
 function drawsCardState(card){
  const select=card.querySelector('.draws-card-date');
- return {date:select&&select.value!==select.dataset.latest?select.value:null,prizes:!!card.querySelector('.draws-prizes[open]'),matches:!!card.querySelector('.draws-match-details[open]'),nationalDetails:!!card.querySelector('.draws-national-details[open]'),extras:[...card.querySelectorAll('.draws-prize-extra[open]')].map(x=>x.dataset.product)};
+ return {date:select&&select.value!==select.dataset.latest?select.value:null,prizes:!!card.querySelector('.draws-prizes:not(.draws-withdrawals)[open]'),withdrawals:!!card.querySelector('.draws-withdrawals[open]'),matches:!!card.querySelector('.draws-match-details[open]'),nationalDetails:!!card.querySelector('.draws-national-details[open]'),extras:[...card.querySelectorAll('.draws-prize-extra[open]')].map(x=>x.dataset.product)};
 }
 function bindDrawCard(card,state){
  if(state){
-  const prizes=card.querySelector('.draws-prizes'),matches=card.querySelector('.draws-match-details');
+  const prizes=card.querySelector('.draws-prizes:not(.draws-withdrawals)'),withdrawals=card.querySelector('.draws-withdrawals'),matches=card.querySelector('.draws-match-details');
   if(prizes)prizes.open=state.prizes;
+  if(withdrawals)withdrawals.open=!!state.withdrawals;
   if(matches)matches.open=state.matches;
   const nationalDetails=card.querySelector('.draws-national-details');if(nationalDetails)nationalDetails.open=!!state.nationalDetails;
   for(const extra of card.querySelectorAll('.draws-prize-extra'))extra.open=state.extras.includes(extra.dataset.product);
