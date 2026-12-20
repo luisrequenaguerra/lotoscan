@@ -79,9 +79,11 @@ async function sendPayload({webcrypto,validateSubscription,vapid,fetcher,nowSeco
 async function sendPersonalPush(deps,subscription,count,ticketIds=null){
  if(!Number.isInteger(count)||count<1||count>100)throw Error('invalid notice count');
  if(typeof deps.beforeSend!=='function')throw Error('missing final authorization');
- const targeted=Array.isArray(ticketIds)&&ticketIds.length===count&&new Set(ticketIds).size===count&&ticketIds.every(id=>typeof id==='string'&&/^[a-f0-9]{32}$/.test(id));
+ const valid=Array.isArray(ticketIds)&&ticketIds.length===count&&new Set(ticketIds).size===count&&ticketIds.every(id=>typeof id==='string'&&/^(?:[A-Za-z0-9_-]{1,128}|receipt:[A-Za-z0-9_-]{1,120})$/.test(id));
+ const targets=valid?await Promise.all(ticketIds.map(async id=>Array.from(new Uint8Array(await deps.webcrypto.subtle.digest('SHA-256',enc.encode('lotoscan-notification-target-v1:'+id))).slice(0,16),b=>b.toString(16).padStart(2,'0')).join(''))):[];
+ const targeted=valid&&new Set(targets).size===count;
  const payload={type:targeted?'lotoscan-personal-v2':'lotoscan-personal-v1',title:'LotoScan',body:count===1?'Tienes un boleto comprobado.':'Tienes boletos comprobados.'};
- if(targeted)payload.ticketIds=ticketIds;
+ if(targeted)payload.ticketIds=targets;
  const result=await sendPayload(deps,subscription,payload);
  // Only an explicit rate-limit rejection is retried for personal alerts.
  // A timeout or server error can be ambiguous after receipt by the provider.
