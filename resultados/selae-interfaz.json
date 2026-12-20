@@ -22788,6 +22788,120 @@
           "endpoint": "fechav3",
           "provider": "SELAE"
         }
+      },
+      "2026-12-20": {
+        "draw": {
+          "date": "2026-12-20",
+          "game_id": "QUPL",
+          "id_sorteo": "1332208078",
+          "jornada": null,
+          "temporada": null
+        },
+        "issues": [],
+        "prizes": [
+          {
+            "amount_eur": "0",
+            "category_code": 1,
+            "category_label": "Especial (1 solo resguardo de 1ª Cat) ",
+            "product": "QUPL",
+            "raw": {
+              "categoria": 1,
+              "ganadores": "0",
+              "premio": "0",
+              "tipo": "Especial (1 solo resguardo de 1ª Cat) "
+            },
+            "raw_amount": "0",
+            "winners": "0",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "0",
+            "category_code": 2,
+            "category_label": "1ª (5 Caballos Gan+2º de 5ªCarrera) ",
+            "product": "QUPL",
+            "raw": {
+              "categoria": 2,
+              "ganadores": "0",
+              "premio": "0",
+              "tipo": "1ª (5 Caballos Gan+2º de 5ªCarrera) "
+            },
+            "raw_amount": "0",
+            "winners": "0",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "0",
+            "category_code": 3,
+            "category_label": "2ª (5 Caballos Ganadores) ",
+            "product": "QUPL",
+            "raw": {
+              "categoria": 3,
+              "ganadores": "0",
+              "premio": "0",
+              "tipo": "2ª (5 Caballos Ganadores) "
+            },
+            "raw_amount": "0",
+            "winners": "0",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "0",
+            "category_code": 4,
+            "category_label": "3ª (4 Caballos Gan+2º de 5ªCarrera) ",
+            "product": "QUPL",
+            "raw": {
+              "categoria": 4,
+              "ganadores": "0",
+              "premio": "0",
+              "tipo": "3ª (4 Caballos Gan+2º de 5ªCarrera) "
+            },
+            "raw_amount": "0",
+            "winners": "0",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "96.9",
+            "category_code": 5,
+            "category_label": "4ª (4 Caballos Ganadores) ",
+            "product": "QUPL",
+            "raw": {
+              "categoria": 5,
+              "ganadores": "26",
+              "premio": "96,9",
+              "tipo": "4ª (4 Caballos Ganadores) "
+            },
+            "raw_amount": "96,9",
+            "winners": "26",
+            "winners_europe": null
+          }
+        ],
+        "result": {
+          "complementary": null,
+          "dream": null,
+          "elige8": null,
+          "joker": null,
+          "key_number": null,
+          "millon": null,
+          "numbers": [],
+          "pleno_15": null,
+          "quiniela_signs": [],
+          "quinigol_scores": [],
+          "races": [
+            3,
+            6,
+            4,
+            1,
+            1
+          ],
+          "raw_combination": "3 - 6 - 4 - 1 - 1 C(5)",
+          "reintegro": null,
+          "second_fifth_race": 5,
+          "stars": []
+        },
+        "source": {
+          "endpoint": "fechav3",
+          "provider": "SELAE"
+        }
       }
     }
   },
