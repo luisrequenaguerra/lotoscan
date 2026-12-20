@@ -242,10 +242,10 @@
   scanStatus('Enfoca un nuevo boleto o elige una fotografía.');
  }
  function canLeave(){return !dirty||window.confirm('¿Salir de este boleto sin guardar los cambios?');}
- function navigate(id,manual=false){
+ function navigate(id,manual=false,keepNotificationFilter=false){
   if(busy||!canLeave())return;
   if(id==='appGameForms'){gameFormsOrigin=view==='appWallet'?'appWallet':'appHome';el('gameFormsBack').textContent=gameFormsOrigin==='appHome'?'← Volver a Inicio':'← Volver a mis boletos';}
-  notificationFilter=null;reset();message('');setPreviewScreen(id);
+  if(!keepNotificationFilter)notificationFilter=null;reset();message('');setPreviewScreen(id);
   if(id==='appHome')refreshHome();
   if(id==='appWallet')void refreshWallet();
   if(id==='appDraws')void refreshDraws();
@@ -582,9 +582,9 @@
   }catch(e){if(token===generation)box.textContent=e.message||'No se pudo calcular el balance.';}
  }
  el('confirmSummary').onclick=save;
- el('resultBack').onclick=()=>navigate('appWallet');
+ el('resultBack').onclick=()=>navigate('appWallet',false,!!notificationFilter);
  el('resultEdit').onclick=()=>{try{const r=W.read(localStorage).wallet.records.find(x=>x.id===detailId);if(r?.kind==='receipt')restore(r);}catch(e){message(e.message);}};
- el('appResultWallet').onclick=()=>navigate('appWallet');
+ el('appResultWallet').onclick=()=>navigate('appWallet',false,!!notificationFilter);
  el('appResultDelete').onclick=async()=>{if(!detailId||!window.confirm('¿Eliminar este boleto de tu cartera?'))return;try{const id=detailId;await mutate(w=>({wallet:W.remove(w,id)}));navigate('appWallet');}catch(e){message(e.message);}};
  for(const b of document.querySelectorAll('#appNav button'))b.onclick=()=>navigate(b.dataset.screen);
  const mapping={home:'appHome',scan:'scanPanel',tickets:'appWallet',draws:'appDraws',results:'appBalance',arcade:'appArcade',gameForms:'appGameForms'};
