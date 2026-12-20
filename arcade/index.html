@@ -26,19 +26,19 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 .panel p{font-size:13px;line-height:1.5;color:var(--muted)}
 button{font:inherit;border:1px solid var(--ink);border-radius:7px;background:transparent;color:var(--ink);padding:10px 14px;font-weight:750;cursor:pointer;min-height:44px}
 button:focus-visible{outline:3px solid #a68e48;outline-offset:3px}button.primary{background:var(--ink);color:var(--paper);width:100%;margin-top:5px}
-.controls{display:flex;align-items:center;gap:8px;margin-top:10px}.controls button{font-size:12px}.controls .life{flex:1;font-size:18px;letter-spacing:.1em;white-space:nowrap}
+.controls{display:flex;align-items:center;gap:8px;margin-top:10px}.controls button{font-size:12px}.controls .life{flex:1;font-size:16px;letter-spacing:0;white-space:nowrap}
 footer{font-size:10px;color:var(--muted);margin-top:12px;text-align:center;line-height:1.5}
 @media(max-height:650px){h1{font-size:30px}.subtitle{margin-bottom:5px}.stats{padding:5px 0}.controls{margin-top:5px}footer{margin-top:6px}}
 </style>
 </head>
 <body><main>
-<header><span>LOTOSCAN / ARCADE</span><span>LAB 01 · V0.1</span></header>
+<header><span>LOTOSCAN / ARCADE</span><span>LAB 01 · V0.2</span></header>
 <h1>LOTOBREAK.</h1><p class="subtitle" id="levelName">01 / Verde clásico</p>
 <section class="stats" aria-label="Marcador"><div><small>PUNTOS</small><strong id="score">0000</strong></div><div><small>NIVEL</small><strong id="level">01</strong></div><div><small>RÉCORD</small><strong id="best">0000</strong></div></section>
 <div class="stage" id="stage"><canvas id="game" width="360" height="480" aria-label="Campo de LotoBreak: mueve la plataforma con el dedo o las flechas del teclado"></canvas>
 <div class="overlay" id="overlay"><div class="panel"><div class="eyebrow" id="eyebrow">01 / ARCADE</div><h2 id="heading">Rompe<br>los números.</h2><p id="description">Desliza el dedo para mover la plataforma. Haz rebotar la bola y elimina todos los bloques.</p><button class="primary" id="action">Jugar</button></div></div></div>
 <div class="controls"><div class="life" id="lives" aria-label="3 vidas">● ● ●</div><button id="sound" aria-pressed="false">Sonido: no</button><button id="pause">Pausa</button></div>
-<footer>Juego de habilidad · Sin apuestas ni premios reales<br>También puedes jugar con las flechas del teclado.</footer>
+<footer><span>10 niveles · 1º Vida · 2º Barra · 3º Lentitud · R Escudo</span><br>Juego de habilidad · Sin apuestas ni premios reales<br>También puedes jugar con las flechas del teclado.</footer>
 </main>
 <script>
 'use strict';
@@ -49,16 +49,34 @@ const $=id=>document.getElementById(id);
 const levels=[
  {name:'Verde clásico',colors:['#4b5937','#69794e','#8d986e'],rows:4,pattern:(r,c)=>true},
  {name:'Constelación azul',colors:['#41617e','#587e99','#829eae'],rows:6,pattern:(r,c)=>Math.abs(c-3)<=r || Math.abs(c-3)<=5-r},
- {name:'Mosaico de color',colors:['#4b5937','#a45240','#486f89','#a47a2c'],rows:7,pattern:(r,c)=>(r+c)%3!==0}
+ {name:'Mosaico de color',colors:['#4b5937','#a45240','#486f89','#a47a2c'],rows:7,pattern:(r,c)=>(r+c)%3!==0},
+ {name:'La pedrea',colors:['#a66c42','#8f5140','#b08250'],rows:6,pattern:(r,c)=>(r+c)%2===0||r===5},
+ {name:'Doble estrella',colors:['#486f89','#66889d','#4b5937'],rows:7,pattern:(r,c)=>Math.abs(c-1)+Math.abs(r-2)<=2||Math.abs(c-5)+Math.abs(r-4)<=2||r===6},
+ {name:'Escalera',colors:['#4b5937','#a47a2c','#a45240'],rows:7,pattern:(r,c)=>c<=r||c===6},
+ {name:'El bombo',colors:['#4b5937','#69794e','#a47a2c'],rows:8,pattern:(r,c)=>((c-3)**2+(r-3.5)**2<=13&&(c-3)**2+(r-3.5)**2>=3)||r===7},
+ {name:'El laberinto',colors:['#41617e','#586d83','#a45240'],rows:8,pattern:(r,c)=>r%2===0?c!==(r%4===0?5:1):c===(r%4===1?0:6)||c===3},
+ {name:'La gran serie',colors:['#4b5937','#486f89','#a45240','#a47a2c'],rows:8,pattern:(r,c)=>!(r%3===1&&c%2===1)},
+ {name:'El Gordo',colors:['#465032','#a47a2c','#8f5140'],rows:9,pattern:(r,c)=>r!==4||c===0||c===3||c===6}
 ];
+const MAX_LIVES=5;
+const prizes={
+ first:{label:'1º',name:'PRIMER PREMIO',color:'#b18a3d',message:'+1 VIDA'},
+ second:{label:'2º',name:'SEGUNDO PREMIO',color:'#496b86',message:'BARRA EXTRA'},
+ third:{label:'3º',name:'TERCER PREMIO',color:'#9b5042',message:'BOLA LENTA'},
+ refund:{label:'R',name:'REINTEGRO',color:'#465032',message:'ESCUDO'}
+};
+const prizePlan=[[],[],[],['first','second'],['second','third'],['first','third'],['second','refund'],['first','second','third'],['second','third','refund'],['first','second','third','refund']];
+const launchSpeed=()=>level<3?208+level*38:284+(level-2)*19;
+const maxSpeed=()=>level<3?355+level*12:379+(level-2)*10;
+const baseWidth=()=>Math.max(54,86-level*5+(level<3?-level:0));
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const fmt=n=>String(n).padStart(4,'0');
 let best=0;try{best=Math.max(0,Number(localStorage.getItem('lotoscan.arcade.lotobreak.best.v1'))||0)}catch{}
-let score=0,level=0,lives=3,state='intro',pausedFrom='playing',pad={x:180,w:86},ball={x:180,y:PAD_Y-R-2,vx:0,vy:0},bricks=[],keys=new Set(),last=0,acc=0,particles=[],sound=false,audio=null,frame=0;
+let score=0,level=0,lives=3,state='intro',pausedFrom='playing',pad={x:180,w:86},ball={x:180,y:PAD_Y-R-2,vx:0,vy:0},bricks=[],keys=new Set(),last=0,acc=0,particles=[],sound=false,audio=null,frame=0,wide=0,slow=0,shield=false,notice='',noticeTime=0;
 function updateHUD(){
- $('score').textContent=fmt(score);$('best').textContent=fmt(best);$('level').textContent=String(level+1).padStart(2,'0');
+ $('score').textContent=fmt(score);$('best').textContent=fmt(best);$('level').textContent=String(level+1).padStart(2,'0')+'/10';
  $('levelName').textContent=String(level+1).padStart(2,'0')+' / '+levels[level].name;
- $('lives').textContent=Array.from({length:3},(_,i)=>i<lives?'●':'○').join(' ');$('lives').setAttribute('aria-label',lives+' vidas');
+ $('lives').textContent=Array.from({length:Math.max(3,lives)},(_,i)=>i<lives?'●':'○').join(' ');$('lives').setAttribute('aria-label',lives+' vidas');
  $('pause').disabled=!['playing','ready','paused'].includes(state);$('pause').textContent=state==='paused'?'Seguir':'Pausa';
 }
 function add(n){score+=n;if(score>best){best=score;try{localStorage.setItem('lotoscan.arcade.lotobreak.best.v1',String(best))}catch{}}updateHUD()}
@@ -67,11 +85,13 @@ function hide(){$('overlay').hidden=true;updateHUD()}
 function makeLevel(){
  const l=levels[level];bricks=[];
  for(let r=0;r<l.rows;r++)for(let c=0;c<7;c++)if(l.pattern(r,c))bricks.push({x:13+c*48,y:22+r*26,w:44,h:21,color:l.colors[r%l.colors.length],n:r*7+c+1,alive:true});
- pad.w=86-level*6;pad.x=180;particles=[];dock();
+ const types=prizePlan[level], candidates=bricks.filter(b=>b.y>=22+(l.rows-3)*26);
+ for(let i=0;i<types.length;i++){const j=Math.floor((i+.5)*candidates.length/types.length);candidates[j].prize=types[i]}
+ wide=0;slow=0;shield=false;notice='';noticeTime=0;pad.w=baseWidth();pad.x=180;particles=[];dock();
 }
 function dock(){ball={x:pad.x,y:PAD_Y-R-2,vx:0,vy:0}}
-function serve(){let speed=208+level*38;ball.vx=speed*.36;ball.vy=-Math.sqrt(speed*speed-ball.vx*ball.vx);state='playing';hide()}
-function ready(){state='ready';dock();show('NIVEL '+(level+1),levels[level].name,'Pulsa Lanzar y desliza el dedo para mover la plataforma.','Lanzar')}
+function serve(){let speed=launchSpeed()*(slow>0?.72:1);ball.vx=speed*.36;ball.vy=-Math.sqrt(speed*speed-ball.vx*ball.vx);state='playing';hide()}
+function ready(){state='ready';dock();show('NIVEL '+(level+1),levels[level].name,level===3?'Rompe los bloques 1º y 2º para ganar una vida o ampliar la barra.':level===4?'Los bloques 3º ralentizan la bola durante 18 segundos.':level===6?'El bloque R activa un escudo que salva una caída.':'Pulsa Lanzar y desliza el dedo para mover la plataforma.','Lanzar')}
 function start(){score=0;level=0;lives=3;makeLevel();ready()}
 function pause(){if(state==='paused'){state=pausedFrom;if(state==='ready')ready();else hide();return}if(state!=='playing'&&state!=='ready')return;pausedFrom=state;state='paused';keys.clear();show('DESCANSO','Pausa','Continúa cuando quieras.','Continuar')}
 function beep(freq,duration=.055){if(!sound||!audio||audio.state!=='running')return;try{const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime;o.type='triangle';o.frequency.value=freq;g.gain.setValueAtTime(.035,t);g.gain.exponentialRampToValueAtTime(.0001,t+duration);o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+duration)}catch{}}
@@ -85,6 +105,19 @@ canvas.addEventListener('pointermove',e=>{if(state==='playing'&&(e.pointerType==
 window.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)&&state==='playing'){e.preventDefault();keys.add(e.key)}else if(e.key==='Escape'){pause()}});
 window.addEventListener('keyup',e=>keys.delete(e.key));window.addEventListener('blur',()=>{keys.clear();if(state==='playing')pause()});document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='playing')pause()});
 function spark(b){for(let i=0;i<7;i++){const a=i*Math.PI*2/7;particles.push({x:b.x+b.w/2,y:b.y+b.h/2,vx:Math.cos(a)*48,vy:Math.sin(a)*48,life:.27,color:b.color})}}
+function prize(type){
+ const p=prizes[type];notice=p.name+' · '+p.message;noticeTime=3;
+ if(type==='first'){if(lives<MAX_LIVES)lives++;else{add(100);notice=p.name+' · +100 PUNTOS'}}
+ if(type==='second'){wide=25;pad.w=Math.min(125,baseWidth()+36);setPad(pad.x)}
+ if(type==='third'){if(slow<=0){ball.vx*=.72;ball.vy*=.72}slow=18}
+ if(type==='refund'){if(shield){add(50);notice=p.name+' · +50 PUNTOS'}else shield=true}
+ updateHUD();beep(740,.16);
+}
+function tickBonuses(dt){
+ if(noticeTime>0)noticeTime=Math.max(0,noticeTime-dt);
+ if(wide>0){wide=Math.max(0,wide-dt);if(wide===0){pad.w=baseWidth();setPad(pad.x)}}
+ if(slow>0){slow=Math.max(0,slow-dt);if(slow===0){const speed=Math.hypot(ball.vx,ball.vy);if(speed>0){const scale=Math.min(maxSpeed(),speed/.72)/speed;ball.vx*=scale;ball.vy*=scale}}}
+}
 function hitBrick(b,px,py){
  const qx=clamp(ball.x,b.x,b.x+b.w),qy=clamp(ball.y,b.y,b.y+b.h);
  if((ball.x-qx)**2+(ball.y-qy)**2>R*R)return false;
@@ -93,21 +126,23 @@ function hitBrick(b,px,py){
  else if(px+R<=b.x){ball.x=b.x-R-.1;ball.vx=-Math.abs(ball.vx)}
  else if(px-R>=b.x+b.w){ball.x=b.x+b.w+R+.1;ball.vx=Math.abs(ball.vx)}
  else{const dx=ball.x-qx,dy=ball.y-qy;if(Math.abs(dx)>Math.abs(dy)){ball.vx=-ball.vx;ball.x+=Math.sign(dx)*(R+.1)}else{ball.vy=-ball.vy;ball.y+=(Math.sign(dy)||-1)*(R+.1)}}
- b.alive=false;spark(b);add(10);beep(360+b.n*9);return true;
+ b.alive=false;spark(b);add(10);if(b.prize)prize(b.prize);else beep(360+b.n*9);return true;
 }
 function step(dt){
  if(state!=='playing')return;
+ tickBonuses(dt);
  if(keys.has('ArrowLeft'))setPad(pad.x-310*dt);if(keys.has('ArrowRight'))setPad(pad.x+310*dt);
  const px=ball.x,py=ball.y;ball.x+=ball.vx*dt;ball.y+=ball.vy*dt;
  if(ball.x<R+M){ball.x=R+M;ball.vx=Math.abs(ball.vx)}if(ball.x>W-R-M){ball.x=W-R-M;ball.vx=-Math.abs(ball.vx)}
  if(ball.y<R+M){ball.y=R+M;ball.vy=Math.abs(ball.vy)}
  if(ball.vy>0&&py+R<=PAD_Y&&ball.y+R>=PAD_Y&&Math.abs(ball.x-pad.x)<=pad.w/2+R){
- const offset=clamp((ball.x-pad.x)/(pad.w/2),-1,1),angle=offset*1.05,speed=Math.min(355+level*12,Math.hypot(ball.vx,ball.vy)+4);
+ const offset=clamp((ball.x-pad.x)/(pad.w/2),-1,1),angle=offset*1.05,speed=Math.min(maxSpeed()*(slow>0?.72:1),Math.hypot(ball.vx,ball.vy)+4);
  ball.x=clamp(ball.x,R+M,W-R-M);ball.y=PAD_Y-R-.2;ball.vx=speed*Math.sin(angle);if(Math.abs(ball.vx)<22)ball.vx=offset<0?-22:22;ball.vy=-Math.sqrt(speed*speed-ball.vx*ball.vx);beep(220);
  }
  for(const b of bricks)if(b.alive&&hitBrick(b,px,py))break;
- if(bricks.every(b=>!b.alive)){add(100);if(level===levels.length-1){state='won';show('FIN / 03','¡Completado!','Has superado los tres niveles. Puntuación: '+score+'.','Otra partida')}else{state='next';show('NIVEL SUPERADO','¡Bien hecho!','+100 puntos. Siguiente: '+levels[level+1].name+'.','Siguiente nivel')}return}
- if(ball.y-R>H){lives--;beep(120,.17);if(lives===0){state='over';show('FIN DE PARTIDA','Hasta la próxima.','Puntuación: '+score+' · Récord: '+best,'Volver a jugar')}else{state='ready';dock();show('VIDAS: '+lives,'Otra bola.','Te quedan '+lives+' vidas.','Lanzar')}return}
+ if(bricks.every(b=>!b.alive)){add(100);if(level===levels.length-1){state='won';show('FIN / 10','¡Completado!','Has superado los diez niveles. Puntuación: '+score+'.','Otra partida')}else{state='next';show('NIVEL SUPERADO','¡Bien hecho!','+100 puntos. Siguiente: '+levels[level+1].name+'.','Siguiente nivel')}return}
+ if(shield&&ball.vy>0&&ball.y+R>=H-15){shield=false;ball.y=H-15-R-.2;ball.vy=-Math.abs(ball.vy);notice='REINTEGRO · BOLA SALVADA';noticeTime=3;beep(620,.15)}
+ if(ball.y-R>H){wide=0;slow=0;shield=false;notice='';noticeTime=0;pad.w=baseWidth();setPad(pad.x);lives--;beep(120,.17);if(lives===0){state='over';show('FIN DE PARTIDA','Hasta la próxima.','Puntuación: '+score+' · Récord: '+best,'Volver a jugar')}else{state='ready';dock();show('VIDAS: '+lives,'Otra bola.','Te quedan '+lives+' vidas.','Lanzar')}return}
  for(const p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt}particles=particles.filter(p=>p.life>0);
 }
 function draw(){
@@ -115,9 +150,11 @@ function draw(){
  ctx.fillStyle='#eae7da';ctx.fillRect(0,0,W,H);
  ctx.strokeStyle='#c9c8b7';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(M,2);ctx.lineTo(M,H);ctx.moveTo(W-M,2);ctx.lineTo(W-M,H);ctx.stroke();
  ctx.font='700 11px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
- for(const b of bricks){if(!b.alive)continue;ctx.fillStyle=b.color;ctx.fillRect(b.x,b.y,b.w,b.h);ctx.fillStyle='#fff';ctx.fillText(String(b.n).padStart(2,'0'),b.x+b.w/2,b.y+b.h/2)}
+ for(const b of bricks){if(!b.alive)continue;ctx.fillStyle=b.prize?prizes[b.prize].color:b.color;ctx.fillRect(b.x,b.y,b.w,b.h);if(b.prize){ctx.strokeStyle='#f3f0e5';ctx.lineWidth=1;ctx.strokeRect(b.x+2,b.y+2,b.w-4,b.h-4)}ctx.fillStyle='#fff';ctx.fillText(b.prize?prizes[b.prize].label:String(b.n).padStart(2,'0'),b.x+b.w/2,b.y+b.h/2)}
  for(const p of particles){ctx.globalAlpha=clamp(p.life/.27,0,1);ctx.fillStyle=p.color;ctx.fillRect(p.x,p.y,3,3)}ctx.globalAlpha=1;
- ctx.fillStyle='#465032';ctx.fillRect(pad.x-pad.w/2,PAD_Y,pad.w,PAD_H);
+ if(shield){ctx.strokeStyle='#a47a2c';ctx.lineWidth=2;ctx.setLineDash([6,4]);ctx.beginPath();ctx.moveTo(M,H-15);ctx.lineTo(W-M,H-15);ctx.stroke();ctx.setLineDash([])}
+ ctx.fillStyle=wide>0?'#496b86':'#465032';ctx.fillRect(pad.x-pad.w/2,PAD_Y,pad.w,PAD_H);
+ if(noticeTime>0||wide>0||slow>0||shield){ctx.fillStyle='#465032';ctx.font='700 10px system-ui';ctx.fillText(noticeTime>0?notice:[wide>0?'BARRA '+Math.ceil(wide)+'s':'',slow>0?'LENTA '+Math.ceil(slow)+'s':'',shield?'ESCUDO':''].filter(Boolean).join(' · '),W/2,PAD_Y-16)}
  ctx.beginPath();ctx.arc(ball.x,ball.y,R,0,Math.PI*2);ctx.fill();ctx.fillStyle='#f3f0e5';ctx.font='700 8px system-ui';ctx.fillText('7',ball.x,ball.y+.2);
 }
 function resize(){const rect=canvas.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,3);canvas.width=Math.max(1,Math.round(rect.width*dpr));canvas.height=Math.max(1,Math.round(rect.height*dpr));draw()}
