@@ -731,9 +731,9 @@
       "evidence": [
         "fixed_calendar"
       ],
-      "status": "pending",
-      "last_attempt": null,
-      "http_attempts": 0,
+      "status": "temporary_error",
+      "last_attempt": "2026-12-20T22:05:30.660124+01:00",
+      "http_attempts": 1,
       "game": "ELGR",
       "date": "2026-12-20"
     },
