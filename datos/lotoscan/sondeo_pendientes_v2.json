@@ -1602,9 +1602,9 @@
         "daily_fallback",
         "observed_response"
       ],
-      "status": "incomplete",
-      "last_attempt": "2026-12-20T21:10:33.295280+01:00",
-      "http_attempts": 3,
+      "status": "temporary_error",
+      "last_attempt": "2026-12-20T21:45:32.775358+01:00",
+      "http_attempts": 4,
       "observed_id": "1332203078",
       "game": "LOTU",
       "date": "2026-12-20"
