@@ -6,7 +6,7 @@ import {attachNativeWallet} from '../storage/attach-wallet.mjs';
 const here=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const root=resolve(here,'..'),temp=join(here,'www.tmp'),out=join(here,'www');
 const endpoint='https://luisrequenaguerra.github.io/lotoscan/';
-const files=['index.html','integration/app-shell.js','integration/wallet-v1.js','integration/prize-engine.js','integration/wallet-service.js','integration/game-selector-colors.css','icons/apple-touch-icon.png','icons/icon-192.png','icons/icon-512.png'];
+const files=['index.html','arcade/index.html','integration/app-shell.js','integration/wallet-v1.js','integration/prize-engine.js','integration/wallet-service.js','integration/game-selector-colors.css','icons/apple-touch-icon.png','icons/icon-192.png','icons/icon-512.png'];
 function once(text,old,replacement){
  if(text.indexOf(old)<0||text.indexOf(old)!==text.lastIndexOf(old))throw Error('Production source changed: '+old);
  return text.replace(old,()=>replacement);
