@@ -32,13 +32,13 @@ footer{font-size:10px;color:var(--muted);margin-top:12px;text-align:center;line-
 </style>
 </head>
 <body><main>
-<header><span>LOTOSCAN / ARCADE</span><span>LAB 01 · V0.2</span></header>
+<header><span>LOTOSCAN / ARCADE</span><span>LAB 01 · V0.3</span></header>
 <h1>LOTOBREAK.</h1><p class="subtitle" id="levelName">01 / Verde clásico</p>
 <section class="stats" aria-label="Marcador"><div><small>PUNTOS</small><strong id="score">0000</strong></div><div><small>NIVEL</small><strong id="level">01</strong></div><div><small>RÉCORD</small><strong id="best">0000</strong></div></section>
 <div class="stage" id="stage"><canvas id="game" width="360" height="480" aria-label="Campo de LotoBreak: mueve la plataforma con el dedo o las flechas del teclado"></canvas>
 <div class="overlay" id="overlay"><div class="panel"><div class="eyebrow" id="eyebrow">01 / ARCADE</div><h2 id="heading">Rompe<br>los números.</h2><p id="description">Desliza el dedo para mover la plataforma. Haz rebotar la bola y elimina todos los bloques.</p><button class="primary" id="action">Jugar</button></div></div></div>
 <div class="controls"><div class="life" id="lives" aria-label="3 vidas">● ● ●</div><button id="sound" aria-pressed="false">Sonido: no</button><button id="pause">Pausa</button></div>
-<footer><span>10 niveles · 1º Vida · 2º Barra · 3º Lentitud · R Escudo</span><br>Juego de habilidad · Sin apuestas ni premios reales<br>También puedes jugar con las flechas del teclado.</footer>
+<footer><span>Premios blancos y negros · 1º Vida · 2º Barra · 3º Lentitud · R Escudo</span><br>Juego de habilidad · Sin apuestas ni premios reales<br>También puedes jugar con las flechas del teclado.</footer>
 </main>
 <script>
 'use strict';
@@ -60,12 +60,23 @@ const levels=[
 ];
 const MAX_LIVES=5;
 const prizes={
- first:{label:'1º',name:'PRIMER PREMIO',color:'#b18a3d',message:'+1 VIDA'},
- second:{label:'2º',name:'SEGUNDO PREMIO',color:'#496b86',message:'BARRA EXTRA'},
- third:{label:'3º',name:'TERCER PREMIO',color:'#9b5042',message:'BOLA LENTA'},
- refund:{label:'R',name:'REINTEGRO',color:'#465032',message:'ESCUDO'}
+ first:{label:'1º',name:'PRIMER PREMIO',color:'#ffffff',ink:'#111111',border:'#111111',message:'+1 VIDA'},
+ second:{label:'2º',name:'SEGUNDO PREMIO',color:'#111111',ink:'#ffffff',border:'#ffffff',message:'BARRA EXTRA'},
+ third:{label:'3º',name:'TERCER PREMIO',color:'#ffffff',ink:'#111111',border:'#9b5042',message:'BOLA LENTA'},
+ refund:{label:'R',name:'REINTEGRO',color:'#111111',ink:'#ffffff',border:'#d9b866',message:'ESCUDO'}
 };
-const prizePlan=[[],[],[],['first','second'],['second','third'],['first','third'],['second','refund'],['first','second','third'],['second','third','refund'],['first','second','third','refund']];
+// Hand-designed positions [type, row, column]; upper rows have smaller indices.
+ // Retain a few accessible prizes and increasingly protect others with surrounding ordinary bricks.
+const prizePlan=[
+ [],[],[],
+ [['first',1,3],['second',5,1]],
+ [['second',3,1],['third',5,5]],
+ [['first',2,1],['third',4,4]],
+ [['second',1,2],['refund',6,4]],
+ [['first',2,3],['second',4,1],['third',6,4]],
+ [['second',1,2],['third',3,4],['refund',5,2]],
+ [['first',1,3],['second',2,1],['third',3,5],['refund',6,3]]
+];
 const launchSpeed=()=>level<3?208+level*38:284+(level-2)*19;
 const maxSpeed=()=>level<3?355+level*12:379+(level-2)*10;
 const baseWidth=()=>Math.max(54,86-level*5+(level<3?-level:0));
@@ -84,9 +95,12 @@ function show(k,title,desc,button){$('eyebrow').textContent=k;$('heading').textC
 function hide(){$('overlay').hidden=true;updateHUD()}
 function makeLevel(){
  const l=levels[level];bricks=[];
- for(let r=0;r<l.rows;r++)for(let c=0;c<7;c++)if(l.pattern(r,c))bricks.push({x:13+c*48,y:22+r*26,w:44,h:21,color:l.colors[r%l.colors.length],n:r*7+c+1,alive:true});
- const types=prizePlan[level], candidates=bricks.filter(b=>b.y>=22+(l.rows-3)*26);
- for(let i=0;i<types.length;i++){const j=Math.floor((i+.5)*candidates.length/types.length);candidates[j].prize=types[i]}
+ for(let r=0;r<l.rows;r++)for(let c=0;c<7;c++)if(l.pattern(r,c))bricks.push({x:13+c*48,y:22+r*26,w:44,h:21,color:l.colors[r%l.colors.length],n:r*7+c+1,alive:true,r,c});
+ for(const [type,r,c] of prizePlan[level]){
+  const target=bricks.find(b=>b.r===r&&b.c===c);
+  if(!target||target.prize)throw new Error('Invalid prize layout at level '+(level+1));
+  target.prize=type;
+ }
  wide=0;slow=0;shield=false;notice='';noticeTime=0;pad.w=baseWidth();pad.x=180;particles=[];dock();
 }
 function dock(){ball={x:pad.x,y:PAD_Y-R-2,vx:0,vy:0}}
@@ -150,7 +164,21 @@ function draw(){
  ctx.fillStyle='#eae7da';ctx.fillRect(0,0,W,H);
  ctx.strokeStyle='#c9c8b7';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(M,2);ctx.lineTo(M,H);ctx.moveTo(W-M,2);ctx.lineTo(W-M,H);ctx.stroke();
  ctx.font='700 11px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
- for(const b of bricks){if(!b.alive)continue;ctx.fillStyle=b.prize?prizes[b.prize].color:b.color;ctx.fillRect(b.x,b.y,b.w,b.h);if(b.prize){ctx.strokeStyle='#f3f0e5';ctx.lineWidth=1;ctx.strokeRect(b.x+2,b.y+2,b.w-4,b.h-4)}ctx.fillStyle='#fff';ctx.fillText(b.prize?prizes[b.prize].label:String(b.n).padStart(2,'0'),b.x+b.w/2,b.y+b.h/2)}
+ for(const b of bricks){
+  if(!b.alive)continue;
+  const p=b.prize?prizes[b.prize]:null;
+  ctx.fillStyle=p?p.color:b.color;ctx.fillRect(b.x,b.y,b.w,b.h);
+  if(p){
+   // Black/white contrast and a double ticket frame are independent of level colors.
+   ctx.strokeStyle='#111111';ctx.lineWidth=1;ctx.strokeRect(b.x+.5,b.y+.5,b.w-1,b.h-1);
+   ctx.strokeStyle=p.border;ctx.lineWidth=1.5;ctx.strokeRect(b.x+2.5,b.y+2.5,b.w-5,b.h-5);
+   ctx.font='900 15px system-ui';ctx.fillStyle=p.ink;
+   ctx.fillText(p.label,b.x+b.w/2,b.y+b.h/2+.1);
+  }else{
+   ctx.font='700 11px system-ui';ctx.fillStyle='#fff';
+   ctx.fillText(String(b.n).padStart(2,'0'),b.x+b.w/2,b.y+b.h/2);
+  }
+ }
  for(const p of particles){ctx.globalAlpha=clamp(p.life/.27,0,1);ctx.fillStyle=p.color;ctx.fillRect(p.x,p.y,3,3)}ctx.globalAlpha=1;
  if(shield){ctx.strokeStyle='#a47a2c';ctx.lineWidth=2;ctx.setLineDash([6,4]);ctx.beginPath();ctx.moveTo(M,H-15);ctx.lineTo(W-M,H-15);ctx.stroke();ctx.setLineDash([])}
  ctx.fillStyle=wide>0?'#496b86':'#465032';ctx.fillRect(pad.x-pad.w/2,PAD_Y,pad.w,PAD_H);
