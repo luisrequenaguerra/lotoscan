@@ -2115,11 +2115,13 @@
     },
     {
       "evidence": [
-        "daily_fallback"
+        "daily_fallback",
+        "observed_response"
       ],
-      "status": "temporary_error",
+      "status": "publication_pending",
       "last_attempt": "2026-12-20T20:00:44.858750+01:00",
       "http_attempts": 1,
+      "observed_id": "1332208078",
       "game": "QUPL",
       "date": "2026-12-20"
     }
