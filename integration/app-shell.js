@@ -558,13 +558,17 @@
   catch(e){if(token===generation)box.textContent=e.message||'Cartera no disponible.';}
  }
  async function refreshDraws(quiet=false){
-  const token=++generation,box=el('drawsLatestList');if(!quiet)box.textContent='Cargando histórico…';
+  const token=++generation,box=el('drawsLatestList');if(!quiet&&!box.querySelector('.draws-card[data-game]'))box.textContent='Cargando histórico…';
   activeReads++;
   try{
    await getHistory();
    const rows=await getManifest(),latest=rows?.filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&x.date<=keyDate()).sort((a,b)=>b.date.localeCompare(a.date))[0];
    if(rows)nationalDrawDates=rows.filter(x=>x.date<=keyDate()).map(x=>x.date).sort().reverse();
    if(latest)await getNational(latest.date,rows);
+   if(token!==generation||view!=='appDraws')return;ui.renderDraws('Resultados del archivo oficial');
+   // Load the same cached, validated horse archive even if no ticket is saved.
+   // Render ordinary results first; do not make them wait for this complement.
+   await getArchive().catch(()=>{});
    if(token!==generation||view!=='appDraws')return;ui.renderDraws('Resultados del archivo oficial');
   }catch{if(token===generation)box.textContent='No se pudo cargar el histórico.';}
   finally{activeReads--;}

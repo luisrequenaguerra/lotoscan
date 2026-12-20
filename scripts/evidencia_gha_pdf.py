@@ -175,4 +175,14 @@ def collect_gha(date,cfg,fetcher=fetch,extractor=pdf_text):
     programs=parse_program(extractor(program),date)
     results=parse_results(extractor(result),date,programs,withdrawals,cfg.get("withdrawals",[]))
     sources=[dict(kind="race_program",url=links["PARTICIPANTES-DEFINITIVOS"],races=list(range(1,6)),sha256=hashlib.sha256(program).hexdigest()),dict(kind="race_result",url=links["RESULTADOS"],races=list(range(1,6)),sha256=hashlib.sha256(result).hexdigest())]
+    # Persist the provenance actually checked by discover(), not a generic
+    # permission to trust a document on Google Drive.
+    if drive_download_url(links["PARTICIPANTES-DEFINITIVOS"]):
+        ident=parse_qs(urlsplit(links["PARTICIPANTES-DEFINITIVOS"]).query)["id"][0]
+        sources[0]["provenance"]={
+            "kind":"official_event_link","date":date,"event_url":event,
+            "event_sha256":hashlib.sha256(raw).hexdigest(),
+            "label":"PARTICIPANTES DEFINITIVOS GHA "+dt.date.fromisoformat(date).strftime("%d-%m-%Y"),
+            "link":"https://drive.google.com/file/d/"+ident+"/view",
+        }
     return programs,results,sources,{i:links["RESULTADOS"] for i in results}

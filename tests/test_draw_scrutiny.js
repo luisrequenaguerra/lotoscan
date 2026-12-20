@@ -4,7 +4,7 @@ const base=['BONO','LAPR','EMIL','ELGR','EDMS','LAQU','QGOL','LOTU','QUPL'];
 for(const path of ['index.html','integracion-app/index.html']){
  const html=fs.readFileSync(path,'utf8'),start=html.indexOf('const DRAWS_LATEST_GAMES='),end=html.indexOf(' function renderTicketPreview',start);
  assert(start>=0&&end>start);
- const context={OFFICIAL_DRAWS_UI:games,LNAC_DRAWS_066:{},gameIcon:()=>'',displayableDraw:(code,d)=>d.issues.every(i=>code==='LOTU'&&i==='lototurf_C_R_semantics_pending_validation')};
+ const context={hipicaRaceRecord:()=>null,OFFICIAL_DRAWS_UI:games,LNAC_DRAWS_066:{},gameIcon:()=>'',displayableDraw:(code,d)=>d.issues.every(i=>code==='LOTU'&&i==='lototurf_C_R_semantics_pending_validation')};
  vm.createContext(context);vm.runInContext(html.slice(start,end),context);
  for(const code of base){
   const dates=context.drawsOfficialDates(code,games[code]);assert(dates.length>1,code);
@@ -35,7 +35,7 @@ for(const path of ['index.html','integracion-app/index.html']){
  assert(oldCard.includes('Complementario: <strong>'+String(old.result.complementary).padStart(2,'0')+'</strong>'));
  assert(oldCard.includes('Reintegro: <strong>'+old.result.reintegro+'</strong>'));
  const latest=context.drawsOfficialDates('BONO',games.BONO)[0];
- const makeCard=(value,open=true)=>{const select={value,dataset:{latest},focus(){this.focused=true;}},prizes={open};return {dataset:{game:'BONO'},select,prizes,querySelector(q){return q==='.draws-card-date'?select:q==='.draws-prizes'?prizes:q==='.draws-prizes[open]'&&prizes.open?prizes:null;},querySelectorAll(){return [];},replaceWith(x){this.replaced=x;}}};
+ const makeCard=(value,open=true)=>{const select={value,dataset:{latest},focus(){this.focused=true;}},prizes={open};return {dataset:{game:'BONO'},select,prizes,querySelector(q){return q==='.draws-card-date'?select:q==='.draws-prizes:not(.draws-withdrawals)'?prizes:q==='.draws-prizes:not(.draws-withdrawals)[open]'&&prizes.open?prizes:null;},querySelectorAll(){return [];},replaceWith(x){this.replaced=x;}}};
  const current=makeCard(latest),replacement=makeCard(oldDate,false);
  let rendered='';
  context.document={activeElement:current.select,createElement(tag){assert.equal(tag,'template');return {set innerHTML(x){rendered=x;},content:{firstElementChild:replacement}};}};
