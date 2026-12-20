@@ -645,6 +645,19 @@ nav button{font-size:.75rem;color:#62675c;min-width:0;flex:1;min-height:44px}
 #appSettingsOpen:focus-visible,#appSettings .settings-switch:focus-visible{outline:2px solid #495738;outline-offset:3px;border-radius:8px}
 #appSettingsTitle:focus{outline:none}
 @media(prefers-reduced-motion:reduce){#appSettings .settings-switch-track,#appSettings .settings-switch-thumb{transition:none}}
+/* Arcade is deliberately visually separate from the wallet. */
+:where(.originalUI) .wallet-balance-link{width:100%;display:flex;align-items:center;text-align:left;gap:12px;padding:12px 14px;min-height:60px;border:1px solid var(--line);border-radius:14px;background:var(--paper);color:var(--ink);font:inherit;cursor:pointer;margin:0 0 16px}
+:where(.originalUI) .wallet-balance-icon{display:grid;place-items:center;flex:0 0 36px;height:36px;border-radius:9px;background:var(--olive2);color:#526148;font-size:21px}
+:where(.originalUI) .wallet-balance-copy{flex:1;min-width:0}
+:where(.originalUI) .wallet-balance-copy strong{display:block;font-size:.875rem}
+:where(.originalUI) .wallet-balance-copy small{display:block;color:#62675c;font-size:.75rem;margin-top:3px}
+:where(.originalUI) .wallet-balance-arrow{font-size:24px;color:#65715c}
+#appArcade{margin-inline:calc(-1 * var(--pwa-gutter-left,20px)) calc(-1 * var(--pwa-gutter-right,20px));background:#f3f0e5}
+#appArcadeFrame{display:block;border:0;width:100%;height:calc(100vh - 92px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));height:calc(100dvh - 92px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));background:#f3f0e5}
+body.arcade-active{background:#f3f0e5}
+body.arcade-active .app{background:#f3f0e5;padding-top:env(safe-area-inset-top,0px)}
+body.arcade-active .app>header{display:none}
+body.arcade-active #appNav{background:#f3f0e5f5}
 </style><link rel="stylesheet" href="./integration/game-selector-colors.css"></head><body><main class="app"><header>
 <button class="brand-home" type="button" onclick="go('home')" aria-label="Volver a la pantalla de inicio">
   <span class="brand-copy">
@@ -679,6 +692,7 @@ nav button{font-size:.75rem;color:#62675c;min-width:0;flex:1;min-height:44px}
 </section>
 <section id="appWallet" hidden>
 <div class="eyebrow">TU COLECCIÓN</div><div class="tickets-heading"><h1>Mis boletos.</h1><button type="button" class="add-top" onclick="go('gameForms')" aria-label="Añadir boleto">＋ Añadir</button></div><p class="lead">Todos tus números, organizados y listos para comprobar.</p>
+<button type="button" class="wallet-balance-link" onclick="go('results')" aria-label="Consultar mi balance"><span class="wallet-balance-icon" aria-hidden="true">▥</span><span class="wallet-balance-copy"><strong>Mi balance</strong><small>Gastos y premios de tus boletos</small></span><span aria-hidden="true" class="wallet-balance-arrow">›</span></button>
 <div class="row" style="margin:18px 0 4px"><span class="eyebrow">TODOS TUS SORTEOS</span><span class="pill" id="ticketCount">4 boletos</span></div>
 <select id="gameFilter" class="game-filter" onchange="renderTickets()"><option value="all">Todos los juegos</option><option value="loteria_nacional">Lotería Nacional</option><option value="euromillones">Euromillones</option><option value="primitiva">La Primitiva</option><option value="bonoloto">Bonoloto</option><option value="gordo">El Gordo de la Primitiva</option><option value="quiniela">Quiniela</option><option value="quinigol">Quinigol</option><option value="lototurf">Lototurf</option><option value="quintuple_plus">Quíntuple Plus</option><option value="eurodreams">EuroDreams</option></select>
 <div class="portfolio-tools"><label for="ticketSort">Ordenar por</label><select id="ticketSort" class="game-filter" onchange="renderTickets()"><option value="prizes" selected>Premiados primero</option><option value="date_desc">Sorteo más reciente</option><option value="date_asc">Sorteo más antiguo</option><option value="added_desc">Añadidos recientemente</option><option value="number">Número</option></select></div><div class="portfolio-summary" id="portfolioSummary"></div><div id="allTickets"></div>
@@ -708,10 +722,12 @@ nav button{font-size:.75rem;color:#62675c;min-width:0;flex:1;min-height:44px}
 <p class="notice">La fecha indicada corresponde al sorteo, no a la última consulta. Los resultados pendientes no se sustituyen por datos inventados. La comprobación de premios debe realizarse en el apartado de boletos.</p>
 </section>
 <section id="appBalance" hidden>
+<button type="button" class="back" onclick="go('tickets')">← Volver a mis boletos</button>
 <h1>Balance.</h1><p class="lead">Consulta los gastos y premios de tus boletos registrados.</p>
 <div class="balance-filters" role="group" aria-label="Periodo"><button type="button" data-period="month" onclick="setBalancePeriod('month')">Este mes</button><button type="button" data-period="year" onclick="setBalancePeriod('year')">Este año</button><button type="button" data-period="all" onclick="setBalancePeriod('all')">Todo</button></div>
 <div id="balanceContent" aria-live="polite"></div>
 </section>
+<section id="appArcade" hidden aria-label="Arcade"><iframe id="appArcadeFrame" title="LotoScan Arcade: LotoBreak y LotoSnake" data-src="./arcade/index.html" referrerpolicy="no-referrer" allow="camera 'none'; microphone 'none'; geolocation 'none'"></iframe></section>
 <section id="appGameForms" hidden>
 <button class="back" id="gameFormsBack" onclick="go(gameFormsOrigin)">← Volver a mis boletos</button><div class="eyebrow">TODOS LOS JUEGOS</div><h1>Selecciona tu juego.</h1>
 <p class="lead">Elige el sorteo que quieres añadir.</p>
@@ -732,7 +748,7 @@ nav button{font-size:.75rem;color:#62675c;min-width:0;flex:1;min-height:44px}
 <button data-tab="scan" data-screen="scanPanel" onclick="go('scan')"><b>⌗</b>Escanear</button>
 <button data-tab="tickets" data-screen="appWallet" onclick="go('tickets')"><b>▤</b>Boletos</button>
 <button data-tab="draws" data-screen="appDraws" onclick="go('draws')"><b>◷</b>Sorteos</button>
-<button data-tab="results" data-screen="appBalance" onclick="go('results')"><b>▥</b>Balance</button>
+<button data-tab="arcade" data-screen="appArcade" onclick="go('arcade')"><b aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10c2 0 3 1.5 3.5 4l1 5c.5 2.5-2 3.5-3.5 1.8L15 15H9l-3 2.8C4.5 19.5 2 18.5 2.5 16l1-5C4 8.5 5 7 7 7Z"/><path d="M8 9v5M5.5 11.5h5M15.5 10.5h.01M18 13h.01"/></svg></b>Arcade</button>
 </nav><script>/* Catálogo único de reglas del preview. Desde = inicio de cobertura comprobada,
  no fecha legal de entrada en vigor. Las reglas permanecen como estimación hasta
  revisión o sustitución; añadir una nueva versión conserva las anteriores.
