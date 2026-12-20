@@ -25,7 +25,8 @@ for(const name of ['wallet-v1.js','wallet-service.js','prize-engine.js','game-se
  assert.deepEqual(await readFile(join(out,'integration',name)),await readFile(join(root,'integration',name)));
 }
 for(const path of ['vendor/jsQR.js','vendor/zxing.js','vendor/LICENSE-jsqr.txt','vendor/LICENSE-zxing.txt','icons/icon-512.png'])await access(join(out,path));
-assert.deepEqual((await readdir(out)).sort(),['icons','index.html','integration','vendor']);
+assert.deepEqual((await readdir(out)).sort(),['arcade','icons','index.html','integration','vendor']);
+assert.deepEqual(await readFile(join(out,'arcade/index.html')),await readFile(join(root,'arcade/index.html')));
 assert.doesNotMatch(await readFile(join(root,'index.html'),'utf8'),/data-lotoscan-native="true"/);
 assert.match(html,/id="nativeLaunch" aria-hidden="true"/);
 assert.match(html,/period=10000/);

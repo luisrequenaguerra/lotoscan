@@ -6,6 +6,15 @@
  const names={euromillones:'Euromillones',bonoloto:'Bonoloto',primitiva:'La Primitiva',eurodreams:'EuroDreams',gordo:'El Gordo de la Primitiva',quiniela:'La Quiniela',quinigol:'El Quinigol',lototurf:'Lototurf',quintuple:'Quíntuple Plus',quintuple_plus:'Quíntuple Plus',loteria_nacional:'Lotería Nacional'};
  const codes={euromillones:'EMIL',bonoloto:'BONO',primitiva:'LAPR',eurodreams:'EDMS',gordo:'ELGR',quiniela:'LAQU',quinigol:'QGOL',lototurf:'LOTU',quintuple:'QUPL'};
  const screens=['appHome','appWallet','appDraws','appBalance','appGameForms'];
+ const arcadeFrame=production?document.getElementById('appArcadeFrame'):null;
+ if(arcadeFrame)screens.push('appArcade');
+ function arcadeVisibility(active){
+  if(!arcadeFrame)return;
+  document.body.classList.toggle('arcade-active',active);
+  if(active&&!arcadeFrame.hasAttribute('src'))arcadeFrame.src=arcadeFrame.dataset.src;
+  if(arcadeFrame.hasAttribute('src'))arcadeFrame.contentWindow?.postMessage({type:'LOTOSCAN_ARCADE_VISIBILITY',active},window.location.origin);
+ }
+ arcadeFrame?.addEventListener('load',()=>arcadeVisibility(view==='appArcade'));
  // The recognition laboratory shares this shell but not production settings.
  const hasSettings=production&&!!document.getElementById('appSettings');
  if(hasSettings)screens.push('appSettings');
@@ -187,7 +196,7 @@
   catch{if(token===generation)el('homeTickets').textContent='No se ha podido abrir la cartera; no se ha modificado.';}
  }
  function navHighlight(id){
-  const active=id==='appSettings'?'appHome':id==='appGameForms'?gameFormsOrigin:screens.includes(id)?id:id==='resultPanel'&&detailId?'appWallet':'scanPanel';
+  const active=id==='appSettings'?'appHome':id==='appBalance'&&arcadeFrame?'appWallet':id==='appGameForms'?gameFormsOrigin:screens.includes(id)?id:id==='resultPanel'&&detailId?'appWallet':'scanPanel';
   for(const b of document.querySelectorAll('#appNav button')){b.classList.toggle('active',b.dataset.screen===active);if(b.dataset.screen===active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}
  }
  // Preserve the preview navigation and editors; add shell panes to the same document.
@@ -197,6 +206,7 @@
   view=id;generation++;
   nativeScreen(id);
   for(const name of screens)el(name).hidden=name!==id;
+  arcadeVisibility(id==='appArcade');
   navHighlight(id);
  };
  function reset(){
@@ -552,7 +562,7 @@
  el('appResultWallet').onclick=()=>navigate('appWallet');
  el('appResultDelete').onclick=async()=>{if(!detailId||!window.confirm('¿Eliminar este boleto de tu cartera?'))return;try{const id=detailId;await mutate(w=>({wallet:W.remove(w,id)}));navigate('appWallet');}catch(e){message(e.message);}};
  for(const b of document.querySelectorAll('#appNav button'))b.onclick=()=>navigate(b.dataset.screen);
- const mapping={home:'appHome',scan:'scanPanel',tickets:'appWallet',draws:'appDraws',results:'appBalance',gameForms:'appGameForms'};
+ const mapping={home:'appHome',scan:'scanPanel',tickets:'appWallet',draws:'appDraws',results:'appBalance',arcade:'appArcade',gameForms:'appGameForms'};
  window.go=id=>navigate(mapping[id]||id);
  if(hasSettings){
   el('appSettingsOpen').onclick=()=>navigate('appSettings');

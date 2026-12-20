@@ -15,7 +15,7 @@ class WatchTests(unittest.TestCase):
                   "datos/lotoscan/calendario_variable.json","datos/lotoscan/lnac/calendario.json"):
             self.assertTrue(matches(p),p)
     def test_shell_assets_and_build_configuration(self):
-        for p in ("index.html","sw.js","manifest.webmanifest","integration/app-shell.js",
+        for p in ("index.html","sw.js","manifest.webmanifest","arcade/index.html","integration/app-shell.js",
                   "icons/icon-512.png","distribution/scripts/prepare_cloudflare_preview.py"):
             self.assertTrue(matches(p),p)
     def test_internal_changes_do_not_build(self):

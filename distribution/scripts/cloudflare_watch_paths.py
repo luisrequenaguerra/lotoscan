@@ -9,6 +9,7 @@ INCLUDES = (
     "index.html",
     "sw.js",
     "manifest.webmanifest",
+    "arcade/index.html",
     "integration/*",
     "notifications/client/personal-consent.mjs",
     "notifications/client/personal-journal.mjs",

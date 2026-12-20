@@ -377,7 +377,14 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   await cold.locator('#appSourceNotice').getByText(/últimos datos disponibles/).waitFor();
   await cold.locator('#appNav button[data-screen="appDraws"]').click();
   await cold.locator('#drawsLatestList').getByText('Euromillones',{exact:true}).waitFor();
-  await cold.locator('#appNav button[data-screen="appBalance"]').click();
+  if(production){
+   await cold.locator('#appNav button[data-screen="appArcade"]').click();
+   await cold.frameLocator('#appArcadeFrame').locator('#openBreak').waitFor({state:'visible'});
+   await cold.frameLocator('#appArcadeFrame').locator('#openSnake').waitFor({state:'visible'});
+   await cold.locator('#appNav button[data-screen="appWallet"]').click();
+   await cold.locator('#appWallet .wallet-balance-link').click();
+   assert.equal(await cold.locator('#appNav button[data-screen="appWallet"]').getAttribute('aria-current'),'page');
+  }else await cold.locator('#appNav button[data-screen="appBalance"]').click();
   await cold.locator('#appBalance button[data-period="all"]').click();
   try{
    await cold.locator('#balanceContent .balance-stat').first().getByText('1',{exact:true}).waitFor();
