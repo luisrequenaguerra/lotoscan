@@ -1,7 +1,7 @@
 /* LotoScan public offline shell. Bump RELEASE for every shell publication.
    The worker scope is the repository root; only the main app shell is intercepted. */
 'use strict';
-const RELEASE='2026-12-19-notification-wallet-id-32';
+const RELEASE='2026-12-20-notification-targets-v1';
 const PREFIX='lotoscan-public-shell-';
 const CACHE=PREFIX+RELEASE,LIBS='lotoscan-public-decoders-v1';
 const root=new URL(self.registration.scope);
@@ -82,38 +82,53 @@ self.addEventListener('fetch',event=>{
 // Production personal Web Push. The server sends only a fixed generic text;
 // never render caller-controlled prize amounts, links, HTML or pilot messages.
 // The separate production payload marker deliberately rejects staging pushes.
-const PERSONAL_PUSH_TYPE='lotoscan-personal-v1';
+const PERSONAL_PUSH_TYPE='lotoscan-personal-v1',TARGETED_PUSH_TYPE='lotoscan-personal-v2';
 const PERSONAL_BODIES=new Set(['Tienes un boleto comprobado.','Tienes boletos comprobados.']);
+function validTargets(ids){
+ return Array.isArray(ids)&&ids.length>=1&&ids.length<=100&&ids.every(id=>typeof id==='string'&&/^[a-f0-9]{32}$/.test(id))&&new Set(ids).size===ids.length;
+}
 function validPersonalPush(value){
- return value!==null&&typeof value==='object'&&!Array.isArray(value)&&
-  Object.keys(value).sort().join(',')==='body,title,type'&&
-  value.type===PERSONAL_PUSH_TYPE&&value.title==='LotoScan'&&PERSONAL_BODIES.has(value.body);
+ if(!value||typeof value!=='object'||Array.isArray(value)||value.title!=='LotoScan'||!PERSONAL_BODIES.has(value.body))return false;
+ const keys=Object.keys(value).sort().join(',');
+ return (value.type===PERSONAL_PUSH_TYPE&&keys==='body,title,type')||
+ (value.type===TARGETED_PUSH_TYPE&&keys==='body,ticketIds,title,type'&&validTargets(value.ticketIds)&&value.body===(value.ticketIds.length===1?'Tienes un boleto comprobado.':'Tienes boletos comprobados.'));
 }
 self.addEventListener('push',event=>{
  let payload;
  try{
   if(!event.data)return;
   const raw=event.data.text();
-  if(typeof raw!=='string'||raw.length>512)return;
+  if(typeof raw!=='string'||raw.length>3993)return;
   payload=JSON.parse(raw);
  }catch{return;}
  if(!validPersonalPush(payload))return;
+ const data=payload.type===TARGETED_PUSH_TYPE?{type:payload.type,ticketIds:payload.ticketIds}:{type:payload.type};
  event.waitUntil(self.registration.showNotification('LotoScan',{
-  body:payload.body,icon:new URL('icons/icon-192.png',root).href,
-  data:{type:PERSONAL_PUSH_TYPE}
+  body:payload.body,icon:new URL('icons/icon-192.png',root).href,data
  }));
 });
 self.addEventListener('notificationclick',event=>{
  const d=event.notification?.data;
- if(!d||Object.keys(d).join(',')!=='type'||d.type!==PERSONAL_PUSH_TYPE)return;
+ if(!d||typeof d!=='object')return;
+ const keys=Object.keys(d).sort().join(',');
+ const targeted=d.type===TARGETED_PUSH_TYPE&&keys==='ticketIds,type'&&validTargets(d.ticketIds);
+ if(!targeted&&!(d.type===PERSONAL_PUSH_TYPE&&keys==='type'))return;
  event.notification.close();
  event.waitUntil((async()=>{
   const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
-  // Focus the existing app without navigation or reload: preserve any
-  // unfinished manual entry or scanner session. Never focus a laboratory.
   for(const client of windows){
-   try{if(isMain(new URL(client.url))&&typeof client.focus==='function'){await client.focus();return;}}catch{}
+   try{
+    if(!isMain(new URL(client.url))||typeof client.focus!=='function')continue;
+    if(targeted&&typeof client.postMessage!=='function')continue;
+    await client.focus();
+    if(targeted)client.postMessage({type:'LOTOSCAN_OPEN_NOTIFIED_TICKETS',ticketIds:d.ticketIds});
+    return;
+   }catch{}
   }
-  if(typeof self.clients.openWindow==='function')await self.clients.openWindow(root.href);
+  if(typeof self.clients.openWindow==='function'){
+   const target=new URL(root.href);
+   if(targeted)target.hash='notified='+d.ticketIds.join(',');
+   await self.clients.openWindow(target.href);
+  }
  })());
 });
