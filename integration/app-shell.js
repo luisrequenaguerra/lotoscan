@@ -558,7 +558,7 @@
   catch(e){if(token===generation)box.textContent=e.message||'Cartera no disponible.';}
  }
  async function refreshDraws(quiet=false){
-  const token=++generation,box=el('drawsLatestList');if(!quiet)box.textContent='Cargando histórico…';
+  const token=++generation,box=el('drawsLatestList');if(!quiet&&!box.querySelector('.draws-card[data-game]'))box.textContent='Cargando histórico…';
   activeReads++;
   try{
    await getHistory();
