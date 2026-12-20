@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f3f0e5">
+<title>LotoBreak · LotoScan Arcade</title>
+<style>
+:root{color-scheme:light;--paper:#f3f0e5;--ink:#465032;--muted:#6d705f;--line:#c9c8b7}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font-family:system-ui,-apple-system,sans-serif}
+main{width:min(100%,440px);margin:auto;padding:max(12px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;justify-content:space-between;font-size:10px;font-weight:800;letter-spacing:.18em}
+header span:last-child{letter-spacing:.05em;color:var(--muted)}
+h1{font-size:clamp(34px,10vw,48px);letter-spacing:-.075em;margin:4px 0 2px;line-height:1;font-weight:900}
+.subtitle{margin:0 0 12px;color:var(--muted);font-size:12px}
+.stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;border-top:1px solid var(--line);padding:10px 0 8px;font-variant-numeric:tabular-nums}
+.stats div:nth-child(2){text-align:center}.stats div:last-child{text-align:right}
+small{display:block;color:var(--muted);font-size:9px;font-weight:700;letter-spacing:.13em}
+.stats strong{font-size:21px;font-weight:850;line-height:1.2}
+.stage{position:relative;width:min(100%,calc((100svh - 240px)*.75));min-width:min(100%,240px);margin:auto;aspect-ratio:3/4;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#eae7da;touch-action:none}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+.overlay{position:absolute;inset:0;display:grid;place-items:center;background:rgba(243,240,229,.91);text-align:center;padding:22px}
+.overlay[hidden]{display:none}.panel{max-width:260px}.panel .eyebrow{letter-spacing:.18em;font-size:10px;font-weight:800}
+.panel h2{font-size:36px;letter-spacing:-.06em;line-height:1;margin:10px 0}
+.panel p{font-size:13px;line-height:1.5;color:var(--muted)}
+button{font:inherit;border:1px solid var(--ink);border-radius:7px;background:transparent;color:var(--ink);padding:10px 14px;font-weight:750;cursor:pointer;min-height:44px}
+button:focus-visible{outline:3px solid #a68e48;outline-offset:3px}button.primary{background:var(--ink);color:var(--paper);width:100%;margin-top:5px}
+.controls{display:flex;align-items:center;gap:8px;margin-top:10px}.controls button{font-size:12px}.controls .life{flex:1;font-size:18px;letter-spacing:.1em;white-space:nowrap}
+footer{font-size:10px;color:var(--muted);margin-top:12px;text-align:center;line-height:1.5}
+@media(max-height:650px){h1{font-size:30px}.subtitle{margin-bottom:5px}.stats{padding:5px 0}.controls{margin-top:5px}footer{margin-top:6px}}
+</style>
+</head>
+<body><main>
+<header><span>LOTOSCAN / ARCADE</span><span>LAB 01 · V0.1</span></header>
+<h1>LOTOBREAK.</h1><p class="subtitle" id="levelName">01 / Verde clásico</p>
+<section class="stats" aria-label="Marcador"><div><small>PUNTOS</small><strong id="score">0000</strong></div><div><small>NIVEL</small><strong id="level">01</strong></div><div><small>RÉCORD</small><strong id="best">0000</strong></div></section>
+<div class="stage" id="stage"><canvas id="game" width="360" height="480" aria-label="Campo de LotoBreak: mueve la plataforma con el dedo o las flechas del teclado"></canvas>
+<div class="overlay" id="overlay"><div class="panel"><div class="eyebrow" id="eyebrow">01 / ARCADE</div><h2 id="heading">Rompe<br>los números.</h2><p id="description">Desliza el dedo para mover la plataforma. Haz rebotar la bola y elimina todos los bloques.</p><button class="primary" id="action">Jugar</button></div></div></div>
+<div class="controls"><div class="life" id="lives" aria-label="3 vidas">● ● ●</div><button id="sound" aria-pressed="false">Sonido: no</button><button id="pause">Pausa</button></div>
+<footer>Juego de habilidad · Sin apuestas ni premios reales<br>También puedes jugar con las flechas del teclado.</footer>
+</main>
+<script>
+'use strict';
+(()=>{
+const W=360,H=480, R=7, PAD_Y=443,PAD_H=9, M=10;
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const $=id=>document.getElementById(id);
+const levels=[
+ {name:'Verde clásico',colors:['#4b5937','#69794e','#8d986e'],rows:4,pattern:(r,c)=>true},
+ {name:'Constelación azul',colors:['#41617e','#587e99','#829eae'],rows:6,pattern:(r,c)=>Math.abs(c-3)<=r || Math.abs(c-3)<=5-r},
+ {name:'Mosaico de color',colors:['#4b5937','#a45240','#486f89','#a47a2c'],rows:7,pattern:(r,c)=>(r+c)%3!==0}
+];
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const fmt=n=>String(n).padStart(4,'0');
+let best=0;try{best=Math.max(0,Number(localStorage.getItem('lotoscan.arcade.lotobreak.best.v1'))||0)}catch{}
+let score=0,level=0,lives=3,state='intro',pausedFrom='playing',pad={x:180,w:86},ball={x:180,y:PAD_Y-R-2,vx:0,vy:0},bricks=[],keys=new Set(),last=0,acc=0,particles=[],sound=false,audio=null,frame=0;
+function updateHUD(){
+ $('score').textContent=fmt(score);$('best').textContent=fmt(best);$('level').textContent=String(level+1).padStart(2,'0');
+ $('levelName').textContent=String(level+1).padStart(2,'0')+' / '+levels[level].name;
+ $('lives').textContent=Array.from({length:3},(_,i)=>i<lives?'●':'○').join(' ');$('lives').setAttribute('aria-label',lives+' vidas');
+ $('pause').disabled=!['playing','ready','paused'].includes(state);$('pause').textContent=state==='paused'?'Seguir':'Pausa';
+}
+function add(n){score+=n;if(score>best){best=score;try{localStorage.setItem('lotoscan.arcade.lotobreak.best.v1',String(best))}catch{}}updateHUD()}
+function show(k,title,desc,button){$('eyebrow').textContent=k;$('heading').textContent=title;$('description').textContent=desc;$('action').textContent=button;$('overlay').hidden=false;updateHUD()}
+function hide(){$('overlay').hidden=true;updateHUD()}
+function makeLevel(){
+ const l=levels[level];bricks=[];
+ for(let r=0;r<l.rows;r++)for(let c=0;c<7;c++)if(l.pattern(r,c))bricks.push({x:13+c*48,y:22+r*26,w:44,h:21,color:l.colors[r%l.colors.length],n:r*7+c+1,alive:true});
+ pad.w=86-level*6;pad.x=180;particles=[];dock();
+}
+function dock(){ball={x:pad.x,y:PAD_Y-R-2,vx:0,vy:0}}
+function serve(){let speed=208+level*38;ball.vx=speed*.36;ball.vy=-Math.sqrt(speed*speed-ball.vx*ball.vx);state='playing';hide()}
+function ready(){state='ready';dock();show('NIVEL '+(level+1),levels[level].name,'Mueve la plataforma y pulsa Lanzar para empezar.','Lanzar')}
+function start(){score=0;level=0;lives=3;makeLevel();ready()}
+function pause(){if(state==='paused'){state=pausedFrom;if(state==='ready')ready();else hide();return}if(state!=='playing'&&state!=='ready')return;pausedFrom=state;state='paused';keys.clear();show('DESCANSO','Pausa','Continúa cuando quieras.','Continuar')}
+function beep(freq,duration=.055){if(!sound||!audio||audio.state!=='running')return;try{const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime;o.type='triangle';o.frequency.value=freq;g.gain.setValueAtTime(.035,t);g.gain.exponentialRampToValueAtTime(.0001,t+duration);o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+duration)}catch{}}
+$('sound').addEventListener('click',()=>{sound=!sound;if(sound){try{const A=window.AudioContext||window.webkitAudioContext;if(!A)throw Error();audio=audio||new A();audio.resume().catch(()=>{});beep(440)}catch{sound=false}}$('sound').textContent='Sonido: '+(sound?'sí':'no');$('sound').setAttribute('aria-pressed',String(sound))});
+$('pause').addEventListener('click',pause);
+$('action').addEventListener('click',()=>{if(state==='intro'||state==='over'||state==='won')start();else if(state==='ready')serve();else if(state==='paused')pause();else if(state==='next'){level++;makeLevel();ready()}});
+function setPad(x){pad.x=clamp(x,pad.w/2+M,W-pad.w/2-M);if(state==='ready')dock()}
+function pointer(e){const rect=canvas.getBoundingClientRect();setPad((e.clientX-rect.left)*W/rect.width)}
+canvas.addEventListener('pointerdown',e=>{if(state!=='playing')return;e.preventDefault();canvas.setPointerCapture?.(e.pointerId);pointer(e)});
+canvas.addEventListener('pointermove',e=>{if(state==='playing'&&(e.pointerType==='mouse'||canvas.hasPointerCapture?.(e.pointerId)))pointer(e)});
+window.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)&&state==='playing'){e.preventDefault();keys.add(e.key)}else if(e.key==='Escape'){pause()}});
+window.addEventListener('keyup',e=>keys.delete(e.key));window.addEventListener('blur',()=>{keys.clear();if(state==='playing')pause()});document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='playing')pause()});
+function spark(b){for(let i=0;i<7;i++){const a=i*Math.PI*2/7;particles.push({x:b.x+b.w/2,y:b.y+b.h/2,vx:Math.cos(a)*48,vy:Math.sin(a)*48,life:.27,color:b.color})}}
+function hitBrick(b,px,py){
+ const qx=clamp(ball.x,b.x,b.x+b.w),qy=clamp(ball.y,b.y,b.y+b.h);
+ if((ball.x-qx)**2+(ball.y-qy)**2>R*R)return false;
+ if(py+R<=b.y){ball.y=b.y-R-.1;ball.vy=-Math.abs(ball.vy)}
+ else if(py-R>=b.y+b.h){ball.y=b.y+b.h+R+.1;ball.vy=Math.abs(ball.vy)}
+ else if(px+R<=b.x){ball.x=b.x-R-.1;ball.vx=-Math.abs(ball.vx)}
+ else if(px-R>=b.x+b.w){ball.x=b.x+b.w+R+.1;ball.vx=Math.abs(ball.vx)}
+ else{const dx=ball.x-qx,dy=ball.y-qy;if(Math.abs(dx)>Math.abs(dy)){ball.vx=-ball.vx;ball.x+=Math.sign(dx)*(R+.1)}else{ball.vy=-ball.vy;ball.y+=(Math.sign(dy)||-1)*(R+.1)}}
+ b.alive=false;spark(b);add(10);beep(360+b.n*9);return true;
+}
+function step(dt){
+ if(state!=='playing')return;
+ if(keys.has('ArrowLeft'))setPad(pad.x-310*dt);if(keys.has('ArrowRight'))setPad(pad.x+310*dt);
+ const px=ball.x,py=ball.y;ball.x+=ball.vx*dt;ball.y+=ball.vy*dt;
+ if(ball.x<R+M){ball.x=R+M;ball.vx=Math.abs(ball.vx)}if(ball.x>W-R-M){ball.x=W-R-M;ball.vx=-Math.abs(ball.vx)}
+ if(ball.y<R+M){ball.y=R+M;ball.vy=Math.abs(ball.vy)}
+ if(ball.vy>0&&py+R<=PAD_Y&&ball.y+R>=PAD_Y&&Math.abs(ball.x-pad.x)<=pad.w/2+R){
+ const offset=clamp((ball.x-pad.x)/(pad.w/2),-1,1),angle=offset*1.05,speed=Math.min(355+level*12,Math.hypot(ball.vx,ball.vy)+4);
+ ball.x=clamp(ball.x,R+M,W-R-M);ball.y=PAD_Y-R-.2;ball.vx=speed*Math.sin(angle);if(Math.abs(ball.vx)<22)ball.vx=offset<0?-22:22;ball.vy=-Math.sqrt(speed*speed-ball.vx*ball.vx);beep(220);
+ }
+ for(const b of bricks)if(b.alive&&hitBrick(b,px,py))break;
+ if(bricks.every(b=>!b.alive)){add(100);if(level===levels.length-1){state='won';show('FIN / 03','¡Completado!','Has superado los tres niveles. Puntuación: '+score+'.','Otra partida')}else{state='next';show('NIVEL SUPERADO','¡Bien hecho!','+100 puntos. Siguiente: '+levels[level+1].name+'.','Siguiente nivel')}return}
+ if(ball.y-R>H){lives--;beep(120,.17);if(lives===0){state='over';show('FIN DE PARTIDA','Hasta la próxima.','Puntuación: '+score+' · Récord: '+best,'Volver a jugar')}else{state='ready';dock();show('VIDAS: '+lives,'Otra bola.','Te quedan '+lives+' vidas.','Lanzar')}return}
+ for(const p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt}particles=particles.filter(p=>p.life>0);
+}
+function draw(){
+ ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);
+ ctx.fillStyle='#eae7da';ctx.fillRect(0,0,W,H);
+ ctx.strokeStyle='#c9c8b7';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(M,2);ctx.lineTo(M,H);ctx.moveTo(W-M,2);ctx.lineTo(W-M,H);ctx.stroke();
+ ctx.font='700 11px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+ for(const b of bricks){if(!b.alive)continue;ctx.fillStyle=b.color;ctx.fillRect(b.x,b.y,b.w,b.h);ctx.fillStyle='#fff';ctx.fillText(String(b.n).padStart(2,'0'),b.x+b.w/2,b.y+b.h/2)}
+ for(const p of particles){ctx.globalAlpha=clamp(p.life/.27,0,1);ctx.fillStyle=p.color;ctx.fillRect(p.x,p.y,3,3)}ctx.globalAlpha=1;
+ ctx.fillStyle='#465032';ctx.fillRect(pad.x-pad.w/2,PAD_Y,pad.w,PAD_H);
+ ctx.beginPath();ctx.arc(ball.x,ball.y,R,0,Math.PI*2);ctx.fill();ctx.fillStyle='#f3f0e5';ctx.font='700 8px system-ui';ctx.fillText('7',ball.x,ball.y+.2);
+}
+function resize(){const rect=canvas.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,3);canvas.width=Math.max(1,Math.round(rect.width*dpr));canvas.height=Math.max(1,Math.round(rect.height*dpr));draw()}
+function tick(t){const elapsed=last?Math.min((t-last)/1000,.05):0;last=t;if(state==='playing'){acc+=elapsed;while(acc>=1/120&&state==='playing'){step(1/120);acc-=1/120}}else acc=0;draw();frame=requestAnimationFrame(tick)}
+makeLevel();updateHUD();resize();window.addEventListener('resize',resize);if(window.ResizeObserver)new ResizeObserver(resize).observe($('stage'));frame=requestAnimationFrame(tick);
+})();
+</script>
+</body></html>
