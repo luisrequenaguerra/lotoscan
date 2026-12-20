@@ -40,3 +40,21 @@ windows=[client(scope,true),client(scope+'preview-reconocimiento/')];await click
 assert.deepEqual(opened,[scope]);assert.equal(closed,2);
 windows=[];await click({type});assert.deepEqual(opened,[scope,scope]);
 console.log('Production push receiver: actual main service worker, fixed personal payloads, pilot rejection, icon, no wallet access, focus without reload and fixed root passed');
+
+const targetType='lotoscan-personal-v2',a='a'.repeat(32),b='b'.repeat(32);
+const target={type:targetType,title:'LotoScan',body:single.body,ticketIds:[a]};
+const group={...target,body:plural.body,ticketIds:[a,b]};
+const before=shown.length;
+for(const invalid of [{...target,ticketIds:[]},{...target,ticketIds:[a,a]},{...target,ticketIds:['https://evil.test']},{...target,ticketIds:[a,b]},{...target,url:'https://evil.test'},{...group,ticketIds:Array.from({length:101},(_,i)=>i.toString(16).padStart(32,'0'))}])await push(invalid);
+assert.equal(shown.length,before);
+await push(target);await push(group);
+assert.equal(shown.length,before+2);
+assert.deepEqual(JSON.parse(JSON.stringify(shown.at(-1).options.data)),{type:targetType,ticketIds:[a,b]});
+const posted=[];
+windows=[{...client(scope+'preview-reconocimiento/'),postMessage:m=>posted.push(m)},{...client(scope),postMessage:m=>posted.push(m)}];
+await click({type:targetType,ticketIds:[a,b]});
+assert.deepEqual(JSON.parse(JSON.stringify(posted)),[{type:'LOTOSCAN_OPEN_NOTIFIED_TICKETS',ticketIds:[a,b]}]);
+windows=[];await click({type:targetType,ticketIds:[a]});
+assert.equal(opened.at(-1),scope+'#notified='+a);
+const previous=opened.length;await click({type:targetType,ticketIds:['../bad']});assert.equal(opened.length,previous);
+console.log('Targeted receiver: malformed IDs rejected, legacy compatible, warm and cold click passed');
