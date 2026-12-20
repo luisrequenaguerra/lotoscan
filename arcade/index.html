@@ -32,8 +32,8 @@ footer{font-size:10px;color:var(--muted);margin-top:12px;text-align:center;line-
 </style>
 </head>
 <body><main>
-<header><span>LOTOSCAN / ARCADE</span><span>LAB 01 · V0.4</span></header>
-<h1>LOTOBREAK.</h1><p class="subtitle" id="levelName">01 / Verde clásico</p>
+<header><span>LOTOSCAN / ARCADE</span><span>LAB 01 · V0.5</span></header>
+<h1>LOTOBREAK.</h1><p class="subtitle" id="levelName">01 / La primera bola</p>
 <section class="stats" aria-label="Marcador"><div><small>PUNTOS</small><strong id="score">0000</strong></div><div><small>NIVEL</small><strong id="level">01</strong></div><div><small>RÉCORD</small><strong id="best">0000</strong></div></section>
 <div class="stage" id="stage"><canvas id="game" width="360" height="480" aria-label="Campo de LotoBreak: mueve la plataforma con el dedo o las flechas del teclado"></canvas>
 <div class="overlay" id="overlay"><div class="panel"><div class="eyebrow" id="eyebrow">01 / ARCADE</div><h2 id="heading">Rompe<br>los números.</h2><p id="description">Desliza el dedo para mover la plataforma. Haz rebotar la bola y elimina todos los bloques.</p><button class="primary" id="action">Jugar</button></div></div></div>
@@ -47,7 +47,7 @@ const W=360,H=480, R=7, PAD_Y=443,PAD_H=9, M=10;
 const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
 const $=id=>document.getElementById(id);
 const levels=[
- {name:'Verde clásico',colors:['#4b5937','#69794e','#8d986e'],rows:4,pattern:(r,c)=>true},
+ {name:'La primera bola',colors:['#4b5937','#69794e','#8d986e'],rows:4,pattern:(r,c)=>true},
  {name:'Constelación azul',colors:['#41617e','#587e99','#829eae'],rows:6,pattern:(r,c)=>Math.abs(c-3)<=r || Math.abs(c-3)<=5-r},
  {name:'Mosaico de color',colors:['#4b5937','#a45240','#486f89','#a47a2c'],rows:7,pattern:(r,c)=>(r+c)%3!==0},
  {name:'La pedrea',colors:['#a66c42','#8f5140','#b08250'],rows:6,pattern:(r,c)=>(r+c)%2===0||r===5},
@@ -68,9 +68,11 @@ const prizes={
 // Hand-designed positions [type, row, column]; upper rows have smaller indices.
  // Retain a few accessible prizes and increasingly protect others with surrounding ordinary bricks.
 const prizePlan=[
- [],[],[],
- [['first',1,3],['second',5,1]],
- [['second',3,1],['third',5,5]],
+ [],
+ [['first',5,3]],
+ [['first',3,2],['second',6,4]],
+ [['first',1,3],['second',4,4],['third',5,1]],
+ [['first',1,1],['second',3,1],['third',5,5],['refund',6,3]],
  [['first',2,1],['third',4,4]],
  [['second',1,2],['refund',6,4]],
  [['first',2,3],['second',4,1],['third',6,4]],
@@ -105,7 +107,19 @@ function makeLevel(){
 }
 function dock(){ball={x:pad.x,y:PAD_Y-R-2,vx:0,vy:0}}
 function serve(){let speed=launchSpeed()*(slow>0?.72:1);ball.vx=speed*.36;ball.vy=-Math.sqrt(speed*speed-ball.vx*ball.vx);state='playing';hide()}
-function ready(){state='ready';dock();show('NIVEL '+(level+1),levels[level].name,level===3?'Rompe los bloques 1º y 2º para ganar una vida o ampliar la barra.':level===4?'Los bloques 3º ralentizan la bola durante 18 segundos.':level===6?'El bloque R activa un escudo que salva una caída.':'Pulsa Lanzar y desliza el dedo para mover la plataforma.','Lanzar')}
+const levelTips=[
+ 'Desliza el dedo para mover la plataforma. Haz rebotar la bola y rompe todos los bloques.',
+ 'NUEVO · Rompe el boleto blanco 1º para ganar una vida extra (máximo 5).',
+ 'NUEVO · El boleto 2º amplía la plataforma durante 25 segundos. También encontrarás el 1º.',
+ 'NUEVO · El boleto 3º ralentiza la bola durante 18 segundos. Busca también el 1º y el 2º.',
+ 'NUEVO · El boleto R activa un escudo que salva una caída. Ya conoces los cuatro premios.',
+ 'Los premios están más protegidos. Abre camino hacia ellos sin perder la bola.',
+ 'Busca el 2º y el R entre los bloques del bombo.',
+ 'Algunos premios están rodeados de bloques. Ábrete paso hasta ellos.',
+ 'Aprovecha la barra extra, la bola lenta y el escudo para superar la gran serie.',
+ 'Último desafío: los cuatro premios están protegidos por otros bloques.'
+];
+function ready(){state='ready';dock();show('NIVEL '+(level+1),levels[level].name,levelTips[level],'Lanzar')}
 function start(){score=0;level=0;lives=3;makeLevel();ready()}
 function pause(){if(state==='paused'){state=pausedFrom;if(state==='ready')ready();else hide();return}if(state!=='playing'&&state!=='ready')return;pausedFrom=state;state='paused';keys.clear();show('DESCANSO','Pausa','Continúa cuando quieras.','Continuar')}
 function beep(freq,duration=.055){if(!sound||!audio||audio.state!=='running')return;try{const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime;o.type='triangle';o.frequency.value=freq;g.gain.setValueAtTime(.035,t);g.gain.exponentialRampToValueAtTime(.0001,t+duration);o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+duration)}catch{}}
