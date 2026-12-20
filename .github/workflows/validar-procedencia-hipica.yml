@@ -9,7 +9,7 @@ permissions:
 jobs:
   validar:
     if: github.ref == 'refs/heads/integracion/hipica-procedencia-20261220'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v5
@@ -26,7 +26,9 @@ jobs:
       - name: Existing prize regressions
         run: node scripts/test_hipica_sin_espera.js
       - name: Existing wallet settlement and interface regression
-        run: node scripts/test_hipica_interfaz.js
+        run: |
+          node scripts/test_hipica_interfaz.js
+          node tests/test_draw_scrutiny.js
       - name: Install isolated browser test dependencies
         run: |
           npm install --no-save --no-package-lock playwright@1.51.1
