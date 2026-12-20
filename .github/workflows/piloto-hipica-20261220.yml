@@ -58,3 +58,5 @@ jobs:
           path: hipica-piloto-informe.json
           retention-days: 14
           if-no-files-found: warn
+
+# Pilot observation 2026-12-20 10:00 CET
