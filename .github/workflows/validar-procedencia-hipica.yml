@@ -1,0 +1,27 @@
+name: LotoScan - Validar procedencia hípica
+on:
+  push:
+    branches: ['integracion/hipica-procedencia-20261220']
+    paths: ['.github/workflows/validar-procedencia-hipica.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validar:
+    if: github.ref == 'refs/heads/integracion/hipica-procedencia-20261220'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Official event provenance and existing evidence tests
+        run: |
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_gha_drive.py' -v
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_evidencia_hipica.py' -v
+      - name: Both real December GHA archives in all four engines
+        run: node scripts/test_hipica_drive_procedencia.js
+      - name: Existing prize regressions
+        run: node scripts/test_hipica_sin_espera.js
+      - name: Verify unchanged working tree
+        run: git diff --exit-code && git diff --cached --exit-code
