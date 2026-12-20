@@ -3622,9 +3622,29 @@ function hipicaRaceSource(url,date){
  ||date==='2026-11-12'&&/^https:\/\/federaciobaleardetrot\.com\/verCarrera\.php\?idCarrera=156(?:467|468|469|470|471)&idTipo=3$/.test(url);
 }
 function hipicaSource(url){return typeof url==='string'&&/^https:\/\/www\.loteriasyapuestas\.es\/f\/loterias\/documentos\/[A-Za-z0-9_%./-]+\.pdf$/.test(url)&&!url.includes('..');}
+// A Drive URL alone is not evidence. Accept only the dated GHA program
+// obtained from its official event; grandfather two already audited archives.
+function hipicaSourceRecord(source,date,doc){
+ if(!source||typeof source.url!=='string')return false;
+ if(source.kind==='race_result')return hipicaRaceSource(source.url,date);
+ if(source.kind!=='race_program')return hipicaSource(source.url);
+ if(hipicaRaceSource(source.url,date))return true;
+ const m=/^https:\/\/drive\.usercontent\.google\.com\/download\?id=([A-Za-z0-9_-]{20,100})&export=download&confirm=t$/.exec(source.url);
+ if(!m||doc.venue!=='Gran Hipódromo de Andalucía'||!(/^[a-f0-9]{64}$/.test(source.sha256??''))||!Array.isArray(source.races)||source.races.join(',')!=='1,2,3,4,5')return false;
+ const historical={
+  '2026-12-13':['1ZnBuqYbeDky1hJzOEfby335Fmm9UVlS-','90cd37b61a67be0f1de5b3fa88359fe795021e26de7d41bdac21e17a4cbba5e8'],
+  '2026-12-20':['15BRgXf3ucWqb-0TXBAyCieX6Y-Ou5geB','78e39492f401d4587194597b8f3c8b88edcf00150fc61749f5f2944057fb6fec']
+ };
+ const old=historical[date];
+ // Historical exceptions are exact, even if a provenance object is added.
+ if(old)return m[1]===old[0]&&source.sha256===old[1];
+ const p=source.provenance,stamp=date.split('-').reverse().join('-');
+ if(!p||p.kind!=='official_event_link'||p.date!==date||p.label!=='PARTICIPANTES DEFINITIVOS GHA '+stamp||!(/^https:\/\/www\.granhipodromodeandalucia\.es\/\?tribe_events=[a-z0-9-]+$/.test(p.event_url??''))||!(/^[a-f0-9]{64}$/.test(p.event_sha256??'')))return false;
+ return p.link==='https://drive.google.com/file/d/'+m[1]+'/view';
+}
 function hipicaDorsals(a,max){return Array.isArray(a)&&a.length>0&&a.length<=max&&new Set(a).size===a.length&&a.every(n=>Number.isInteger(n)&&n>=1&&n<=max);}
 function hipicaRaceRecord(date,race,archive=HIPICA_DOCUMENTS){
- const doc=archive?.[date];if(!doc||doc.date!==date||doc.season!==Number(date.slice(0,4))||!Number.isInteger(doc.jornada)||doc.jornada<1||!Number.isInteger(race)||race<1||race>5||!Array.isArray(doc.sources)||!doc.sources.length||doc.sources.some(x=>['race_result','race_program'].includes(x.kind)?!hipicaRaceSource(x.url,date):!hipicaSource(x.url))||!Array.isArray(doc.withdrawals))return null;
+ const doc=archive?.[date];if(!doc||doc.date!==date||doc.season!==Number(date.slice(0,4))||!Number.isInteger(doc.jornada)||doc.jornada<1||!Number.isInteger(race)||race<1||race>5||!Array.isArray(doc.sources)||!doc.sources.length||doc.sources.some(x=>!hipicaSourceRecord(x,date,doc))||!Array.isArray(doc.withdrawals))return null;
  const max=20,program=doc.programs?.[race]??null;
  if(program!==null&&(!hipicaDorsals(program,max)||!doc.sources.some(x=>['program','race_program'].includes(x.kind)&&x.races?.includes(race))))return null;
  const notices=doc.withdrawals.filter(x=>x.race===race);
