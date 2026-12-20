@@ -566,6 +566,10 @@
    if(rows)nationalDrawDates=rows.filter(x=>x.date<=keyDate()).map(x=>x.date).sort().reverse();
    if(latest)await getNational(latest.date,rows);
    if(token!==generation||view!=='appDraws')return;ui.renderDraws('Resultados del archivo oficial');
+   // Load the same cached, validated horse archive even if no ticket is saved.
+   // Render ordinary results first; do not make them wait for this complement.
+   await getArchive().catch(()=>{});
+   if(token!==generation||view!=='appDraws')return;ui.renderDraws('Resultados del archivo oficial');
   }catch{if(token===generation)box.textContent='No se pudo cargar el histórico.';}
   finally{activeReads--;}
  }
