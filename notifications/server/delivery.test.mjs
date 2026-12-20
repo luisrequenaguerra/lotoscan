@@ -4,6 +4,7 @@ import {readFileSync,readdirSync} from 'node:fs';
 import {createDeliveryPump} from './delivery-pump.mjs';
 import {createDeliveryStore} from './delivery-store.mjs';
 import {createDispatchStore} from './dispatch-store.mjs';
+import {createPersonalSender} from './personal-sender.mjs';
 import {makeDeliveryRuntime} from './delivery-runtime.mjs';
 const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');
 for(const p of readdirSync(new URL('migrations/',import.meta.url)).filter(p=>p.endsWith('.sql')).sort())db.exec(readFileSync(new URL('migrations/'+p,import.meta.url),'utf8'));
@@ -15,6 +16,7 @@ const pump=createDeliveryPump({db:adapter,nowSeconds:()=>clock,randomToken:()=>o
  if(hook){const h=hook;hook=null;await h(job)}
  if(!await beforeSend())return {outcome:'not_authorized'};
  assert.equal(await beforeSend(),false,'one authorization per attempt');
+ assert.deepEqual(job.ticketIds,db.prepare('SELECT ticket_id FROM notices WHERE delivery_id=? AND installation_id=? AND status=\'queued\' ORDER BY ticket_id').all(job.id,job.installationId).map(r=>r.ticket_id));
  sent.push({owner:job.installationId,count:job.count});
  return sendMode==='rate'?{outcome:'transient',status:429,retryAfterSeconds:90}:sendMode==='ambiguous'?{outcome:'transient',status:503}:{outcome:'accepted',status:201};
 }});
@@ -58,5 +60,14 @@ const jobs=await Promise.all([store.reserve(owner(++seq),clock),store.reserve(ow
 const job=jobs.find(Boolean),authorized=await store.authorize(job,clock);assert.equal(authorized.installationId,f);
 db.prepare("UPDATE installations SET endpoint_cipher='new' WHERE id=?").run(f);assert.equal(await store.beforeSend(job,authorized,clock),false);
 assert.equal(await store.settle(job,'invalid_endpoint',clock,null,authorized),true);assert.equal(db.prepare('SELECT endpoint_cipher FROM installations WHERE id=?').get(f).endpoint_cipher,'new');
+const targets=['a'.repeat(32),'b'.repeat(32)],delivered=[];
+const fakeTransport=async(deps,sub,count,ids)=>{delivered.push({count,ids});return {outcome:'accepted'};};
+const pilotSender=createPersonalSender({openSubscription:async()=>({}),pushDeps:{targetInstallation:a},transport:fakeTransport});
+const legacySender=createPersonalSender({openSubscription:async()=>({}),pushDeps:{},transport:fakeTransport});
+const sample={installationId:a,endpointCipher:'fake',count:2,ticketIds:targets};
+await pilotSender(sample,async()=>true);
+await pilotSender({...sample,installationId:b},async()=>true);
+await legacySender(sample,async()=>true);
+assert.deepEqual(delivered,[{count:2,ids:targets},{count:2,ids:null},{count:2,ids:null}]);
 db.close();
 console.log('Production delivery: actual SQL grouping, owner isolation, attested publication, one reservation, 429 retry, ambiguous terminal, revocation, correction recheck and endpoint fence passed');

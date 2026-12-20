@@ -68,7 +68,7 @@ async function sendPayload({webcrypto,validateSubscription,vapid,fetcher,nowSeco
   // before making any network request. Manual never follows a redirect.
   const result=await fetcher(sub.endpoint,{method:'POST',redirect:'manual',headers:{Authorization:authorization,'Content-Encoding':'aes128gcm','Content-Type':'application/octet-stream',TTL:'300',Urgency:'normal'},body});
   const outcome=classifyPush(result.status);
-  if(payload.type==='lotoscan-personal-v1'&&result.status===429){
+  if((payload.type==='lotoscan-personal-v1'||payload.type==='lotoscan-personal-v2')&&result.status===429){
    const after=result.headers?.get('retry-after');
    const delay=after==null?0:/^\d+$/.test(after)?Number(after):Math.max(0,Math.ceil(Date.parse(after)/1000-nowSeconds()));
    return {outcome,status:result.status,retryAfterSeconds:Number.isSafeInteger(delay)?delay:86401};
@@ -76,10 +76,15 @@ async function sendPayload({webcrypto,validateSubscription,vapid,fetcher,nowSeco
   return {outcome,status:result.status};
  }catch{return {outcome:'unknown',status:null}}
 }
-async function sendPersonalPush(deps,subscription,count){
+async function sendPersonalPush(deps,subscription,count,ticketIds=null){
  if(!Number.isInteger(count)||count<1||count>100)throw Error('invalid notice count');
  if(typeof deps.beforeSend!=='function')throw Error('missing final authorization');
- const result=await sendPayload(deps,subscription,{type:'lotoscan-personal-v1',title:'LotoScan',body:count===1?'Tienes un boleto comprobado.':'Tienes boletos comprobados.'});
+ const valid=Array.isArray(ticketIds)&&ticketIds.length===count&&new Set(ticketIds).size===count&&ticketIds.every(id=>typeof id==='string'&&/^(?:[A-Za-z0-9_-]{1,128}|receipt:[A-Za-z0-9_-]{1,120})$/.test(id));
+ const targets=valid?await Promise.all(ticketIds.map(async id=>Array.from(new Uint8Array(await deps.webcrypto.subtle.digest('SHA-256',enc.encode('lotoscan-notification-target-v1:'+id))).slice(0,16),b=>b.toString(16).padStart(2,'0')).join(''))):[];
+ const targeted=valid&&new Set(targets).size===count;
+ const payload={type:targeted?'lotoscan-personal-v2':'lotoscan-personal-v1',title:'LotoScan',body:count===1?'Tienes un boleto comprobado.':'Tienes boletos comprobados.'};
+ if(targeted)payload.ticketIds=targets;
+ const result=await sendPayload(deps,subscription,payload);
  // Only an explicit rate-limit rejection is retried for personal alerts.
  // A timeout or server error can be ambiguous after receipt by the provider.
  return result.outcome==='transient'&&result.status!==429?{...result,outcome:'unknown'}:result;

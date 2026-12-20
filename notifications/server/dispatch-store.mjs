@@ -12,16 +12,16 @@ function createDispatchStore(db){
   return r[0]??null;
  }
  async function authorize(job,now){
-  const r=await rows("UPDATE notification_deliveries SET dispatch_until=dispatch_until WHERE id=? AND state='dispatching' AND dispatch_token=? AND attempts=? AND dispatch_until>? AND "+eligible+" AND "+publicationClear+" RETURNING id,installation_id,member_count,(SELECT endpoint_cipher FROM installations WHERE id=notification_deliveries.installation_id) AS endpoint_cipher",job.id,job.dispatch_token,job.attempts,now,now,now);
-  if(r[0])return {id:r[0].id,installationId:r[0].installation_id,count:r[0].member_count,endpointCipher:r[0].endpoint_cipher};
+  const r=await rows("UPDATE notification_deliveries SET dispatch_until=dispatch_until WHERE id=? AND state='dispatching' AND dispatch_token=? AND attempts=? AND dispatch_until>? AND "+eligible+" AND "+publicationClear+" RETURNING id,installation_id,member_count,(SELECT endpoint_cipher FROM installations WHERE id=notification_deliveries.installation_id) AS endpoint_cipher,(SELECT group_concat(ticket_id,',') FROM (SELECT ticket_id FROM notices WHERE delivery_id=notification_deliveries.id AND installation_id=notification_deliveries.installation_id AND status='queued' ORDER BY ticket_id)) AS member_ids",job.id,job.dispatch_token,job.attempts,now,now,now);
+  if(r[0])return {id:r[0].id,installationId:r[0].installation_id,count:r[0].member_count,endpointCipher:r[0].endpoint_cipher,ticketIds:typeof r[0].member_ids==='string'?r[0].member_ids.split(','):[]};
   // Release still-valid members for regrouping when one member was edited.
   const statements=[q("UPDATE notices SET delivery_id=NULL WHERE delivery_id=? AND status='queued' AND EXISTS(SELECT 1 FROM notification_deliveries d WHERE d.id=? AND d.state='dispatching' AND d.dispatch_token=? AND d.attempts=? AND d.dispatch_until>? AND "+productionGuard+")",job.id,job.id,job.dispatch_token,job.attempts,now),q("UPDATE notification_deliveries SET state='cancelled',dispatch_token=NULL,dispatch_until=NULL WHERE id=? AND state='dispatching' AND dispatch_token=? AND attempts=? AND dispatch_until>? AND "+productionGuard,job.id,job.dispatch_token,job.attempts,now)];
   const out=await db.batch(statements);if(out.some(x=>x.success!==true))throw Error('dispatch cancellation');return null;
  }
  async function beforeSend(job,authorized,now){
   if(authorized?.id!==job.id||authorized.installationId!==job.installation_id||typeof authorized.endpointCipher!=='string')return false;
-  const r=await q("SELECT id FROM notification_deliveries WHERE id=? AND state='dispatching' AND dispatch_token=? AND attempts=? AND dispatch_until>? AND member_count=? AND (SELECT endpoint_cipher FROM installations WHERE id=notification_deliveries.installation_id)=? AND "+eligible+" AND "+publicationClear,job.id,job.dispatch_token,job.attempts,now+15,authorized.count,authorized.endpointCipher,now,now).first();
-  return !!r;
+  const r=await q("SELECT id,(SELECT group_concat(ticket_id,',') FROM (SELECT ticket_id FROM notices WHERE delivery_id=notification_deliveries.id AND installation_id=notification_deliveries.installation_id AND status='queued' ORDER BY ticket_id)) AS member_ids FROM notification_deliveries WHERE id=? AND state='dispatching' AND dispatch_token=? AND attempts=? AND dispatch_until>? AND member_count=? AND (SELECT endpoint_cipher FROM installations WHERE id=notification_deliveries.installation_id)=? AND "+eligible+" AND "+publicationClear,job.id,job.dispatch_token,job.attempts,now+15,authorized.count,authorized.endpointCipher,now,now).first();
+  return !!r&&Array.isArray(authorized.ticketIds)&&r.member_ids===authorized.ticketIds.join(',');
  }
  async function cancelBeforeSend(job,now){
   const fence="id=? AND state='dispatching' AND dispatch_token=? AND attempts=? AND dispatch_until>? AND "+productionGuard;
