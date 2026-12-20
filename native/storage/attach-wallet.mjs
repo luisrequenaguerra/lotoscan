@@ -15,17 +15,18 @@ export function attachNativeWallet(shell){
  const old="  const perform=()=>{const snapshot=W.read(localStorage),result=fn(snapshot.wallet);if(result?.wallet)W.write(localStorage,snapshot.raw,result.wallet);return result;};\n  try{\n   if(navigator.locks?.request)return await navigator.locks.request(W.KEY,{mode:'exclusive'},perform);\n   // Experimental fallback; compare-before-write is not an atomic inter-tab transaction.\n   return perform();\n  }finally{busy=false;}";
  shell=once(shell,old,"  try{return await nativeWallet.mutate(fn);}finally{busy=false;}");
  const matches=shell.match(/W\.read\(localStorage\)/g)||[];
- if(matches.length!==7)throw Error('Unexpected wallet read count '+matches.length);
+ if(matches.length!==8)throw Error('Unexpected wallet read count '+matches.length);
  shell=shell.replaceAll('W.read(localStorage)','nativeWallet.snapshot()');
  // Reads for asynchronous views wait for initialization, but unrelated
  // screens and the launch overlay are never blocked by storage.
  shell=shell.replaceAll('try{const w=nativeWallet.snapshot().wallet;await loadFor(w.records);','try{await nativeWallet.ready;const w=nativeWallet.snapshot().wallet;await loadFor(w.records);');
+ shell=once(shell,'  try{const w=nativeWallet.snapshot().wallet,records=notificationFilter?', '  try{await nativeWallet.ready;const w=nativeWallet.snapshot().wallet,records=notificationFilter?');
  shell=once(shell,'   const record=nativeWallet.snapshot().wallet.records.find','   await nativeWallet.ready;\n   const record=nativeWallet.snapshot().wallet.records.find');
  shell=once(shell,"  catch{if(token===generation)el('homeTickets').textContent='No se ha podido abrir la cartera; no se ha modificado.';}","  catch(e){if(token===generation)el('homeTickets').textContent=e.message||'No se ha podido abrir la cartera; no se ha modificado.';}");
  // Add a warning only when storage is degraded, using the existing notice
  // mechanism; normal-state UI remains the original design.
  shell=once(shell,"ui.renderHome();}","ui.renderHome();if(nativeWallet.warning)el('homeTickets').prepend(plain('p',nativeWallet.warning,'notice'));}");
- shell=once(shell,"ui.renderWallet();}","ui.renderWallet();if(nativeWallet.warning)box.prepend(plain('p',nativeWallet.warning,'notice'));}");
+ shell=once(shell,"ui.renderWallet();notificationListBanner.hidden=!notificationFilter;}","ui.renderWallet();notificationListBanner.hidden=!notificationFilter;if(nativeWallet.warning)box.prepend(plain('p',nativeWallet.warning,'notice'));}");
  // The explicit legacy recovery is not available in a fresh native origin.
  shell=once(shell," el('appRecoverLegacy').onclick=async()=>{"," el('appRecoverLegacy').onclick=async()=>{message('Importa una copia de tus boletos para trasladarlos a la aplicación.');return;");
  if(/W\.(?:read|write)\(localStorage/.test(shell))throw Error('Unexpected browser wallet fallback');
