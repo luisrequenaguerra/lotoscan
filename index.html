@@ -652,12 +652,11 @@ nav button{font-size:.75rem;color:#62675c;min-width:0;flex:1;min-height:44px}
 :where(.originalUI) .wallet-balance-copy strong{display:block;font-size:.875rem}
 :where(.originalUI) .wallet-balance-copy small{display:block;color:#62675c;font-size:.75rem;margin-top:3px}
 :where(.originalUI) .wallet-balance-arrow{font-size:24px;color:#65715c}
-#appArcade{margin-inline:calc(-1 * var(--pwa-gutter-left,20px)) calc(-1 * var(--pwa-gutter-right,20px));background:#f3f0e5}
-#appArcadeFrame{display:block;border:0;width:100%;height:calc(100vh - 92px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));height:calc(100dvh - 92px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));background:#f3f0e5}
-body.arcade-active{background:#f3f0e5}
-body.arcade-active .app{background:#f3f0e5;padding-top:env(safe-area-inset-top,0px)}
-body.arcade-active .app>header{display:none}
-body.arcade-active #appNav{background:#f3f0e5f5}
+#appArcade{background:var(--bg)}
+#appArcadeFrame{display:block;border:0;width:100%;height:var(--arcade-viewport,calc(100dvh - 180px));background:var(--bg)}
+body.arcade-active .app{padding-bottom:0}
+body.arcade-active .app>header{margin-bottom:18px}
+body.arcade-active .app>p#appNotice:empty,body.arcade-active .app>div.originalUI:last-child{display:none}
 </style><link rel="stylesheet" href="./integration/game-selector-colors.css"></head><body><main class="app"><header>
 <button class="brand-home" type="button" onclick="go('home')" aria-label="Volver a la pantalla de inicio">
   <span class="brand-copy">
