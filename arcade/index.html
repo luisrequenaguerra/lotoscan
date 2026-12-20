@@ -32,13 +32,13 @@ footer{font-size:10px;color:var(--muted);margin-top:12px;text-align:center;line-
 </style>
 </head>
 <body><main>
-<header><span>LOTOSCAN / ARCADE</span><span>LAB 01 · V0.3</span></header>
+<header><span>LOTOSCAN / ARCADE</span><span>LAB 01 · V0.4</span></header>
 <h1>LOTOBREAK.</h1><p class="subtitle" id="levelName">01 / Verde clásico</p>
 <section class="stats" aria-label="Marcador"><div><small>PUNTOS</small><strong id="score">0000</strong></div><div><small>NIVEL</small><strong id="level">01</strong></div><div><small>RÉCORD</small><strong id="best">0000</strong></div></section>
 <div class="stage" id="stage"><canvas id="game" width="360" height="480" aria-label="Campo de LotoBreak: mueve la plataforma con el dedo o las flechas del teclado"></canvas>
 <div class="overlay" id="overlay"><div class="panel"><div class="eyebrow" id="eyebrow">01 / ARCADE</div><h2 id="heading">Rompe<br>los números.</h2><p id="description">Desliza el dedo para mover la plataforma. Haz rebotar la bola y elimina todos los bloques.</p><button class="primary" id="action">Jugar</button></div></div></div>
 <div class="controls"><div class="life" id="lives" aria-label="3 vidas">● ● ●</div><button id="sound" aria-pressed="false">Sonido: no</button><button id="pause">Pausa</button></div>
-<footer><span>Premios blancos y negros · 1º Vida · 2º Barra · 3º Lentitud · R Escudo</span><br>Juego de habilidad · Sin apuestas ni premios reales<br>También puedes jugar con las flechas del teclado.</footer>
+<footer><span>Premios blancos · 1º Vida · 2º Barra · 3º Lentitud · R Escudo</span><br>Juego de habilidad · Sin apuestas ni premios reales<br>También puedes jugar con las flechas del teclado.</footer>
 </main>
 <script>
 'use strict';
@@ -61,9 +61,9 @@ const levels=[
 const MAX_LIVES=5;
 const prizes={
  first:{label:'1º',name:'PRIMER PREMIO',color:'#ffffff',ink:'#111111',border:'#111111',message:'+1 VIDA'},
- second:{label:'2º',name:'SEGUNDO PREMIO',color:'#111111',ink:'#ffffff',border:'#ffffff',message:'BARRA EXTRA'},
+ second:{label:'2º',name:'SEGUNDO PREMIO',color:'#ffffff',ink:'#111111',border:'#496b86',message:'BARRA EXTRA'},
  third:{label:'3º',name:'TERCER PREMIO',color:'#ffffff',ink:'#111111',border:'#9b5042',message:'BOLA LENTA'},
- refund:{label:'R',name:'REINTEGRO',color:'#111111',ink:'#ffffff',border:'#d9b866',message:'ESCUDO'}
+ refund:{label:'R',name:'REINTEGRO',color:'#ffffff',ink:'#111111',border:'#d9b866',message:'ESCUDO'}
 };
 // Hand-designed positions [type, row, column]; upper rows have smaller indices.
  // Retain a few accessible prizes and increasingly protect others with surrounding ordinary bricks.
@@ -169,7 +169,7 @@ function draw(){
   const p=b.prize?prizes[b.prize]:null;
   ctx.fillStyle=p?p.color:b.color;ctx.fillRect(b.x,b.y,b.w,b.h);
   if(p){
-   // Black/white contrast and a double ticket frame are independent of level colors.
+   // White tickets with dark text and a double ticket frame are independent of level colors.
    ctx.strokeStyle='#111111';ctx.lineWidth=1;ctx.strokeRect(b.x+.5,b.y+.5,b.w-1,b.h-1);
    ctx.strokeStyle=p.border;ctx.lineWidth=1.5;ctx.strokeRect(b.x+2.5,b.y+2.5,b.w-5,b.h-5);
    ctx.font='900 15px system-ui';ctx.fillStyle=p.ink;
