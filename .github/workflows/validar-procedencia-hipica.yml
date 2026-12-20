@@ -10,7 +10,7 @@ jobs:
   validar:
     if: github.ref == 'refs/heads/integracion/hipica-procedencia-20261220'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v5
         with:
@@ -25,5 +25,13 @@ jobs:
         run: node scripts/test_hipica_retirados_sorteos.js
       - name: Existing prize regressions
         run: node scripts/test_hipica_sin_espera.js
+      - name: Existing wallet settlement and interface regression
+        run: node scripts/test_hipica_interfaz.js
+      - name: Install isolated browser test dependencies
+        run: |
+          npm install --no-save --no-package-lock playwright@1.51.1
+          npx playwright install --with-deps chromium webkit
+      - name: Verify actual draw cards on mobile browsers
+        run: node scripts/test_hipica_retirados_browser.js
       - name: Verify unchanged working tree
         run: git diff --exit-code && git diff --cached --exit-code
