@@ -174,5 +174,5 @@ def collect_gha(date,cfg,fetcher=fetch,extractor=pdf_text):
     result=fetcher(links["RESULTADOS"],"RESULTADOS",date)
     programs=parse_program(extractor(program),date)
     results=parse_results(extractor(result),date,programs,withdrawals,cfg.get("withdrawals",[]))
-    sources=[dict(kind="race_program",url=links["PARTICIPANTES-DEFINITIVOS"],races=list(range(1,6)),sha256=hashlib.sha256(program).hexdigest()),dict(kind="race_result",url=links["RESULTADOS"],races=list(range(1,6)),sha256=hashlib.sha256(result).hexdigest())]
+    sources=[dict(kind="race_program",url=links["PARTICIPANTES-DEFINITIVOS"],races=list(range(1,6)),sha256=hashlib.sha256(program).hexdigest(),official_page=event,date=date),dict(kind="race_result",url=links["RESULTADOS"],races=list(range(1,6)),sha256=hashlib.sha256(result).hexdigest(),official_page=event,date=date)]
     return programs,results,sources,{i:links["RESULTADOS"] for i in results}

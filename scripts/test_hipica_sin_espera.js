@@ -89,3 +89,33 @@ for(let a=1;a<=4;a++)for(let b=1;b<=4;b++)for(let c=1;c<=6;c++)for(let d=1;d<=10
 }
 assert.equal(total,40320);
 console.log('OK: Pineda 8 December, 40320 simple combinations, all prize categories, withdrawal and dead heat validated');
+
+{
+// Exact production meeting, with the official venue's dated linked program.
+const day='2026-12-20',actual=JSON.parse(fs.readFileSync('resultados/hipica-complementaria.json'))[day];
+assert.deepEqual(Object.values(actual.final).map(r=>r.winners[0]),[3,6,4,1,1]);
+assert.deepEqual(Object.values(actual.final).map(r=>r.withdrawn),[[],[],[],[4,8],[]]);
+for(const path of ['index.html','integration/prize-engine.js','integracion-app/index.html','preview-reconocimiento/index.html']){
+ const src=fs.readFileSync(path,'utf8'),start=src.indexOf('function hipicaRaceSource('),end=src.indexOf('\n}',src.indexOf('function mergeHipicaArchive('))+2;
+ const context={HIPICA_DOCUMENTS:{},LotoScanRules:{dateOf:d=>/^\d{4}-\d{2}-\d{2}$/.test(d)}};
+ vm.createContext(context);vm.runInContext(src.slice(start,end),context);
+ assert.equal(context.mergeHipicaArchive({[day]:actual},all),1,path+' official venue-linked program');
+ assert.equal(Object.keys(context.HIPICA_DOCUMENTS[day].final).length,5);
+ for(const mutate of [s=>delete s.official_page,s=>s.date='2026-12-19',s=>s.official_page='https://example.com/',s=>s.sha256='bad',s=>s.kind='race_result',s=>s.url='https://drive.google.com/anything']){
+  const bad=JSON.parse(JSON.stringify(actual));mutate(bad.sources.find(s=>s.url.includes('drive.usercontent.google.com')));
+  context.HIPICA_DOCUMENTS={};assert.equal(context.mergeHipicaArchive({[day]:bad},all),0,path+' reject invalid provenance');
+ }
+ const conflict=JSON.parse(JSON.stringify(actual));conflict.final[0+1].winners=[7];
+ context.HIPICA_DOCUMENTS={};assert.equal(context.mergeHipicaArchive({[day]:conflict},all),0,path+' reject contradictory results');
+}
+for(const strictHorseEvidence of [false,true]){
+ const engine=createPrizeEngine({games:all,hipica:{[day]:actual},strictHorseEvidence});
+ const check=(picks,modality='simple')=>engine.check({game:'quintuple',drawDate:day,drawCount:1,subscription:0,modality,amountCents:null,picks:picks.map(n=>Array.isArray(n)?n:[n])});
+ assert.equal(check([3,6,4,3,1,7]).prize,96.9);
+ assert.equal(check([3,6,4,4,1,7]).prize,96.9); // withdrawn 4 -> effective 3
+ assert.equal(check([1,4,2,3,2,3]).state,'lost');
+ assert.equal(check([[3,1],6,4,4,1,7],'multiple').prize,96.9);
+ assert.equal(check([20,6,4,4,1,7]).state,'review');
+}
+console.log('Real Dos Hermanas 20 Dec: official venue source, all 5 races, simple/multiple, withdrawals, loss and review OK');
+}
