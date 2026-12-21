@@ -53,13 +53,18 @@ def cycle(existing,last,now,fetch):
     out=dict(existing);reports=[]
     for year in (now.year,now.year+1):
         try:
-            candidate,report=discover_year(index,year,fetch)
+            known=existing.get(str(year),{}).get("fuente",{}).get("url")
+            candidate,report=discover_year(index,year,fetch,known_article=known)
             if candidate is not None:
                 out[str(year)],result=reconcile(existing.get(str(year)),candidate)
                 report.update(result)
                 if result["status"]=="review":report["candidate"]=candidate
             reports.append(report)
-        except (ValueError,TypeError,KeyError,OSError) as exc:
+        except OSError as exc:
+            reports.append({"year":year,"status":"source_unavailable","reason":str(exc)[:300]})
+            return out,{"status":"source_unavailable","reports":reports,
+                        "retry_not_before":(now+dt.timedelta(days=1)).isoformat()}
+        except (ValueError,TypeError,KeyError) as exc:
             reports.append({"year":year,"status":"review","reason":str(exc)[:300]})
             # No extra requests after an uncertain source response.
             break
