@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import Request,build_opener,HTTPRedirectHandler
+from urllib.error import HTTPError,URLError
 from hipica_renovacion_anual import HOME,official,discover_year,reconcile,due
 
 class NoRedirect(HTTPRedirectHandler):
@@ -22,7 +23,16 @@ class Transport:
         if self.events:time.sleep(8)
         pdf=path.lower().endswith(".pdf")
         event={"url":url};self.events.append(event)
-        with build_opener(NoRedirect()).open(Request(url,headers={"User-Agent":"LotoScan annual calendar verifier/1.0","Accept":"application/pdf" if pdf else "text/html"}),timeout=25) as response:
+        try:
+            response=build_opener(NoRedirect()).open(Request(url,headers={"User-Agent":"LotoScan annual calendar verifier/1.0","Accept":"application/pdf" if pdf else "text/html"}),timeout=25)
+        except HTTPError as exc:
+            event.update(http=exc.code,error="HTTPError")
+            exc.close()
+            raise
+        except (URLError,OSError) as exc:
+            event.update(http=None,error=type(exc).__name__,reason=str(exc)[:300])
+            raise
+        with response:
             event["http"]=response.status
             if response.status!=200 or response.geturl()!=url or response.headers.get_content_type()!=("application/pdf" if pdf else "text/html"):
                 raise ValueError("unexpected response")
@@ -35,7 +45,11 @@ class Transport:
 def cycle(existing,last,now,fetch):
     """Only candidate output; caller retains historical seasons on any error."""
     if not due(last,now):return existing,{"status":"not_due","reports":[]}
-    index=fetch(HOME).decode("utf-8")
+    try:
+        index=fetch(HOME).decode("utf-8")
+    except (OSError,ValueError) as exc:
+        return existing,{"status":"source_unavailable","reports":[],"reason":str(exc)[:300],
+                         "retry_not_before":(now+dt.timedelta(days=1)).isoformat()}
     out=dict(existing);reports=[]
     for year in (now.year,now.year+1):
         try:
