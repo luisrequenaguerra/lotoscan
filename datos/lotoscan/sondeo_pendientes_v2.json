@@ -517,9 +517,10 @@
     {
       "evidence": [
         "fixed_calendar",
-        "observed_response"
+        "observed_response",
+        "historical_identity"
       ],
-      "status": "publication_pending",
+      "status": "published_complete",
       "last_attempt": "2026-12-21T22:25:31.596245+01:00",
       "http_attempts": 1,
       "observed_id": "1332301355",
@@ -672,9 +673,10 @@
     {
       "evidence": [
         "fixed_calendar",
-        "observed_response"
+        "observed_response",
+        "historical_identity"
       ],
-      "status": "publication_pending",
+      "status": "published_complete",
       "last_attempt": "2026-12-21T22:25:39.593100+01:00",
       "http_attempts": 1,
       "observed_id": "1332314102",
@@ -1125,9 +1127,10 @@
     {
       "evidence": [
         "fixed_calendar",
-        "observed_response"
+        "observed_response",
+        "historical_identity"
       ],
-      "status": "publication_pending",
+      "status": "published_complete",
       "last_attempt": "2026-12-21T22:25:47.593169+01:00",
       "http_attempts": 1,
       "observed_id": "1332304153",
