@@ -1,0 +1,27 @@
+name: LotoScan - Integracion de fuentes hipicas
+on:
+  push:
+    branches: ['investigacion/hipica-sincronizacion-v2']
+    paths:
+      - '.github/workflows/hipica-fuentes-hibridas.yml'
+      - 'scripts/hipica_fuentes_hibridas.py'
+      - 'scripts/test_hipica_fuentes_hibridas.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validar:
+    if: github.ref == 'refs/heads/investigacion/hipica-sincronizacion-v2'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Validate mapping and independent evidence offline
+        run: |
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_fuentes_hibridas.py' -v
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_fbt_universal.py' -v
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_jce_historico.py' -v
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_evidencia_hipica.py' -v
+      - run: git diff --exit-code && git diff --cached --exit-code
