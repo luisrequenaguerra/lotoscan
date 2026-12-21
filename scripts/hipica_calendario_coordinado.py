@@ -25,16 +25,13 @@ def local(value):
     return value.astimezone(TZ)
 
 def annual_rows(doc):
-    if doc.get("version")!=1 or doc.get("temporada")!=2027 or doc.get("totales")!=COUNTS or doc.get("fuente",{}).get("documento")!=ANNUAL:
-        raise ValueError("unknown annual calendar")
-    rows=doc["jornadas"]
-    days=[r["fecha"] for r in rows]
-    if len(days)!=80 or days!=sorted(set(days)) or any(date.fromisoformat(d).year!=2027 for d in days):
-        raise ValueError("incomplete or duplicate annual dates")
-    if any(r["estado"]!="programada_anual" or r["sede"] not in COUNTS for r in rows):
-        raise ValueError("invalid annual entry")
-    if {v:sum(r["sede"]==v for r in rows) for v in COUNTS}!=COUNTS:
-        raise ValueError("venue counts differ")
+    from hipica_renovacion_anual import validate_document, official
+    rows=validate_document(doc)
+    source=doc.get("fuente",{})
+    year=doc["temporada"]
+    url=source.get("documento","")
+    if source.get("tipo")!="calendario_anual_asociacion_hipodromos" or not official(url) or not re.fullmatch(r"/wp-content/uploads/\d{4}/(?:0[1-9]|1[0-2])/calendario-definitivo-selae-"+str(year)+r"\.pdf",unquote(urlsplit(url).path),re.I):
+        raise ValueError("unrecognized annual source")
     return rows
 
 def program_schedule(meta,day,venue=None):
