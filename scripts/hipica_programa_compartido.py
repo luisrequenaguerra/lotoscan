@@ -42,8 +42,8 @@ def validators(entry):
 
 def action(day,venue,entry,now,completed):
     now=local(now);d=dt.date.fromisoformat(day)
-    if all((g,day) in completed for g in GAMES):return "complete"
-    if not 0<=(d-now.date()).days<=5:return "outside_program_window"
+    if all((g,day) in completed for g in GAMES) and entry and entry.get("metadata") and not entry.get("retry_at"):return "complete"
+    if not -2<=(d-now.date()).days<=5:return "outside_program_window"
     if not entry:return "discover"
     meta=entry.get("metadata")
     if meta:
@@ -52,6 +52,7 @@ def action(day,venue,entry,now,completed):
         if checked>now:raise ValueError("future observation")
     if entry.get("retry_at") and now<local(entry["retry_at"]):return "backoff"
     if not meta:return "discover"
+    if d<now.date():return "cached" if not entry.get("retry_at") else "refresh"
     # Daily while upcoming, but on the morning of the meeting refresh once.
     # After racing, do not fetch just to run a result check.
     if now.date()==d:
