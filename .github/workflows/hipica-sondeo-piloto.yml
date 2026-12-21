@@ -1,7 +1,7 @@
-name: LotoScan - Sondeo hipico piloto
+name: LotoScan - Sondeo hipico permanente
 on:
   push:
-    branches: ['investigacion/hipica-sondeo-piloto-27', 'investigacion/hipica-piloto-integral-27']
+    branches: ['investigacion/hipica-sondeo-piloto-27', 'investigacion/hipica-piloto-integral-27', 'integracion/hipica-permanente']
     paths:
       - '.github/workflows/hipica-sondeo-piloto.yml'
       - 'scripts/hipica_sondeo_piloto.py'
@@ -11,16 +11,15 @@ on:
       - 'scripts/test_hipica_sondeo_piloto.py'
       - 'scripts/produccion_sondeo_v2.py'
   schedule:
-    # Sunday afternoon and evening, plus bounded recovery slots (UTC).
-    - cron: '25,55 12-18 * * 0'
-    - cron: '45 20,21 * * 0'
-    - cron: '15 7,13,19 * * 1,2'
+    # Calendar gate prevents provider calls on non-racing days. UTC covers winter/summer and evening trotting.
+    - cron: '25,55 10-22 * * *'
+    - cron: '15 7 * * *'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   validar:
-    if: github.ref == 'refs/heads/investigacion/hipica-sondeo-piloto-27' || github.ref == 'refs/heads/investigacion/hipica-piloto-integral-27'
+    if: github.ref == 'refs/heads/investigacion/hipica-sondeo-piloto-27' || github.ref == 'refs/heads/investigacion/hipica-piloto-integral-27' || github.ref == 'refs/heads/integracion/hipica-permanente'
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
@@ -28,6 +27,7 @@ jobs:
         with:
           persist-credentials: false
       - run: |
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_operativa.py' -v
           sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_sondeo_piloto.py' -v
           sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_piloto_integral.py' -v
           sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_v2_sombra.py' -v
@@ -46,15 +46,16 @@ jobs:
         run: |
           PYTHONPATH=scripts python3 -B - <<'PY'
           import datetime as dt,os
-          from hipica_sondeo_piloto import enabled
+          from pathlib import Path
+          from hipica_sondeo_operativo import enabled
           with open(os.environ["GITHUB_OUTPUT"],"a") as out:
-              out.write("enabled="+str(enabled(dt.datetime.now(dt.timezone.utc))).lower()+"\n")
+              out.write("enabled="+str(enabled(Path('.'),dt.datetime.now(dt.timezone.utc))).lower()+"\n")
           PY
   sondeo:
     needs: gate
     if: needs.gate.outputs.enabled == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 20
     permissions:
       contents: write
     concurrency:
@@ -70,22 +71,13 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-      - name: Run existing V2 only for program-gated pilot
-        run: /usr/bin/python3 -B scripts/produccion_sondeo_v2.py --piloto-hipico --output "$RUNNER_TEMP/hipica-v2"
-      - name: Reuse certified GHA evidence collector only after new publication
+      - name: Run permanent calendar-driven horse V2
+        run: /usr/bin/python3 -B scripts/produccion_sondeo_v2.py --hipica --output "$RUNNER_TEMP/hipica-v2"
+      - name: Publish independently verified venue evidence or retry pending
+        if: ${{ !cancelled() }}
         run: |
-          python3 - "$RUNNER_TEMP/hipica-v2/informe.json" <<'PY'
-          import json,sys
-          from pathlib import Path
-          p=json.loads(Path(sys.argv[1]).read_text())
-          if not p.get("published"):raise SystemExit(0)
-          import subprocess
-          subprocess.run(["python3","-B","scripts/actualizar_evidencia_hipica.py","--date","2026-12-27"],check=True)
-          if subprocess.run(["git","diff","--quiet","--","resultados/hipica-complementaria.json"]).returncode==1:
-              sys.path.insert(0,"scripts")
-              from produccion_sondeo_v2 import persist_control
-              persist_control(Path("."),"LotoScan: publish certified pilot horse evidence",(Path("resultados/hipica-complementaria.json"),))
-          PY
+          command -v pdftotext
+          python3 -B scripts/publicar_evidencia_hipica_operativa.py
       - name: Synchronize existing V2 snapshot from confirmed main
         if: ${{ !cancelled() }}
         continue-on-error: true
