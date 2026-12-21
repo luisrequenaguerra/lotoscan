@@ -6,6 +6,9 @@ on:
       - '.github/workflows/hipica-v2-sombra.yml'
       - 'scripts/hipica_v2_sombra.py'
       - 'scripts/test_hipica_v2_sombra.py'
+      - 'scripts/hipica_programa_horarios.py'
+      - 'scripts/hipica_programa_compartido.py'
+      - 'scripts/test_hipica_programa_compartido.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,6 +23,7 @@ jobs:
           persist-credentials: false
       - name: Validate shadow integration with V2 and actual historical results
         run: |
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_programa_compartido.py' -v
           sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_v2_sombra.py' -v
           sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_calendario_coordinado.py' -v
           sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_sondeo_v2_franjas.py' -v
