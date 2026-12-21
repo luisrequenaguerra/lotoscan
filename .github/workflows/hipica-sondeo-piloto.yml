@@ -11,7 +11,10 @@ on:
       - 'scripts/test_hipica_sondeo_piloto.py'
       - 'scripts/produccion_sondeo_v2.py'
   schedule:
-    - cron: '25,55 13-18 * * 0'
+    # Sunday afternoon and evening, plus bounded recovery slots (UTC).
+    - cron: '25,55 12-18 * * 0'
+    - cron: '45 20,21 * * 0'
+    - cron: '15 7,13,19 * * 1,2'
   workflow_dispatch:
 permissions:
   contents: read
@@ -35,15 +38,18 @@ jobs:
     outputs:
       enabled: ${{ steps.check.outputs.enabled }}
     steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          persist-credentials: false
       - id: check
         run: |
-          day=$(TZ=Europe/Madrid date +%F)
-          hour=$(TZ=Europe/Madrid date +%H)
-          if [[ "$day" == "2026-12-27" && "$hour" =~ ^(13|14|15|16|17|18|19)$ ]]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-          fi
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          import datetime as dt,os
+          from hipica_sondeo_piloto import enabled
+          with open(os.environ["GITHUB_OUTPUT"],"a") as out:
+              out.write("enabled="+str(enabled(dt.datetime.now(dt.timezone.utc))).lower()+"\n")
+          PY
   sondeo:
     needs: gate
     if: needs.gate.outputs.enabled == 'true' && github.ref == 'refs/heads/main'
