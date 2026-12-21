@@ -1367,9 +1367,9 @@
       "evidence": [
         "confirmed_calendar"
       ],
-      "status": "pending",
-      "last_attempt": null,
-      "http_attempts": 0,
+      "status": "temporary_error",
+      "last_attempt": "2026-12-21T23:30:31.431468+01:00",
+      "http_attempts": 1,
       "game": "LAQU",
       "date": "2026-12-20"
     },
