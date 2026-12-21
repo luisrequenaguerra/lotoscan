@@ -32,7 +32,7 @@ on:
         type: string
         default: ''
       cloudflare_lane:
-        description: 'Franja general o deportiva (opcional)'
+        description: 'Franja general, deportiva o hipica (opcional)'
         type: string
         default: ''
   schedule:
@@ -104,6 +104,9 @@ jobs:
           if [ "$READ_ONLY" = "true" ]; then FLAGS+=(--solo-lectura); fi
           if [ "$PLAN_ONLY" = "true" ]; then FLAGS+=(--solo-plan); fi
           /usr/bin/python3 -B scripts/produccion_sondeo_v2.py --output "$RUNNER_TEMP/sondeo-v2" "${FLAGS[@]}"
+      - name: Complementary horse evidence after official publication
+        if: ${{ !cancelled() && inputs.cloudflare_lane == 'horse' }}
+        run: python3 -B scripts/publicar_evidencia_hipica_operativa.py
       - name: Sincronizar V2 desde main confirmado
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
         continue-on-error: true
