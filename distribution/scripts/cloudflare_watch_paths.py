@@ -25,6 +25,7 @@ INCLUDES = (
     "resultados/hipica-complementaria.json",
     "resultados/lnac/*",
     "datos/lotoscan/calendario_variable.json",
+    "datos/lotoscan/hipica/calendario.json",
     "datos/lotoscan/lnac/calendario.json",
     "distribution/scripts/*",
 )
