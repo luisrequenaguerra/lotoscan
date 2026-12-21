@@ -42,7 +42,7 @@ def validators(entry):
 
 def action(day,venue,entry,now,completed):
     now=local(now);d=dt.date.fromisoformat(day)
-    if all((g,day) in completed for g in GAMES) and entry and entry.get("metadata") and not entry.get("retry_at"):return "complete"
+    if all((g,day) in completed for g in GAMES):return "complete"
     if not -2<=(d-now.date()).days<=5:return "outside_program_window"
     if not entry:return "discover"
     meta=entry.get("metadata")
