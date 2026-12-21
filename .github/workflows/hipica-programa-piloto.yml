@@ -59,3 +59,8 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           command -v pdftotext
           python3 -B scripts/publicar_programa_hipico_piloto.py
+      - name: Refresh committed V2 snapshot after program acquisition
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 2
+        run: python3 -B scripts/sincronizar_v2_desde_main.py
