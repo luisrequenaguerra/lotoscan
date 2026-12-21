@@ -1,7 +1,7 @@
 name: Cloudflare - V2 recurrente protegido
 on:
   push:
-    branches: ['pruebas/cloudflare-v2-recurrente']
+    branches: ['pruebas/cloudflare-v2-recurrente', 'integracion/cloudflare-hipica-permanente']
 permissions:
   contents: read
 jobs:
@@ -12,4 +12,4 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - run: sudo unshare --net -- node --test infra/cloudflare-lnac-shadow/basis.test.mjs infra/cloudflare-lnac-shadow/entry-pilot.test.mjs infra/cloudflare-lnac-shadow/recurring.test.mjs infra/cloudflare-lnac-shadow/v2-shadow.test.mjs infra/cloudflare-lnac-shadow/v2-pilot.test.mjs infra/cloudflare-lnac-shadow/v2-recurring.test.mjs
+      - run: sudo unshare --net -- node --test infra/cloudflare-lnac-shadow/*.test.mjs
