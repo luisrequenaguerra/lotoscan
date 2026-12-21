@@ -7,6 +7,8 @@ on:
       - 'scripts/calendario_deportivo_v2.py'
       - 'scripts/calendario_deportivo_json.py'
       - 'scripts/test_calendario_deportivo_json.py'
+      - 'tests/test_sports_teams.js'
+      - 'tests/test_sports_jornada.js'
       - 'scripts/ventana_calendario_deportivo.py'
       - 'scripts/test_sondeo_v2_calendario_deportivo.py'
   workflow_dispatch:
