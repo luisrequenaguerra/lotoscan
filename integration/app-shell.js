@@ -57,7 +57,7 @@
  window.addEventListener('pageshow',()=>{leavingPage=false;});
  // Only public results are persisted, never ticket contents, images or QR data.
  const PUBLIC_CACHE='lotoscan-preview-public-results-v1',MAX_PUBLIC_FILES=64,MAX_PUBLIC_CHARS=5000000;
- const publicPath=p=>p==='datos/lotoscan/calendario_variable.json'||p==='datos/lotoscan/lnac/calendario.json'||p==='resultados/selae-interfaz.json'||p==='resultados/hipica-complementaria.json'||/^resultados\/lnac\/[A-Za-z0-9_-]+\.json$/.test(p);
+ const publicPath=p=>p==='datos/lotoscan/calendario_variable.json'||p==='datos/lotoscan/hipica/calendario.json'||p==='datos/lotoscan/lnac/calendario.json'||p==='resultados/selae-interfaz.json'||p==='resultados/hipica-complementaria.json'||/^resultados\/lnac\/[A-Za-z0-9_-]+\.json$/.test(p);
  const resultUrl=p=>new URL(p,siteRoot).href;
  // WebKit can evict window Cache Storage between documents. Keep an
  // independent, bounded copy of validated public files in IndexedDB.
@@ -343,7 +343,8 @@
    return {manifest,national};
   }
   const [,variable]=await Promise.all([getHistory().catch(()=>{}),readSource('datos/lotoscan/calendario_variable.json',d=>Array.isArray(d?.jornadas)&&d.jornadas.every(x=>object(x)&&typeof x.game_id==='string'))]);
-  return {variable};
+  const hipica=game==='lototurf'||game==='quintuple'?await readSource('datos/lotoscan/hipica/calendario.json',d=>d?.version===1&&Array.isArray(d.jornadas)&&d.jornadas.every(x=>object(x)&&LotoScanRules.dateOf(x.fecha)&&x.estado==='programada_anual')):null;
+  return {variable,hipica};
  };
  loadHistory=getHistory;
  loadHipica=getArchive;
