@@ -109,7 +109,9 @@ class HorsePilotTests(unittest.TestCase):
         for t in ("20:05","21:44"):
             p,_,_=make_plan_from_inputs(inputs(records,expected={L:"1234567890"}),at(t))
             self.assertNotIn(L,p["targets"])
-        # The new live guard is isolated to December 27.
+        # The live guard now applies permanently after Christmas.
         p,_,_=make_plan_from_inputs(inputs(),at("20:05","2026-12-30"))
+        self.assertNotIn(("LOTU","2026-12-30"),p["targets"]+p["deferred"])
+        p,_,_=make_plan_from_inputs(inputs(),at("21:45","2026-12-30"))
         self.assertIn(("LOTU","2026-12-30"),p["targets"]+p["deferred"])
 if __name__=="__main__":unittest.main(verbosity=2)
