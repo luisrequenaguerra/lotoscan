@@ -6,7 +6,7 @@ import hashlib
 import time
 from pathlib import Path
 from urllib.request import build_opener,Request
-from actualizar_evidencia_hipica import NoRedirect
+from actualizar_evidencia_hipica import NoRedirect,Tables
 from hipica_jce_universal import extract
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -44,6 +44,7 @@ def main():
                 charset=res.headers.get_content_charset() or "utf-8"
             try:html=raw.decode(charset)
             except UnicodeDecodeError:html=raw.decode("windows-1252")
+            row["headings"]=Tables(html).headings[:20]
             row.update(compare(sample,html))
         except (OSError,ValueError,TypeError,KeyError) as exc:
             row.update(status="review",reason=str(exc)[:300])
