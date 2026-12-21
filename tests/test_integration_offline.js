@@ -322,7 +322,7 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
   const snapshot=await page.evaluate(k=>localStorage.getItem(k),storageKey);
   const publicKeys=await page.evaluate(async()=> (await (await caches.open('lotoscan-preview-public-results-v1')).keys()).map(x=>x.url));
   assert.ok(publicKeys.some(x=>x.endsWith('/resultados/selae-interfaz.json')));
-  assert.ok(publicKeys.every(x=>x.includes('/resultados/')||x.endsWith('/datos/lotoscan/calendario_variable.json')||x.endsWith('/datos/lotoscan/lnac/calendario.json')));
+  assert.ok(publicKeys.every(x=>x.includes('/resultados/')||x.endsWith('/datos/lotoscan/calendario_variable.json')||x.endsWith('/datos/lotoscan/hipica/calendario.json')||x.endsWith('/datos/lotoscan/lnac/calendario.json')));
   const dbRows=await page.evaluate(()=>new Promise((resolve,reject)=>{
    const req=indexedDB.open('lotoscan-preview-public-results-db-v1',1);
    req.onerror=()=>reject(req.error);
@@ -332,7 +332,7 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
    };
   }));
   assert.ok(dbRows.some(x=>x.url.endsWith('/resultados/selae-interfaz.json')));
-  assert.ok(dbRows.every(x=>x.chars<=5000000&&(x.url.includes('/resultados/')||x.url.endsWith('/datos/lotoscan/calendario_variable.json')||x.url.endsWith('/datos/lotoscan/lnac/calendario.json'))));
+  assert.ok(dbRows.every(x=>x.chars<=5000000&&(x.url.includes('/resultados/')||x.url.endsWith('/datos/lotoscan/calendario_variable.json')||x.url.endsWith('/datos/lotoscan/hipica/calendario.json')||x.url.endsWith('/datos/lotoscan/lnac/calendario.json'))));
   assert.ok(dbRows.length<=64);
   // Reproduce WebKit losing its public cache, in both engines, without
   // removing the service worker shell or the separately stored wallet.
