@@ -1,0 +1,77 @@
+name: LotoScan - Renovacion y calendario hipico
+on:
+  push:
+    branches: ['investigacion/calendario-hipico-coordinado']
+    paths: ['.github/workflows/calendario-hipico-anual.yml']
+  schedule:
+    - cron: '43 11 * * *'
+permissions:
+  contents: read
+jobs:
+  validar:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install PyMuPDF==1.26.7
+      - name: Validate renewal and publication offline
+        run: |
+          sudo unshare --net -- "$(which python)" -B -m unittest discover -s scripts -p 'test_hipica_renovacion_anual.py' -v
+          sudo unshare --net -- "$(which python)" -B -m unittest discover -s scripts -p 'test_hipica_calendario_coordinado.py' -v
+          sudo unshare --net -- "$(which python)" -B -m unittest discover -s scripts -p 'test_publicar_calendario_hipico.py' -v
+      - name: Calendar selection and isolated public bundle
+        run: |
+          node scripts/test_hipica_calendario_selector.js
+          python -B tests/test_public_bundle.py -v
+          python -B distribution/scripts/cloudflare_watch_paths.py
+      - run: git diff --exit-code && git diff --cached --exit-code
+  consultar:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    outputs:
+      due: ${{ steps.due.outputs.due }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          persist-credentials: false
+      - id: due
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import datetime as dt,json
+          from zoneinfo import ZoneInfo
+          from pathlib import Path
+          s=json.loads(Path('datos/lotoscan/hipica/estado_anual.json').read_text())
+          today=dt.datetime.now(ZoneInfo('Europe/Madrid')).date()
+          print('due='+str(today>=dt.date.fromisoformat(s['proxima_consulta'])).lower())
+          PY
+  mantener:
+    needs: consultar
+    if: github.ref == 'refs/heads/main' && needs.consultar.outputs.due == 'true'
+    concurrency:
+      group: lotoscan-historico-oficial
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install PyMuPDF==1.26.7
+      - name: Configure Git
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+      - name: Maintain annual dates only; durable reservation before HTTP
+        run: python -B scripts/publicar_calendario_hipico.py
