@@ -4154,8 +4154,32 @@ function hipicaRaceSource(url,date){
 function hipicaSource(url){return typeof url==='string'&&/^https:\/\/www\.loteriasyapuestas\.es\/f\/loterias\/documentos\/[A-Za-z0-9_%./-]+\.pdf$/.test(url)&&!url.includes('..');}
 // A Drive URL alone is not evidence. Accept only the dated GHA program
 // obtained from its official event; grandfather two already audited archives.
+// New venues require explicit official-program mapping provenance from the
+// validated collector, not a blanket exemption for an entire domain.
+function hipicaMappedSource(source,date,doc){
+ const p=source.provenance,hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
+ if(!p||p.kind!=='official_program_mapping'||p.date!==date||!hex(source.sha256)||!hex(p.program_sha256)||!Array.isArray(source.races)||!source.races.length||new Set(source.races).size!==source.races.length||source.races.some(i=>!Number.isInteger(i)||i<1||i>5))return false;
+ const d=date.replace(/-/g,''),parts=date.split('-');
+ const expected='https://www.loteriasyapuestas.es/f/loterias/documentos/Quíntuple Plus/Programas de carreras/Temporada '+parts[0]+'/PROGRAMA_DE_CARRERAS_APUESTA_HÍPICA_'+parts[2]+'_'+parts[1]+'_'+parts[0].slice(2)+'.pdf';
+ try{if(decodeURIComponent(p.program_url)!==expected)return false;}catch{return false;}
+ if(!doc.sources.some(s=>s.kind==='program'&&s.url===p.program_url&&s.sha256===p.program_sha256&&s.races?.join(',')==='1,2,3,4,5'))return false;
+ const m=p.mapping;
+ if(!m||Object.keys(m).sort().join(',')!=='1,2,3,4,5')return false;
+ const numbers=[1,2,3,4,5].map(i=>p.provider==='JCE'?m[i]:m[i]?.ordinal);
+ if(numbers.some((n,i)=>!Number.isInteger(n)||n<1||(i>0&&n<=numbers[i-1])))return false;
+ if(p.provider==='JCE'){
+  const venues={1:'Hipódromo de La Zarzuela',2:'Gran Hipódromo de Andalucía',3:'Hipódromo de San Sebastián',6:'Hipódromo de Pineda',10:'Hipódromo de Sanlúcar de Barrameda'};
+  return venues[p.venue_id]===doc.venue&&source.url==='https://jockey-club.es/datos-de-jornada/?date='+d+'&id='+p.venue_id;
+ }
+ if(p.provider!=='FBT'||({1:'Hipódromo de Son Pardo',2:'Hipódromo de Manacor'})[p.venue_id]!==doc.venue||!Number.isInteger(p.meeting_id)||p.meeting_id<1||!hex(p.meeting_sha256)||!hex(p.calendar_sha256)||source.races.length!==1)return false;
+ const ids=[1,2,3,4,5].map(i=>m[i]?.id);
+ if(ids.some(n=>!Number.isInteger(n)||n<1)||new Set(ids).size!==5)return false;
+ const i=source.races[0],type=source.kind==='race_result'?3:1;
+ return source.url==='https://federaciobaleardetrot.com/verCarrera.php?idCarrera='+m[i].id+'&idTipo='+type;
+}
 function hipicaSourceRecord(source,date,doc){
  if(!source||typeof source.url!=='string')return false;
+ if(['race_program','race_result'].includes(source.kind)&&source.provenance?.kind==='official_program_mapping')return hipicaMappedSource(source,date,doc);
  if(source.kind==='race_result')return hipicaRaceSource(source.url,date);
  if(source.kind!=='race_program')return hipicaSource(source.url);
  if(hipicaRaceSource(source.url,date))return true;
@@ -4184,7 +4208,7 @@ function hipicaRaceRecord(date,race,archive=HIPICA_DOCUMENTS){
  if(final!==null){
   // Final evidence must explicitly record effective starters and all winning dorsals.
   // Never infer it from a program or an incomplete withdrawal notice.
-  if(final.status!=='final'||final.method!=='race'||!hipicaRaceSource(final.source,date)||!doc.sources.some(x=>x.kind==='race_result'&&x.url===final.source&&x.races?.includes(race))||!LotoScanRules.dateOf(final.confirmed)||final.confirmed<date||!hipicaDorsals(final.participants,max)||!hipicaDorsals(final.winners,max)||final.winners.some(n=>!final.participants.includes(n))||program&&final.participants.some(n=>!program.includes(n))||withdrawn.some(n=>final.participants.includes(n)))return null;
+  if(final.status!=='final'||final.method!=='race'||!doc.sources.some(x=>x.kind==='race_result'&&x.url===final.source&&x.races?.includes(race)&&hipicaSourceRecord(x,date,doc))||!LotoScanRules.dateOf(final.confirmed)||final.confirmed<date||!hipicaDorsals(final.participants,max)||!hipicaDorsals(final.winners,max)||final.winners.some(n=>!final.participants.includes(n))||program&&final.participants.some(n=>!program.includes(n))||withdrawn.some(n=>final.participants.includes(n)))return null;
   if(!Array.isArray(final.withdrawn)||new Set(final.withdrawn).size!==final.withdrawn.length||final.withdrawn.some(n=>!Number.isInteger(n)||n<1||n>max||final.participants.includes(n))||withdrawn.some(n=>!final.withdrawn.includes(n))||!hipicaDorsals(final.order,max)||!Array.isArray(final.unclassified??[])||new Set(final.unclassified??[]).size!==(final.unclassified??[]).length||(final.unclassified??[]).some(n=>!final.participants.includes(n)||final.order.includes(n))||final.order.length+(final.unclassified??[]).length!==final.participants.length||final.order.some(n=>!final.participants.includes(n))||final.winners.length!==1||final.winners[0]!==final.order[0]||race===5&&(!hipicaDorsals(final.second,max)||final.second.length!==1||final.second[0]!==final.order[1]))return null;
   if(program&&program.some(n=>!final.participants.includes(n)&&!final.withdrawn.includes(n)))return null;
   // Preserve explicit dead heats without treating tied third-place runners
