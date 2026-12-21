@@ -8,6 +8,8 @@ from unittest.mock import patch
 import fitz
 from hipica_renovacion_anual import *
 from validar_renovacion_hipica import cycle
+from hipica_estado_anual import run,load,next_regular
+from tempfile import TemporaryDirectory
 
 BASE=json.loads((Path(__file__).resolve().parents[1]/"datos/lotoscan/hipica/calendario_2027_candidato.json").read_text())
 PALETTE={"madrid":(146,208,80),"dos_hermanas":(255,0,0),"san_sebastian":(191,191,191),
@@ -66,16 +68,20 @@ class RenewalTests(unittest.TestCase):
         u=HOME+"wp-content/uploads/2027/12/Calendario-DEFINITIVO-SELAE-2028.pdf"
         index=f'<a href="{a}">definitivo</a><a href="{HOME}calendario-tentativo-selae-2028-asociacion-de-hipodromos">tentativo</a><a href="https://evil.example/calendario-definitivo-selae-2028">bad</a>'
         html=announcement_html(2028,self.future["totales"])+f'<a href="{u}">Calendario</a>'
+        old_a=BASE["fuente"]["url"]
+        old_u=BASE["fuente"]["documento"]
+        old_html=announcement_html(2027,BASE["totales"])+f'<a href="{old_u}">Calendario</a>'
         calls=[]
         def fetch(url):
-            calls.append(url);return {HOME:index.encode(),a:html.encode(),u:pdf(self.future)}[url]
+            calls.append(url);return {HOME:index.encode(),a:html.encode(),u:pdf(self.future),old_a:old_html.encode(),old_u:pdf(BASE)}[url]
         out,report=cycle({"2027":BASE},None,dt.date(2027,12,15),fetch)
-        self.assertEqual(calls,[HOME,a,u])
-        self.assertEqual(out["2027"],BASE)
+        self.assertEqual(calls,[HOME,a,u,old_a,old_u])
+        self.assertEqual(out["2027"]["jornadas"],BASE["jornadas"])
+        self.assertRegex(out["2027"]["fuente"]["sha256"],r"^[a-f0-9]{64}$")
         self.assertEqual(out["2028"]["jornadas"],self.future["jornadas"])
-        self.assertEqual(report["reports"][-1]["status"],"new_season")
+        self.assertEqual(report["reports"][0]["status"],"new_season")
         self.assertEqual(cycle(out,dt.date(2027,12,15),dt.date(2027,12,16),fetch)[1]["status"],"not_due")
-        self.assertEqual(calls,[HOME,a,u])
+        self.assertEqual(calls,[HOME,a,u,old_a,old_u])
     def test_changed_schedule_requires_review(self):
         changed=copy.deepcopy(self.future)
         changed["jornadas"][0]["fecha"]="2028-01-02"
@@ -98,7 +104,48 @@ class RenewalTests(unittest.TestCase):
         self.assertEqual(calls,[HOME])
         self.assertEqual(report["status"],"source_unavailable")
         self.assertEqual(report["retry_not_before"],"2027-12-16")
+    def test_persistent_retry_and_restart(self):
+        calls=[]
+        def fail(url):
+            calls.append(url)
+            raise TimeoutError("test timeout")
+        with TemporaryDirectory() as tmp:
+            path=Path(tmp)/"state.json";today=dt.date(2027,12,15)
+            state,report=run(path,BASE,today,fail)
+            self.assertEqual(report["status"],"source_unavailable")
+            self.assertEqual(load(path,BASE)["temporadas"],{"2027":BASE})
+            self.assertEqual(state["proxima_consulta"],"2027-12-16")
+            self.assertEqual(run(path,BASE,today,fail)[1]["status"],"not_due")
+            self.assertEqual(calls,[HOME])
+            # Unexpected interruption after reservation remains durable.
+            def interrupted(url):
+                calls.append(url)
+                raise KeyboardInterrupt()
+            with self.assertRaises(KeyboardInterrupt):run(path,BASE,today+dt.timedelta(days=1),interrupted)
+            self.assertEqual(load(path,BASE)["ultimo_informe"]["status"],"reserved")
+            self.assertEqual(run(path,BASE,today+dt.timedelta(days=1),fail)[1]["status"],"not_due")
+            self.assertEqual(calls,[HOME,HOME])
+    def test_persistent_next_season(self):
+        year=2028
+        a=HOME+"calendario-definitivo-selae-2028-asociacion-de-hipodromos"
+        u=HOME+"wp-content/uploads/2027/12/Calendario-DEFINITIVO-SELAE-2028.pdf"
+        calls=[]
+        def fetch(url):
+            calls.append(url)
+            if url==HOME:return f'<a href="{a}">definitivo</a>'.encode()
+            if url==a:return (announcement_html(year,self.future["totales"])+f'<a href="{u}">Calendario</a>').encode()
+            if url==u:return pdf(self.future)
+            raise TimeoutError("old article unavailable")
+        with TemporaryDirectory() as tmp:
+            path=Path(tmp)/"state.json"
+            state,report=run(path,BASE,dt.date(2027,12,15),fetch)
+            self.assertEqual(report["status"],"source_unavailable")
+            self.assertEqual(state["temporadas"]["2028"]["jornadas"],self.future["jornadas"])
+            self.assertEqual(load(path,BASE)["temporadas"]["2027"],BASE)
+            self.assertEqual(len(calls),4)
     def test_cadence(self):
+        self.assertEqual(next_regular(dt.date(2027,10,20)),dt.date(2027,11,1))
+        self.assertEqual(next_regular(dt.date(2027,12,15)),dt.date(2027,12,22))
         self.assertFalse(due(dt.date(2027,11,1),dt.date(2027,11,7)))
         self.assertTrue(due(dt.date(2027,11,1),dt.date(2027,11,8)))
         self.assertFalse(due(dt.date(2027,6,1),dt.date(2027,6,30)))
