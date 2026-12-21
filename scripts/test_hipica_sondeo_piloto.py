@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from hipica_sondeo_piloto import DAY,CACHE,CONFIG,allowed,plan_pilot,dispatch_allowed
+from hipica_sondeo_piloto import DAY,CACHE,CONFIG,allowed,plan_pilot,dispatch_allowed,enabled
 from produccion_sondeo_v2 import make_plan_from_inputs
 from preparar_calendario_inicial import seed
 from pendientes_sondeo_v2 import encode
@@ -35,7 +35,7 @@ class HorsePilotTests(unittest.TestCase):
         data=data or inputs()
         return plan_pilot(self.root,data,now,baseline or {"targets":[]})[0]
     def test_only_exact_date_and_valid_program(self):
-        for day,h in [("2026-12-22","15:25"),("2026-12-26","15:25"),(DAY,"12:00"),(DAY,"20:00"),("2026-12-28","15:25")]:
+        for day,h in [("2026-12-22","15:25"),("2026-12-26","15:25"),(DAY,"12:00"),("2026-12-29","20:01"),("2026-12-30","15:25")]:
             self.assertEqual(self.plan(at(h,day))["targets"],[])
         self.assertEqual(self.plan(at("15:19"))["targets"],[])
         self.assertEqual(self.plan(at("15:20"))["targets"],[Q])
@@ -55,6 +55,22 @@ class HorsePilotTests(unittest.TestCase):
         self.assertEqual(expected[Q],"1234567890")
         self.assertEqual(encode(records),before)
         self.assertEqual(self.plan(at("18:25"),inputs(records,{L,Q}))["targets"],[])
+    def test_delayed_dispatch_and_recovery(self):
+        for day,t in [(DAY,"19:59"),(DAY,"20:00"),(DAY,"20:07"),("2026-12-28","00:31"),("2026-12-28","10:31"),("2026-12-28","14:25"),("2026-12-29","08:15")]:
+            now=at(t,day)
+            self.assertTrue(enabled(now))
+            self.assertTrue(dispatch_allowed(self.root,now,Q))
+            p=self.plan(now,inputs(completed={L}))
+            self.assertEqual(p["targets"],[Q])
+        self.assertFalse(dispatch_allowed(self.root,at("21:44"),L))
+        self.assertTrue(dispatch_allowed(self.root,at("21:45"),L))
+        self.assertEqual(self.plan(at("21:45"),inputs(completed={Q}))["targets"],[L])
+        self.assertEqual(self.plan(at("14:25","2026-12-28"),inputs(completed={L,Q}))["targets"],[])
+        r=migrate({"QUPL":[DAY]})
+        record_attempt(r,Q,at("19:55"),1,"no_draw_unconfirmed")
+        self.assertEqual(self.plan(at("20:07"),inputs(r,{L}))["targets"],[])
+        self.assertEqual(self.plan(at("20:25"),inputs(r,{L}))["targets"],[Q])
+        self.assertEqual(self.plan(at("14:25","2026-12-28"),inputs(r,{L}))["targets"],[Q])
     def test_budget_and_protect_baseline(self):
         now=at("15:25");s=now.timestamp()
         ledger=[s-100+i*10 for i in range(5)]
