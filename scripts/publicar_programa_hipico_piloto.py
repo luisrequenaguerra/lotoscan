@@ -18,7 +18,7 @@ from transporte_sondeo_v2 import retry_seconds
 from hipica_programa_compartido import cycle,action,INDEX,usable_programs
 from hipica_programa_horarios import official_program_source,parse_pdf
 from hipica_calendario_coordinado import local
-from hipica_v2_sombra import overlay
+from hipica_calendario_operativo import calendar,meetings,START
 
 CACHE=Path("datos/lotoscan/hipica/programas_piloto.json")
 DAY="2026-12-27"
@@ -28,17 +28,22 @@ def enabled(now):
     return dt.date(2026,12,23)<=now.date()<=dt.date(2026,12,27) and dt.time(11)<=now.time()<dt.time(13)
 
 class Transport:
-    def __init__(self,root,clock=time.time,sleep=time.sleep,opener=None,check=fresh,persist=persist_control):
+    def __init__(self,root,clock=time.time,sleep=time.sleep,opener=None,check=fresh,persist=persist_control,permanent=False):
         self.root=Path(root);self.clock=clock;self.sleep=sleep
         self.opener=opener or build_opener(NoRedirect()).open
-        self.check=check;self.persist=persist;self.events=[]
+        self.check=check;self.persist=persist;self.events=[];self.permanent=permanent
     def __call__(self,url,mime,headers):
-        if not enabled(dt.datetime.fromtimestamp(self.clock(),dt.timezone.utc)):
-            raise OSError("pilot outside protected acquisition window")
+        now=local(dt.datetime.fromtimestamp(self.clock(),dt.timezone.utc))
+        days=[r["fecha"] for r in meetings(self.root,now,lookback=2,advance=5)] if self.permanent else ([DAY] if enabled(now) else [])
+        if not days:raise OSError("no upcoming horse meeting")
         if url==INDEX:
             if mime!="text/html" or headers:raise ValueError("unexpected index request")
         else:
-            official_program_source(url,DAY)
+            matches=[]
+            for day in days:
+                try:official_program_source(url,day);matches.append(day)
+                except ValueError:pass
+            if len(matches)!=1:raise ValueError("unexpected program date")
             if mime!="application/pdf":raise ValueError("unexpected program request")
         if len(self.events)>=2:raise OSError("pilot request cap")
         self.check(self.root)
@@ -94,11 +99,30 @@ def run(root,now,fetch,check=fresh,persist=persist_control,parser=parse_pdf):
     return {"status":"observed",**report,"program_dates":sorted(new),
             "programs_usable":sorted(usable_programs(CAL,new,now))}
 
+def run_permanent(root,now,fetch,check=fresh,persist=persist_control,parser=parse_pdf):
+    root=Path(root);now=local(now)
+    rows=meetings(root,now,lookback=2,advance=5)
+    if not rows:return {"status":"no_upcoming_meetings","requests":0}
+    check(root)
+    cal={"version":1,"jornadas":rows}
+    completed=set(load_plan_inputs(root)[2])
+    archive=json.loads((root/"resultados/hipica-complementaria.json").read_text())
+    for r in rows:
+        day=r["fecha"]
+        if set(archive.get(day,{}).get("final",{}))!={"1","2","3","4","5"}:
+            completed.discard(("QUPL",day))
+    cache=json.loads((root/CACHE).read_text()) if (root/CACHE).exists() else {}
+    new,report=cycle(cal,cache,now,completed,fetch,parser,max_requests=2)
+    if new!=cache:
+        write_json(root/CACHE,new)
+        persist(root,"LotoScan: maintain horse program cache",(CACHE,))
+    return {"status":"observed",**report,"program_dates":sorted(new)}
+
 def main():
     root=Path(__file__).resolve().parents[1]
     now=dt.datetime.now(dt.timezone.utc)
-    transport=Transport(root)
-    report=run(root,now,transport)
+    transport=Transport(root,permanent=True)
+    report=run_permanent(root,now,transport)
     print("HIPICA_PROGRAM_PILOT",json.dumps({**report,"http":transport.events},ensure_ascii=False),flush=True)
 
 if __name__=="__main__":main()

@@ -295,7 +295,7 @@ def main():
             raise SystemExit("date not configured or future")
         dates=[args.date]
     else:
-        dates=[d for d in sorted(cfg) if 0 <= (today-dt.date.fromisoformat(d)).days <= 2]
+        dates=[d for d in sorted(cfg) if d<"2026-12-23" and 0 <= (today-dt.date.fromisoformat(d)).days <= 2]
     ok = set()
     for date in dates:
         needed = wanted_races(games, date)

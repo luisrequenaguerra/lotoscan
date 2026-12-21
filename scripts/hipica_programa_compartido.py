@@ -43,7 +43,7 @@ def validators(entry):
 def action(day,venue,entry,now,completed):
     now=local(now);d=dt.date.fromisoformat(day)
     if all((g,day) in completed for g in GAMES):return "complete"
-    if not 0<=(d-now.date()).days<=5:return "outside_program_window"
+    if not -2<=(d-now.date()).days<=5:return "outside_program_window"
     if not entry:return "discover"
     meta=entry.get("metadata")
     if meta:
@@ -52,12 +52,13 @@ def action(day,venue,entry,now,completed):
         if checked>now:raise ValueError("future observation")
     if entry.get("retry_at") and now<local(entry["retry_at"]):return "backoff"
     if not meta:return "discover"
+    if d<now.date():return "cached" if not entry.get("retry_at") else "refresh"
     # Daily while upcoming, but on the morning of the meeting refresh once.
     # After racing, do not fetch just to run a result check.
     if now.date()==d:
         if now>=local(schedule["first_check"]):return "cached"
         return "refresh" if checked.date()!=d else "cached"
-    return "refresh" if now-checked>=dt.timedelta(hours=24) else "cached"
+    return "refresh" if checked.date()!=now.date() else "cached"
 
 def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3):
     """Return candidate cache and report. fetch(url, mime, headers) -> status,raw,headers.
@@ -85,6 +86,9 @@ def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3):
         out[day]={**old,"failures":n,"retry_at":(now+dt.timedelta(hours=min(24,6*2**min(n-1,2)))).isoformat()}
         events.append({"date":day,"status":"pending","reason":str(reason)[:200]})
     links={}
+    # Refresh the day-of-meeting program first; discovery can use the next cycle.
+    if due and due[0][2]=="refresh":
+        due=[x for x in due if x[2]=="refresh"]
     if any(a=="discover" for _,_,a in due) and max_requests>=2:
         try:
             status,raw,_=request(INDEX,"text/html",{})
