@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from planificador_lnac_respaldo import budget_capacity
 
-SLOTS = tuple(f"2026-12-22T{h}:{m}:00Z" for h in (12,13) for m in (20,50))
+SLOTS = tuple(f"2026-12-22T{h}:{m}:00Z" for h in range(12,17) for m in (20,50)) + ("2026-12-22T17:00:00Z",)
 DRAW = "1332409102"
 DAY = "2026-12-22"
 
