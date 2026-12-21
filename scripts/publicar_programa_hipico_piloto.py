@@ -105,7 +105,12 @@ def run_permanent(root,now,fetch,check=fresh,persist=persist_control,parser=pars
     if not rows:return {"status":"no_upcoming_meetings","requests":0}
     check(root)
     cal={"version":1,"jornadas":rows}
-    completed=load_plan_inputs(root)[2]
+    completed=set(load_plan_inputs(root)[2])
+    archive=json.loads((root/"resultados/hipica-complementaria.json").read_text())
+    for r in rows:
+        day=r["fecha"]
+        if set(archive.get(day,{}).get("final",{}))!={"1","2","3","4","5"}:
+            completed.discard(("QUPL",day))
     cache=json.loads((root/CACHE).read_text()) if (root/CACHE).exists() else {}
     new,report=cycle(cal,cache,now,completed,fetch,parser,max_requests=2)
     if new!=cache:
