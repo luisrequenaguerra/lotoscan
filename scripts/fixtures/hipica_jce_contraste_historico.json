@@ -1,0 +1,46 @@
+{
+  "mode": "historical_reference_only",
+  "publishable": false,
+  "samples": [
+    {
+      "date": "2026-09-13",
+      "venue_id": 3,
+      "url": "https://jockey-club.es/datos-de-jornada/?date=20260913&id=3",
+      "reference": "https://www.rtve.es/rtve/20260914/sorteo-lototurf-quintuple-plus-del-domingo-13-septiembre/17223607.shtml",
+      "reference_kind": "public_broadcaster_secondary",
+      "winners": [
+        2,
+        3,
+        5,
+        4,
+        1
+      ],
+      "second": 4,
+      "withdrawn": {
+        "3": [
+          1
+        ],
+        "4": [
+          11,
+          12
+        ]
+      }
+    },
+    {
+      "date": "2026-08-21",
+      "venue_id": 10,
+      "url": "https://jockey-club.es/datos-de-jornada/?date=20260821&id=10",
+      "reference": "https://www.loteriasyapuestas.es/es/lototurf/resultados/lototurf-resultados-del-21-de-agosto-de-2026",
+      "reference_kind": "official_lototurf_only",
+      "secondary_reference": "https://www.loteriasferial.es/resultados/",
+      "winners": [
+        1,
+        2,
+        1,
+        1,
+        3
+      ],
+      "second": 7
+    }
+  ]
+}

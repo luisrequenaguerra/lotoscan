@@ -1,0 +1,30 @@
+name: LotoScan - Contraste directo Madrid
+on:
+  push:
+    branches: ['investigacion/hipica-sincronizacion-v2']
+    paths: ['.github/workflows/hipica-zarzuela-sombra.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validar:
+    if: github.ref == 'refs/heads/investigacion/hipica-sincronizacion-v2'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Offline Madrid source parser and hybrid regressions
+        run: |
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_zarzuela_html.py' -v
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_programa_compartido.py' -v
+      - name: Compare actual historical pages without SELAE access
+        run: python3 -B scripts/validar_hipica_zarzuela.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hipica-zarzuela-informe
+          path: hipica-zarzuela-informe.json
+          if-no-files-found: ignore
+      - run: git diff --exit-code && git diff --cached --exit-code

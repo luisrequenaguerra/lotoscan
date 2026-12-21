@@ -1,0 +1,145 @@
+"""Shared program cache and hybrid source policy; injected transport only.
+
+An official program is useful independently of when results are available.
+Never require JCE publication to plan SELAE checks, and never replace the
+currently certified evidence collector with an unvalidated HTML candidate.
+"""
+import datetime as dt
+from html.parser import HTMLParser
+from urllib.parse import urljoin,urlsplit,quote,unquote
+from hipica_programa_horarios import official_program_source,parse_pdf
+from hipica_calendario_coordinado import program_schedule,local,GAMES
+
+INDEX="https://www.loteriasyapuestas.es/es/quintuple-plus/programa-favoritos-y-retirados"
+
+class Anchors(HTMLParser):
+    def __init__(self,html):
+        super().__init__(convert_charrefs=True);self.links=[];self.feed(html);self.close()
+    def handle_starttag(self,tag,attrs):
+        if tag=="a":self.links.append(dict(attrs).get("href",""))
+
+def discover(html,days):
+    links={d:set() for d in days}
+    for href in Anchors(html).links:
+        url=urljoin(INDEX,href)
+        for day in days:
+            try:official_program_source(url,day)
+            except ValueError:continue
+            u=urlsplit(url)
+            links[day].add(u._replace(path=quote(unquote(u.path),safe="/")).geturl())
+    if any(len(v)>1 for v in links.values()):raise ValueError("ambiguous official program")
+    return {d:next(iter(v)) for d,v in links.items() if v}
+
+def validators(entry):
+    headers={}
+    for name,key in (("If-None-Match","etag"),("If-Modified-Since","last_modified")):
+        v=entry.get(key)
+        if v:
+            if not isinstance(v,str) or len(v)>512 or "\r" in v or "\n" in v:
+                raise ValueError("invalid conditional validator")
+            headers[name]=v
+    return headers
+
+def action(day,venue,entry,now,completed):
+    now=local(now);d=dt.date.fromisoformat(day)
+    if all((g,day) in completed for g in GAMES):return "complete"
+    if not 0<=(d-now.date()).days<=5:return "outside_program_window"
+    if not entry:return "discover"
+    meta=entry.get("metadata")
+    if meta:
+        schedule=program_schedule(meta,day,venue)
+        checked=local(entry["checked_at"])
+        if checked>now:raise ValueError("future observation")
+    if entry.get("retry_at") and now<local(entry["retry_at"]):return "backoff"
+    if not meta:return "discover"
+    # Daily while upcoming, but on the morning of the meeting refresh once.
+    # After racing, do not fetch just to run a result check.
+    if now.date()==d:
+        if now>=local(schedule["first_check"]):return "cached"
+        return "refresh" if checked.date()!=d else "cached"
+    return "refresh" if now-checked>=dt.timedelta(hours=24) else "cached"
+
+def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3):
+    """Return candidate cache and report. fetch(url, mime, headers) -> status,raw,headers.
+    No live transport here: the caller must reserve the real shared budget first.
+    One index per cycle, at most three total requests, no result queries.
+    """
+    now=local(now)
+    if type(max_requests)!=int or not 0<=max_requests<=3:raise ValueError("invalid budget")
+    if calendar.get("version")!=1:raise ValueError("unknown calendar version")
+    out=dict(cache);events=[];due=[];requests=0
+    for row in sorted(calendar["jornadas"],key=lambda r:r["fecha"]):
+        day=row["fecha"];venue=row["sede"]
+        a=action(day,venue,out.get(day),now,completed)
+        if a in ("discover","refresh"):due.append((day,venue,a))
+    def request(url,mime,headers):
+        nonlocal requests
+        if requests>=max_requests:raise RuntimeError("budget exhausted")
+        requests+=1
+        status,raw,response_headers=fetch(url,mime,headers)
+        if status not in (200,304):raise OSError("HTTP "+str(status))
+        return status,raw,response_headers
+    def failure(day,reason):
+        old=out.get(day,{})
+        n=old.get("failures",0)+1
+        out[day]={**old,"failures":n,"retry_at":(now+dt.timedelta(hours=min(24,6*2**min(n-1,2)))).isoformat()}
+        events.append({"date":day,"status":"pending","reason":str(reason)[:200]})
+    links={}
+    if any(a=="discover" for _,_,a in due) and max_requests>=2:
+        try:
+            status,raw,_=request(INDEX,"text/html",{})
+            if status!=200 or not isinstance(raw,bytes) or len(raw)>2_000_000:raise ValueError("invalid program index")
+            links=discover(raw.decode("utf-8"),[d for d,_,a in due if a=="discover"])
+        except (OSError,ValueError) as exc:
+            for day,_,a in due:
+                if a=="discover":failure(day,exc)
+            return out,{"events":events,"requests":requests,"draw_requests":0,"dispatch":False}
+    for day,venue,a in due:
+        if requests>=max_requests:break
+        old=out.get(day,{})
+        if a=="discover":
+            if max_requests<2:continue
+            if day not in links:
+                failure(day,"dated program not yet advertised");continue
+            url=links[day];headers={}
+        else:
+            url=old["metadata"]["source"];headers=validators(old)
+        try:
+            official_program_source(url,day)
+            status,raw,h=request(url,"application/pdf",headers)
+            if status==304:
+                if not headers or not old.get("metadata"):raise ValueError("304 without validated cache")
+                meta=old["metadata"]
+            else:
+                meta=parser(raw,day,url)
+            program_schedule(meta,day,venue)
+            out[day]={"metadata":meta,"checked_at":now.isoformat(),
+                      "etag":h.get("ETag",old.get("etag") if status==304 else None),
+                      "last_modified":h.get("Last-Modified",old.get("last_modified") if status==304 else None)}
+            events.append({"date":day,"status":"not_modified" if status==304 else "validated"})
+        except (OSError,ValueError,TypeError,KeyError) as exc:
+            failure(day,exc)
+            # Do not continue on a potentially blocked or uncertain provider.
+            break
+    return out,{"events":events,"requests":requests,"draw_requests":0,"dispatch":False}
+
+def usable_programs(calendar,cache,now):
+    now=local(now);out={}
+    for row in calendar["jornadas"]:
+        day=row["fecha"];e=cache.get(day,{})
+        if not e.get("metadata") or e.get("retry_at"):continue
+        checked=local(e["checked_at"])
+        if checked>now or checked.date()!=dt.date.fromisoformat(day):continue
+        program_schedule(e["metadata"],day,row["sede"])
+        out[day]=e["metadata"]
+    return out
+
+def evidence_policy(day,cfg,archive,needed):
+    """Describe existing certified source priority. No new publication route."""
+    if set(needed)<={int(k) for k in archive.get(day,{}).get("final",{})}:
+        return {"action":"none","reason":"already_certified","html_required":False}
+    if cfg.get("venue")=="Gran Hipódromo de Andalucía" and cfg.get("kind")=="jce":
+        return {"action":"existing_collector","primary":"official_GHA_documents","html_required":False}
+    if cfg.get("kind") in ("jce","fbt"):
+        return {"action":"existing_collector","primary":cfg["kind"],"html_required":True}
+    return {"action":"research_only","html_required":False}
