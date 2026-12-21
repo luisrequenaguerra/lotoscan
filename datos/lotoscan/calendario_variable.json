@@ -477,6 +477,56 @@
       "sha256_fuente": "db4d04248edceac48f6c0b9a192a9942972bfb51991ca3e48ad0323ebaad31ba",
       "temporada": "2026-2027",
       "ultimo_inicio": "2026-12-27T20:00:00+01:00"
+    },
+    {
+      "apto_para_restringir_sondeo": false,
+      "estado": "por_confirmar",
+      "fin": "2026-12-27",
+      "fuente": "avance_html_el_teso",
+      "game_id": "QGOL",
+      "inicio": "2026-12-27",
+      "jornada": 34,
+      "temporada": "2026-2027"
+    },
+    {
+      "apto_para_restringir_sondeo": false,
+      "estado": "por_confirmar",
+      "fin": "2027-01-03",
+      "fuente": "avance_html_el_teso",
+      "game_id": "LAQU",
+      "inicio": "2027-01-03",
+      "jornada": 33,
+      "temporada": "2026-2027"
+    },
+    {
+      "apto_para_restringir_sondeo": false,
+      "estado": "por_confirmar",
+      "fin": "2027-01-03",
+      "fuente": "avance_html_el_teso",
+      "game_id": "QGOL",
+      "inicio": "2027-01-03",
+      "jornada": 35,
+      "temporada": "2026-2027"
+    },
+    {
+      "apto_para_restringir_sondeo": false,
+      "estado": "por_confirmar",
+      "fin": "2027-01-06",
+      "fuente": "avance_html_el_teso",
+      "game_id": "LAQU",
+      "inicio": "2027-01-06",
+      "jornada": 34,
+      "temporada": "2026-2027"
+    },
+    {
+      "apto_para_restringir_sondeo": false,
+      "estado": "por_confirmar",
+      "fin": "2027-01-06",
+      "fuente": "avance_html_el_teso",
+      "game_id": "QGOL",
+      "inicio": "2027-01-06",
+      "jornada": 36,
+      "temporada": "2026-2027"
     }
   ],
   "mantenimiento": {

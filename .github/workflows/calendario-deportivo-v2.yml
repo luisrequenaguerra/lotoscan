@@ -1,12 +1,14 @@
 name: LotoScan - Calendario deportivo V2
 on:
   push:
-    branches: [main, 'optimizacion/calendario-deportivo-ventana', 'optimizacion/calendario-deportivo-json', 'optimizacion/entrada-cloudflare-calendario-deportivo', 'optimizacion/respaldo-calendario-deportivo-dos']
+    branches: [main, 'optimizacion/calendario-deportivo-ventana', 'optimizacion/calendario-deportivo-json', 'optimizacion/entrada-cloudflare-calendario-deportivo', 'optimizacion/respaldo-calendario-deportivo-dos', 'integracion/calendario-deportivo-progresivo']
     paths:
       - '.github/workflows/calendario-deportivo-v2.yml'
       - 'scripts/calendario_deportivo_v2.py'
       - 'scripts/calendario_deportivo_json.py'
       - 'scripts/test_calendario_deportivo_json.py'
+      - 'tests/test_sports_teams.js'
+      - 'tests/test_sports_jornada.js'
       - 'scripts/ventana_calendario_deportivo.py'
       - 'scripts/test_sondeo_v2_calendario_deportivo.py'
   workflow_dispatch:
@@ -44,6 +46,8 @@ jobs:
           sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_sondeo_v2_calendario_deportivo.py' -v
           sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_calendario_deportivo_json.py' -v
           sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_calendario_deportivo.py' -v
+          node tests/test_sports_jornada.js
+          node tests/test_sports_teams.js
   mantener:
     if: github.ref == 'refs/heads/main' && github.event_name != 'push'
     runs-on: ubuntu-latest
