@@ -32,6 +32,7 @@ from transaccion_sondeo_v2 import prepare,git
 from persistencia_git_v2 import push_confirmed
 from validar_orden_v2_cloudflare import select as select_cf
 from hipica_sondeo_piloto import plan_pilot,dispatch_allowed,DAY as HORSE_PILOT_DAY
+from hipica_horario_sorteo import pilot_lotu_too_early
 
 STATE=Path("datos/lotoscan/control_http/estado.json")
 LEDGER=Path("datos/lotoscan/sondeo_pendientes_v2.json")
@@ -101,6 +102,9 @@ def make_plan_from_inputs(inputs,now,force=False,limit=9,sports_only=False):
         for g in sorted(VARIABLE):
             k=(g,today)
             if k in completed or k in expected:continue
+            if not force and pilot_lotu_too_early(now,g,today):
+                p["held"][k]="before_lototurf_ball_draw_margin"
+                continue
             if suppress_fallback(registry,g,today):continue
             row=p["records"].get(k)
             if row:
@@ -151,7 +155,7 @@ def run_cycle(root,out,*,force=False,read_only=False,plan_only=False,at=None,
     if cf:sports_only=cloudflare_lane=="sports"
     if horse_pilot:
         inputs=load_plan_inputs(root)
-        baseline,_,_=make_plan_from_inputs(inputs,now,limit=limit,sports_only=True)
+        baseline,_,_=make_plan_from_inputs(inputs,now,limit=limit,sports_only=window(now)=="closed")
         p,expected,completed=plan_pilot(root,inputs,now,baseline,limit)
     else:
         p,expected,completed=make_plan(root,now,force,limit,sports_only=sports_only)
@@ -169,7 +173,9 @@ def run_cycle(root,out,*,force=False,read_only=False,plan_only=False,at=None,
     report.update(summary_plan(p),window=window(now),draw_day=draw_day(now).isoformat())
     if plan_only:
         report["state"]="plan_only";report_now();return report
-    if not (force or within_window(now) or p["targets"]) or sports_only and window(now)!="closed":
+    if horse_pilot and not p["targets"]:
+        report["state"]="no_due_targets";report_now();return report
+    if not horse_pilot and (not (force or within_window(now) or p["targets"]) or sports_only and window(now)!="closed"):
         report["state"]="outside_window";report_now();return report
     if audit(root/HISTORY)["errores"] or build(root)!=read(root/INTERFACE):
         raise RuntimeError("baseline audit/export mismatch")
@@ -178,7 +184,7 @@ def run_cycle(root,out,*,force=False,read_only=False,plan_only=False,at=None,
     for game,day in p["targets"]:
         k=(game,day)
         if horse_pilot and not dispatch_allowed(root,dt.datetime.fromtimestamp(clock(),TZ),k):
-            stop="outside_pilot_window";break
+            stop="pilot_recheck_deferred";break
         if not horse_pilot and not force and (window(dt.datetime.fromtimestamp(clock(),TZ))!=window(now) or window(now)=="closed" and (game not in ("LAQU","QGOL") or "confirmed_calendar" not in records[k]["evidence"])):
             stop="outside_window";break
         fresh(root)
