@@ -671,11 +671,13 @@
     },
     {
       "evidence": [
-        "fixed_calendar"
+        "fixed_calendar",
+        "observed_response"
       ],
-      "status": "temporary_error",
+      "status": "publication_pending",
       "last_attempt": "2026-12-21T22:25:39.593100+01:00",
       "http_attempts": 1,
+      "observed_id": "1332314102",
       "game": "EDMS",
       "date": "2026-12-21"
     },
