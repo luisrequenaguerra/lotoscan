@@ -1,0 +1,105 @@
+{
+  "date": "2026-11-29",
+  "venue": "madrid",
+  "mode": "manual_public_source_contrast",
+  "publishable": false,
+  "checked": "2026-12-21",
+  "index": "https://www.hipodromodelazarzuela.es/carreras/jornada/20261129",
+  "archive_blob": "e440255187e8ab2ce5a3711469c3fbbbfe635c29",
+  "notes": "Direct venue HTML has full rank and saddlecloth (Mant.) columns; 97 explicitly retired, other special codes must be validated separately. Six physical races on this date; first five contrasted with certified archive, no inferred future mappings. No publication-time or automated retrieval proof.",
+  "races": [
+    {
+      "race": 1,
+      "url": "https://www.hipodromodelazarzuela.es/carreras/carrera/52789/20261129",
+      "order": [
+        2,
+        1,
+        3,
+        4,
+        5
+      ],
+      "withdrawn": [],
+      "unclassified": [],
+      "matches": true
+    },
+    {
+      "race": 2,
+      "url": "https://www.hipodromodelazarzuela.es/carreras/carrera/52788/20261129",
+      "order": [
+        4,
+        8,
+        1,
+        3,
+        9,
+        6,
+        7,
+        11,
+        5,
+        2
+      ],
+      "withdrawn": [
+        10
+      ],
+      "unclassified": [],
+      "matches": true
+    },
+    {
+      "race": 3,
+      "url": "https://www.hipodromodelazarzuela.es/carreras/carrera/52791/20261129",
+      "order": [
+        5,
+        1,
+        2,
+        7,
+        8,
+        4,
+        9,
+        6,
+        3
+      ],
+      "withdrawn": [],
+      "unclassified": [],
+      "matches": true
+    },
+    {
+      "race": 4,
+      "url": "https://www.hipodromodelazarzuela.es/carreras/carrera/52792/20261129",
+      "order": [
+        5,
+        11,
+        1,
+        9,
+        12,
+        7,
+        8,
+        4,
+        6,
+        10,
+        3
+      ],
+      "withdrawn": [
+        2
+      ],
+      "unclassified": [],
+      "matches": true
+    },
+    {
+      "race": 5,
+      "url": "https://www.hipodromodelazarzuela.es/carreras/carrera/52790/20261129",
+      "order": [
+        8,
+        2,
+        7,
+        4,
+        5,
+        1,
+        6,
+        3,
+        9
+      ],
+      "withdrawn": [],
+      "unclassified": [],
+      "matches": true
+    }
+  ]
+}
