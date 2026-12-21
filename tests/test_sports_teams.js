@@ -3,6 +3,8 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
 const {createPrizeEngine}=require('../integration/prize-engine.js');
 const games=JSON.parse(fs.readFileSync('resultados/selae-interfaz.json')).games;
 const calendar=JSON.parse(fs.readFileSync('datos/lotoscan/calendario_variable.json'));
+// Freeze the historical fixture: later official results must not change its default.
+for(const code of ['LAQU','QGOL'])for(const day of Object.keys(games[code]))if(day>'2026-12-13')delete games[code][day];
 const engine=createPrizeEngine({games});
 for(const [game,code,jornada,count] of [['quiniela','LAQU',30,15],['quinigol','QGOL',32,6]]){
  const row=engine.nextSportsJornada(game,calendar,'2026-12-16');
@@ -20,6 +22,16 @@ for(const [game,code,jornada,count] of [['quiniela','LAQU',30,15],['quinigol','Q
  assert.deepEqual(engine.sportsMatchTeams(game,bad,row.season,row.jornada,row.date),[]);
  assert.equal(engine.nextSportsJornada(game,calendar,'2030-01-01'),null);
  console.log('OK '+game+' default, ordered teams, historical and incomplete fallback');
+}
+// The existing selector must expose an advance without implying verified teams.
+for(const [game,code,n] of [['quiniela','LAQU',33],['quinigol','QGOL',35]]){
+ const row={game_id:code,jornada:n,temporada:'2026-2027',inicio:'2027-01-03',fin:'2027-01-03',estado:'por_confirmar',fuente:'avance_html_el_teso',apto_para_restringir_sondeo:false};
+ const hints={jornadas:[row]};
+ const next=engine.nextSportsJornada(game,hints,'2026-12-21');
+ assert.equal(next.jornada,String(n));assert.equal(next.status,'provisional');assert.equal(next.id,null);
+ assert.deepEqual(engine.sportsMatchTeams(game,hints,next.season,next.jornada,next.date),[]);
+ assert.equal(engine.nextSportsJornada(game,hints,'2027-01-04'),null);
+ console.log('OK '+game+' provisional round, no invented teams or ID, correct default');
 }
 const html=fs.readFileSync('index.html','utf8');
 for(const [p,name] of [['q','quiniela'],['g','quinigol']]){
