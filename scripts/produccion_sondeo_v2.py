@@ -154,11 +154,12 @@ def run_cycle(root,out,*,force=False,read_only=False,plan_only=False,at=None,
         raise ValueError("pilot incompatible with other dispatch modes")
     if not plan_only:fresh(root)
     if cf:sports_only=cloudflare_lane=="sports"
-    horse_mode=horse_pilot or horse_permanent
+    cf_horse=cf and cloudflare_lane=="horse"
+    horse_mode=horse_pilot or horse_permanent or cf_horse
     if horse_mode:
         inputs=load_plan_inputs(root)
         baseline,_,_=make_plan_from_inputs(inputs,now,limit=limit,sports_only=window(now)=="closed")
-        p,expected,completed=(plan_operativo if horse_permanent else plan_pilot)(root,inputs,now,baseline,limit)
+        p,expected,completed=(plan_operativo if horse_permanent or cf_horse else plan_pilot)(root,inputs,now,baseline,limit)
     else:
         p,expected,completed=make_plan(root,now,force,limit,sports_only=sports_only)
     if cf:
@@ -185,7 +186,7 @@ def run_cycle(root,out,*,force=False,read_only=False,plan_only=False,at=None,
     stop=None
     for game,day in p["targets"]:
         k=(game,day)
-        if horse_mode and not (operational_dispatch if horse_permanent else dispatch_allowed)(root,dt.datetime.fromtimestamp(clock(),TZ),k):
+        if horse_mode and not (operational_dispatch if horse_permanent or cf_horse else dispatch_allowed)(root,dt.datetime.fromtimestamp(clock(),TZ),k):
             stop="pilot_recheck_deferred";break
         if not horse_mode and not force and (window(dt.datetime.fromtimestamp(clock(),TZ))!=window(now) or window(now)=="closed" and (game not in ("LAQU","QGOL") or "confirmed_calendar" not in records[k]["evidence"])):
             stop="outside_window";break

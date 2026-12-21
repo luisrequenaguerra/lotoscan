@@ -29,6 +29,11 @@ def basis(repo,source):
         out[k]=sha
     return out
 
+def horse_basis(repo,source):
+    # Separate fingerprint preserves compatibility with the current V2 Worker.
+    paths=('datos/lotoscan/hipica','datos/lotoscan/fuentes_hipicas.json','resultados/hipica-complementaria.json')
+    return {path:git(repo,'rev-parse','--verify',source+':'+path).decode().strip() for path in paths}
+
 def reusable(p,ident,now):
     if not isinstance(p,dict) or p.get('basis')!=ident or p.get('schema')!=1 or p.get('scope')!='v2' or p.get('mode')!='shadow_only' or p.get('dispatch') is not False or p.get('real_http')!=0:
         return False
@@ -58,6 +63,27 @@ def reusable(p,ident,now):
             if not isinstance(k,str) or len(k)!=64 or any(c not in '0123456789abcdef' for c in k) or k in seen:return False
             seen.add(k)
         previous=b
+    # Additive horse plan: strictly separate, no impact on the existing general lane.
+    hs=p.get("horse_intervals",[])
+    if not isinstance(hs,list) or len(hs)>312:return False
+    previous=s
+    for i in hs:
+        if not isinstance(i,dict) or i.get("lane")!="horse":return False
+        a,b=i.get("start"),i.get("end")
+        if type(a) is not int or type(b) is not int or a%300 or b%300 or not previous<=a<b<=e:return False
+        if type(i.get("deferred")) is not int or i["deferred"]<0:return False
+        ts=i.get("targets")
+        if not isinstance(ts,list) or not 1<=len(ts)<=2:return False
+        keys=set()
+        for t in ts:
+            if not isinstance(t,dict) or t.get("game") not in ("LOTU","QUPL"):return False
+            try:
+                if dt.date.fromisoformat(t["date"]).isoformat()!=t["date"]:return False
+            except (TypeError,KeyError,ValueError):return False
+            k=t.get("key")
+            if not isinstance(k,str) or len(k)!=64 or any(c not in "0123456789abcdef" for c in k) or k in keys:return False
+            keys.add(k)
+        previous=b
     return True
 
 def publish(repo,now):
@@ -67,6 +93,7 @@ def publish(repo,now):
     if git(repo,'status','--porcelain') or remote_head(repo,MAIN)!=source:
         raise RuntimeError('checkout not clean/current; leave previous V2 snapshot')
     ident=basis(repo,source)
+    hb=horse_basis(repo,source) if (repo/'datos/lotoscan/hipica').exists() else {}
     old=remote_head(repo,SIDE)
     if old:
         if fetch_ref(repo,SIDE)!=old:raise RuntimeError('side branch moved')
@@ -74,11 +101,12 @@ def publish(repo,now):
         raw=git(repo,'show',old+':plan.json')
         try:cached=json.loads(raw) if len(raw)<=MAX_BYTES else None
         except (ValueError,UnicodeError):cached=None
-        if reusable(cached,ident,int(now.timestamp())):
+        if reusable(cached,ident,int(now.timestamp())) and cached.get('horse_basis',{})==hb:
             if remote_head(repo,MAIN)!=source or remote_head(repo,SIDE)!=old:raise RuntimeError('refs changed')
             return {'action':'reused','source':cached['source'],'observed_source':source,'commit':old}
     p=export(repo,now,source)
     p['basis']=ident
+    p['horse_basis']=hb
     raw=(json.dumps(p,separators=(',',':'),ensure_ascii=False)+'\n').encode()
     if len(raw)>MAX_BYTES or not reusable(p,ident,int(now.timestamp())):raise ValueError('invalid or oversized V2 snapshot')
     if git(repo,'status','--porcelain') or git(repo,'rev-parse','HEAD').decode().strip()!=source or remote_head(repo,MAIN)!=source or remote_head(repo,SIDE)!=old:
