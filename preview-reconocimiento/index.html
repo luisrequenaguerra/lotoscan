@@ -1200,7 +1200,7 @@ const datePickers=Object.freeze({
  nDate:{game:'loteria_nacional',trigger:'nDateTrigger',label:'nDateLabel',calendar:'nDrawCalendar',help:'nCalendarHelp'}
 });
 const variablePickerCodes=Object.freeze({quiniela:'LAQU',quinigol:'QGOL',lototurf:'LOTU',quintuple:'QUPL',loteria_nacional:'LNAC'});
-const pickerData={variable:null,national:null,manifest:null};
+const pickerData={variable:null,national:null,manifest:null,hipica:null};
 const pickerFetches=new Map();
 async function fetchPickerJSON(path){
  const previous=pickerFetches.get(path);
@@ -1212,13 +1212,17 @@ async function loadPickerSources(game){
  if(!variablePickerCodes[game])return;
  if(typeof window.loadCalendarSources==='function'){
   const data=await window.loadCalendarSources(game);
-  if(data)for(const key of ['variable','national','manifest'])if(data[key]!=null)pickerData[key]=data[key];
+  if(data)for(const key of ['variable','national','manifest','hipica'])if(data[key]!=null)pickerData[key]=data[key];
  }else if(game==='loteria_nacional'){
   const [national,manifest]=await Promise.all([fetchPickerJSON('datos/lotoscan/lnac/calendario.json'),fetchPickerJSON('resultados/lnac/manifest.json')]);
   if(national?.draws)pickerData.national=national;if(Array.isArray(manifest?.draws))pickerData.manifest=manifest.draws;
  }else{
   const [,variable]=await Promise.all([loadHistory().catch(()=>{}),fetchPickerJSON('datos/lotoscan/calendario_variable.json')]);
   if(Array.isArray(variable?.jornadas))pickerData.variable=variable;
+  if(game==='lototurf'||game==='quintuple'){
+   const hipica=await fetchPickerJSON('datos/lotoscan/hipica/calendario.json');
+   if(hipica?.version===1&&Array.isArray(hipica.jornadas))pickerData.hipica=hipica;
+  }
  }
 }
 // Calendar hints only: an absent date is not evidence that a variable draw does not exist.
@@ -1254,6 +1258,7 @@ function pickerDateStatus(game,iso,history,data,today=pickerToday()){
  // An advance is only a provisional highlight while its jornada is still current or future.
  // Missing results on an expired jornada are unknown, not a second scheduled draw.
  if(rows.some(x=>x.estado==='por_confirmar'&&x.inicio===iso&&LotoScanRules.dateOf(x.fin)&&x.fin>=today&&!superseded(x)))return 'provisional';
+ if((code==='LOTU'||code==='QUPL')&&iso>=today&&data.hipica?.version===1&&Array.isArray(data.hipica.jornadas)&&data.hipica.jornadas.some(x=>x?.fecha===iso&&x.estado==='programada_anual'))return 'provisional';
  return 'unknown';
 }
 function pickerGame(id){return datePickers[id].game||currentGame;}
