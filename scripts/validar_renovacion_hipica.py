@@ -51,7 +51,9 @@ def cycle(existing,last,now,fetch):
         return existing,{"status":"source_unavailable","reports":[],"reason":str(exc)[:300],
                          "retry_not_before":(now+dt.timedelta(days=1)).isoformat()}
     out=dict(existing);reports=[]
-    for year in (now.year,now.year+1):
+    # Prioritize the next season so a stale current-year article cannot
+    # prevent discovering the new calendar.
+    for year in (now.year+1,now.year):
         try:
             known=existing.get(str(year),{}).get("fuente",{}).get("url")
             candidate,report=discover_year(index,year,fetch,known_article=known)
