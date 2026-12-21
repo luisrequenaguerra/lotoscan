@@ -76,4 +76,27 @@ class PilotIntegration(unittest.TestCase):
         self.assertEqual(load(work/LEDGER)[L]["status"],"published_complete")
         self.assertEqual(git(remote,"rev-parse","main"),git(work,"rev-parse","HEAD"))
         self.assertEqual(git(work,"status","--porcelain"),"")
+    def test_late_run_crosses_general_boundary(self):
+        base,remote,work=local.Production.local_repo(self)
+        before=read(work/INTERFACE)
+        write_json(work/CACHE,{DAY:{"metadata":META,"checked_at":at("11:15").isoformat()}})
+        git(work,"add","--",str(CACHE))
+        git(work,"commit","-m","Simulated December 27 official program cache")
+        git(work,"push","origin","HEAD:main")
+        old=before["games"]["QUPL"]["2026-12-20"]["draw"]["id_sorteo"]
+        item=read(work/HISTORY/"QUPL"/old/"actual.json")
+        item.update(fecha_sorteo=DAY+" 14:47:00",id_sorteo="9999998079")
+        # Planned just before 20:00; actual execution after normal window opens.
+        clock=[at("20:07").timestamp()]
+        calls=[]
+        def opener(request,timeout):
+            self.assertIn("game_id=QUPL",request.full_url)
+            calls.append(request.full_url)
+            return local.Response(json.dumps([item]).encode())
+        report=run_cycle(work,base/"late",at=at("19:55"),clock=lambda:clock[0],
+                         sleep=lambda n:clock.__setitem__(0,clock[0]+n),opener=opener,horse_pilot=True)
+        self.assertEqual(len(calls),1)
+        self.assertTrue(report["published"],report)
+        self.assertIn(DAY,read(work/INTERFACE)["games"]["QUPL"])
 if __name__=="__main__":unittest.main(verbosity=2)
+
