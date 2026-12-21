@@ -5,7 +5,7 @@ remains primary; unknown dates are no longer tied to a weekly manual config.
 """
 from hipica_calendario_coordinado import program_schedule
 from hipica_asignacion_galope import jce_program,bind_galope
-from hipica_asignacion_programa import bind_program
+from hipica_asignacion_programa import bind_program,title_key
 from hipica_jce_universal import extract
 from hipica_fbt_universal import program,result
 from actualizar_evidencia_hipica import draw_identity,wanted_races,preserve_final
@@ -68,3 +68,35 @@ def fbt_mapping(meta,day,calendar_html,meeting_html,meeting_id):
     ref={"date":day,"venue_id":meta["venue_id"],"provider":"FBT",
          "races":[dict(r,ordinal=i) for i,r in sorted(physical.items())]}
     return bind_program(meta,ref)
+
+
+def fbt_candidate(meta,day,mapping,program_pages,result_pages,games,archive):
+    """Use only the mapped races needed by the already published games.
+    The caller obtains both pages via bounded, independently advertised links.
+    """
+    program_schedule(meta,day)
+    if meta["provider"]!="FBT" or mapping["date"]!=day or mapping["venue_id"]!=meta["venue_id"] or mapping["official_program_source"]!=meta["source"] or mapping["status"]!="candidate_mapping":
+        raise ValueError("unverified mapping")
+    rows=mapping["mapping"]
+    if set(rows)!=set(range(1,6)) or len({r["id"] for r in rows.values()})!=5:
+        raise ValueError("incomplete or duplicate mapping")
+    needed=wanted_races(games,day)
+    if not needed or set(program_pages)!=needed or set(result_pages)!=needed:
+        raise ValueError("unexpected evidence coverage")
+    programs,results={},{}
+    meeting_id=None
+    for i in sorted(needed):
+        item=rows[i];rid=item["id"]
+        mp,p=program(program_pages[i],day,meta["venue_id"],rid)
+        mr,r=result(result_pages[i],day,meta["venue_id"],rid,p)
+        ids={n:x["id"] for n,x in mp["races"].items()}
+        if (mp["ordinal"]!=item["ordinal"] or mr["ordinal"]!=item["ordinal"] or mp["meeting_id"]!=mr["meeting_id"]
+            or ids!={n:x["id"] for n,x in mr["races"].items()}
+            or any(ids.get(x["ordinal"])!=x["id"] for x in rows.values())
+            or title_key(mp["races"][item["ordinal"]]["title"])!=title_key(meta["races"][i-1]["title"])
+            or title_key(mr["races"][item["ordinal"]]["title"])!=title_key(meta["races"][i-1]["title"])):
+            raise ValueError("mapped race identity changed")
+        if meeting_id is None:meeting_id=mp["meeting_id"]
+        elif meeting_id!=mp["meeting_id"]:raise ValueError("different meetings")
+        programs[i]=p;results[i]=r
+    return {**verify(day,programs,results,games,archive),"mapping":mapping,"meeting_id":meeting_id}
