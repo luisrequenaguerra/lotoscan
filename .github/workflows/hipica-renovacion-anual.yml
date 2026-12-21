@@ -24,6 +24,7 @@ jobs:
         run: |
           sudo unshare --net -- "$(which python)" -B -m unittest discover -s scripts -p 'test_hipica_renovacion_anual.py' -v
           sudo unshare --net -- "$(which python)" -B -m unittest discover -s scripts -p 'test_hipica_calendario_coordinado.py' -v
+      # Validate timeout handling before one bounded public-source observation.
       - name: Real published 2027 calendar comparison (read-only)
         run: python -B scripts/validar_renovacion_hipica.py --at 2026-12-21 --baseline datos/lotoscan/hipica/calendario_2027_candidato.json
       - name: Preserve diagnostic report
