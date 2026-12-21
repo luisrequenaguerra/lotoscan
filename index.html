@@ -5539,6 +5539,11 @@ function drawsCardState(card){
  const select=card.querySelector('.draws-card-date');
  return {date:select&&select.value!==select.dataset.latest?select.value:null,prizes:!!card.querySelector('.draws-prizes:not(.draws-withdrawals)[open]'),withdrawals:!!card.querySelector('.draws-withdrawals[open]'),matches:!!card.querySelector('.draws-match-details[open]'),nationalDetails:!!card.querySelector('.draws-national-details[open]'),extras:[...card.querySelectorAll('.draws-prize-extra[open]')].map(x=>x.dataset.product)};
 }
+function restoreDrawDateFocus(card){
+ // iOS opens the native picker when a replacement select receives focus.
+ if(window.matchMedia('(pointer: coarse)').matches)return;
+ card.querySelector('.draws-card-date')?.focus({preventScroll:true});
+}
 function bindDrawCard(card,state){
  if(state){
   const prizes=card.querySelector('.draws-prizes:not(.draws-withdrawals)'),withdrawals=card.querySelector('.draws-withdrawals'),matches=card.querySelector('.draws-match-details');
@@ -5560,7 +5565,7 @@ function bindDrawCard(card,state){
    if(!replacement||replacement.querySelector('.draws-national-status')){status.textContent='Resultado no disponible. Vuelve a seleccionar la fecha para reintentar.';return;}
    const focus=document.activeElement===card.querySelector('.draws-card-date');
    card.replaceWith(replacement);bindDrawCard(replacement,{...state,...next,nationalDetails:!!state?.nationalDetails||next.nationalDetails});
-   if(focus)replacement.querySelector('.draws-card-date')?.focus({preventScroll:true});
+   if(focus)restoreDrawDateFocus(replacement);
   };
   void load();
  }
@@ -5573,7 +5578,7 @@ function bindDrawCard(card,state){
   template.innerHTML=code==='LNAC'?drawsLNACLatest(next.date):drawsLatestCard(code,game[1],next.date);
   const replacement=template.content.firstElementChild;
   card.replaceWith(replacement);bindDrawCard(replacement,next);
-  if(focus)replacement.querySelector('.draws-card-date')?.focus({preventScroll:true});
+  if(focus)restoreDrawDateFocus(replacement);
  };
 }
 function renderLatestDraws(){
