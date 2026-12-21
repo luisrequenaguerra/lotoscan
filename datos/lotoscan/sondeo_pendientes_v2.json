@@ -1365,11 +1365,13 @@
     },
     {
       "evidence": [
-        "confirmed_calendar"
+        "confirmed_calendar",
+        "observed_response"
       ],
-      "status": "temporary_error",
+      "status": "incomplete",
       "last_attempt": "2026-12-21T23:30:31.431468+01:00",
       "http_attempts": 1,
+      "observed_id": "1332206076",
       "game": "LAQU",
       "date": "2026-12-20"
     },
