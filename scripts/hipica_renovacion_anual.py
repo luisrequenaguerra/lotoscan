@@ -31,9 +31,12 @@ def official(url):
     p=urlsplit(url)
     return p.scheme=="https" and p.netloc=="www.hipodromos.org" and not p.query and not p.fragment
 
-def article_links(html,year):
+def article_url(url,year):
     pattern=r"/calendario-definitivo-selae-"+str(year)+r"(?:-asociacion-de-hipodromos)?/?"
-    return sorted({u.rstrip("/") for h in Page(html).links if official(u:=urljoin(HOME,h)) and re.fullmatch(pattern,urlsplit(u).path,re.I)})
+    return isinstance(url,str) and official(url) and bool(re.fullmatch(pattern,urlsplit(url).path,re.I))
+
+def article_links(html,year):
+    return sorted({u.rstrip("/") for h in Page(html).links if article_url(u:=urljoin(HOME,h),year)})
 
 def pdf_link(html,article,year):
     pattern=r"/wp-content/uploads/\d{4}/(?:0[1-9]|1[0-2])/calendario-definitivo-selae-"+str(year)+r"\.pdf"
@@ -176,12 +179,22 @@ def reconcile(previous,candidate):
     if previous["temporada"]!=candidate["temporada"]:raise ValueError("season mismatch")
     old={(r["fecha"],r["sede"]) for r in previous["jornadas"]}
     new={(r["fecha"],r["sede"]) for r in candidate["jornadas"]}
-    if old==new:return previous,{"status":"unchanged"}
+    if old==new:
+        # Keep the original transcription and enrich its provenance with
+        # the independently matched PDF hash, if supplied by extraction.
+        source=candidate.get("fuente",{})
+        if source.get("metodo")=="coordenadas_y_color_pdf" and re.fullmatch(r"[a-f0-9]{64}",source.get("sha256","")):
+            return {**previous,"fuente":{**previous.get("fuente",{}),**source}},{"status":"unchanged"}
+        return previous,{"status":"unchanged"}
     return previous,{"status":"review","added":sorted(new-old),"removed":sorted(old-new)}
 
-def discover_year(index,year,fetch):
+def discover_year(index,year,fetch,known_article=None):
     """Injected bounded transport; article and PDF must be publicly advertised."""
     links=article_links(index,year)
+    # Revisit a previously identified official article if it has dropped off
+    # the home page. Never synthesize an unadvertised URL for a new season.
+    if not links and article_url(known_article,year):
+        links=[known_article.rstrip("/")]
     if not links:return None,{"status":"not_advertised","year":year}
     if len(links)!=1:raise ValueError("ambiguous article")
     article=links[0]
