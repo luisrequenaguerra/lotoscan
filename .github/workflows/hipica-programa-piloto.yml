@@ -1,16 +1,16 @@
-name: LotoScan - Programa hipico piloto
+name: LotoScan - Programa hipico permanente
 on:
   push:
-    branches: ['investigacion/hipica-sincronizacion-v2']
+    branches: ['investigacion/hipica-sincronizacion-v2', 'integracion/hipica-permanente']
     paths: ['.github/workflows/hipica-programa-piloto.yml', 'scripts/publicar_programa_hipico_piloto.py', 'scripts/test_publicar_programa_hipico_piloto.py']
   schedule:
-    - cron: '15 10 * * *'
+    - cron: '15 7,10,13 * * *'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   validar:
-    if: github.ref == 'refs/heads/investigacion/hipica-sincronizacion-v2'
+    if: github.ref == 'refs/heads/investigacion/hipica-sincronizacion-v2' || github.ref == 'refs/heads/integracion/hipica-permanente'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -26,15 +26,20 @@ jobs:
     outputs:
       enabled: ${{ steps.check.outputs.enabled }}
     steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          persist-credentials: false
       - id: check
         run: |
-          day=$(TZ=Europe/Madrid date +%F)
-          hour=$(TZ=Europe/Madrid date +%H)
-          if [[ "$day" > "2026-12-22" && "$day" < "2026-12-28" && "$hour" =~ ^(11|12)$ ]]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-          fi
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          import datetime as dt,os
+          from pathlib import Path
+          from hipica_calendario_operativo import meetings
+          due=bool(meetings(Path("."),dt.datetime.now(dt.timezone.utc),lookback=2,advance=5))
+          with open(os.environ["GITHUB_OUTPUT"],"a") as out:
+              out.write("enabled="+str(due).lower()+"\n")
+          PY
   adquirir:
     needs: gate
     if: needs.gate.outputs.enabled == 'true' && github.ref == 'refs/heads/main'
