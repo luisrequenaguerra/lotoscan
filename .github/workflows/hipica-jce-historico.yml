@@ -2,7 +2,7 @@ name: LotoScan - Contraste historico Lasarte y Sanlucar
 on:
   push:
     branches: ['investigacion/hipica-sincronizacion-v2']
-    paths: ['.github/workflows/hipica-jce-historico.yml']
+    paths: ['.github/workflows/hipica-jce-historico.yml', 'scripts/validar_hipica_jce_historico.py', 'scripts/hipica_jce_universal.py', 'scripts/test_hipica_jce_historico.py']
   workflow_dispatch:
 permissions:
   contents: read
