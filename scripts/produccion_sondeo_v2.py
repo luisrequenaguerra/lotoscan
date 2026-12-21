@@ -32,6 +32,7 @@ from transaccion_sondeo_v2 import prepare,git
 from persistencia_git_v2 import push_confirmed
 from validar_orden_v2_cloudflare import select as select_cf
 from hipica_sondeo_piloto import plan_pilot,dispatch_allowed,DAY as HORSE_PILOT_DAY
+from hipica_horario_sorteo import pilot_lotu_too_early
 
 STATE=Path("datos/lotoscan/control_http/estado.json")
 LEDGER=Path("datos/lotoscan/sondeo_pendientes_v2.json")
@@ -101,6 +102,9 @@ def make_plan_from_inputs(inputs,now,force=False,limit=9,sports_only=False):
         for g in sorted(VARIABLE):
             k=(g,today)
             if k in completed or k in expected:continue
+            if not force and pilot_lotu_too_early(now,g,today):
+                p["held"][k]="before_lototurf_ball_draw_margin"
+                continue
             if suppress_fallback(registry,g,today):continue
             row=p["records"].get(k)
             if row:
