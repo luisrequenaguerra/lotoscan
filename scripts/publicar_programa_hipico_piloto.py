@@ -34,7 +34,7 @@ class Transport:
         self.check=check;self.persist=persist;self.events=[];self.permanent=permanent
     def __call__(self,url,mime,headers):
         now=local(dt.datetime.fromtimestamp(self.clock(),dt.timezone.utc))
-        days=[r["fecha"] for r in meetings(self.root,now,lookback=0,advance=5)] if self.permanent else ([DAY] if enabled(now) else [])
+        days=[r["fecha"] for r in meetings(self.root,now,lookback=2,advance=5)] if self.permanent else ([DAY] if enabled(now) else [])
         if not days:raise OSError("no upcoming horse meeting")
         if url==INDEX:
             if mime!="text/html" or headers:raise ValueError("unexpected index request")
@@ -101,7 +101,7 @@ def run(root,now,fetch,check=fresh,persist=persist_control,parser=parse_pdf):
 
 def run_permanent(root,now,fetch,check=fresh,persist=persist_control,parser=parse_pdf):
     root=Path(root);now=local(now)
-    rows=meetings(root,now,lookback=0,advance=5)
+    rows=meetings(root,now,lookback=2,advance=5)
     if not rows:return {"status":"no_upcoming_meetings","requests":0}
     check(root)
     cal={"version":1,"jornadas":rows}
