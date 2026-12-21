@@ -1,0 +1,39 @@
+name: LotoScan - Sincronizar plan V2 al cambiar sus fuentes
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/sincronizar-plan-v2.yml'
+      - 'scripts/**'
+      - 'datos/lotoscan/historico_oficial/**'
+      - 'resultados/selae-interfaz.json'
+      - 'datos/lotoscan/calendario_variable.json'
+      - 'datos/lotoscan/sondeo_pendientes_v2.json'
+      - 'datos/lotoscan/sondeo_pendientes.json'
+      - 'datos/lotoscan/control_http/estado.json'
+      - 'datos/lotoscan/hipica/**'
+      - 'datos/lotoscan/fuentes_hipicas.json'
+      - 'resultados/hipica-complementaria.json'
+  workflow_dispatch:
+permissions:
+  contents: write
+# Never displace a pending results job in the shared history group.
+concurrency:
+  group: lotoscan-sync-plan-v2-main
+  cancel-in-progress: false
+jobs:
+  sincronizar:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - name: Actualizar el plan confirmado sin consultar a SELAE
+        run: |
+          for intento in 1 2 3; do
+            python3 -B scripts/sincronizar_v2_desde_main.py && exit 0
+            if [ "$intento" -lt 3 ]; then sleep 5; fi
+          done
+          exit 1
