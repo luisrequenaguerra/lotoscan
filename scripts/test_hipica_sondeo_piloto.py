@@ -77,9 +77,16 @@ class HorsePilotTests(unittest.TestCase):
         for day,h in [("2026-12-27","21:15"),("2027-04-29","22:05"),("2027-08-27","21:40"),("2027-02-16","21:15")]:
             self.assertEqual(lototurf_draw(day).strftime("%H:%M"),h)
         self.assertEqual(lototurf_first_check(DAY),at("21:45"))
+        # Model a caught-up archive to distinguish eligibility from capacity.
+        from planificador_sondeo_v2 import GAMES
+        done={(g,(dt.date(2026,12,1)+dt.timedelta(days=i)).isoformat()) for g in GAMES for i in range(31)}-{L,Q}
+        caught_up=inputs(completed=done)
         for t in ("20:00","21:15","21:44"):
-            self.assertNotIn(L,[(x["game"],x["date"]) for x in observation(inputs(),at(t))["targets"]])
-        self.assertIn(L,[(x["game"],x["date"]) for x in observation(inputs(),at("21:45"))["targets"]])
+            self.assertNotIn(L,[(x["game"],x["date"]) for x in observation(caught_up,at(t))["targets"]])
+        self.assertIn(L,[(x["game"],x["date"]) for x in observation(caught_up,at("21:45"))["targets"]])
+        # If other pending draws fill the budget, Lototurf may be deferred, not lost.
+        p,_,_=make_plan_from_inputs(inputs(),at("21:45"))
+        self.assertIn(L,p["targets"]+p["deferred"])
         # A known draw ID must also respect the margin.
         records=migrate({"LOTU":[DAY]})
         records[L].update(evidence=["observed_response"],observed_id="1234567890")
@@ -88,5 +95,5 @@ class HorsePilotTests(unittest.TestCase):
             self.assertNotIn(L,p["targets"])
         # The new live guard is isolated to December 27.
         p,_,_=make_plan_from_inputs(inputs(),at("20:05","2026-12-30"))
-        self.assertIn(("LOTU","2026-12-30"),p["targets"])
+        self.assertIn(("LOTU","2026-12-30"),p["targets"]+p["deferred"])
 if __name__=="__main__":unittest.main(verbosity=2)
