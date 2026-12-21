@@ -25,10 +25,11 @@ function fetcher({published=false,runs=[],post=204}={}){
  };
  return {fn,calls};
 }
-test("exact four windows, disabled outside, no annual recurrence",()=>{
- for(const t of ["12:20","12:50","13:20","13:50"]){
+test("exact eleven windows, disabled outside, no annual recurrence",()=>{
+ for(const t of ["12:20","12:50","13:20","13:50","14:20","14:50","15:20","15:50","16:20","16:50","17:00"]){
   const n=Date.parse("2026-12-22T"+t+":00Z");assert.ok(orderAt(n));assert.ok(orderAt(n+299999));assert.equal(orderAt(n+300000),null);
  }
+ assert.equal(orderAt(Date.parse("2026-12-22T17:20:00Z")),null);
  assert.equal(orderAt(now-1),null);assert.equal(orderAt(Date.parse("2027-12-22T12:20:00Z")),null);
 });
 test("activity is conservative",()=>{
