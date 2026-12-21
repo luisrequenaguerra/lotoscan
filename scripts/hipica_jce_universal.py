@@ -47,7 +47,7 @@ def classify(rows):
                 withdrawn=sorted(withdrawn), unclassified=[],
                 winners=order[:1], second=order[1:2])
 
-def extract(html,date,venue_id,race_map):
+def extract(html,date,venue_id,race_map,needed=None):
     """race_map must come from independently verified SELAE program identity.
     Keys are SELAE race numbers, values are physical meeting race ordinals.
     Do not infer this mapping from chronological order or matching winners.
@@ -60,7 +60,10 @@ def extract(html,date,venue_id,race_map):
     heading=VENUES[venue_id]+" "+dt.date.fromisoformat(date).strftime("%d/%m/%Y")
     if norm(heading) not in [norm(h) for h in doc.headings]:
         raise ValueError("meeting date or venue absent")
+    needed=set(race_map) if needed is None else set(needed)
+    if not needed or not needed<=set(race_map):raise ValueError("invalid race coverage")
     physical=set(race_map.values())
+    required={race_map[i] for i in needed}
     p,r={},{}
     for h, rows in doc.tables:
         i=race_number(h)
@@ -73,16 +76,16 @@ def extract(html,date,venue_id,race_map):
             if not ids or len(ids)!=len(set(ids)):
                 raise ValueError("invalid roster")
             p[i]=sorted(ids)
-        if matching_table(rows,["pos","nombre","no","dist."]):
+        if i in required and matching_table(rows,["pos","nombre","no","dist."]):
             if i in r:
                 raise ValueError("duplicate result table")
             r[i]=classify(rows[1:])
-    if set(p)!=physical or set(r)!=physical:
+    if set(p)!=physical or set(r)!=required:
         raise ValueError("incomplete mapped races")
-    for i in physical:
+    for i in required:
         if sorted(r[i]["participants"]+r[i]["withdrawn"])!=p[i]:
             raise ValueError("result roster differs from program")
-    return {i:p[j] for i,j in race_map.items()}, {i:r[j] for i,j in race_map.items()}
+    return {i:p[j] for i,j in race_map.items()}, {i:r[j] for i,j in race_map.items() if i in needed}
 
 def contrast_official(date, games, records):
     jornada,winners,second=draw_identity(games,date)
