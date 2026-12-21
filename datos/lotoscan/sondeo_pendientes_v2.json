@@ -516,6 +516,16 @@
     },
     {
       "evidence": [
+        "fixed_calendar"
+      ],
+      "status": "pending",
+      "last_attempt": null,
+      "http_attempts": 0,
+      "game": "BONO",
+      "date": "2026-12-21"
+    },
+    {
+      "evidence": [
         "historical_identity",
         "fixed_calendar"
       ],
@@ -656,6 +666,16 @@
       "observed_id": "1331914101",
       "game": "EDMS",
       "date": "2026-12-17"
+    },
+    {
+      "evidence": [
+        "fixed_calendar"
+      ],
+      "status": "pending",
+      "last_attempt": null,
+      "http_attempts": 0,
+      "game": "EDMS",
+      "date": "2026-12-21"
     },
     {
       "evidence": [
@@ -1097,6 +1117,16 @@
       "observed_id": "1332104152",
       "game": "LAPR",
       "date": "2026-12-19"
+    },
+    {
+      "evidence": [
+        "fixed_calendar"
+      ],
+      "status": "pending",
+      "last_attempt": null,
+      "http_attempts": 0,
+      "game": "LAPR",
+      "date": "2026-12-21"
     },
     {
       "evidence": [
@@ -1855,9 +1885,9 @@
       "evidence": [
         "confirmed_calendar"
       ],
-      "status": "pending",
-      "last_attempt": null,
-      "http_attempts": 0,
+      "status": "temporary_error",
+      "last_attempt": "2026-12-21T01:23:14.210939+01:00",
+      "http_attempts": 1,
       "game": "QGOL",
       "date": "2026-12-20"
     },
