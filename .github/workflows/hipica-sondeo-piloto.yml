@@ -1,0 +1,89 @@
+name: LotoScan - Sondeo hipico piloto
+on:
+  push:
+    branches: ['investigacion/hipica-sondeo-piloto-27']
+    paths:
+      - '.github/workflows/hipica-sondeo-piloto.yml'
+      - 'scripts/hipica_sondeo_piloto.py'
+      - 'scripts/test_hipica_sondeo_piloto.py'
+      - 'scripts/produccion_sondeo_v2.py'
+  schedule:
+    - cron: '25,55 13-18 * * 0'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validar:
+    if: github.ref == 'refs/heads/investigacion/hipica-sondeo-piloto-27'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_sondeo_piloto.py' -v
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_v2_sombra.py' -v
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_sondeo_v2*.py' -v
+  gate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    outputs:
+      enabled: ${{ steps.check.outputs.enabled }}
+    steps:
+      - id: check
+        run: |
+          day=$(TZ=Europe/Madrid date +%F)
+          hour=$(TZ=Europe/Madrid date +%H)
+          if [[ "$day" == "2026-12-27" && "$hour" =~ ^(13|14|15|16|17|18|19)$ ]]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+  sondeo:
+    needs: gate
+    if: needs.gate.outputs.enabled == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    concurrency:
+      group: lotoscan-historico-oficial
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - name: Require existing V2 runtime
+        run: /usr/bin/python3 -c 'import sys; assert sys.version_info[:3] == (3, 14, 4)'
+      - name: Configure Git for durable reservations
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+      - name: Run existing V2 only for program-gated pilot
+        run: /usr/bin/python3 -B scripts/produccion_sondeo_v2.py --piloto-hipico --output "$RUNNER_TEMP/hipica-v2"
+      - name: Reuse certified GHA evidence collector only after new publication
+        run: |
+          python3 - "$RUNNER_TEMP/hipica-v2/informe.json" <<'PY'
+          import json,sys
+          from pathlib import Path
+          p=json.loads(Path(sys.argv[1]).read_text())
+          if not p.get("published"):raise SystemExit(0)
+          import subprocess
+          subprocess.run(["python3","-B","scripts/actualizar_evidencia_hipica.py","--date","2026-12-27"],check=True)
+          if subprocess.run(["git","diff","--quiet","--","resultados/hipica-complementaria.json"]).returncode==1:
+              sys.path.insert(0,"scripts")
+              from produccion_sondeo_v2 import persist_control
+              persist_control(Path("."),"LotoScan: publish certified pilot horse evidence",(Path("resultados/hipica-complementaria.json"),))
+          PY
+      - name: Synchronize existing V2 snapshot from confirmed main
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 2
+        run: python3 -B scripts/sincronizar_v2_desde_main.py
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: hipica-v2-piloto
+          path: ${{ runner.temp }}/hipica-v2/
+          if-no-files-found: warn

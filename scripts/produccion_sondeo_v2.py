@@ -31,6 +31,7 @@ from publicacion_sondeo_v2 import candidate,HISTORY,INTERFACE,read
 from transaccion_sondeo_v2 import prepare,git
 from persistencia_git_v2 import push_confirmed
 from validar_orden_v2_cloudflare import select as select_cf
+from hipica_sondeo_piloto import plan_pilot,dispatch_allowed,DAY as HORSE_PILOT_DAY
 
 STATE=Path("datos/lotoscan/control_http/estado.json")
 LEDGER=Path("datos/lotoscan/sondeo_pendientes_v2.json")
@@ -105,7 +106,7 @@ def make_plan_from_inputs(inputs,now,force=False,limit=9,sports_only=False):
             if row:
                 if set(row["evidence"])-{"legacy","daily_fallback"}:continue
                 last=dt.datetime.fromisoformat(row["last_attempt"]).astimezone(TZ) if row["last_attempt"] else None
-                if last and (now-last<dt.timedelta(minutes=30) or last.time()>=dt.time(22,30) or now.time()<dt.time(22,30)):
+                if last and (now-last<dt.timedelta(minutes=30) or last.time()>=dt.time(22,30) or (now.time()<dt.time(22,30) and not (today==HORSE_PILOT_DAY and g in ("LOTU","QUPL") and last.date()==now.date() and last.time()<dt.time(20)))):
                     continue
             else:
                 row=migrate({g:[today]})[k]
@@ -129,7 +130,7 @@ def summary_plan(p):
 
 def run_cycle(root,out,*,force=False,read_only=False,plan_only=False,at=None,
               clock=time.time,sleep=time.sleep,opener=open_once,limit=9,sports_only=False,
-              cloudflare_source='',cloudflare_keys='',cloudflare_lane=''):
+              cloudflare_source='',cloudflare_keys='',cloudflare_lane='',horse_pilot=False):
     root=Path(root).resolve();out=Path(out).resolve()
     if out==root or root in out.parents:raise ValueError("output must be outside checkout")
     out.mkdir(parents=True,exist_ok=True)
@@ -144,9 +145,16 @@ def run_cycle(root,out,*,force=False,read_only=False,plan_only=False,at=None,
         report.update(state="cloudflare_denied",gate="invalid_input")
         print("V2_ENTRY_GATE",json.dumps({"allow":False,"reason":"invalid_input"}),flush=True)
         report_now();return report
+    if horse_pilot and (cf or force or sports_only):
+        raise ValueError("pilot incompatible with other dispatch modes")
     if not plan_only:fresh(root)
     if cf:sports_only=cloudflare_lane=="sports"
-    p,expected,completed=make_plan(root,now,force,limit,sports_only=sports_only)
+    if horse_pilot:
+        inputs=load_plan_inputs(root)
+        baseline,_,_=make_plan_from_inputs(inputs,now,limit=limit,sports_only=True)
+        p,expected,completed=plan_pilot(root,inputs,now,baseline,limit)
+    else:
+        p,expected,completed=make_plan(root,now,force,limit,sports_only=sports_only)
     if cf:
         chosen,reason=select_cf(root,now,git(root,"rev-parse","HEAD"),cloudflare_source,cloudflare_keys,cloudflare_lane,p)
         print("V2_ENTRY_GATE",json.dumps({"allow":bool(chosen),"reason":reason,"targets":chosen or []}),flush=True)
@@ -169,7 +177,9 @@ def run_cycle(root,out,*,force=False,read_only=False,plan_only=False,at=None,
     stop=None
     for game,day in p["targets"]:
         k=(game,day)
-        if not force and (window(dt.datetime.fromtimestamp(clock(),TZ))!=window(now) or window(now)=="closed" and (game not in ("LAQU","QGOL") or "confirmed_calendar" not in records[k]["evidence"])):
+        if horse_pilot and not dispatch_allowed(root,dt.datetime.fromtimestamp(clock(),TZ),k):
+            stop="outside_pilot_window";break
+        if not horse_pilot and not force and (window(dt.datetime.fromtimestamp(clock(),TZ))!=window(now) or window(now)=="closed" and (game not in ("LAQU","QGOL") or "confirmed_calendar" not in records[k]["evidence"])):
             stop="outside_window";break
         fresh(root)
         budget=SharedBudget(root/STATE,clock,sleep)
@@ -304,12 +314,13 @@ def main():
     parser.add_argument("--solo-lectura",action="store_true")
     parser.add_argument("--solo-plan",action="store_true")
     parser.add_argument("--solo-deportivos",action="store_true",help="Only confirmed sports slots outside general windows")
+    parser.add_argument("--piloto-hipico",action="store_true",help="Protected December 27 supplemental pilot only")
     parser.add_argument("--at",help="ISO timestamp, only with --solo-plan")
     a=parser.parse_args()
     if a.at and not a.solo_plan:parser.error("--at is plan-only")
     report=run_cycle(a.root,a.output,force=a.forzar,read_only=a.solo_lectura,
                      plan_only=a.solo_plan,at=dt.datetime.fromisoformat(a.at) if a.at else None,
-                     sports_only=a.solo_deportivos,cloudflare_source=os.environ.get('V2_CF_SOURCE',''),
+                     sports_only=a.solo_deportivos,horse_pilot=a.piloto_hipico,cloudflare_source=os.environ.get('V2_CF_SOURCE',''),
                      cloudflare_keys=os.environ.get('V2_CF_KEYS',''),cloudflare_lane=os.environ.get('V2_CF_LANE',''))
     print("V2_SUMMARY",json.dumps(report,ensure_ascii=False),flush=True)
     if report["state"] in ("access_denied","transport_error"):raise SystemExit(2)
