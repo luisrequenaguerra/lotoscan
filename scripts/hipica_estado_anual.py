@@ -56,7 +56,7 @@ def next_regular(now):
     if now.month<=10:candidate=min(candidate,dt.date(now.year,11,1))
     return candidate
 
-def run(path,baseline,now,fetch):
+def run(path,baseline,now,fetch,persist=None):
     state=load(path,baseline)
     if state["proxima_consulta"] and now<stamp(state["proxima_consulta"]):
         return state,{"status":"not_due","next_check":state["proxima_consulta"]}
@@ -68,11 +68,13 @@ def run(path,baseline,now,fetch):
               "proxima_consulta":(now+dt.timedelta(days=1)).isoformat(),
               "ultimo_informe":{"status":"reserved"}}
     save(path,reserved)
+    if persist: persist("reservation",reserved)
     seasons,report=cycle(state["temporadas"],None,now,fetch)
     next_check=now+dt.timedelta(days=1) if report["status"]=="source_unavailable" else next_regular(now)
     result={**reserved,"temporadas":seasons,"proxima_consulta":next_check.isoformat(),
             "ultimo_informe":report}
     save(path,result)
+    if persist: persist("settlement",result)
     return result,{**report,"next_check":result["proxima_consulta"]}
 
 def main():
