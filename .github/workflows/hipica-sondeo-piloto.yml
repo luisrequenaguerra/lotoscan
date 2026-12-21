@@ -5,6 +5,11 @@ on:
     paths:
       - '.github/workflows/hipica-sondeo-piloto.yml'
       - 'scripts/hipica_sondeo_piloto.py'
+      - 'scripts/hipica_sondeo_operativo.py'
+      - 'scripts/hipica_calendario_operativo.py'
+      - 'scripts/publicar_evidencia_hipica_operativa.py'
+      - 'scripts/test_hipica_operativa.py'
+      - 'scripts/test_hipica_mapped_sources.js'
       - 'scripts/hipica_horario_sorteo.py'
       - 'scripts/test_hipica_piloto_integral.py'
       - 'scripts/planificador_sondeo_v2.py'
@@ -32,6 +37,11 @@ jobs:
           sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_piloto_integral.py' -v
           sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_v2_sombra.py' -v
           sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_sondeo_v2*.py' -v
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_programa_compartido.py' -v
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_publicar_programa_hipico_piloto.py' -v
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_fuentes_hibridas.py' -v
+          node scripts/test_hipica_mapped_sources.js
+          node scripts/test_hipica_sin_espera.js
   gate:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
