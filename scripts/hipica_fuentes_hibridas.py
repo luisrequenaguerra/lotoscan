@@ -54,7 +54,7 @@ def jce_candidate(meta,day,html,games,archive):
     if meta["provider"]!="JCE":raise ValueError("provider mismatch")
     physical=jce_program(html,day,meta["venue_id"])
     mapping=bind_galope(meta,physical)
-    programs,results=extract(html,day,meta["venue_id"],mapping)
+    programs,results=extract(html,day,meta["venue_id"],mapping,wanted_races(games,day))
     return {**verify(day,programs,results,games,archive),"mapping":mapping}
 
 def fbt_mapping(meta,day,calendar_html,meeting_html,meeting_id):
