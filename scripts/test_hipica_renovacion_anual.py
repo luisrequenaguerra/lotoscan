@@ -87,6 +87,17 @@ class RenewalTests(unittest.TestCase):
             def fetch(url):return index.encode()
             out,_=cycle({"2027":BASE},None,dt.date(2027,12,15),fetch)
             self.assertEqual(out,{"2027":BASE})
+    def test_index_timeout_preserves_calendar_and_records_retry(self):
+        calls=[]
+        def fetch(url):
+            calls.append(url)
+            raise TimeoutError("connection timed out")
+        prior={"2027":BASE}
+        out,report=cycle(prior,None,dt.date(2027,12,15),fetch)
+        self.assertEqual(out,prior)
+        self.assertEqual(calls,[HOME])
+        self.assertEqual(report["status"],"source_unavailable")
+        self.assertEqual(report["retry_not_before"],"2027-12-16")
     def test_cadence(self):
         self.assertFalse(due(dt.date(2027,11,1),dt.date(2027,11,7)))
         self.assertTrue(due(dt.date(2027,11,1),dt.date(2027,11,8)))
