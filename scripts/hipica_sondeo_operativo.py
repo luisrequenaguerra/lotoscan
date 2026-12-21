@@ -1,7 +1,8 @@
 """Permanent horse lane: independent schedules, shared V2 transport and ledger."""
 import datetime as dt
 from hipica_calendario_coordinado import local,program_schedule,propose,GAMES
-from hipica_calendario_operativo import meetings,metadata
+from hipica_calendario_operativo import meetings,metadata,read
+from pathlib import Path
 from hipica_horario_sorteo import lototurf_first_check
 from planificador_lnac_respaldo import budget_capacity
 from planificador_sondeo_v2 import migrate
@@ -46,4 +47,10 @@ def dispatch_allowed(root,now,key):
     return key in due(root,local(now),set(),{},None)[0]
 
 def enabled(root,now):
-    return bool(meetings(root,now))
+    rows=meetings(root,now)
+    if not rows:return False
+    root=Path(root)
+    games=read(root/"resultados/selae-interfaz.json",{}).get("games",{})
+    archive=read(root/"resultados/hipica-complementaria.json",{})
+    return any(not (all(r["fecha"] in games.get(g,{}) for g in GAMES) and
+                    set(archive.get(r["fecha"],{}).get("final",{}))=={"1","2","3","4","5"}) for r in rows)
