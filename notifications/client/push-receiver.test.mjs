@@ -61,3 +61,8 @@ console.log('Targeted receiver: malformed IDs rejected, legacy compatible, warm 
 
 const diagnostic={type:'lotoscan-diagnostic-v1',title:'LotoScan',body:'Notificación de prueba. Todo listo si puedes leer este aviso.'};
 const n=shown.length;await push({...diagnostic,body:single.body});await push({...diagnostic,url:'https://evil.test'});assert.equal(shown.length,n);await push(diagnostic);assert.equal(shown.length,n+1);assert.equal(shown.at(-1).options.body,diagnostic.body);await click({type:diagnostic.type});assert.equal(opened.at(-1),scope);
+
+const capabilityReplies=[];
+listeners.message({data:{type:'LOTOSCAN_QUERY_NOTIFICATION_CAPABILITY'},source:{url:scope+'preview-reconocimiento/'},ports:[{postMessage:m=>capabilityReplies.push(m)}]});
+listeners.message({data:{type:'LOTOSCAN_QUERY_NOTIFICATION_CAPABILITY'},source:{url:scope},ports:[{postMessage:m=>capabilityReplies.push(m)}]});
+assert.deepEqual(JSON.parse(JSON.stringify(capabilityReplies)),[{targetedVersion:2}]);

@@ -1,7 +1,7 @@
 /* LotoScan public offline shell. Bump RELEASE for every shell publication.
    The worker scope is the repository root; only the main app shell is intercepted. */
 'use strict';
-const RELEASE='2026-12-22-notification-diagnostic-v1';
+const RELEASE='2026-12-22-targeted-all-v1';
 const PREFIX='lotoscan-public-shell-';
 const CACHE=PREFIX+RELEASE,LIBS='lotoscan-public-decoders-v1';
 const root=new URL(self.registration.scope);
@@ -33,6 +33,11 @@ self.addEventListener('activate',event=>{
 // A waiting worker accepts activation only from the sole open main-app window.
 // Other open app windows may contain unsaved tickets; let them close naturally.
 self.addEventListener('message',event=>{
+ if(event.data?.type==='LOTOSCAN_QUERY_NOTIFICATION_CAPABILITY'){
+  const port=event.ports?.[0],source=event.source;
+  if(port&&source?.url&&isMain(new URL(source.url)))port.postMessage({targetedVersion:2});
+  return;
+ }
  if(event.data?.type!=='LOTOSCAN_ACTIVATE_UPDATE')return;
  const port=event.ports?.[0],source=event.source;
  if(!port)return;

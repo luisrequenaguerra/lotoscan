@@ -90,6 +90,17 @@ function createProductionEnrollment({db,auth,cipher,validateSubscription,publicK
   const deleted=await one(q("DELETE FROM installations WHERE id=? AND platform='web' AND credential_hash=? AND "+guard+" RETURNING id",installationId,row.credential_hash));
   return deleted?'revoked':'retry';
  }
- return Object.freeze({setupHash,config,enroll,renew,revoke,fingerprint});
+ // Acknowledge only a compatible, consenting browser with its exact current subscription.
+ async function capability({installationId,token,subscription}={}){
+  if(!id(installationId)||!hash(token))return {state:'unavailable'};
+  const row=await q("SELECT id,credential_hash,endpoint_cipher,endpoint_fingerprint,expires_at FROM installations WHERE id=? AND platform='web' AND "+guard,installationId).first();
+  if(!await auth.verify(row,installationId,token,now()))return {state:'unavailable'};
+  let clean;try{clean=await validateSubscription(subscription)}catch{return {state:'subscription_changed'}}
+  const old=await cipher.open(row.endpoint_cipher,{installationId,purpose:'endpoint'});
+  if(JSON.stringify(old)!==JSON.stringify(clean))return {state:'subscription_changed'};
+  const result=await one(q("INSERT INTO notification_capabilities(installation_id,endpoint_fingerprint,targeted_version) SELECT id,endpoint_fingerprint,2 FROM installations WHERE id=? AND platform='web' AND credential_hash=? AND endpoint_cipher=? AND endpoint_fingerprint=? AND expires_at>? AND "+guard+" ON CONFLICT(installation_id) DO UPDATE SET endpoint_fingerprint=excluded.endpoint_fingerprint,targeted_version=2 RETURNING targeted_version",installationId,row.credential_hash,row.endpoint_cipher,row.endpoint_fingerprint,now()));
+  return result?.targeted_version===2?{state:'registered'}:{state:'unavailable'};
+ }
+ return Object.freeze({setupHash,config,enroll,renew,revoke,fingerprint,capability});
 }
 export {admissionDigest,createProductionEnrollment};
