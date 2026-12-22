@@ -71,3 +71,10 @@ await legacySender(sample,async()=>true);
 assert.deepEqual(delivered,[{count:2,ids:targets},{count:2,ids:null},{count:2,ids:null}]);
 db.close();
 console.log('Production delivery: actual SQL grouping, owner isolation, attested publication, one reservation, 429 retry, ambiguous terminal, revocation, correction recheck and endpoint fence passed');
+
+const allSender=createPersonalSender({openSubscription:async()=>({}),pushDeps:{isTargetCompatible:async job=>job.installationId===b},transport:fakeTransport});
+await allSender({...sample,installationId:b},async()=>true);
+await allSender(sample,async()=>true);
+const failedLookup=createPersonalSender({openSubscription:async()=>({}),pushDeps:{isTargetCompatible:async()=>{throw Error('missing schema')}},transport:fakeTransport});
+await failedLookup(sample,async()=>true);
+assert.deepEqual(delivered.slice(-3),[{count:2,ids:targets},{count:2,ids:null},{count:2,ids:null}]);

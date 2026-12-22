@@ -7,10 +7,10 @@ const deviceKey='lotoscan_notifications_wallet_device_v1';
 const hex=b=>Array.from(b,v=>v.toString(16).padStart(2,'0')).join('');
 const id=s=>typeof s==='string'&&/^[a-f0-9]{32}$/.test(s);
 const token=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
-function createPushEnrollment({storage,registration,expectedScope,transportFor,makeWallet,available=()=>false,webcrypto=crypto,decodeKey=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)),nowSeconds=()=>Math.floor(Date.now()/1000)}){
+function createPushEnrollment({storage,registration,expectedScope,transportFor,makeWallet,available=()=>false,webcrypto=crypto,decodeKey=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)),nowSeconds=()=>Math.floor(Date.now()/1000),supportsTargets=async()=>false}){
  if(!registration||registration.scope!==expectedScope||!registration.pushManager||typeof transportFor!=='function'||typeof makeWallet!=='function')throw Error('invalid main-app push scope');
  const push=registration.pushManager,day=86400,renewWindow=14*day;
- let renewalRetryAt=0;
+ let renewalRetryAt=0,capabilityRetryAt=0;
  let busy=false,prepared=null,wallet=null,walletOwner=null;
  const read=()=>{
   const raw=storage.getItem(deviceKey);
@@ -61,7 +61,7 @@ function createPushEnrollment({storage,registration,expectedScope,transportFor,m
   if(storage.getItem(deviceKey)!==null)throw Error('device cleanup unverified');
   storage.removeItem(consentKey);
   if(storage.getItem(consentKey)!==null)throw Error('consent cleanup unverified');
-  wallet=null;walletOwner=null;renewalRetryAt=0;
+  wallet=null;walletOwner=null;renewalRetryAt=0;capabilityRetryAt=0;
  }
  // Only prepare a supplied private rollout invitation. No permission request.
  async function prepare(invite){
@@ -151,6 +151,19 @@ function createPushEnrollment({storage,registration,expectedScope,transportFor,m
    }
    if(x.renewalBlocked||x.expiresAt!==undefined&&x.expiresAt<=nowSeconds())return {state:'needs_reenrollment',requests:0};
    if(x.expiresAt===undefined)return {state:'interrupted',requests:0};
+   // Only once per registered installation; an unavailable acknowledgement
+   // never blocks normal ticket synchronization or legacy push.
+   if(x.targetedVersion!==2&&nowSeconds()>=capabilityRetryAt){
+    capabilityRetryAt=nowSeconds()+900;
+    try{
+     if(await supportsTargets()&&active()&&consent(x).isEnabled()&&read().raw===before.raw){
+      const ack=await transport(x).capability(sub.toJSON());
+      if(ack?.state==='registered'&&active()&&consent(x).isEnabled()&&read().raw===before.raw){
+       before=save(before,{...x,targetedVersion:2});x=before.value;
+      }
+     }
+    }catch{/* Retry at the next ordinary foreground reconciliation. */}
+   }
    return await walletFor(x).reconcile();
   }catch{return {state:'interrupted',requests:0}}finally{busy=false}
  }

@@ -94,7 +94,20 @@ function mountProductionSettings({rollout,registration,scope,storage,wallet,make
   const adapter=createWalletNotifications({...opts,storage,engine,readWallet:()=>wallet.read(storage).wallet});
   return {activate:r=>adapter.activate(r),reconcile:()=>{fresh=makeEngine();return adapter.reconcile()}};
  };
- const enrollment=createPushEnrollment({storage,registration,expectedScope:scope,transportFor,makeWallet,available:current});
+ // Ask the actually controlling worker, not merely the loaded JS version.
+ const supportsTargets=async()=>{
+  const worker=navigator.serviceWorker.controller;
+  if(!current()||!worker||registration.active!==worker||worker.state!=='activated'||typeof MessageChannel!=='function')return false;
+  return new Promise(resolve=>{
+   const channel=new MessageChannel();
+   let done=false;
+   const finish=ok=>{if(done)return;done=true;clearTimeout(timer);channel.port1.close();resolve(ok)};
+   const timer=setTimeout(()=>finish(false),1200);
+   channel.port1.onmessage=e=>finish(e.data?.targetedVersion===2&&navigator.serviceWorker.controller===worker&&registration.active===worker&&worker.state==='activated');
+   try{worker.postMessage({type:'LOTOSCAN_QUERY_NOTIFICATION_CAPABILITY'},[channel.port2]);}catch{finish(false)}
+  });
+ };
+ const enrollment=createPushEnrollment({storage,registration,expectedScope:scope,transportFor,makeWallet,available:current,supportsTargets});
  const cancel=document.createElement('button');cancel.type='button';cancel.className='textbtn';cancel.textContent='Cancelar activación';cancel.hidden=true;
  const testButton=document.createElement('button');testButton.type='button';testButton.className='textbtn';testButton.textContent='Enviar notificación de prueba';testButton.hidden=true;
  const testStatus=document.createElement('p');testStatus.setAttribute?.('role','status');testStatus.hidden=true;status.after(cancel,testButton,testStatus);
