@@ -46,6 +46,21 @@ function createCompactDrawStore(db){
   if(!positive(epoch)||!ownerOk(lease)||!positive(now))throw Error('invalid lease');
   return await one("UPDATE lab_owner_draw SET state='dispatching',lease=?,lease_until=? WHERE draw_key=? AND owner=? AND revision=? AND state='prepared' AND epoch=? AND EXISTS(SELECT 1 FROM lab_draw_epoch e WHERE e.draw_key=lab_owner_draw.draw_key AND e.epoch=? AND e.ready=1) RETURNING owner,revision,epoch,cipher",lease,now+120,draw,owner,revision,epoch,epoch);
  }
+ // Optional research fast path: reserve the EXACT snapshot just evaluated.
+ // Never call from an external API; the trusted checker and decryption precede
+ // this CAS. No intermediate prepared write is needed for an eligible group.
+ async function reserveChecked(draw,owner,revision,epoch,cipher,lease,now){
+  identity(draw,owner,revision);
+  if(!positive(epoch)||typeof cipher!=='string'||!cipher||!ownerOk(lease)||!positive(now))throw Error('invalid checked lease');
+  return await one("UPDATE lab_owner_draw SET state='dispatching',epoch=?,lease=?,lease_until=? WHERE draw_key=? AND owner=? AND revision=? AND cipher=? AND (state='pending' OR state='prepared' AND epoch<>?) AND EXISTS(SELECT 1 FROM lab_draw_epoch e WHERE e.draw_key=lab_owner_draw.draw_key AND e.epoch=? AND e.ready=1) RETURNING owner,revision,epoch,cipher",epoch,lease,now+120,draw,owner,revision,cipher,epoch,epoch);
+ }
+ // Only for a locally proven pre-transport cancellation, NEVER an ambiguous
+ // network result. Reauthorization and revocation fences still apply.
+ async function releaseUnsent(draw,owner,revision,lease,now){
+  identity(draw,owner,revision);
+  if(!ownerOk(lease)||!positive(now))throw Error('invalid unsent release');
+  return !!await one("UPDATE lab_owner_draw SET state='pending',epoch=NULL,lease=NULL,lease_until=NULL WHERE draw_key=? AND owner=? AND revision=? AND state='dispatching' AND lease=? AND lease_until>? RETURNING owner",draw,owner,revision,lease,now);
+ }
  async function authorized(draw,owner,revision,epoch,lease,now){
   identity(draw,owner,revision);
   if(!positive(epoch)||!ownerOk(lease)||!positive(now))return false;
@@ -64,6 +79,6 @@ function createCompactDrawStore(db){
   identity(draw,owner,revision);
   return !!await one("UPDATE lab_owner_draw SET state='revoked',cipher=NULL,lease=NULL,lease_until=NULL WHERE draw_key=? AND owner=? AND revision=? AND state IN('pending','prepared','dispatching') RETURNING owner",draw,owner,revision);
  }
- return Object.freeze({publish,register,candidates,prepare,reserve,authorized,settle,expire,revoke});
+ return Object.freeze({publish,register,candidates,prepare,reserve,reserveChecked,releaseUnsent,authorized,settle,expire,revoke});
 }
 export {schema,createCompactDrawStore};

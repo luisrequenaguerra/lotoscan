@@ -11,7 +11,7 @@ jobs:
   synthetic:
     if: github.head_ref == 'investigacion/registro-compacto-notificaciones'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v5
         with:
@@ -21,3 +21,5 @@ jobs:
           node-version: '22.16.0'
       - run: node notifications/research/compact-draw-store.test.mjs
       - run: node notifications/research/compact-snapshot.test.mjs
+      - run: node notifications/research/compact-checked-dispatch.test.mjs 10000
+      - run: node notifications/research/compact-checked-dispatch.test.mjs 40000
