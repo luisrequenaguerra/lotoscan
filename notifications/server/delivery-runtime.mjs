@@ -16,7 +16,12 @@ async function makeDeliveryRuntime(env,webcrypto=crypto,fetcher=(url,init)=>glob
  const cipher=createCrypto(webcrypto,new Map([['endpoint1',raw]]),'endpoint1');
  const validator=createSubscriptionValidator({importPublicKey:raw=>webcrypto.subtle.importKey('raw',raw,{name:'ECDH',namedCurve:'P-256'},false,[])});
  const vapid=await createVapid(webcrypto,JSON.parse(env.NOTIFICATIONS_VAPID_JWK),env.NOTIFICATIONS_VAPID_SUBJECT);
- const pump=createPersonalDeliveryPump({db,openSubscription:(value,id)=>cipher.open(value,{installationId:id,purpose:'endpoint'}),pushDeps:{targetInstallation:env.NOTIFICATIONS_TARGETED_PILOT_INSTALLATION,webcrypto,validateSubscription:validator.validate,vapid,nowSeconds,fetcher:(url,init)=>fetcher(url,{...init,signal:AbortSignal.timeout(10000)})},nowSeconds,randomToken:()=>hex(webcrypto.getRandomValues(new Uint8Array(16)))});
+ const isTargetCompatible=async job=>{
+  if(env.NOTIFICATIONS_TARGETED_ALL_ENABLED==='0')return false;
+  const r=await db.prepare("SELECT 1 AS ready FROM notification_capabilities c JOIN installations i ON i.id=c.installation_id AND i.endpoint_fingerprint=c.endpoint_fingerprint WHERE c.installation_id=? AND c.targeted_version=2 AND i.platform='web' AND i.endpoint_cipher=? AND i.expires_at>?").bind(job.installationId,job.endpointCipher,nowSeconds()).first();
+  return r?.ready===1;
+ };
+ const pump=createPersonalDeliveryPump({db,openSubscription:(value,id)=>cipher.open(value,{installationId:id,purpose:'endpoint'}),pushDeps:{targetInstallation:env.NOTIFICATIONS_TARGETED_PILOT_INSTALLATION,isTargetCompatible,webcrypto,validateSubscription:validator.validate,vapid,nowSeconds,fetcher:(url,init)=>fetcher(url,{...init,signal:AbortSignal.timeout(10000)})},nowSeconds,randomToken:()=>hex(webcrypto.getRandomValues(new Uint8Array(16)))});
  return Object.freeze({publicKey:vapid.publicKey,tick:pump.tick});
 }
 export {makeDeliveryRuntime};

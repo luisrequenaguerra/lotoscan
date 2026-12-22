@@ -63,6 +63,13 @@ now+=60;assert.equal((await diag.request(da)).state,'accepted');
 now+=60;assert.equal((await diag.request(da)).state,'accepted');
 now+=60;assert.equal((await diag.request(da)).state,'limited');assert.equal(sent,3);
 now-=180;
+// Capability registration is owner-scoped and binds to the current endpoint.
+db.exec(readFileSync(new URL('migrations/0014_notification_capabilities.sql',import.meta.url),'utf8'));
+assert.deepEqual(await live.capability({...da,token:b.token}),{state:'unavailable'});
+assert.deepEqual(await live.capability({...da,subscription:sb}),{state:'subscription_changed'});
+assert.deepEqual(await live.capability(da),{state:'registered'});
+assert.deepEqual(await live.capability(da),{state:'registered'});
+assert.deepEqual(db.prepare('SELECT installation_id,targeted_version FROM notification_capabilities').all().map(x=>({...x})),[{installation_id:a.id,targeted_version:2}]);
 // Renewal is not an admission: even with new enrollment closed, an existing
 // owner can extend only the original unexpired subscription in the last 14 days.
 assert.deepEqual(await live.renew({installationId:a.id,token:b.token,subscription:sa}),{state:'unavailable'});
@@ -75,6 +82,7 @@ assert.deepEqual(await live.renew(renewal),{state:'current',expiresAt:now+90*864
 assert.equal(db.prepare('SELECT expires_at FROM installations WHERE id=?').get(a.id).expires_at,now+90*86400);
 assert.equal(await live.revoke({installationId:a.id,token:b.token}),'unauthorized');
 assert.equal(await live.revoke(ra),'revoked');
+assert.equal(db.prepare('SELECT count(*) n FROM notification_capabilities').get().n,0);
 assert.equal(db.prepare('SELECT count(*) n FROM installations').get().n,1);
 assert.deepEqual(await live.enroll(ra),{state:'unavailable'});
 assert.deepEqual(await live.renew(renewal),{state:'unavailable'});
