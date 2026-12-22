@@ -5,6 +5,7 @@ import {createInstallationAuth} from '../server/installation-auth.mjs';
 import {schema as compactSchema,createCompactDrawStore} from './compact-draw-store.mjs';
 import {schema,purgeTrigger,createConsentLab} from './compact-consent.mjs';
 import {createCheckedDispatch} from './compact-checked-dispatch.mjs';
+import {createCompactQueueLab} from './compact-queue-lab.mjs';
 const draw='LNAC:2026-12-22',id=n=>n.toString(16).padStart(32,'0');
 let clock=Math.floor(Date.parse('2026-12-22T18:00:00Z')/1000),seq=100;
 const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');db.exec(compactSchema+schema+purgeTrigger);
@@ -15,7 +16,7 @@ for(const [i,x] of [a,b,c,d,e].entries())db.prepare('INSERT INTO lab_installatio
 const snapshot={seal:async(owner,key,revision,members)=>JSON.stringify(members),open:async(owner,key,revision,cipher)=>JSON.parse(cipher)};
 const store=createCompactDrawStore(adapter);await store.publish(draw,1,true);
 const consent=createConsentLab({db:adapter,auth,snapshot,nowSeconds:()=>clock});
-const secureStore={...store,reserveChecked:consent.reserveChecked,authorized:consent.authorized};
+const secureStore={...store,reserveChecked:consent.reserveChecked,authorized:consent.authorized,queueCandidates:consent.queueCandidates,nextAt:consent.nextAt,expired:consent.expired};
 const req=(x,revision=1)=>({owner:x.id,token:x.token,draw,revision,members:[{ticketId:'receipt:lab',revision,record:{}}]});
 assert.equal(await consent.register({...req(a),token:b.token}),'unauthorized');
 assert.equal(await consent.register(req(a)),'registered');
@@ -44,5 +45,35 @@ assert.equal(await good.process(draw,await row(d)),'stale');assert.equal(deliver
 assert.equal(await consent.register(req(d,2)),'unauthorized');
 assert.equal(db.prepare('SELECT cipher FROM lab_owner_draw WHERE owner=?').get(c.id).cipher,null);
 assert.deepEqual(delivered.map(x=>x.owner),[a.id,b.id]);
+// End-to-end consent-aware queue: a stale group must not keep the queue
+// spinning or prevent a newly enrolled and eligible device from advancing.
+const f=await auth.issue();
+db.prepare('INSERT INTO lab_installations VALUES(?,?,?,1,?,1)').run(f.id,f.credentialHash,'endpoint-f',clock+10*86400);
+assert.equal(await consent.register(req(f)),'registered');
+assert.deepEqual((await consent.queueCandidates(draw,10,clock)).map(r=>r.owner),[f.id]);
+const signals=[];
+const queue=createCompactQueueLab({store:secureStore,enabled:true,dispatchForDraw:async()=>good,nowSeconds:()=>clock,sendWake:async(m,o)=>signals.push({m,o})});
+assert.equal(await queue.start(draw),'continued');assert.equal(signals.length,1);
+assert.deepEqual(await queue.consume(signals.shift().m),{state:'drained',attempted:1,sent:1});
+assert.equal(delivered.at(-1).owner,f.id);
+assert.equal(await queue.start(draw),'idle');assert.equal(signals.length,0);
+assert.equal(await consent.nextAt(draw),null);
+// Fixture: several groups registered before an installation expired.
+// A bounded maintenance call must not delete all of them at once.
+for(let n=23;n<=29;n++){
+ const key='LNAC:2026-12-'+n;
+ await store.publish(key,1,true);await store.register(key,d.id,1,'opaque-old');
+}
+assert.equal(await consent.nextAt('LNAC:2026-12-23'),null);
+assert.deepEqual(await consent.cleanupExpired(3),{groups:3,installations:0});
+assert.equal(db.prepare('SELECT count(*) n FROM lab_owner_draw WHERE owner=?').get(d.id).n,5);
+assert.deepEqual(await consent.cleanupExpired(3),{groups:3,installations:0});
+assert.deepEqual(await consent.cleanupExpired(3),{groups:2,installations:1});
+assert.deepEqual(await consent.cleanupExpired(3),{groups:0,installations:0});
+assert.equal(db.prepare('SELECT count(*) n FROM lab_installations WHERE id=?').get(d.id).n,0);
+assert.equal(db.prepare('SELECT count(*) n FROM lab_owner_draw WHERE owner=?').get(d.id).n,0);
+assert.equal(db.prepare('SELECT count(*) n FROM lab_installations WHERE id=?').get(f.id).n,1);
+assert.equal(await consent.register(req(d,2)),'unauthorized');
+console.log('Compact lifecycle lab: consent-aware queue skips expired devices, drains active device, no idle wakes, bounded cleanup of groups across draws and expired credentials; synthetic maintenance only.');
 db.close();
 console.log('Compact consent lab: real credential digest, cross-owner denial, atomic registration fence, endpoint renewal, revocation purge, expiry and final endpoint generation check passed; no production enrollment or push.');
