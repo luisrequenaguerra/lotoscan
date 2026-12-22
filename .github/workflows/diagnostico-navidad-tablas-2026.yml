@@ -1,0 +1,58 @@
+name: Diagnóstico único tablas Navidad 2026
+on:
+  push:
+    branches: ['diagnostico/navidad-tablas-2026']
+    paths: ['.github/workflows/diagnostico-navidad-tablas-2026.yml']
+permissions:
+  contents: write
+concurrency:
+  group: lotoscan-historico-oficial
+  cancel-in-progress: false
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      LOTOSCAN_HTTP_STATE: datos/lotoscan/control_http/estado.json
+      LOTOSCAN_LNAC_SHARED: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - name: Una consulta protegida y contraste sin publicar resultados
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          python3 -B - <<'PY'
+          import sys,json,re,hashlib
+          from collections import Counter
+          from pathlib import Path
+          sys.path.insert(0,"scripts")
+          from transporte_lnac_compartido import fetch
+          from actualizar_lnac_navidad import extract
+          from consultar_navidad_119 import premios_mayores
+          d=json.loads(Path("resultados/lnac/extra108_2026-12-22.json").read_text())
+          assert d["lotoscan"]["complete"] is True and str(d["drawIdSorteo"])=="1332409102"
+          official=set(premios_mayores(d))|{x["decimo"] for x in d["extraccionesDeCincoCifras"]}
+          assert len(official)==1807
+          raw,meta=fetch("https://www.loteriasyapuestas.es/es/loteria-nacional/tablas-y-alambres?drawId=1332409102",retries=0)
+          print("DIAG_HTTP",json.dumps({k:meta.get(k) for k in ("http","error","bytes","sha256")}),flush=True)
+          if raw is None:raise SystemExit("No hay respuesta: respetar presupuesto y no repetir")
+          html=raw.decode("utf-8")
+          a=html.find("startSimpleTablas");b=html.find("endSimpleTablas",a+1)
+          if a<0 or b<=a:raise SystemExit("Marcadores ausentes")
+          block=html[a:b]
+          pat=r"\[([0-9]+)\]\s*=\s*(\d+):(\d+)\s*;"
+          rows=re.findall(pat,block)
+          old=re.findall(r"\[(\d{1,5})\]\s*=\s*(\d+):(\d+)\s*;",block)
+          new=[(n[-5:].zfill(5),int(t),int(w)) for n,t,w in rows if len(n)<=5 or (len(n)==6 and n[0]=="0")]
+          expected=Counter({(t,w):20 for t in range(1,10) for w in range(1,11)})+Counter({(10,1):7})
+          slots=Counter((t,w) for n,t,w in new)
+          nums={n for n,t,w in new}
+          report={"marker_bytes":len(block),"old":len(old),"new":len(new),"widths":dict(Counter(len(n) for n,t,w in rows)),"unique":len(nums),"missing_slots":{f"{t}:{w}":v for (t,w),v in (expected-slots).items()},"extra_slots":{f"{t}:{w}":v for (t,w),v in (slots-expected).items()},"pdf_missing":sorted(official-nums)[:30],"pdf_extra":sorted(nums-official)[:30],"pdf_missing_count":len(official-nums),"pdf_extra_count":len(nums-official),"sample":rows[:3],"block_head":block[:350]}
+          try:extract(html);report["old_accepts"]=True
+          except ValueError as e:report["old_accepts"]=False;report["old_error"]=str(e)
+          report["new_accepts"]=slots==expected and len(nums)==1807
+          print("DIAG_TABLES",json.dumps(report,ensure_ascii=False),flush=True)
+          PY
