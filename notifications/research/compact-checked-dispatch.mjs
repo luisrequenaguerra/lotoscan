@@ -16,10 +16,10 @@ function createCheckedDispatch({store,snapshot,evaluate,nowSeconds,randomToken,s
   let used=false,permitted=false,result;
   const beforeSend=async()=>{
    if(used)return false;used=true;
-   permitted=await store.authorized(draw,row.owner,row.revision,row.epoch,lease,nowSeconds());
+   permitted=await store.authorized(draw,row.owner,row.revision,row.epoch,lease,nowSeconds(),reserved);
    return permitted;
   };
-  try{result=await send({owner:row.owner,ticketIds:members.map(m=>m.ticketId)},beforeSend)}
+  try{result=await send({owner:row.owner,ticketIds:members.map(m=>m.ticketId),...(typeof reserved.endpointCipher==='string'?{endpointCipher:reserved.endpointCipher}:{})},beforeSend)}
   catch{result={outcome:'unknown'}}
   const t=nowSeconds();
   if(result?.outcome==='not_authorized'&&used&&!permitted){

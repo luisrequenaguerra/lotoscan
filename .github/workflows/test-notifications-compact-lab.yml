@@ -23,6 +23,7 @@ jobs:
       - run: node notifications/research/compact-snapshot.test.mjs
       - run: node notifications/research/compact-push-contract.test.mjs
       - run: node notifications/research/compact-queue-lab.test.mjs
+      - run: node notifications/research/compact-consent.test.mjs
       - run: node notifications/research/compact-queue-scale.test.mjs 10000
       - run: node notifications/research/compact-queue-scale.test.mjs 40000
       - run: node notifications/research/compact-checked-dispatch.test.mjs 10000
