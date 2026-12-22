@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync,readdirSync} from 'node:fs';
+import {nextDeliveryAt} from './queue-wake.mjs';
 import {createDeliveryPump} from './delivery-pump.mjs';
 import {createDeliveryStore} from './delivery-store.mjs';
 import {createDispatchStore} from './dispatch-store.mjs';
@@ -36,11 +37,11 @@ const a=install(1),b=install(2);
 notice(a,'a1');notice(a,'a2',now-100);notice(b,'b1');
 db.prepare('INSERT INTO publication_checkpoint VALUES(1,?)').run(base);
 assert.deepEqual(await pump.tick(),{grouped:false,outcome:'idle'},'baseline alone cannot authorize');
-att(base,release);assert.deepEqual(await pump.tick(),{grouped:false,outcome:'idle'},'active publication cannot send');finish(release);
+att(base,release);assert.deepEqual(await pump.tick(),{grouped:false,outcome:'idle'},'active publication cannot send');assert.equal(await nextDeliveryAt(adapter,clock),null);finish(release);assert.equal(await nextDeliveryAt(adapter,clock),now-80);
 assert.deepEqual(await pump.tick(),{grouped:true,outcome:'sent'});
 assert.deepEqual(sent,[{owner:a,count:2}]);assert.equal(db.prepare("SELECT count(*) n FROM notice_recheck_receipts WHERE installation_id=?").get(a).n,0);
 sendMode='rate';assert.deepEqual(await pump.tick(),{grouped:true,outcome:'retry'});
-assert.equal(sent.at(-1).owner,b);clock=now+89;assert.deepEqual(await pump.tick(),{grouped:false,outcome:'idle'});
+assert.equal(sent.at(-1).owner,b);assert.equal(await nextDeliveryAt(adapter,clock),now+90);clock=now+89;assert.deepEqual(await pump.tick(),{grouped:false,outcome:'idle'});
 clock=now+90;sendMode='accepted';assert.deepEqual(await pump.tick(),{grouped:false,outcome:'sent'});assert.equal(sent.length,3);
 assert.deepEqual(await pump.tick(),{grouped:false,outcome:'idle'});
 const c=install(3);notice(c,'c1');sendMode='ambiguous';assert.equal((await pump.tick()).outcome,'stopped');clock+=300;
@@ -77,6 +78,7 @@ assert.deepEqual(await pump.drain(),{attempted:3,sent:3,outcomes:['sent','sent',
 assert.deepEqual(sent.slice(batchStart),batchOwners.map((id,i)=>({owner:id,count:[5,4,4][i]})));
 assert.equal(db.prepare("SELECT count(*) n FROM notices WHERE ticket_id LIKE 'batch-%' AND status='sent'").get().n,13);
 assert.deepEqual(await pump.drain(),{attempted:0,sent:0,outcomes:['idle']});
+assert.equal(await nextDeliveryAt(adapter,clock),null);
 assert.equal(sent.length,batchStart+3);
 // A fifth due group remains durable for the next invocation, not lost.
 const more=Array.from({length:5},(_,i)=>install(10+i));
