@@ -1,0 +1,33 @@
+name: Recuperación única de publicación personal Navidad
+on:
+  push:
+    branches: ['recuperacion/notificaciones-navidad-2026']
+    paths: ['.github/workflows/recuperacion-notificaciones-navidad-2026.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: notifications-production-publication
+  cancel-in-progress: false
+jobs:
+  reconcile:
+    if: github.repository == 'luisrequenaguerra/lotoscan' && github.ref == 'refs/heads/recuperacion/notificaciones-navidad-2026' && vars.LOTOSCAN_PRODUCTION_PUBLISHER == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 7387ff64babbfa6b310fe661c3373e288a77fe4a
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22.16.0'
+      - name: Ejecutar publicador oficial existente, autenticado e idempotente
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LOTOSCAN_PRODUCTION_PUBLISHER: '1'
+          PRODUCTION_PUBLICATION_INTAKE_KEY: ${{ secrets.PRODUCTION_PUBLICATION_INTAKE_KEY }}
+        run: |
+          test "$(date -u +%F)" = "2026-12-22"
+          node notifications/server/publisher-general-cli.mjs
