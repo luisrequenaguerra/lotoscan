@@ -2,6 +2,7 @@ import {inflateSync} from 'node:zlib';
 const N=512,C=(N-1)/2,PI=Math.PI,HALF=PI/2,TAU=2*PI;
 export const colors=Object.freeze({background:'#f5f3ed',olive:'#495738'});
 export const periodMs=10000;
+export const minimumMs=3000,maximumMs=4000,fadeMs=280;
 // Decode the approved 8-bit RGB PNG at build time, not on the phone.
 function decode(bytes){
  if(!bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))throw Error('PNG signature');
@@ -95,10 +96,11 @@ export function decorateStartup(html,png){
  const g=geometry(png);
  const css=`
 /* Launch overlay only. The existing app interface must remain unchanged. */
-#nativeLaunch{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;background:${colors.background};pointer-events:none;opacity:1;transition:opacity .28s ease-out;animation:nativeLaunchFailsafe 1ms 1.2s forwards}
+#nativeLaunch{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;background:${colors.background};pointer-events:auto;opacity:1;transition:opacity ${fadeMs}ms ease-out;animation:nativeLaunchFailsafe 1ms ${maximumMs+fadeMs+120}ms forwards}
 #nativeLaunch svg{width:37vw;max-width:170px;height:auto;display:block}
-#nativeLaunch.finished{opacity:0}
-@keyframes nativeLaunchFailsafe{to{opacity:0;visibility:hidden}}
+#nativeLaunch.finished{opacity:0;pointer-events:none}
+#nativeLaunch.awaiting{animation-play-state:paused}
+@keyframes nativeLaunchFailsafe{to{opacity:0;visibility:hidden;pointer-events:none}}
 @media(prefers-reduced-motion:reduce){#nativeLaunch{transition:none}}
 `;
  const runtime=`(()=>{'use strict';
@@ -107,31 +109,49 @@ ${project.toString()}
 ${radiusAt.toString()}
 ${visible.toString()}
 ${pathsAt.toString().replace(/^export /,'')}
-const bands=${JSON.stringify(g.bands)},period=${periodMs};
+const bands=${JSON.stringify(g.bands)},period=${periodMs},minimum=${minimumMs},maximum=${maximumMs},fade=${fadeMs};
 const layer=document.getElementById('nativeLaunch'),bars=document.getElementById('nativeLaunchBars');
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
-let start=null,raf=0,finished=false;
+let start=null,raf=0,finished=false,closing=false,ready=false,started=false,minimumReached=false,minimumTimer=0,deadline=0,fadeTimer=0;
+function remove(){
+ if(finished)return;finished=true;cancelAnimationFrame(raf);clearTimeout(minimumTimer);clearTimeout(deadline);clearTimeout(fadeTimer);layer.remove();
+}
+function close(){
+ if(finished||closing)return;closing=true;clearTimeout(minimumTimer);clearTimeout(deadline);
+ if(motion.matches||document.hidden){remove();return;}
+ layer.classList.add('finished');
+ // The logo continues rotating while fading out.
+ fadeTimer=setTimeout(remove,fade+20);
+}
+function maybeClose(){if(started&&ready&&(minimumReached||motion.matches))close();}
 const draw=t=>{
  if(finished||document.hidden||motion.matches)return;
- if(start===null)start=t;
+ if(start===null){
+  start=t;
+  minimumTimer=setTimeout(()=>{minimumReached=true;maybeClose();},minimum);
+ }
  bars.setAttribute('d',pathsAt((t-start)*TAU/period,bands));
  raf=requestAnimationFrame(draw);
 };
-function finish(){
- if(finished)return;finished=true;layer.classList.add('finished');
- if(motion.matches){cancelAnimationFrame(raf);layer.remove();return;}
- // Continue the slow movement during the fade, but never block the app.
- finished=false;
- setTimeout(()=>{finished=true;cancelAnimationFrame(raf);layer.remove();},300);
+window.addEventListener('lotoscan-native-ready',()=>{ready=true;maybeClose();},{once:true});
+window.addEventListener('pagehide',remove,{once:true});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(started)remove();}else begin();});
+motion.addEventListener?.('change',()=>{
+ if(motion.matches){cancelAnimationFrame(raf);bars.setAttribute('d',pathsAt(0,bands));maybeClose();}
+ else if(started&&!closing&&!finished){start=null;minimumReached=false;clearTimeout(minimumTimer);raf=requestAnimationFrame(draw);}
+});
+function begin(){
+ if(started||finished||document.hidden)return;
+ started=true;layer.classList.remove('awaiting');
+ if(!motion.matches)raf=requestAnimationFrame(draw);
+ // No indefinite splash even if rendering or application initialization fails.
+ deadline=setTimeout(close,motion.matches?900:maximum);
+ maybeClose();
 }
-let closing=false;const close=()=>{if(closing)return;closing=true;finish();};
-window.addEventListener('lotoscan-native-ready',()=>requestAnimationFrame(close),{once:true});
-window.addEventListener('pagehide',()=>{finished=true;cancelAnimationFrame(raf);layer.remove();},{once:true});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)close();});
-motion.addEventListener?.('change',()=>{if(motion.matches){cancelAnimationFrame(raf);bars.setAttribute('d',pathsAt(0,bands));}});
-if(!motion.matches)raf=requestAnimationFrame(draw);
-// Bounded overlay even if the shell fails or public results are unavailable.
-setTimeout(close,900);
+// Some WebViews load before they are visible. Do not spend the animation
+// budget behind the system splash; start at the first visible frame.
+if(document.hidden)layer.classList.add('awaiting');
+else begin();
 })();`;
  if(!html.includes('</head>')||!html.includes('<body>')||html.includes('id="nativeLaunch"'))throw Error('Native launch markers');
  return html.replace('</head>','<style>'+css+'</style></head>').replace('<body>','<body><div id="nativeLaunch" aria-hidden="true">'+svgMark(g)+'</div><script>'+runtime+'</script>');
