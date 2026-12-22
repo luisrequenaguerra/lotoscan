@@ -1994,9 +1994,9 @@
       "evidence": [
         "daily_fallback"
       ],
-      "status": "incomplete",
-      "last_attempt": "2026-12-22T20:05:48.234136+01:00",
-      "http_attempts": 1,
+      "status": "temporary_error",
+      "last_attempt": "2026-12-22T22:32:26.619128+01:00",
+      "http_attempts": 2,
       "game": "QGOL",
       "date": "2026-12-22"
     },
