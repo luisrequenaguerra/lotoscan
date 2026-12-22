@@ -1,0 +1,22 @@
+name: Notificaciones - laboratorio registro compacto
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'notifications/research/**'
+      - '.github/workflows/test-notifications-compact-lab.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    if: github.head_ref == 'investigacion/registro-compacto-notificaciones'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: node notifications/research/compact-draw-store.test.mjs
