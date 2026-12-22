@@ -27,6 +27,7 @@ jobs:
       - run: node notifications/research/compact-group-plan.test.mjs
       - run: node notifications/research/compact-group-reserve.test.mjs
       - run: node notifications/research/compact-group-dispatch.test.mjs
+      - run: node notifications/research/compact-group-queue.test.mjs
       - run: node notifications/research/compact-queue-scale.test.mjs 10000
       - run: node notifications/research/compact-queue-scale.test.mjs 40000
       - run: node notifications/research/compact-checked-dispatch.test.mjs 10000
