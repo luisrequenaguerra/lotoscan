@@ -6,6 +6,7 @@ const routes=Object.freeze({
  status:['installationId,revision,ticketId,token','tickets','status'],
  remove:['installationId,revision,ticketId,token','tickets','remove'],
  renew:['installationId,subscription,token','enrollment','renew'],
+ test:['installationId,subscription,token','diagnostic','request'],
  revoke:['installationId,token','enrollment','revoke']
 });
 const id=x=>typeof x==='string'&&/^[a-f0-9]{32}$/.test(x);
@@ -46,6 +47,7 @@ function createProductionHttp({makeRuntime,apiOrigin,appOrigin,appOrigins=[appOr
   if(!allowedOrigins.has(requestOrigin))return reply(403,{state:'request_rejected'});
   headers['Access-Control-Allow-Origin']=requestOrigin;
   if(['config','enroll'].includes(op)&&env.NOTIFICATIONS_ENROLLMENT_ENABLED!=='1'||['sync','status','remove','renew'].includes(op)&&env.NOTIFICATIONS_TICKETS_ENABLED!=='1')return reply(404,{state:'not_found'});
+  if(op==='test'&&(env.NOTIFICATIONS_TEST_ENABLED!=='1'||env.NOTIFICATIONS_DELIVERY_ENABLED!=='1'))return reply(404,{state:'not_found'});
   if(request.method==='OPTIONS'){
    if(request.headers.get('Access-Control-Request-Method')!=='POST'||(request.headers.get('Access-Control-Request-Headers')??'').toLowerCase().trim()!=='content-type')return reply(403,{state:'request_rejected'});
    return new Response(null,{status:204,headers:{...headers,'Access-Control-Allow-Methods':'POST','Access-Control-Allow-Headers':'Content-Type','Access-Control-Max-Age':'600','Vary':'Origin, Access-Control-Request-Method, Access-Control-Request-Headers'}});

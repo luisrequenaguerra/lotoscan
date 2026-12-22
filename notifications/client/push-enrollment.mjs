@@ -168,6 +168,21 @@ function createPushEnrollment({storage,registration,expectedScope,transportFor,m
  async function prepareStored(){
   try{const x=read().value;return x?.invite?await prepare(x.invite):{state:'unavailable'}}catch{return {state:'unavailable'}}
  }
- return Object.freeze({view,prepare,prepareStored,activate,recover,reconcile,deactivate});
+ async function testPush(){
+  if(busy||!active())return {state:'unavailable'};
+  busy=true;
+  let device='';
+  try{
+   const before=read(),x=before.value;
+   if(!x||!consent(x).isEnabled())return {state:'unavailable'};
+   device=x.installationId.slice(0,6);
+   const sub=await push.getSubscription();
+   if(!sub||typeof sub.toJSON!=='function')return {state:'needs_subscription',device};
+   if(!active()||!consent(x).isEnabled()||read().raw!==before.raw)return {state:'unavailable',device};
+   const result=await transport(x).test(sub.toJSON());
+   return {state:result?.state??'unknown',status:result?.status,device};
+  }catch{return {state:'unknown',device}}finally{busy=false}
+ }
+ return Object.freeze({view,prepare,prepareStored,activate,recover,reconcile,deactivate,testPush});
 }
 export {createPushEnrollment,deviceKey};

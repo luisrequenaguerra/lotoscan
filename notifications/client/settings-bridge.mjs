@@ -6,7 +6,7 @@ import {createWalletNotifications} from './wallet-notifications.mjs';
 const APP_SCOPES=Object.freeze(['https://luisrequenaguerra.github.io/lotoscan/','https://lotoscan-web-preview.luis-requena-guerra.workers.dev/']);
 const API_ORIGIN='https://lotoscan-notifications-production.luis-requena-guerra.workers.dev';
 const closed='Las notificaciones todavía no están disponibles.';
-function bindSettings({enrollment,button,status,cancel,askInvite,online=()=>true,visible=()=>true,now=()=>Date.now()}){
+function bindSettings({enrollment,button,status,cancel,testButton,testStatus,askInvite,online=()=>true,visible=()=>true,now=()=>Date.now()}){
  let running=false,queued=true,lastSync=-Infinity,detail='';
  function render(){
   const s=enrollment.view();
@@ -15,6 +15,7 @@ function bindSettings({enrollment,button,status,cancel,askInvite,online=()=>true
   button.disabled=running||s.busy||!online()||s.state==='unavailable';
   cancel.hidden=s.state!=='enrollment_pending';
   cancel.disabled=running||s.busy;
+  if(testButton){testButton.hidden=!active;testButton.disabled=running||s.busy||!online()||!active;testStatus.hidden=!active;}
   const labels={unavailable:closed,disabled:'Acceso inicial mediante invitación privada.',revoked:'Desactivadas. Necesitas una nueva invitación.',revoking:'Baja pendiente de confirmar. Pulsa para reintentar.',enabled:'Activadas.',enrollment_pending:'Activación pendiente. Pulsa para continuar.'};
   status.textContent=running?'Procesando…':!online()?'Sin conexión. Los cambios pendientes se reintentarán al conectar.':detail||(s.ready?'Pulsa el interruptor para permitir las notificaciones.':labels[s.state]||closed);
  }
@@ -63,10 +64,20 @@ function bindSettings({enrollment,button,status,cancel,askInvite,online=()=>true
   running=true;detail='';render();
   try{await enrollment.deactivate()}catch{detail='Baja pendiente de confirmar.'}finally{running=false;render()}
  }
+ async function test(){
+  if(running||!online()||enrollment.view().state!=='enabled'||!testButton)return;
+  running=true;testStatus.textContent='Enviando prueba…';render();
+  try{
+   const r=await enrollment.testPush();
+   const labels={accepted:'Envío aceptado por el servicio push. Comprueba si aparece el aviso.',limited:'Límite de pruebas: una por minuto y tres al día.',subscription_changed:'La suscripción del teléfono no coincide con la del servidor.',needs_subscription:'No hay suscripción push en este teléfono.',unauthorized:'Registro no autorizado o caducado.',invalid_endpoint:'El servicio push rechaza la suscripción.',configuration:'El servicio push rechaza la configuración.',unknown:'No se ha podido confirmar el envío.',unavailable:'Prueba no disponible.',transient:'El servicio push solicita reintentar más tarde.',permanent:'El servicio push ha rechazado el envío.',not_authorized:'Registro cambiado antes del envío.'};
+   testStatus.textContent=(labels[r.state]||labels.unknown)+(r.device?' Dispositivo: '+r.device+'.':'')+(Number.isInteger(r.status)?' HTTP '+r.status+'.':'');
+  }catch{testStatus.textContent='No se ha podido confirmar el envío.'}finally{running=false;render();if(queued)void sync(false)}
+ }
  button.onclick=()=>void toggle();cancel.onclick=()=>void cancelPending();
+ if(testButton)testButton.onclick=()=>void test();
  render();
  return Object.freeze({
-  toggle,cancelPending,render,
+  toggle,cancelPending,render,test,
   changed(){queued=true;void sync(true);},
   refresh(){void sync(false);},
   resumed(){queued=true;void sync(false);}
@@ -84,8 +95,10 @@ function mountProductionSettings({rollout,registration,scope,storage,wallet,make
   return {activate:r=>adapter.activate(r),reconcile:()=>{fresh=makeEngine();return adapter.reconcile()}};
  };
  const enrollment=createPushEnrollment({storage,registration,expectedScope:scope,transportFor,makeWallet,available:current});
- const cancel=document.createElement('button');cancel.type='button';cancel.className='textbtn';cancel.textContent='Cancelar activación';cancel.hidden=true;status.after(cancel);
- const bridge=bindSettings({enrollment,button,status,cancel,askInvite:()=>window.prompt('Introduce el código de activación de LotoScan.'),online:()=>navigator.onLine!==false,visible:()=>document.visibilityState==='visible'});
+ const cancel=document.createElement('button');cancel.type='button';cancel.className='textbtn';cancel.textContent='Cancelar activación';cancel.hidden=true;
+ const testButton=document.createElement('button');testButton.type='button';testButton.className='textbtn';testButton.textContent='Enviar notificación de prueba';testButton.hidden=true;
+ const testStatus=document.createElement('p');testStatus.setAttribute?.('role','status');testStatus.hidden=true;status.after(cancel,testButton,testStatus);
+ const bridge=bindSettings({enrollment,button,status,cancel,testButton,testStatus,askInvite:()=>window.prompt('Introduce el código de activación de LotoScan.'),online:()=>navigator.onLine!==false,visible:()=>document.visibilityState==='visible'});
  bridge.refresh();
  return bridge;
 }
