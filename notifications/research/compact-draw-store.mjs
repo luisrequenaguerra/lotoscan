@@ -10,6 +10,7 @@ CREATE TABLE lab_owner_draw(
  lease TEXT,lease_until INTEGER,
  attempts INTEGER NOT NULL DEFAULT 0 CHECK(attempts BETWEEN 0 AND 4),
  available_at INTEGER NOT NULL DEFAULT 0 CHECK(available_at>=0),
+ blocked_epoch INTEGER,
  PRIMARY KEY(draw_key,owner),
  CHECK((state='dispatching')=(lease IS NOT NULL AND lease_until IS NOT NULL)),
  CHECK((state IN('sent','stopped','revoked'))=(cipher IS NULL))
@@ -31,12 +32,31 @@ function createCompactDrawStore(db){
  async function register(draw,owner,revision,cipher){
   identity(draw,owner,revision);
   if(typeof cipher!=='string'||!cipher||cipher.length>65536)throw Error('invalid snapshot');
-  return !!await one("INSERT INTO lab_owner_draw(draw_key,owner,revision,cipher,state) VALUES(?,?,?,?,'pending') ON CONFLICT(draw_key,owner) DO UPDATE SET revision=excluded.revision,cipher=excluded.cipher,epoch=NULL,state='pending',attempts=0,available_at=0 WHERE excluded.revision>lab_owner_draw.revision AND lab_owner_draw.state IN('pending','prepared') RETURNING revision",draw,owner,revision,cipher);
+  return !!await one("INSERT INTO lab_owner_draw(draw_key,owner,revision,cipher,state) VALUES(?,?,?,?,'pending') ON CONFLICT(draw_key,owner) DO UPDATE SET revision=excluded.revision,cipher=excluded.cipher,epoch=NULL,state='pending',attempts=0,available_at=0,blocked_epoch=NULL WHERE excluded.revision>lab_owner_draw.revision AND lab_owner_draw.state IN('pending','prepared') RETURNING revision",draw,owner,revision,cipher);
  }
  async function candidates(draw,after='',limit=50,now=0){
   if(!drawOk(draw)||after!==''&&!ownerOk(after)||!Number.isInteger(limit)||limit<1||limit>100||!Number.isSafeInteger(now)||now<0)throw Error('invalid page');
-  const r=await q("SELECT p.owner,p.revision,p.cipher,e.epoch FROM lab_owner_draw p JOIN lab_draw_epoch e USING(draw_key) WHERE p.draw_key=? AND p.owner>? AND e.ready=1 AND p.available_at<=? AND p.attempts<4 AND (p.state='pending' OR p.state='prepared' AND p.epoch<>e.epoch) ORDER BY p.owner LIMIT ?",draw,after,now,limit).all();
+  const r=await q("SELECT p.owner,p.revision,p.cipher,e.epoch FROM lab_owner_draw p JOIN lab_draw_epoch e USING(draw_key) WHERE p.draw_key=? AND p.owner>? AND e.ready=1 AND p.available_at<=? AND p.attempts<4 AND (p.blocked_epoch IS NULL OR p.blocked_epoch<>e.epoch) AND (p.state='pending' OR p.state='prepared' AND p.epoch<>e.epoch) ORDER BY p.owner LIMIT ?",draw,after,now,limit).all();
   if(r.success!==true)throw Error('lab read');return r.results;
+ }
+ // Exceptional incomplete groups are not polled continuously. A new
+ // result epoch or a new receipt revision makes them eligible again.
+ async function blockIncomplete(draw,row){
+  identity(draw,row.owner,row.revision);
+  if(!positive(row.epoch)||typeof row.cipher!=='string')throw Error('invalid incomplete group');
+  return !!await one("UPDATE lab_owner_draw SET blocked_epoch=? WHERE draw_key=? AND owner=? AND revision=? AND cipher=? AND (state='pending' OR state='prepared' AND epoch<>?) AND (blocked_epoch IS NULL OR blocked_epoch<>?) AND EXISTS(SELECT 1 FROM lab_draw_epoch e WHERE e.draw_key=lab_owner_draw.draw_key AND e.epoch=? AND e.ready=1) RETURNING owner",row.epoch,draw,row.owner,row.revision,row.cipher,row.epoch,row.epoch,row.epoch);
+ }
+ async function nextAt(draw){
+  if(!drawOk(draw))throw Error('invalid draw');
+  const r=await q("SELECT min(due) AS due FROM (SELECT p.available_at AS due FROM lab_owner_draw p JOIN lab_draw_epoch e USING(draw_key) WHERE p.draw_key=? AND e.ready=1 AND p.attempts<4 AND (p.blocked_epoch IS NULL OR p.blocked_epoch<>e.epoch) AND (p.state='pending' OR p.state='prepared' AND p.epoch<>e.epoch) UNION ALL SELECT lease_until FROM lab_owner_draw WHERE draw_key=? AND state='dispatching')",draw,draw).first();
+  if(!r||r.due!==null&&(!Number.isSafeInteger(r.due)||r.due<0))throw Error('invalid due time');
+  return r.due;
+ }
+ async function expired(draw,now,limit){
+  if(!drawOk(draw)||!positive(now)||!Number.isInteger(limit)||limit<1||limit>10)throw Error('invalid recovery');
+  const r=await q("SELECT owner,revision FROM lab_owner_draw WHERE draw_key=? AND state='dispatching' AND lease_until<=? ORDER BY owner LIMIT ?",draw,now,limit).all();
+  if(r.success!==true)throw Error('expired query failed');
+  return r.results;
  }
  async function prepare(draw,owner,revision,epoch,cipher){
   identity(draw,owner,revision);
@@ -54,7 +74,7 @@ function createCompactDrawStore(db){
  async function reserveChecked(draw,owner,revision,epoch,cipher,lease,now){
   identity(draw,owner,revision);
   if(!positive(epoch)||typeof cipher!=='string'||!cipher||!ownerOk(lease)||!positive(now))throw Error('invalid checked lease');
-  return await one("UPDATE lab_owner_draw SET state='dispatching',epoch=?,lease=?,lease_until=?,attempts=attempts+1 WHERE draw_key=? AND owner=? AND revision=? AND cipher=? AND available_at<=? AND attempts<4 AND (state='pending' OR state='prepared' AND epoch<>?) AND EXISTS(SELECT 1 FROM lab_draw_epoch e WHERE e.draw_key=lab_owner_draw.draw_key AND e.epoch=? AND e.ready=1) RETURNING owner,revision,epoch,cipher,attempts",epoch,lease,now+120,draw,owner,revision,cipher,now,epoch,epoch);
+  return await one("UPDATE lab_owner_draw SET state='dispatching',epoch=?,lease=?,lease_until=?,attempts=attempts+1 WHERE draw_key=? AND owner=? AND revision=? AND cipher=? AND available_at<=? AND attempts<4 AND (blocked_epoch IS NULL OR blocked_epoch<>?) AND (state='pending' OR state='prepared' AND epoch<>?) AND EXISTS(SELECT 1 FROM lab_draw_epoch e WHERE e.draw_key=lab_owner_draw.draw_key AND e.epoch=? AND e.ready=1) RETURNING owner,revision,epoch,cipher,attempts",epoch,lease,now+120,draw,owner,revision,cipher,now,epoch,epoch,epoch);
  }
  // Only for a locally proven pre-transport cancellation, NEVER an ambiguous
  // network result. Reauthorization and revocation fences still apply.
@@ -88,6 +108,6 @@ function createCompactDrawStore(db){
   identity(draw,owner,revision);
   return !!await one("UPDATE lab_owner_draw SET state='revoked',cipher=NULL,lease=NULL,lease_until=NULL WHERE draw_key=? AND owner=? AND revision=? AND state IN('pending','prepared','dispatching') RETURNING owner",draw,owner,revision);
  }
- return Object.freeze({publish,register,candidates,prepare,reserve,reserveChecked,releaseUnsent,defer429,authorized,settle,expire,revoke});
+ return Object.freeze({publish,register,candidates,blockIncomplete,nextAt,expired,prepare,reserve,reserveChecked,releaseUnsent,defer429,authorized,settle,expire,revoke});
 }
 export {schema,createCompactDrawStore};
