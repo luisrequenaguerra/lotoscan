@@ -1,4 +1,5 @@
 // Commercial configuration only. No Worker entrypoint or automatic deployment.
+import {createTestPush} from './test-push.mjs';
 import {createInstallationAuth} from './installation-auth.mjs';
 import {createCrypto} from './crypto.mjs';
 import {createVapid} from './web-push.mjs';
@@ -26,6 +27,7 @@ async function makeProductionRuntime(env,webcrypto=crypto,fetcher=(url,init)=>gl
  const shared={db,auth,nowSeconds};
  return Object.freeze({
   enrollment:createProductionEnrollment({...shared,cipher:endpointCipher,validateSubscription:validator.validate,publicKey:vapid.publicKey,fingerprintKey:raw(keys[2]),webcrypto,enabled:env.NOTIFICATIONS_ENROLLMENT_ENABLED==='1',maxDevices:cap}),
+  diagnostic:createTestPush({...shared,cipher:endpointCipher,validateSubscription:validator.validate,enabled:env.NOTIFICATIONS_TEST_ENABLED==='1'&&env.NOTIFICATIONS_DELIVERY_ENABLED==='1',pushDeps:{webcrypto,validateSubscription:validator.validate,vapid,nowSeconds,fetcher:(url,init)=>fetcher(url,{...init,signal:AbortSignal.timeout(10000)})}}),
   tickets:createProductionTicketService({...shared,cipher:receiptCipher,reader})
  });
 }

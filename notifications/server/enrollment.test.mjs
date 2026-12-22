@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {webcrypto} from 'node:crypto';
+import {createTestPush} from './test-push.mjs';
 import {createInstallationAuth} from './installation-auth.mjs';
 import {createCrypto} from './crypto.mjs';
 import {createSubscriptionValidator} from './subscription-validator.mjs';
@@ -49,6 +50,19 @@ assert.deepEqual(await cipher.open(rowB.endpoint_cipher,{installationId:b.id,pur
 await assert.rejects(cipher.open(rowA.endpoint_cipher,{installationId:b.id,purpose:'endpoint'}));
 assert.notEqual(rowA.endpoint_fingerprint,rowB.endpoint_fingerprint);
 for(const value of [a.token,b.token,sa.endpoint,sb.endpoint,ia,ib])assert.ok(!JSON.stringify(rows).includes(value));
+// Temporary test uses real SQL, checks owner and exact subscription, never creates a notice.
+db.exec(readFileSync(new URL('migrations/0013_test_push_limits.sql',import.meta.url),'utf8'));
+let sent=0;
+const diag=createTestPush({db:adapter,auth,cipher,validateSubscription:validator.validate,pushDeps:{},nowSeconds:()=>now,enabled:true,send:async(deps,s)=>{assert.deepEqual(s,sa);assert.equal(await deps.beforeSend(),true);sent++;return {outcome:'accepted',status:201}}});
+const da={installationId:a.id,token:a.token,subscription:sa};
+assert.deepEqual(await diag.request({...da,token:b.token}),{state:'unauthorized'});
+assert.deepEqual(await diag.request({...da,subscription:sb}),{state:'subscription_changed'});
+const outcomes=await Promise.all([diag.request(da),diag.request(da)]);
+assert.deepEqual(outcomes.map(x=>x.state).sort(),['accepted','limited']);
+now+=60;assert.equal((await diag.request(da)).state,'accepted');
+now+=60;assert.equal((await diag.request(da)).state,'accepted');
+now+=60;assert.equal((await diag.request(da)).state,'limited');assert.equal(sent,3);
+now-=180;
 // Renewal is not an admission: even with new enrollment closed, an existing
 // owner can extend only the original unexpired subscription in the last 14 days.
 assert.deepEqual(await live.renew({installationId:a.id,token:b.token,subscription:sa}),{state:'unavailable'});

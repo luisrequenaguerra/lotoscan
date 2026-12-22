@@ -23,6 +23,7 @@ function createNotificationTransport({apiOrigin,owner,fetcher=globalThis.fetch,t
   status:({ticketId,revision})=>call('status',{...credentials(),ticketId,revision}),
   remove:({ticketId,revision})=>call('remove',{...credentials(),ticketId,revision}),
   renew:subscription=>call('renew',{...credentials(),subscription}),
+  test:subscription=>call('test',{...credentials(),subscription}),
   revoke:()=>call('revoke',credentials())
  });
 }

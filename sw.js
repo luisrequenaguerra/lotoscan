@@ -1,7 +1,7 @@
 /* LotoScan public offline shell. Bump RELEASE for every shell publication.
    The worker scope is the repository root; only the main app shell is intercepted. */
 'use strict';
-const RELEASE='2026-12-21-cierre-fechas-v1';
+const RELEASE='2026-12-22-notification-diagnostic-v1';
 const PREFIX='lotoscan-public-shell-';
 const CACHE=PREFIX+RELEASE,LIBS='lotoscan-public-decoders-v1';
 const root=new URL(self.registration.scope);
@@ -85,12 +85,15 @@ self.addEventListener('fetch',event=>{
 // never render caller-controlled prize amounts, links, HTML or pilot messages.
 // The separate production payload marker deliberately rejects staging pushes.
 const PERSONAL_PUSH_TYPE='lotoscan-personal-v1',TARGETED_PUSH_TYPE='lotoscan-personal-v2';
+const DIAGNOSTIC_TYPE='lotoscan-diagnostic-v1',DIAGNOSTIC_BODY='Notificación de prueba. Todo listo si puedes leer este aviso.';
 const PERSONAL_BODIES=new Set(['Tienes un boleto comprobado.','Tienes boletos comprobados.']);
 function validTargets(ids){
  return Array.isArray(ids)&&ids.length>=1&&ids.length<=100&&ids.every(id=>typeof id==='string'&&/^[a-f0-9]{32}$/.test(id))&&new Set(ids).size===ids.length;
 }
 function validPersonalPush(value){
- if(!value||typeof value!=='object'||Array.isArray(value)||value.title!=='LotoScan'||!PERSONAL_BODIES.has(value.body))return false;
+ if(!value||typeof value!=='object'||Array.isArray(value)||value.title!=='LotoScan' )return false;
+ if(value.type===DIAGNOSTIC_TYPE)return Object.keys(value).sort().join(',')==='body,title,type'&&value.body===DIAGNOSTIC_BODY;
+ if(!PERSONAL_BODIES.has(value.body))return false;
  const keys=Object.keys(value).sort().join(',');
  return (value.type===PERSONAL_PUSH_TYPE&&keys==='body,title,type')||
  (value.type===TARGETED_PUSH_TYPE&&keys==='body,ticketIds,title,type'&&validTargets(value.ticketIds)&&value.body===(value.ticketIds.length===1?'Tienes un boleto comprobado.':'Tienes boletos comprobados.'));
@@ -114,7 +117,7 @@ self.addEventListener('notificationclick',event=>{
  if(!d||typeof d!=='object')return;
  const keys=Object.keys(d).sort().join(',');
  const targeted=d.type===TARGETED_PUSH_TYPE&&keys==='ticketIds,type'&&validTargets(d.ticketIds);
- if(!targeted&&!(d.type===PERSONAL_PUSH_TYPE&&keys==='type'))return;
+ if(!targeted&&!([PERSONAL_PUSH_TYPE,DIAGNOSTIC_TYPE].includes(d.type)&&keys==='type'))return;
  event.notification.close();
  event.waitUntil((async()=>{
   const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});

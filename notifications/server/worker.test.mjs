@@ -39,5 +39,8 @@ for(const origin of [cloud+'.evil.test','https://other.luis-requena-guerra.worke
 }
 assert.equal(runtimes,beforeRejected);
 assert.equal((await w.fetch(preflight(cloud),{...enabled,NOTIFICATIONS_ENROLLMENT_ENABLED:'0'})).status,404);
+const testReq=()=>new Request(api+'/v1/notifications/test',{method:'POST',headers:{Origin:app,'Content-Type':'application/json'},body:JSON.stringify({installationId:'a'.repeat(32),token:'b'.repeat(64),subscription:{}})});
+assert.equal((await w.fetch(testReq(),enabled)).status,404);
+assert.equal((await w.fetch(testReq(),{...enabled,NOTIFICATIONS_TEST_ENABLED:'1'})).status,404);
 assert.equal(typeof worker.scheduled,'undefined');
 console.log('Production Worker: closed by default, fixed origin, isolated public and signed publisher routes, no test routes or independent cron passed');

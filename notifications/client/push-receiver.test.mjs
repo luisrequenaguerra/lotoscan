@@ -58,3 +58,6 @@ windows=[];await click({type:targetType,ticketIds:[a]});
 assert.equal(opened.at(-1),scope+'#notified='+a);
 const previous=opened.length;await click({type:targetType,ticketIds:['../bad']});assert.equal(opened.length,previous);
 console.log('Targeted receiver: malformed IDs rejected, legacy compatible, warm and cold click passed');
+
+const diagnostic={type:'lotoscan-diagnostic-v1',title:'LotoScan',body:'Notificación de prueba. Todo listo si puedes leer este aviso.'};
+const n=shown.length;await push({...diagnostic,body:single.body});await push({...diagnostic,url:'https://evil.test'});assert.equal(shown.length,n);await push(diagnostic);assert.equal(shown.length,n+1);assert.equal(shown.at(-1).options.body,diagnostic.body);await click({type:diagnostic.type});assert.equal(opened.at(-1),scope);
