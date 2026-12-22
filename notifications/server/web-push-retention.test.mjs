@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {webcrypto} from 'node:crypto';
+import {sendPersonalPush,sendTestPush,createVapid} from './web-push.mjs';
+const c=webcrypto,now=1800000000;
+const pair=await c.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveBits']);
+const vapidPair=await c.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
+const vapid=await createVapid(c,await c.subtle.exportKey('jwk',vapidPair.privateKey),'mailto:synthetic@example.test');
+const sub={endpoint:'https://synthetic.push.apple.com/test',expirationTime:null,keys:{p256dh:Buffer.from(await c.subtle.exportKey('raw',pair.publicKey)).toString('base64url'),auth:Buffer.from(c.getRandomValues(new Uint8Array(16))).toString('base64url')}};
+const captured=[];
+const deps={webcrypto:c,vapid,nowSeconds:()=>now,validateSubscription:async x=>x,beforeSend:async()=>true,fetcher:async(url,init)=>{assert.equal(url,sub.endpoint);assert.equal(init.redirect,'manual');assert.ok(init.body instanceof Uint8Array);captured.push(init.headers.TTL);return new Response(null,{status:201})}};
+assert.equal((await sendPersonalPush(deps,sub,1)).outcome,'accepted');
+assert.equal((await sendPersonalPush(deps,sub,3,['a','b','c'])).outcome,'accepted');
+assert.equal((await sendTestPush(deps,sub)).outcome,'accepted');
+assert.equal((await sendPersonalPush({...deps,beforeSend:async()=>false},sub,1)).outcome,'not_authorized');
+assert.deepEqual(captured,['43200','43200','300']);
+console.log('Push retention: 12h personal v1/v2, 5min diagnostic, authorization unchanged; synthetic transport only');

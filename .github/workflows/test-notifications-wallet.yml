@@ -30,6 +30,7 @@ jobs:
       - run: node notifications/server/registration-snapshot-reader.test.mjs
       - run: node notifications/server/delivery.test.mjs
       - run: node notifications/server/queue-wake.test.mjs
+      - run: node notifications/server/web-push-retention.test.mjs
       - run: node notifications/server/publication-runtime.test.mjs
       - run: node notifications/server/worker.test.mjs
       - run: node notifications/server/publisher-general-cycle.test.mjs
