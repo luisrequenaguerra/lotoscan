@@ -55,4 +55,15 @@ jobs:
           except ValueError as e:report["old_accepts"]=False;report["old_error"]=str(e)
           report["new_accepts"]=slots==expected and len(nums)==1807
           print("DIAG_TABLES",json.dumps(report,ensure_ascii=False),flush=True)
+          # Inspección dirigida: los primeros marcadores delimitan divs vacíos.
+          allrows=re.findall(pat,html)
+          markers={m:[x.start() for x in re.finditer(m,html)] for m in ("startSimpleTablas","endSimpleTablas")}
+          full=[(n[-5:].zfill(5),int(t),int(w)) for n,t,w in allrows if len(n)<=5 or (len(n)==6 and n[0]=="0")]
+          fullnums={n for n,t,w in full}
+          sample=[]
+          for x in re.finditer(r"(?<!\d)15761(?!\d)",html):
+              sample.append(html[max(0,x.start()-100):x.end()+100])
+              if len(sample)>=3:break
+          marker_context={m:[html[max(0,i-60):i+100] for i in pos[:8]] for m,pos in markers.items()}
+          print("DIAG_FULL",json.dumps({"markers":markers,"marker_context":marker_context,"global_rows":len(full),"global_widths":dict(Counter(len(n) for n,t,w in allrows)),"unique":len(fullnums),"slots_match":Counter((t,w) for n,t,w in full)==expected,"pdf_missing_count":len(official-fullnums),"pdf_extra_count":len(fullnums-official),"sample":allrows[:5],"number_context":sample},ensure_ascii=False),flush=True)
           PY
