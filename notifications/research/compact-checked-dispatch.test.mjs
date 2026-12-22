@@ -22,7 +22,7 @@ function setup(){
 }
 {
  const {db,store}=setup(),a=id(1),b=id(2);let sequence=100,network=0;
- const deps={store,snapshot,evaluate,nowSeconds:()=>now,randomToken:()=>id(++sequence),send:async()=>{network++;return 'accepted'}};
+ const deps={store,snapshot,evaluate,nowSeconds:()=>now,randomToken:()=>id(++sequence),send:async(job,beforeSend)=>{if(!await beforeSend())return {outcome:'not_authorized'};network++;return {outcome:'accepted'}}};
  const worker=createCheckedDispatch(deps);
  await store.publish(draw,1,true);
  await store.register(draw,a,1,await snapshot.seal(a,draw,1,members));
@@ -42,17 +42,62 @@ function setup(){
  row=(await store.candidates(draw))[0];
  // Revoke between durable reservation and the final pre-transport fence.
  const revokingStore={...store,reserveChecked:async(...args)=>{const job=await store.reserveChecked(...args);await store.revoke(draw,b,1);return job}};
- assert.equal(await createCheckedDispatch({...deps,store:revokingStore}).process(draw,row),'not_authorized');assert.equal(network,1);
+ assert.equal(await createCheckedDispatch({...deps,store:revokingStore}).process(draw,row),'unconfirmed');assert.equal(network,1);
  const c=id(3);await store.register(draw,c,1,await snapshot.seal(c,draw,1,members));
  row=(await store.candidates(draw))[0];
  const correctingStore={...store,reserveChecked:async(...args)=>{const job=await store.reserveChecked(...args);await store.publish(draw,3,true);return job}};
  assert.equal(await createCheckedDispatch({...deps,store:correctingStore}).process(draw,row),'not_authorized');assert.equal(network,1);
  assert.equal((await store.candidates(draw))[0].epoch,3);
  row=(await store.candidates(draw))[0];
- assert.equal(await createCheckedDispatch({...deps,send:async()=>{network++;throw Error('ambiguous synthetic transport')}}).process(draw,row),'stopped');
+ assert.equal(await createCheckedDispatch({...deps,send:async(job,beforeSend)=>{assert.equal(await beforeSend(),true);network++;throw Error('ambiguous synthetic transport')}}).process(draw,row),'stopped');
  assert.equal(await worker.process(draw,row),'stale');assert.equal(network,2);
  assert.equal(db.prepare('SELECT count(*) n FROM lab_owner_draw WHERE cipher IS NOT NULL').get().n,0);
  db.close();
+}
+// Explicit 429 recovery, separate owners, stale retry after edits, and
+// correction before the actual transport fence. All network calls synthetic.
+{
+ const {db,store}=setup(),a=id(1),b=id(2);let clock=now,seq=500;
+ const seen=[],deps={store,snapshot,evaluate,nowSeconds:()=>clock,randomToken:()=>id(++seq)};
+ await store.publish(draw,1,true);
+ for(const owner of [a,b])await store.register(draw,owner,1,await snapshot.seal(owner,draw,1,members));
+ let row=(await store.candidates(draw,'',10,clock))[0];
+ const rate=createCheckedDispatch({...deps,send:async(job,fence)=>{
+  assert.equal(await fence(),true);assert.equal(await fence(),false);seen.push(job.owner);
+  return {outcome:'transient',status:429,retryAfterSeconds:90};
+ }});
+ assert.equal(await rate.process(draw,row),'retry');
+ assert.deepEqual((await store.candidates(draw,'',10,clock)).map(r=>r.owner),[b]);
+ assert.equal(await rate.process(draw,row),'stale');
+ const good=createCheckedDispatch({...deps,send:async(job,fence)=>{assert.equal(await fence(),true);seen.push(job.owner);return {outcome:'accepted'}}});
+ assert.equal(await good.process(draw,(await store.candidates(draw,'',10,clock))[0]),'sent');
+ clock+=89;assert.deepEqual(await store.candidates(draw,'',10,clock),[]);
+ clock++;row=(await store.candidates(draw,'',10,clock))[0];assert.equal(row.owner,a);
+ assert.equal(await good.process(draw,row),'sent');
+ assert.deepEqual(seen,[a,b,a]);
+ const c=id(3);await store.register(draw,c,1,await snapshot.seal(c,draw,1,members));
+ for(let attempt=1;attempt<=4;attempt++){
+  row=(await store.candidates(draw,'',10,clock))[0];assert.equal(row.owner,c);
+  assert.equal(await rate.process(draw,row),attempt<4?'retry':'stopped');
+  if(attempt<4)clock+=Math.max(90,60*2**(attempt-1));
+ }
+ assert.deepEqual(await store.candidates(draw,'',10,clock),[]);
+ const d=id(4);await store.register(draw,d,1,await snapshot.seal(d,draw,1,members));
+ row=(await store.candidates(draw,'',10,clock))[0];assert.equal(await rate.process(draw,row),'retry');
+ await store.register(draw,d,2,await snapshot.seal(d,draw,2,members));
+ assert.equal(await good.process(draw,row),'stale');
+ row=(await store.candidates(draw,'',10,clock))[0];assert.equal(row.revision,2);
+ const corrected=createCheckedDispatch({...deps,send:async(job,fence)=>{
+  await store.publish(draw,2,true);
+  assert.equal(await fence(),false);
+  return {outcome:'not_authorized'};
+ }});
+ assert.equal(await corrected.process(draw,row),'not_authorized');
+ row=(await store.candidates(draw,'',10,clock))[0];assert.equal(row.epoch,2);
+ assert.equal(await good.process(draw,row),'sent');
+ assert.equal(db.prepare('SELECT count(*) n FROM lab_owner_draw WHERE cipher IS NOT NULL').get().n,0);
+ db.close();
+ console.log('Compact retry lab: explicit 429 backoff, max four attempts, isolated owner, edited revision, one-use transport fence and correction passed');
 }
 const size=Number(process.argv[2]||100);
 assert.ok([100,1000,10000,40000].includes(size));
@@ -63,8 +108,9 @@ for(let i=1;i<=size;i++){
 }
 const registered=measure(),regMs=performance.now()-start;
 let sequence=size+1,after='',sent=0,pages=0,maxPageSQL=0;const seen=new Set();
-const worker=createCheckedDispatch({store,snapshot,evaluate,nowSeconds:()=>now,randomToken:()=>id(++sequence),send:async({owner,ticketIds})=>{
- assert.equal(ticketIds.length,5);assert.deepEqual(ticketIds,members.map(m=>m.ticketId));assert.ok(!seen.has(owner),'duplicate send');seen.add(owner);return 'accepted';
+const worker=createCheckedDispatch({store,snapshot,evaluate,nowSeconds:()=>now,randomToken:()=>id(++sequence),send:async({owner,ticketIds},beforeSend)=>{
+ assert.equal(await beforeSend(),true);
+ assert.equal(ticketIds.length,5);assert.deepEqual(ticketIds,members.map(m=>m.ticketId));assert.ok(!seen.has(owner),'duplicate send');seen.add(owner);return {outcome:'accepted'};
 }});
 while(true){
  const before=measure(),page=await store.candidates(draw,after,10);if(!page.length)break;

@@ -8,6 +8,8 @@ CREATE TABLE lab_owner_draw(
  revision INTEGER NOT NULL CHECK(revision>0),cipher TEXT,epoch INTEGER,
  state TEXT NOT NULL CHECK(state IN('pending','prepared','dispatching','sent','stopped','revoked')),
  lease TEXT,lease_until INTEGER,
+ attempts INTEGER NOT NULL DEFAULT 0 CHECK(attempts BETWEEN 0 AND 4),
+ available_at INTEGER NOT NULL DEFAULT 0 CHECK(available_at>=0),
  PRIMARY KEY(draw_key,owner),
  CHECK((state='dispatching')=(lease IS NOT NULL AND lease_until IS NOT NULL)),
  CHECK((state IN('sent','stopped','revoked'))=(cipher IS NULL))
@@ -29,11 +31,11 @@ function createCompactDrawStore(db){
  async function register(draw,owner,revision,cipher){
   identity(draw,owner,revision);
   if(typeof cipher!=='string'||!cipher||cipher.length>65536)throw Error('invalid snapshot');
-  return !!await one("INSERT INTO lab_owner_draw(draw_key,owner,revision,cipher,state) VALUES(?,?,?,?,'pending') ON CONFLICT(draw_key,owner) DO UPDATE SET revision=excluded.revision,cipher=excluded.cipher,epoch=NULL,state='pending' WHERE excluded.revision>lab_owner_draw.revision AND lab_owner_draw.state IN('pending','prepared') RETURNING revision",draw,owner,revision,cipher);
+  return !!await one("INSERT INTO lab_owner_draw(draw_key,owner,revision,cipher,state) VALUES(?,?,?,?,'pending') ON CONFLICT(draw_key,owner) DO UPDATE SET revision=excluded.revision,cipher=excluded.cipher,epoch=NULL,state='pending',attempts=0,available_at=0 WHERE excluded.revision>lab_owner_draw.revision AND lab_owner_draw.state IN('pending','prepared') RETURNING revision",draw,owner,revision,cipher);
  }
- async function candidates(draw,after='',limit=50){
-  if(!drawOk(draw)||after!==''&&!ownerOk(after)||!Number.isInteger(limit)||limit<1||limit>100)throw Error('invalid page');
-  const r=await q("SELECT p.owner,p.revision,p.cipher,e.epoch FROM lab_owner_draw p JOIN lab_draw_epoch e USING(draw_key) WHERE p.draw_key=? AND p.owner>? AND e.ready=1 AND (p.state='pending' OR p.state='prepared' AND p.epoch<>e.epoch) ORDER BY p.owner LIMIT ?",draw,after,limit).all();
+ async function candidates(draw,after='',limit=50,now=0){
+  if(!drawOk(draw)||after!==''&&!ownerOk(after)||!Number.isInteger(limit)||limit<1||limit>100||!Number.isSafeInteger(now)||now<0)throw Error('invalid page');
+  const r=await q("SELECT p.owner,p.revision,p.cipher,e.epoch FROM lab_owner_draw p JOIN lab_draw_epoch e USING(draw_key) WHERE p.draw_key=? AND p.owner>? AND e.ready=1 AND p.available_at<=? AND p.attempts<4 AND (p.state='pending' OR p.state='prepared' AND p.epoch<>e.epoch) ORDER BY p.owner LIMIT ?",draw,after,now,limit).all();
   if(r.success!==true)throw Error('lab read');return r.results;
  }
  async function prepare(draw,owner,revision,epoch,cipher){
@@ -52,14 +54,21 @@ function createCompactDrawStore(db){
  async function reserveChecked(draw,owner,revision,epoch,cipher,lease,now){
   identity(draw,owner,revision);
   if(!positive(epoch)||typeof cipher!=='string'||!cipher||!ownerOk(lease)||!positive(now))throw Error('invalid checked lease');
-  return await one("UPDATE lab_owner_draw SET state='dispatching',epoch=?,lease=?,lease_until=? WHERE draw_key=? AND owner=? AND revision=? AND cipher=? AND (state='pending' OR state='prepared' AND epoch<>?) AND EXISTS(SELECT 1 FROM lab_draw_epoch e WHERE e.draw_key=lab_owner_draw.draw_key AND e.epoch=? AND e.ready=1) RETURNING owner,revision,epoch,cipher",epoch,lease,now+120,draw,owner,revision,cipher,epoch,epoch);
+  return await one("UPDATE lab_owner_draw SET state='dispatching',epoch=?,lease=?,lease_until=?,attempts=attempts+1 WHERE draw_key=? AND owner=? AND revision=? AND cipher=? AND available_at<=? AND attempts<4 AND (state='pending' OR state='prepared' AND epoch<>?) AND EXISTS(SELECT 1 FROM lab_draw_epoch e WHERE e.draw_key=lab_owner_draw.draw_key AND e.epoch=? AND e.ready=1) RETURNING owner,revision,epoch,cipher,attempts",epoch,lease,now+120,draw,owner,revision,cipher,now,epoch,epoch);
  }
  // Only for a locally proven pre-transport cancellation, NEVER an ambiguous
  // network result. Reauthorization and revocation fences still apply.
  async function releaseUnsent(draw,owner,revision,lease,now){
   identity(draw,owner,revision);
   if(!ownerOk(lease)||!positive(now))throw Error('invalid unsent release');
-  return !!await one("UPDATE lab_owner_draw SET state='pending',epoch=NULL,lease=NULL,lease_until=NULL WHERE draw_key=? AND owner=? AND revision=? AND state='dispatching' AND lease=? AND lease_until>? RETURNING owner",draw,owner,revision,lease,now);
+  return !!await one("UPDATE lab_owner_draw SET state='pending',epoch=NULL,lease=NULL,lease_until=NULL,attempts=max(0,attempts-1) WHERE draw_key=? AND owner=? AND revision=? AND state='dispatching' AND lease=? AND lease_until>? RETURNING owner",draw,owner,revision,lease,now);
+ }
+ // Retry ONLY a provider's explicit 429 rejection, with the exact current
+ // lease; retain ciphertext, recheck result and authorization next time.
+ async function defer429(draw,owner,revision,lease,now,next){
+  identity(draw,owner,revision);
+  if(!ownerOk(lease)||!positive(now)||!positive(next)||next<=now||next-now>86400)throw Error('invalid retry');
+  return !!await one("UPDATE lab_owner_draw SET state='pending',epoch=NULL,lease=NULL,lease_until=NULL,available_at=? WHERE draw_key=? AND owner=? AND revision=? AND lease=? AND lease_until>? AND state='dispatching' AND attempts BETWEEN 1 AND 3 RETURNING owner",next,draw,owner,revision,lease,now);
  }
  async function authorized(draw,owner,revision,epoch,lease,now){
   identity(draw,owner,revision);
@@ -79,6 +88,6 @@ function createCompactDrawStore(db){
   identity(draw,owner,revision);
   return !!await one("UPDATE lab_owner_draw SET state='revoked',cipher=NULL,lease=NULL,lease_until=NULL WHERE draw_key=? AND owner=? AND revision=? AND state IN('pending','prepared','dispatching') RETURNING owner",draw,owner,revision);
  }
- return Object.freeze({publish,register,candidates,prepare,reserve,reserveChecked,releaseUnsent,authorized,settle,expire,revoke});
+ return Object.freeze({publish,register,candidates,prepare,reserve,reserveChecked,releaseUnsent,defer429,authorized,settle,expire,revoke});
 }
 export {schema,createCompactDrawStore};
