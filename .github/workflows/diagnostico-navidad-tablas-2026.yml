@@ -1,4 +1,4 @@
-name: Diagnóstico único resultados2 Navidad 2026
+name: Contraste nocturno resultados2 y tablas Navidad 2026
 on:
   push:
     branches: ['diagnostico/navidad-tablas-2026']
@@ -25,7 +25,7 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           python3 -B - <<'PY'
-          import sys,json,re
+          import sys,json,re,time
           from pathlib import Path
           from datetime import datetime,timezone
           sys.path.insert(0,"scripts")
@@ -52,4 +52,22 @@ jobs:
           walk(j)
           field=j.get("extraccionesDeCincoCifras")
           print("DIAG_PEDREAS",json.dumps({"draw":j.get("drawIdSorteo"),"date":j.get("fechaSorteo"),"model":j.get("modelDraw"),"extracciones_type":type(field).__name__,"extracciones_count":len(field) if isinstance(field,(list,dict)) else None,"pdf_pedreas_found_anywhere":len(official&nums),"pdf_pedreas_missing":len(official-nums),"field_sample":str(field)[:700],"listado":j.get("urlListadoOficial")},ensure_ascii=False),flush=True)
+          time.sleep(5)
+          from collections import Counter
+          from actualizar_lnac_navidad import extract
+          raw,meta=fetch("https://www.loteriasyapuestas.es/es/loteria-nacional/tablas-y-alambres?drawId=1332409102",retries=0)
+          print("DIAG_TABLE_HTTP",datetime.now(timezone.utc).isoformat(),json.dumps({k:meta.get(k) for k in ("http","error","bytes","sha256")}),flush=True)
+          if raw is None:raise SystemExit("No hay respuesta tablas: respetar presupuesto y no repetir")
+          html=raw.decode("utf-8")
+          a=html.find("startSimpleTablas");b=html.find("endSimpleTablas",a+1)
+          rows=re.findall(r"\[(\d{1,6})\]\s*=\s*(\d+):(\d+)\s*;",html)
+          nums={n.zfill(5)[-5:] for n,t,w in rows if len(n)<=5 or n.startswith("0")}
+          all_official=official|set(premios_mayores(d))
+          result={"block_length":b-a if a>=0 and b>a else None,"rows":len(rows),"unique":len(nums),"pedreas_match":len(official&nums),"missing":len(all_official-nums),"extra":len(nums-all_official)}
+          try:
+              entries=extract(html)
+              result["production_extract_count"]=len(entries)
+              result["production_extract_matches"]=set(n for n,t,w in entries)==all_official
+          except ValueError as e:result["production_error"]=str(e)
+          print("DIAG_TABLES",json.dumps(result,ensure_ascii=False),flush=True)
           PY
