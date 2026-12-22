@@ -20,3 +20,4 @@ jobs:
         with:
           node-version: '22.16.0'
       - run: node notifications/research/compact-draw-store.test.mjs
+      - run: node notifications/research/compact-snapshot.test.mjs
