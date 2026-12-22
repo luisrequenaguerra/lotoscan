@@ -66,7 +66,10 @@ async function sendPayload({webcrypto,validateSubscription,vapid,fetcher,nowSeco
  try{
   // Workers compatibility dates before 2026-12-22 can reject redirect:'error'
   // before making any network request. Manual never follows a redirect.
-  const result=await fetcher(sub.endpoint,{method:'POST',redirect:'manual',headers:{Authorization:authorization,'Content-Encoding':'aes128gcm','Content-Type':'application/octet-stream',TTL:'300',Urgency:'normal'},body});
+  // A device can be temporarily offline; request a longer provider retention
+  // window for real alerts, but keep the immediate diagnostic short-lived.
+  const ttl=payload.type==='lotoscan-diagnostic-v1'?'300':'43200';
+  const result=await fetcher(sub.endpoint,{method:'POST',redirect:'manual',headers:{Authorization:authorization,'Content-Encoding':'aes128gcm','Content-Type':'application/octet-stream',TTL:ttl,Urgency:'normal'},body});
   const outcome=classifyPush(result.status);
   if((payload.type==='lotoscan-personal-v1'||payload.type==='lotoscan-personal-v2')&&result.status===429){
    const after=result.headers?.get('retry-after');
