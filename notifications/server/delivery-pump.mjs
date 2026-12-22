@@ -12,7 +12,20 @@ function createDeliveryPump({db,send,nowSeconds,randomToken}){
   const grouped=row?await group.claim(row.installation_id,randomToken(),now):null;
   return {grouped:!!grouped,outcome:await dispatch.tick()};
  }
- return Object.freeze({tick});
+ // Bound the idle-publication delivery work independently of the number of
+ // registered devices. Each iteration reauthorizes exactly one owner/group.
+ // A retry scheduled for the future does not block the other owners.
+ async function drain(){
+  const outcomes=[],start=nowSeconds();
+  for(let i=0;i<4;i++){
+   if(i>0&&nowSeconds()-start>=20)break;
+   const result=await tick();
+   outcomes.push(result.outcome);
+   if(result.outcome==='idle'||result.outcome==='unconfirmed')break;
+  }
+  return {attempted:outcomes.filter(x=>x!=='idle').length,sent:outcomes.filter(x=>x==='sent').length,outcomes};
+ }
+ return Object.freeze({tick,drain});
 }
 function createPersonalDeliveryPump({db,openSubscription,pushDeps,nowSeconds,randomToken}){
  return createDeliveryPump({db,send:createPersonalSender({openSubscription,pushDeps}),nowSeconds,randomToken});
