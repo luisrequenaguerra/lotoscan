@@ -3,7 +3,7 @@
 function createGroupQueue({db,dispatch,store,sendWake,nowSeconds,enabled=false}){
  const q=(s,...a)=>db.prepare(s).bind(...a);
  const type='compact-group-wake-lab-v1',validDraw=x=>typeof x==='string'&&/^[A-Z]{4}:\d{4}-\d{2}-\d{2}$/.test(x);
- const source=" FROM lab_owner_draw p INDEXED BY lab_due_work JOIN lab_draw_epoch e USING(draw_key) JOIN lab_group_publications g ON g.draw_key=e.draw_key AND g.epoch=e.epoch JOIN lab_installations i ON i.id=p.owner WHERE p.draw_key=? AND e.ready=1 AND p.state='pending' AND p.attempts<4 AND (p.blocked_epoch IS NULL OR p.blocked_epoch<>e.epoch) AND i.enabled=1 AND i.expires_at>? AND NOT EXISTS(SELECT 1 FROM lab_owner_draw x WHERE x.owner=p.owner AND x.state='dispatching')";
+ const source=" FROM lab_owner_draw p INDEXED BY lab_due_work JOIN lab_draw_epoch e USING(draw_key) JOIN lab_group_publications g ON g.draw_key=e.draw_key AND g.epoch=e.epoch JOIN lab_installations i ON i.id=p.owner WHERE p.draw_key=? AND e.ready=1 AND p.state IN('pending','prepared') AND p.state='pending' AND p.attempts<4 AND (p.blocked_epoch IS NULL OR p.blocked_epoch<>e.epoch) AND i.enabled=1 AND i.expires_at>? AND NOT EXISTS(SELECT 1 FROM lab_owner_draw x WHERE x.owner=p.owner AND x.state='dispatching')";
  const now=()=>{const t=nowSeconds();if(!Number.isSafeInteger(t)||t<=0)throw Error('clock');return t};
  async function due(draw){
   const t=now();
