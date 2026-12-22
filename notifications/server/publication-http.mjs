@@ -43,13 +43,17 @@ function createProductionPublicationHttp({apiOrigin,webcrypto=crypto,fetcher=(ur
    if(exact(body,'op,v')&&body.v===1&&body.op==='status')return response(200,{ok:true,...await planning()});
    if(exact(body,'op,v')&&body.v===1&&body.op==='tick'){
     const result=await (await makePublicationRuntime(env,webcrypto,fetcher,nowSeconds)).tick(1);
-    // The existing publisher/recovery caller drives at most one bounded
-    // reconciliation page and one delivery attempt. No separate cron required.
+    // Preserve the existing one-page budget when publication does work.
+    // In a delivery-only cycle, drain up to four groups using the same cron.
     // Publication is processed first; the delivery store independently fences
     // every send against a completed, attested checkpoint.
     let delivery=null;
     if(env.NOTIFICATIONS_DELIVERY_ENABLED==='1'){
-     try{delivery=await (await makeDeliveryRuntime(env,webcrypto,fetcher,nowSeconds)).tick()}
+     try{
+      const runtime=await makeDeliveryRuntime(env,webcrypto,fetcher,nowSeconds);
+      const worked=result.pages||result.failed||result.stale||result.finished;
+      delivery=worked||env.NOTIFICATIONS_BATCH_DELIVERY_ENABLED==='0'?await runtime.tick():await runtime.drain();
+     }
      catch{delivery={error:true}}
     }
     return response(200,{ok:true,...await planning(),result,delivery});

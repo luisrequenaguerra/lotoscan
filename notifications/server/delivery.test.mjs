@@ -69,6 +69,34 @@ await pilotSender(sample,async()=>true);
 await pilotSender({...sample,installationId:b},async()=>true);
 await legacySender(sample,async()=>true);
 assert.deepEqual(delivered,[{count:2,ids:targets},{count:2,ids:null},{count:2,ids:null}]);
+// Simulate the real three-device backlog: 13 receipts, 3 independent pushes.
+const batchOwners=[install(7),install(8),install(9)];
+for(const [i,count] of [5,4,4].entries())for(let j=0;j<count;j++)notice(batchOwners[i],'batch-'+i+'-'+j,clock-200);
+const batchStart=sent.length;
+assert.deepEqual(await pump.drain(),{attempted:3,sent:3,outcomes:['sent','sent','sent','idle']});
+assert.deepEqual(sent.slice(batchStart),batchOwners.map((id,i)=>({owner:id,count:[5,4,4][i]})));
+assert.equal(db.prepare("SELECT count(*) n FROM notices WHERE ticket_id LIKE 'batch-%' AND status='sent'").get().n,13);
+assert.deepEqual(await pump.drain(),{attempted:0,sent:0,outcomes:['idle']});
+assert.equal(sent.length,batchStart+3);
+// A fifth due group remains durable for the next invocation, not lost.
+const more=Array.from({length:5},(_,i)=>install(10+i));
+for(const [i,id] of more.entries())notice(id,'bounded-'+i,clock-200);
+assert.deepEqual(await pump.drain(),{attempted:4,sent:4,outcomes:['sent','sent','sent','sent']});
+assert.equal(db.prepare("SELECT count(*) n FROM notices WHERE ticket_id LIKE 'bounded-%' AND status='queued'").get().n,1);
+assert.deepEqual(await pump.drain(),{attempted:1,sent:1,outcomes:['sent','idle']});
+// An explicitly rate-limited owner cannot delay another owner.
+const rateOwner=install(15),otherOwner=install(16);
+notice(rateOwner,'rate-batch',clock-200);notice(otherOwner,'other-batch',clock-200);
+const isolated=createDeliveryPump({db:adapter,nowSeconds:()=>clock,randomToken:()=>owner(++seq),send:async(job,beforeSend)=>{
+ assert.equal(await beforeSend(),true);
+ return job.installationId===rateOwner?{outcome:'transient',status:429,retryAfterSeconds:90}:{outcome:'accepted',status:201};
+}});
+assert.deepEqual(await isolated.drain(),{attempted:2,sent:1,outcomes:['retry','sent','idle']});
+assert.equal(db.prepare("SELECT status FROM notices WHERE ticket_id='rate-batch'").get().status,'queued');
+assert.equal(db.prepare("SELECT status FROM notices WHERE ticket_id='other-batch'").get().status,'sent');
+clock+=90;
+assert.deepEqual(await pump.drain(),{attempted:1,sent:1,outcomes:['sent','idle']});
+console.log('Batch delivery: 13 receipts / 3 owners in one cycle, hard cap, no replay, isolated 429 passed');
 db.close();
 console.log('Production delivery: actual SQL grouping, owner isolation, attested publication, one reservation, 429 retry, ambiguous terminal, revocation, correction recheck and endpoint fence passed');
 

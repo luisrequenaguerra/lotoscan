@@ -22,6 +22,6 @@ async function makeDeliveryRuntime(env,webcrypto=crypto,fetcher=(url,init)=>glob
   return r?.ready===1;
  };
  const pump=createPersonalDeliveryPump({db,openSubscription:(value,id)=>cipher.open(value,{installationId:id,purpose:'endpoint'}),pushDeps:{targetInstallation:env.NOTIFICATIONS_TARGETED_PILOT_INSTALLATION,isTargetCompatible,webcrypto,validateSubscription:validator.validate,vapid,nowSeconds,fetcher:(url,init)=>fetcher(url,{...init,signal:AbortSignal.timeout(10000)})},nowSeconds,randomToken:()=>hex(webcrypto.getRandomValues(new Uint8Array(16)))});
- return Object.freeze({publicKey:vapid.publicKey,tick:pump.tick});
+ return Object.freeze({publicKey:vapid.publicKey,tick:pump.tick,drain:pump.drain});
 }
 export {makeDeliveryRuntime};
