@@ -15,6 +15,10 @@ CREATE TABLE lab_owner_draw(
  CHECK((state='dispatching')=(lease IS NOT NULL AND lease_until IS NOT NULL)),
  CHECK((state IN('sent','stopped','revoked'))=(cipher IS NULL))
 ) WITHOUT ROWID;
+-- Partial indexes are a LAB trade-off: extra index writes, fewer scans.
+-- Keep terminal receipts out of the active-work index.
+CREATE INDEX lab_due_work ON lab_owner_draw(draw_key,available_at,owner) WHERE state IN('pending','prepared') AND attempts<4;
+CREATE INDEX lab_expired_work ON lab_owner_draw(draw_key,lease_until,owner) WHERE state='dispatching';
 `;
 const ownerOk=x=>typeof x==='string'&&/^[a-f0-9]{32}$/.test(x);
 const drawOk=x=>typeof x==='string'&&/^[A-Z]{4}:\d{4}-\d{2}-\d{2}$/.test(x);
@@ -46,15 +50,24 @@ function createCompactDrawStore(db){
   if(!positive(row.epoch)||typeof row.cipher!=='string')throw Error('invalid incomplete group');
   return !!await one("UPDATE lab_owner_draw SET blocked_epoch=? WHERE draw_key=? AND owner=? AND revision=? AND cipher=? AND (state='pending' OR state='prepared' AND epoch<>?) AND (blocked_epoch IS NULL OR blocked_epoch<>?) AND EXISTS(SELECT 1 FROM lab_draw_epoch e WHERE e.draw_key=lab_owner_draw.draw_key AND e.epoch=? AND e.ready=1) RETURNING owner",row.epoch,draw,row.owner,row.revision,row.cipher,row.epoch,row.epoch,row.epoch);
  }
+ // Separate ordered due-work query: avoid rescanning already delivered
+ // owners at the start of every wake. The legacy keyset query remains for
+ // comparisons. Forced indexes are limited to this laboratory schema.
+ async function queueCandidates(draw,limit,now){
+  if(!drawOk(draw)||!Number.isInteger(limit)||limit<1||limit>10||!positive(now))throw Error('invalid queue page');
+  const r=await q("SELECT p.owner,p.revision,p.cipher,e.epoch FROM lab_draw_epoch e JOIN lab_owner_draw p INDEXED BY lab_due_work ON p.draw_key=e.draw_key WHERE e.draw_key=? AND e.ready=1 AND p.state IN('pending','prepared') AND p.attempts<4 AND p.available_at<=? AND (p.blocked_epoch IS NULL OR p.blocked_epoch<>e.epoch) AND (p.state='pending' OR p.epoch<>e.epoch) ORDER BY p.available_at,p.owner LIMIT ?",draw,now,limit).all();
+  if(r.success!==true)throw Error('queue candidate query failed');
+  return r.results;
+ }
  async function nextAt(draw){
   if(!drawOk(draw))throw Error('invalid draw');
-  const r=await q("SELECT min(due) AS due FROM (SELECT p.available_at AS due FROM lab_owner_draw p JOIN lab_draw_epoch e USING(draw_key) WHERE p.draw_key=? AND e.ready=1 AND p.attempts<4 AND (p.blocked_epoch IS NULL OR p.blocked_epoch<>e.epoch) AND (p.state='pending' OR p.state='prepared' AND p.epoch<>e.epoch) UNION ALL SELECT lease_until FROM lab_owner_draw WHERE draw_key=? AND state='dispatching')",draw,draw).first();
+  const r=await q("SELECT min(due) AS due FROM (SELECT (SELECT p.available_at FROM lab_draw_epoch e JOIN lab_owner_draw p INDEXED BY lab_due_work ON p.draw_key=e.draw_key WHERE e.draw_key=? AND e.ready=1 AND p.state IN('pending','prepared') AND p.attempts<4 AND (p.blocked_epoch IS NULL OR p.blocked_epoch<>e.epoch) AND (p.state='pending' OR p.epoch<>e.epoch) ORDER BY p.available_at,p.owner LIMIT 1) AS due UNION ALL SELECT (SELECT lease_until FROM lab_owner_draw INDEXED BY lab_expired_work WHERE draw_key=? AND state='dispatching' ORDER BY lease_until,owner LIMIT 1))",draw,draw).first();
   if(!r||r.due!==null&&(!Number.isSafeInteger(r.due)||r.due<0))throw Error('invalid due time');
   return r.due;
  }
  async function expired(draw,now,limit){
   if(!drawOk(draw)||!positive(now)||!Number.isInteger(limit)||limit<1||limit>10)throw Error('invalid recovery');
-  const r=await q("SELECT owner,revision FROM lab_owner_draw WHERE draw_key=? AND state='dispatching' AND lease_until<=? ORDER BY owner LIMIT ?",draw,now,limit).all();
+  const r=await q("SELECT owner,revision FROM lab_owner_draw INDEXED BY lab_expired_work WHERE draw_key=? AND state='dispatching' AND lease_until<=? ORDER BY lease_until,owner LIMIT ?",draw,now,limit).all();
   if(r.success!==true)throw Error('expired query failed');
   return r.results;
  }
@@ -108,6 +121,6 @@ function createCompactDrawStore(db){
   identity(draw,owner,revision);
   return !!await one("UPDATE lab_owner_draw SET state='revoked',cipher=NULL,lease=NULL,lease_until=NULL WHERE draw_key=? AND owner=? AND revision=? AND state IN('pending','prepared','dispatching') RETURNING owner",draw,owner,revision);
  }
- return Object.freeze({publish,register,candidates,blockIncomplete,nextAt,expired,prepare,reserve,reserveChecked,releaseUnsent,defer429,authorized,settle,expire,revoke});
+ return Object.freeze({publish,register,candidates,queueCandidates,blockIncomplete,nextAt,expired,prepare,reserve,reserveChecked,releaseUnsent,defer429,authorized,settle,expire,revoke});
 }
 export {schema,createCompactDrawStore};

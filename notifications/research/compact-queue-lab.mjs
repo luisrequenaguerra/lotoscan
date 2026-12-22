@@ -5,8 +5,8 @@ function createCompactQueueLab({store,dispatchForDraw,sendWake,nowSeconds,enable
  const type='compact-draw-lab-wake-v1',drawOk=x=>typeof x==='string'&&/^[A-Z]{4}:\d{4}-\d{2}-\d{2}$/.test(x);
  const maxDelay=600,maxAge=1800;
  function now(){const t=nowSeconds();if(!Number.isSafeInteger(t)||t<=0)throw Error('invalid clock');return t}
- async function schedule(draw,createdAt){
-  const next=await store.nextAt(draw),t=now();
+ async function schedule(draw,createdAt,next){
+  const t=now();
   if(next===null)return 'idle';
   const delay=Math.max(0,next-t);
   if(delay>maxDelay||t+delay-createdAt>maxAge)return 'fallback';
@@ -16,7 +16,7 @@ function createCompactQueueLab({store,dispatchForDraw,sendWake,nowSeconds,enable
  async function start(draw){
   if(!enabled)return 'disabled';
   if(!drawOk(draw))throw Error('invalid draw');
-  try{return await schedule(draw,now())}catch{return 'fallback'}
+  try{return await schedule(draw,now(),await store.nextAt(draw))}catch{return 'fallback'}
  }
  async function consume(message){
   const t=now();
@@ -31,7 +31,7 @@ function createCompactQueueLab({store,dispatchForDraw,sendWake,nowSeconds,enable
     if(await store.expire(draw,row.owner,row.revision,now()))progress++;
    }
    if(attempted<maxGroups&&now()-t<maxSeconds){
-    const rows=await store.candidates(draw,'',maxGroups-attempted,now());
+    const rows=await store.queueCandidates(draw,maxGroups-attempted,now());
     // Resolve the checker against a trusted immutable draw epoch before use.
     // The row epoch is also checked atomically by the dispatch store.
     for(const row of rows){
@@ -52,7 +52,7 @@ function createCompactQueueLab({store,dispatchForDraw,sendWake,nowSeconds,enable
    // Do not spin immediately: a future lease/retry may schedule safely;
    // otherwise use the periodic recovery path.
    if(!progress&&next<=now())return {state:'fallback',attempted,sent};
-   return {state:await schedule(draw,message.createdAt),attempted,sent};
+   return {state:await schedule(draw,message.createdAt,next),attempted,sent};
   }catch{return {state:'fallback',attempted,sent}}
  }
  return Object.freeze({start,consume});
