@@ -12125,6 +12125,292 @@
           "endpoint": "fechav3",
           "provider": "SELAE"
         }
+      },
+      "2026-12-22": {
+        "draw": {
+          "date": "2026-12-22",
+          "game_id": "EMIL",
+          "id_sorteo": "1332402102",
+          "jornada": null,
+          "temporada": null
+        },
+        "issues": [],
+        "prizes": [
+          {
+            "amount_eur": "0",
+            "category_code": null,
+            "category_label": "1ª       5      +      2",
+            "product": "EMIL",
+            "raw": {
+              "ganadores": "0",
+              "ganadores_eu": "0",
+              "multiplicador": null,
+              "premio": "0",
+              "tipo": "1ª       5      +      2"
+            },
+            "raw_amount": "0",
+            "winners": "0",
+            "winners_europe": "0"
+          },
+          {
+            "amount_eur": "0",
+            "category_code": null,
+            "category_label": "2ª       5      +      1",
+            "product": "EMIL",
+            "raw": {
+              "ganadores": "0",
+              "ganadores_eu": "0",
+              "multiplicador": null,
+              "premio": "0",
+              "tipo": "2ª       5      +      1"
+            },
+            "raw_amount": "0",
+            "winners": "0",
+            "winners_europe": "0"
+          },
+          {
+            "amount_eur": "163534.03",
+            "category_code": null,
+            "category_label": "3ª       5      +      0",
+            "product": "EMIL",
+            "raw": {
+              "ganadores": "0",
+              "ganadores_eu": "4",
+              "multiplicador": null,
+              "premio": "163534,03",
+              "tipo": "3ª       5      +      0"
+            },
+            "raw_amount": "163534,03",
+            "winners": "0",
+            "winners_europe": "4"
+          },
+          {
+            "amount_eur": "1072.17",
+            "category_code": null,
+            "category_label": "4ª       4      +      2",
+            "product": "EMIL",
+            "raw": {
+              "ganadores": "5",
+              "ganadores_eu": "36",
+              "multiplicador": null,
+              "premio": "1072,17",
+              "tipo": "4ª       4      +      2"
+            },
+            "raw_amount": "1072,17",
+            "winners": "5",
+            "winners_europe": "36"
+          },
+          {
+            "amount_eur": "129.28",
+            "category_code": null,
+            "category_label": "5ª       4      +      1",
+            "product": "EMIL",
+            "raw": {
+              "ganadores": "125",
+              "ganadores_eu": "550",
+              "multiplicador": null,
+              "premio": "129,28",
+              "tipo": "5ª       4      +      1"
+            },
+            "raw_amount": "129,28",
+            "winners": "125",
+            "winners_europe": "550"
+          },
+          {
+            "amount_eur": "49.94",
+            "category_code": null,
+            "category_label": "6ª       3      +      2",
+            "product": "EMIL",
+            "raw": {
+              "ganadores": "307",
+              "ganadores_eu": "1505",
+              "multiplicador": null,
+              "premio": "49,94",
+              "tipo": "6ª       3      +      2"
+            },
+            "raw_amount": "49,94",
+            "winners": "307",
+            "winners_europe": "1505"
+          },
+          {
+            "amount_eur": "45.42",
+            "category_code": null,
+            "category_label": "7ª       4      +      0",
+            "product": "EMIL",
+            "raw": {
+              "ganadores": "229",
+              "ganadores_eu": "1163",
+              "multiplicador": null,
+              "premio": "45,42",
+              "tipo": "7ª       4      +      0"
+            },
+            "raw_amount": "45,42",
+            "winners": "229",
+            "winners_europe": "1163"
+          },
+          {
+            "amount_eur": "12.56",
+            "category_code": null,
+            "category_label": "8ª       2      +      2",
+            "product": "EMIL",
+            "raw": {
+              "ganadores": "4148",
+              "ganadores_eu": "21032",
+              "multiplicador": null,
+              "premio": "12,56",
+              "tipo": "8ª       2      +      2"
+            },
+            "raw_amount": "12,56",
+            "winners": "4148",
+            "winners_europe": "21032"
+          },
+          {
+            "amount_eur": "10.83",
+            "category_code": null,
+            "category_label": "9ª       3      +      1",
+            "product": "EMIL",
+            "raw": {
+              "ganadores": "5457",
+              "ganadores_eu": "27205",
+              "multiplicador": null,
+              "premio": "10,83",
+              "tipo": "9ª       3      +      1"
+            },
+            "raw_amount": "10,83",
+            "winners": "5457",
+            "winners_europe": "27205"
+          },
+          {
+            "amount_eur": "9.18",
+            "category_code": null,
+            "category_label": "10ª       3      +      0",
+            "product": "EMIL",
+            "raw": {
+              "ganadores": "12207",
+              "ganadores_eu": "59761",
+              "multiplicador": null,
+              "premio": "9,18",
+              "tipo": "10ª       3      +      0"
+            },
+            "raw_amount": "9,18",
+            "winners": "12207",
+            "winners_europe": "59761"
+          },
+          {
+            "amount_eur": "5.95",
+            "category_code": null,
+            "category_label": "11ª       1      +      2",
+            "product": "EMIL",
+            "raw": {
+              "ganadores": "21379",
+              "ganadores_eu": "111690",
+              "multiplicador": null,
+              "premio": "5,95",
+              "tipo": "11ª       1      +      2"
+            },
+            "raw_amount": "5,95",
+            "winners": "21379",
+            "winners_europe": "111690"
+          },
+          {
+            "amount_eur": "5.25",
+            "category_code": null,
+            "category_label": "12ª       2      +      1",
+            "product": "EMIL",
+            "raw": {
+              "ganadores": "78320",
+              "ganadores_eu": "398739",
+              "multiplicador": null,
+              "premio": "5,25",
+              "tipo": "12ª       2      +      1"
+            },
+            "raw_amount": "5,25",
+            "winners": "78320",
+            "winners_europe": "398739"
+          },
+          {
+            "amount_eur": "3.82",
+            "category_code": null,
+            "category_label": "13ª       2      +      0",
+            "product": "EMIL",
+            "raw": {
+              "ganadores": "174876",
+              "ganadores_eu": "881510",
+              "multiplicador": null,
+              "premio": "3,82",
+              "tipo": "13ª       2      +      0"
+            },
+            "raw_amount": "3,82",
+            "winners": "174876",
+            "winners_europe": "881510"
+          },
+          {
+            "amount_eur": "1000000",
+            "category_code": "1",
+            "category_label": "El Millón",
+            "product": "EL_MILLON",
+            "raw": {
+              "ganadores": 1,
+              "orden_escrutinio": "1",
+              "premio": "1000000",
+              "tipo": "El Millón"
+            },
+            "raw_amount": "1000000",
+            "winners": 1,
+            "winners_europe": null
+          }
+        ],
+        "result": {
+          "complementary": null,
+          "dream": null,
+          "elige8": null,
+          "joker": null,
+          "key_number": null,
+          "lluvia": null,
+          "millon": {
+            "activo": "1",
+            "combinacion": "JJR08361",
+            "contenidosRelacionados": {
+              "documentos": [],
+              "enlaces": [],
+              "imagenes": [],
+              "noticias": [
+                {
+                  "tituloContenido": "Premio El Millón de Euromillones del 22 de diciembre de 2026",
+                  "tituloRelacion": "Premio Automatico",
+                  "urlContenido": "/premios/premio-el-millon-de-euromillones-del-22-de-diciembre-de-2026"
+                }
+              ],
+              "paginasLibres": [],
+              "preguntasFrecuentes": [],
+              "puntosDeVenta": []
+            },
+            "gameid": "LAMI",
+            "importe": 1000000,
+            "relsorteoid_asociado": "1332411102"
+          },
+          "numbers": [
+            3,
+            14,
+            18,
+            19,
+            36
+          ],
+          "pleno_15": null,
+          "quiniela_signs": [],
+          "quinigol_scores": [],
+          "races": [],
+          "raw_combination": " 03 - 14 - 18 - 19 - 36 - 04 - 06",
+          "reintegro": null,
+          "stars": [
+            4,
+            6
+          ]
+        },
+        "source": {
+          "endpoint": "fechav3",
+          "provider": "SELAE"
+        }
       }
     },
     "LAPR": {
