@@ -572,12 +572,45 @@
     },
     {
       "apto_para_restringir_sondeo": false,
+      "confirmado_en": "2026-12-22T08:15:27.843641+01:00",
+      "equipos": [
+        {
+          "local": "Rayo Vallecano",
+          "visitante": "At. Madrid"
+        },
+        {
+          "local": "Espanyol",
+          "visitante": "Barcelona"
+        },
+        {
+          "local": "Villarreal",
+          "visitante": "Sevilla"
+        },
+        {
+          "local": "Real Madrid",
+          "visitante": "Getafe"
+        },
+        {
+          "local": "Racing Santander",
+          "visitante": "Athletic Club"
+        },
+        {
+          "local": "Celta",
+          "visitante": "Deportivo"
+        }
+      ],
       "estado": "por_confirmar",
+      "fecha_sorteo": "2027-01-03",
       "fin": "2027-01-03",
-      "fuente": "avance_html_el_teso",
+      "fuente": "fechav3",
+      "fuente_confirmacion": "fechav3",
       "game_id": "QGOL",
+      "horarios_informados": 0,
+      "id_sorteo": "1333607001",
       "inicio": "2027-01-03",
       "jornada": 35,
+      "partidos": 6,
+      "sha256_fuente": "d1d317eb037c2144d08b78dc6f690ecbc568e8bf2b1faa5c121357b07732e014",
       "temporada": "2026-2027"
     },
     {
