@@ -1,0 +1,26 @@
+name: Notificaciones - laboratorio 10000 y 40000 dispositivos
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'notifications/server/delivery-scale.test.mjs'
+      - '.github/workflows/test-notifications-scale.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    if: github.head_ref == 'investigacion/colas-notificaciones-bajo-demanda'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        devices: [10000, 40000]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: node notifications/server/delivery-scale.test.mjs ${{ matrix.devices }}

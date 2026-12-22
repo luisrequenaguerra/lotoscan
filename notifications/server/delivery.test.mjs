@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync,readdirSync} from 'node:fs';
+import {nextDeliveryAt} from './queue-wake.mjs';
 import {createDeliveryPump} from './delivery-pump.mjs';
 import {createDeliveryStore} from './delivery-store.mjs';
 import {createDispatchStore} from './dispatch-store.mjs';
@@ -8,7 +9,8 @@ import {createPersonalSender} from './personal-sender.mjs';
 import {makeDeliveryRuntime} from './delivery-runtime.mjs';
 const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');
 for(const p of readdirSync(new URL('migrations/',import.meta.url)).filter(p=>p.endsWith('.sql')).sort())db.exec(readFileSync(new URL('migrations/'+p,import.meta.url),'utf8'));
-const adapter={prepare(sql){const stmt=(...args)=>({sql,args,first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({success:true,results:db.prepare(sql).all(...args)})});return {...stmt(),bind:stmt}},batch:async statements=>{db.exec('BEGIN');try{const r=statements.map(s=>({success:true,results:db.prepare(s.sql).all(...s.args)}));db.exec('COMMIT');return r}catch(e){db.exec('ROLLBACK');throw e}}};
+let sqlCalls=0;
+const adapter={prepare(sql){const stmt=(...args)=>({sql,args,first:async()=>{sqlCalls++;return db.prepare(sql).get(...args)??null},all:async()=>{sqlCalls++;return {success:true,results:db.prepare(sql).all(...args)}}});return {...stmt(),bind:stmt}},batch:async statements=>{sqlCalls+=statements.length;db.exec('BEGIN');try{const r=statements.map(s=>({success:true,results:db.prepare(s.sql).all(...s.args)}));db.exec('COMMIT');return r}catch(e){db.exec('ROLLBACK');throw e}}};
 const now=1800000000,base='a'.repeat(40),release='b'.repeat(40),next='c'.repeat(40),owner=n=>String(n).padStart(32,'0'),key=n=>String(n).padStart(64,'0');
 let clock=now,seq=100,sendMode='accepted',sent=[],hook=null;
 const store=createDispatchStore(adapter),group=createDeliveryStore(adapter);
@@ -36,11 +38,11 @@ const a=install(1),b=install(2);
 notice(a,'a1');notice(a,'a2',now-100);notice(b,'b1');
 db.prepare('INSERT INTO publication_checkpoint VALUES(1,?)').run(base);
 assert.deepEqual(await pump.tick(),{grouped:false,outcome:'idle'},'baseline alone cannot authorize');
-att(base,release);assert.deepEqual(await pump.tick(),{grouped:false,outcome:'idle'},'active publication cannot send');finish(release);
+att(base,release);assert.deepEqual(await pump.tick(),{grouped:false,outcome:'idle'},'active publication cannot send');assert.equal(await nextDeliveryAt(adapter,clock),null);finish(release);assert.equal(await nextDeliveryAt(adapter,clock),now-80);
 assert.deepEqual(await pump.tick(),{grouped:true,outcome:'sent'});
 assert.deepEqual(sent,[{owner:a,count:2}]);assert.equal(db.prepare("SELECT count(*) n FROM notice_recheck_receipts WHERE installation_id=?").get(a).n,0);
 sendMode='rate';assert.deepEqual(await pump.tick(),{grouped:true,outcome:'retry'});
-assert.equal(sent.at(-1).owner,b);clock=now+89;assert.deepEqual(await pump.tick(),{grouped:false,outcome:'idle'});
+assert.equal(sent.at(-1).owner,b);assert.equal(await nextDeliveryAt(adapter,clock),now+90);clock=now+89;assert.deepEqual(await pump.tick(),{grouped:false,outcome:'idle'});
 clock=now+90;sendMode='accepted';assert.deepEqual(await pump.tick(),{grouped:false,outcome:'sent'});assert.equal(sent.length,3);
 assert.deepEqual(await pump.tick(),{grouped:false,outcome:'idle'});
 const c=install(3);notice(c,'c1');sendMode='ambiguous';assert.equal((await pump.tick()).outcome,'stopped');clock+=300;
@@ -77,6 +79,7 @@ assert.deepEqual(await pump.drain(),{attempted:3,sent:3,outcomes:['sent','sent',
 assert.deepEqual(sent.slice(batchStart),batchOwners.map((id,i)=>({owner:id,count:[5,4,4][i]})));
 assert.equal(db.prepare("SELECT count(*) n FROM notices WHERE ticket_id LIKE 'batch-%' AND status='sent'").get().n,13);
 assert.deepEqual(await pump.drain(),{attempted:0,sent:0,outcomes:['idle']});
+assert.equal(await nextDeliveryAt(adapter,clock),null);
 assert.equal(sent.length,batchStart+3);
 // A fifth due group remains durable for the next invocation, not lost.
 const more=Array.from({length:5},(_,i)=>install(10+i));
@@ -97,6 +100,25 @@ assert.equal(db.prepare("SELECT status FROM notices WHERE ticket_id='other-batch
 clock+=90;
 assert.deepEqual(await pump.drain(),{attempted:1,sent:1,outcomes:['sent','idle']});
 console.log('Batch delivery: 13 receipts / 3 owners in one cycle, hard cap, no replay, isolated 429 passed');
+// Research only: measure the real SQL pump, not remote Apple or Cloudflare CPU.
+// All receipts are synthetic and already eligible; this excludes reconciliation.
+for(const [size,offset] of [[100,100],[1000,1000]]){
+ for(let i=0;i<size;i++){const id=install(offset+i);for(let j=0;j<5;j++)notice(id,'load-'+offset+'-'+i+'-'+j,clock-200)}
+ const begin=sent.length,beforeSql=sqlCalls,start=performance.now();
+ let invocations=0,largest=0,processed=0;
+ while(processed<size){
+  const prevSql=sqlCalls,r=await pump.drain();
+  assert.ok(r.sent>0&&r.sent<=4,'load run must make bounded progress');
+  processed+=r.sent;invocations++;largest=Math.max(largest,sqlCalls-prevSql);
+ }
+ const elapsedMs=Math.round(performance.now()-start);
+ assert.equal(processed,size);assert.equal(invocations,Math.ceil(size/4));
+ assert.equal(new Set(sent.slice(begin).map(x=>x.owner)).size,size);
+ assert.ok(sent.slice(begin).every(x=>x.count===5));
+ assert.equal(db.prepare("SELECT count(*) n FROM notices WHERE ticket_id LIKE ? AND status='sent'").get('load-'+offset+'-%').n,size*5);
+ assert.equal(await nextDeliveryAt(adapter,clock),null);
+ console.log('LOAD_BASELINE '+JSON.stringify({devices:size,tickets:size*5,notifications:processed,invocations,sqlStatements:sqlCalls-beforeSql,maxSqlStatementsPerInvocation:largest,localElapsedMs:elapsedMs}));
+}
 db.close();
 console.log('Production delivery: actual SQL grouping, owner isolation, attested publication, one reservation, 429 retry, ambiguous terminal, revocation, correction recheck and endpoint fence passed');
 

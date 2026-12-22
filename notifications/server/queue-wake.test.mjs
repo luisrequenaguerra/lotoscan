@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import {createQueueWake} from './queue-wake.mjs';
+let time=1800000000,due=null,work=0,drains=0,failSend=false,failDrain=false;
+const emitted=[],messages=[];
+const fake=body=>{const m={body,acked:0,ack(){this.acked++}};messages.push(m);return m};
+const opts={readNext:async()=>due,nowSeconds:()=>time,send:async(body,options)=>{if(failSend)throw Error('queue down');emitted.push({body,options})},drain:async()=>{
+ drains++;if(failDrain)throw Error('runtime down');
+ const n=Math.min(4,work);work-=n;due=work?time:null;return {attempted:n,outcomes:Array(n).fill('sent')};
+}};
+const q=createQueueWake({...opts,enabled:true});
+assert.equal(await createQueueWake(opts).start(),'disabled');
+assert.equal(await q.start(),'idle');assert.equal(emitted.length,0);
+work=13;due=time+120;assert.equal(await q.start(),'scheduled');
+assert.equal(emitted[0].options.delaySeconds,120);
+assert.deepEqual(Object.keys(emitted[0].body).sort(),['createdAt','type']);
+time+=120;
+const first=emitted.shift().body;
+assert.equal(await q.consume({messages:[fake(first),fake(first),fake({...first,extra:'bad'})]}),'continued');
+assert.equal(drains,1);assert.equal(work,9);
+while(emitted.length){const next=emitted.shift();time+=next.options.delaySeconds;await q.consume({messages:[fake(next.body)]})}
+assert.equal(work,0);assert.equal(drains,4);assert.equal(emitted.length,0);
+assert.equal(await q.consume({messages:[fake(first)]}),'idle');assert.equal(drains,4);
+work=4;due=time+60;assert.equal(await q.consume({messages:[fake(first)]}),'deferred');assert.equal(drains,4);
+assert.equal(emitted.shift().options.delaySeconds,60);
+due=time+601;assert.equal(await q.consume({messages:[fake(first)]}),'fallback');
+due=time;failDrain=true;assert.equal(await q.consume({messages:[fake(first)]}),'fallback');failDrain=false;
+work=5;failSend=true;assert.equal(await q.consume({messages:[fake(first)]}),'fallback');assert.equal(work,1);failSend=false;
+assert.equal(await q.consume({messages:[fake({...first,createdAt:time-1801})]}),'idle');
+assert.ok(messages.every(m=>m.acked===1));
+console.log('Queue wake prototype: 13 groups drained in four invocations, delayed grouping, duplicate wakes coalesced, no idle polling, bounded fallback passed');
