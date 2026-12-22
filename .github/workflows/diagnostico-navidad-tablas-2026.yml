@@ -1,4 +1,4 @@
-name: Diagnóstico único tablas Navidad 2026
+name: Diagnóstico único resultados2 Navidad 2026
 on:
   push:
     branches: ['diagnostico/navidad-tablas-2026']
@@ -20,50 +20,36 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: main
-      - name: Una consulta protegida y contraste sin publicar resultados
+      - name: Una consulta resultados2 protegida y contraste sin publicar resultados
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           python3 -B - <<'PY'
-          import sys,json,re,hashlib
-          from collections import Counter
+          import sys,json,re
           from pathlib import Path
+          from datetime import datetime,timezone
           sys.path.insert(0,"scripts")
           from transporte_lnac_compartido import fetch
-          from actualizar_lnac_navidad import extract
           from consultar_navidad_119 import premios_mayores
           d=json.loads(Path("resultados/lnac/extra108_2026-12-22.json").read_text())
           assert d["lotoscan"]["complete"] is True and str(d["drawIdSorteo"])=="1332409102"
-          official=set(premios_mayores(d))|{x["decimo"] for x in d["extraccionesDeCincoCifras"]}
-          assert len(official)==1807
-          raw,meta=fetch("https://www.loteriasyapuestas.es/es/loteria-nacional/tablas-y-alambres?drawId=1332409102",retries=0)
-          print("DIAG_HTTP",json.dumps({k:meta.get(k) for k in ("http","error","bytes","sha256")}),flush=True)
+          official={x["decimo"] for x in d["extraccionesDeCincoCifras"]}
+          assert len(official)==1794
+          raw,meta=fetch("https://www.loteriasyapuestas.es/servicios/resultados2?idsorteo=1332409102",retries=0)
+          print("DIAG_HTTP",datetime.now(timezone.utc).isoformat(),json.dumps({k:meta.get(k) for k in ("http","error","bytes","sha256")}),flush=True)
           if raw is None:raise SystemExit("No hay respuesta: respetar presupuesto y no repetir")
-          html=raw.decode("utf-8")
-          a=html.find("startSimpleTablas");b=html.find("endSimpleTablas",a+1)
-          if a<0 or b<=a:raise SystemExit("Marcadores ausentes")
-          block=html[a:b]
-          pat=r"\[([0-9]+)\]\s*=\s*(\d+):(\d+)\s*;"
-          rows=re.findall(pat,block)
-          old=re.findall(r"\[(\d{1,5})\]\s*=\s*(\d+):(\d+)\s*;",block)
-          new=[(n[-5:].zfill(5),int(t),int(w)) for n,t,w in rows if len(n)<=5 or (len(n)==6 and n[0]=="0")]
-          expected=Counter({(t,w):20 for t in range(1,10) for w in range(1,11)})+Counter({(10,1):7})
-          slots=Counter((t,w) for n,t,w in new)
-          nums={n for n,t,w in new}
-          report={"marker_bytes":len(block),"old":len(old),"new":len(new),"widths":dict(Counter(len(n) for n,t,w in rows)),"unique":len(nums),"missing_slots":{f"{t}:{w}":v for (t,w),v in (expected-slots).items()},"extra_slots":{f"{t}:{w}":v for (t,w),v in (slots-expected).items()},"pdf_missing":sorted(official-nums)[:30],"pdf_extra":sorted(nums-official)[:30],"pdf_missing_count":len(official-nums),"pdf_extra_count":len(nums-official),"sample":rows[:3],"block_head":block[:350]}
-          try:extract(html);report["old_accepts"]=True
-          except ValueError as e:report["old_accepts"]=False;report["old_error"]=str(e)
-          report["new_accepts"]=slots==expected and len(nums)==1807
-          print("DIAG_TABLES",json.dumps(report,ensure_ascii=False),flush=True)
-          # Inspección dirigida: los primeros marcadores delimitan divs vacíos.
-          allrows=re.findall(pat,html)
-          markers={m:[x.start() for x in re.finditer(m,html)] for m in ("startSimpleTablas","endSimpleTablas")}
-          full=[(n[-5:].zfill(5),int(t),int(w)) for n,t,w in allrows if len(n)<=5 or (len(n)==6 and n[0]=="0")]
-          fullnums={n for n,t,w in full}
-          sample=[]
-          for x in re.finditer(r"(?<!\d)15761(?!\d)",html):
-              sample.append(html[max(0,x.start()-100):x.end()+100])
-              if len(sample)>=3:break
-          marker_context={m:[html[max(0,i-60):i+100] for i in pos[:8]] for m,pos in markers.items()}
-          print("DIAG_FULL",json.dumps({"markers":markers,"marker_context":marker_context,"global_rows":len(full),"global_widths":dict(Counter(len(n) for n,t,w in allrows)),"unique":len(fullnums),"slots_match":Counter((t,w) for n,t,w in full)==expected,"pdf_missing_count":len(official-fullnums),"pdf_extra_count":len(fullnums-official),"sample":allrows[:5],"number_context":sample},ensure_ascii=False),flush=True)
+          j=json.loads(raw)
+          print("DIAG_FIELDS",json.dumps({k:{"type":type(v).__name__,"length":len(v) if isinstance(v,(str,list,dict)) else None} for k,v in j.items()},ensure_ascii=False),flush=True)
+          nums=set()
+          def walk(v):
+              if isinstance(v,dict):
+                  for k,x in v.items():walk(k);walk(x)
+              elif isinstance(v,list):
+                  for x in v:walk(x)
+              elif isinstance(v,(str,int)) and not isinstance(v,bool):
+                  for s in re.findall(r"(?<!\d)\d{5,6}(?!\d)",str(v)):
+                      if len(s)==5 or s.startswith("0"):nums.add(s[-5:])
+          walk(j)
+          field=j.get("extraccionesDeCincoCifras")
+          print("DIAG_PEDREAS",json.dumps({"draw":j.get("drawIdSorteo"),"date":j.get("fechaSorteo"),"model":j.get("modelDraw"),"extracciones_type":type(field).__name__,"extracciones_count":len(field) if isinstance(field,(list,dict)) else None,"pdf_pedreas_found_anywhere":len(official&nums),"pdf_pedreas_missing":len(official-nums),"field_sample":str(field)[:700],"listado":j.get("urlListadoOficial")},ensure_ascii=False),flush=True)
           PY
