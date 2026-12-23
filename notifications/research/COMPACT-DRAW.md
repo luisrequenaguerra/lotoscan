@@ -42,3 +42,6 @@ Consumidor experimental por instalación que lee hasta diez instantáneas de sor
 
 ## Duodécima fase: escala agrupada
 La corrección del índice parcial y la prueba de 23 propietarios, 92 boletos y 23 avisos han pasado. Nuevo ensayo de 10.000 y 40.000 propietarios, cuatro boletos distribuidos en tres sorteos cada uno. Se esperan seis cambios por propietario (dos por fila de sorteo), 60.000 y 240.000 respectivamente, sin índices. No extrapolar el ahorro de Navidad a una jornada con varios juegos. Una sola cadena de señales, reloj y proveedor sintéticos. Pendientes: señales simultáneas, abonos, altas posteriores, presupuesto real, migración.
+
+## Abonos: reserva de todas las dependencias
+Política Primitiva y EuroDreams validada con históricos. Nuevo registro excepcional por resguardo de varias fechas, con vector de dependencias y comprobación SQL de todas las épocas en reserva y autorización. Ensayo de Primitiva con motor real y AES-GCM, correcciones anteriores, revisiones, renovación, revocación y caducidad ambigua. Falta integrar la cola, reintentos, alta autenticada, agrupación con boletos ordinarios y coste. No se migra ni despliega nada.
