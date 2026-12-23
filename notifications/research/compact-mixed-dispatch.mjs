@@ -1,0 +1,51 @@
+// LAB ONLY. One owner, one shared transport, for ordinary and multi-date
+// receipts. Never run with the older independent dispatchers.
+import {planGroup} from './compact-group-plan.mjs';
+function createMixedDispatch({db,store,reservations,snapshot,cipher,policy,evaluateForDraw,loadEvidence,nowSeconds,randomToken,send}){
+ const q=(s,...a)=>db.prepare(s).bind(...a);
+ async function all(s,...a){const r=await q(s,...a).all();if(!r.success||!Array.isArray(r.results))throw Error('mixed discovery');return r.results}
+ async function process(owner){
+  if(typeof owner!=='string'||!/^[a-f0-9]{32}$/.test(owner))throw Error('owner');
+  const t=nowSeconds();
+  if(!Number.isSafeInteger(t)||t<=0)throw Error('clock');
+  const rows=[];let blocked=0,incompletePasses=0;
+  if(await q('SELECT 1 AS busy FROM lab_mixed_jobs WHERE owner=?',owner).first())return {state:'busy'};
+  const ordinary=await all("SELECT p.draw_key AS draw,p.owner,p.revision,p.cipher,p.state,p.available_at AS availableAt,e.epoch,g.published_at AS readyAt FROM lab_owner_draw p INDEXED BY lab_group_owner JOIN lab_draw_epoch e USING(draw_key) JOIN lab_group_publications g ON g.draw_key=e.draw_key AND g.epoch=e.epoch JOIN lab_installations i ON i.id=p.owner WHERE p.owner=? AND i.enabled=1 AND i.expires_at>? AND p.state='pending' AND p.attempts<4 AND p.available_at<=? AND e.ready=1 AND g.published_at<=? AND (p.blocked_epoch IS NULL OR p.blocked_epoch<>e.epoch) ORDER BY g.published_at,p.draw_key LIMIT 10",owner,t,t,t);
+  for(const row of ordinary){
+   const members=await snapshot.open(owner,row.draw,row.revision,row.cipher);
+   const evaluate=await evaluateForDraw(row.draw,row.epoch),checked=await evaluate(members);
+   if(!Array.isArray(checked)||checked.length!==members.length||!checked.every((r,i)=>r?.ticketId===members[i].ticketId&&r.revision===members[i].revision))throw Error('checker identity');
+   if(!checked.every(r=>['won','lost','matched_unpaid'].includes(r.state))){if(await store.blockIncomplete(row.draw,row))blocked++;continue}
+   rows.push({...row,kind:'ordinary',ready:true,members:checked});
+  }
+  // An abono becomes ready at the latest publication of its dependencies.
+  // A missing result or publication timestamp cannot delay ordinary tickets.
+  const passes=await all("SELECT p.*, (SELECT max(g.published_at) FROM json_each(p.dependencies) d JOIN lab_draw_epoch e ON e.draw_key=replace(d.value,':date:',':') JOIN lab_group_publications g ON g.draw_key=e.draw_key AND g.epoch=e.epoch) AS readyAt FROM lab_pass p JOIN lab_installations i ON i.id=p.owner WHERE p.owner=? AND i.enabled=1 AND i.expires_at>? AND p.state='pending' AND p.attempts<4 AND p.available_at<=? AND NOT EXISTS(SELECT 1 FROM json_each(p.dependencies) d LEFT JOIN lab_draw_epoch e ON e.draw_key=replace(d.value,':date:',':') LEFT JOIN lab_group_publications g ON g.draw_key=e.draw_key AND g.epoch=e.epoch WHERE e.epoch IS NULL OR e.ready<>1 OR g.published_at IS NULL OR g.published_at>?) ORDER BY readyAt,p.ticket_id LIMIT 10",owner,t,t,t);
+  for(const row of passes){
+   const ticketId=row.ticket_id,record=await cipher.open(row.cipher,{installationId:owner,ticketId,revision:row.revision,purpose:'receipt'});
+   const dep=policy.dependencies(record);
+   if(!dep||JSON.stringify(dep.keys)!==row.dependencies)return {state:'unsupported',blocked};
+   const {epochs,trustedSnapshot}=await loadEvidence(dep.keys);
+   const checked=policy.check({record,ticketId,revision:row.revision,epochs,trustedSnapshot});
+   if(checked.state!=='ready'){incompletePasses++;continue}
+   rows.push({kind:'pass',owner,draw:'pass:'+ticketId,ticketId,revision:row.revision,epoch:1,cipher:row.cipher,evidence:checked.evidence,ready:true,readyAt:row.readyAt,availableAt:row.available_at,state:'pending',members:[{ticketId,state:checked.resultState}]});
+  }
+  const plan=planGroup({owner,rows,now:nowSeconds()});
+  if(plan.state!=='ready')return {...plan,blocked,incompletePasses};
+  const selected=plan.groups.map(g=>rows.find(r=>r.draw===g.draw&&r.revision===g.revision&&r.epoch===g.epoch));
+  const ordinaryPlan=selected.filter(r=>r.kind==='ordinary').map(({draw,revision,epoch,cipher})=>({draw,revision,epoch,cipher}));
+  const passPlan=selected.filter(r=>r.kind==='pass').map(({ticketId,revision,evidence,cipher})=>({ticketId,revision,evidence,cipher}));
+  const job=await reservations.reserve(owner,ordinaryPlan,passPlan,randomToken());
+  if(!job)return {state:'stale',blocked,incompletePasses};
+  let used=false,permitted=false,response;
+  const fence=async()=>{if(used)return false;used=true;permitted=await reservations.authorized(job);return permitted};
+  try{response=await send({owner,endpointCipher:job.endpointCipher,ticketIds:plan.ticketIds},fence)}catch{response={outcome:'unknown'}}
+  let outcome='unknown';
+  if(used&&!permitted&&response?.outcome==='not_authorized')outcome='unsent';
+  else if(used&&permitted&&response?.outcome==='accepted')outcome='accepted';
+  else if(used&&permitted&&response?.outcome==='transient'&&response.status===429)outcome='retry429';
+  return {state:await reservations.settle(job,outcome,response?.retryAfterSeconds??0),blocked,incompletePasses,ordinary:ordinaryPlan.length,passes:passPlan.length,tickets:plan.ticketIds.length};
+ }
+ return Object.freeze({process});
+}
+export {createMixedDispatch};

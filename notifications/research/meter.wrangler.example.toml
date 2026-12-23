@@ -1,0 +1,16 @@
+# Isolated D1 measurement. Do not bind any existing production/staging DB.
+name = "lotoscan-notifications-lab"
+main = "compact-meter-worker.mjs"
+compatibility_date = "2026-12-19"
+workers_dev = true
+preview_urls = false
+keep_vars = true
+
+[observability]
+enabled = true
+
+[[d1_databases]]
+binding = "LAB_DB"
+database_name = "lotoscan-notifications-lab-db"
+database_id = "REPLACE_WITH_DEDICATED_LAB_D1_UUID"
+migrations_dir = "meter-migrations"

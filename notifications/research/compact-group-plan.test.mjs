@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {planGroup} from './compact-group-plan.mjs';
+const a='a',b='b',t=1800000000;
+const row=(owner,draw,offset,ids,extra={})=>({owner,draw,ready:true,readyAt:t+offset,availableAt:0,state:'pending',revision:1,epoch:1,members:ids.map(ticketId=>({ticketId,state:'lost'})),...extra});
+const rows=[row(a,'BONO',0,['b1','b2']),row(a,'LAPR',30,['p1']),row(a,'EDMS',60,['e1']),row(b,'BONO',0,['private']),row(a,'QGOL',0,['future'],{ready:false}),row(a,'LOTU',0,['pending'],{members:[{ticketId:'pending',state:null}]}),row(a,'EMIL',300,['later'])];
+const p=(now,other=rows)=>planGroup({owner:a,rows:other,now});
+assert.deepEqual(p(t+119),{state:'waiting',nextAt:t+120});
+assert.deepEqual(p(t+120),{state:'ready',owner:a,groups:['BONO','LAPR','EDMS'].map(draw=>({draw,revision:1,epoch:1})),ticketIds:['b1','b2','p1','e1']});
+assert.equal(p(t+420).ticketIds.includes('later'),false);
+const rest=rows.filter(r=>!['BONO','LAPR','EDMS'].includes(r.draw));
+assert.equal(p(t+419,rest).state,'waiting');
+assert.deepEqual(p(t+420,rest).ticketIds,['later']);
+assert.equal(p(t+120,[rows[0],row(a,'LNAC',10,['b1'])]).state,'unsupported_overlap');
+assert.equal(p(t+120,[row(a,'LNAC',0,['x','x'])]).state,'unsupported_overlap');
+assert.equal(p(t+120,[row(a,'BONO',0,['x'],{availableAt:t+121})]).state,'idle');
+assert.equal(p(t+120,[row(a,'BONO',0,['x'],{state:'sent'})]).state,'idle');
+console.log('Compact grouping planner: 120s window, four tickets across three draws, owner isolation, incomplete/future exclusion, retry delay and overlap passed; no actual dispatch.');

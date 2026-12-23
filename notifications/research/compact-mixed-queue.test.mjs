@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {webcrypto} from 'node:crypto';
+import {createCrypto} from '../server/crypto.mjs';
+import {schema as compact,createCompactDrawStore} from './compact-draw-store.mjs';
+import {schema as consent,purgeTrigger} from './compact-consent.mjs';
+import {createPassPolicy} from './compact-pass-policy.mjs';
+import {createPassDispatch} from './compact-pass-dispatch.mjs';
+import {schema,createPassStore} from './compact-pass-store.mjs';
+import {createCompactSnapshot} from './compact-snapshot.mjs';
+import {schema as publications} from './compact-group-dispatch.mjs';
+import {schema as routes} from './compact-pass-queue.mjs';
+import {schema as mixedSchema,createMixedReserve} from './compact-mixed-reserve.mjs';
+import {createMixedDispatch} from './compact-mixed-dispatch.mjs';
+import {schema as queueSchema,createMixedQueue} from './compact-mixed-queue.mjs';
+const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');db.exec(compact+consent+purgeTrigger+schema+publications+routes+mixedSchema+queueSchema);
+const cache=new Map(),get=s=>{if(!cache.has(s))cache.set(s,db.prepare(s));return cache.get(s)};
+const adapter={prepare(s){return {bind:(...args)=>({all:async()=>({success:true,results:get(s).all(...args)}),first:async()=>get(s).get(...args)??null})}}};
+let clock=1800000000,seq=100;
+const id=n=>n.toString(16).padStart(32,'0'),a=id(1),b=id(2),c=id(3),d=id(4),ticketId='receipt:lab-pass';
+for(const owner of [a,b,c,d])db.prepare('INSERT INTO lab_installations VALUES(?,?,?,1,?,1)').run(owner,'a'.repeat(64),'endpoint-'+owner,clock+86400);
+const first='2026-11-19',last='2026-11-21',keys=[first,last].map(x=>'LAPR:date:'+x);
+const record={kind:'receipt',schemaVersion:1,drawDates:[first,last],receipt:{game:'primitiva',drawDate:first,drawCode:null,drawCount:2,subscription:1,modality:'simple',amountCents:null,combinationCount:1,selections:[{main:[1,2,3,4,5,6],extra:[]}],complements:{reintegro:2,joker:null}}};
+const games=JSON.parse(readFileSync(new URL('../../resultados/selae-interfaz.json',import.meta.url),'utf8')).games;
+const policy=createPassPolicy(),draws=createCompactDrawStore(adapter),store=createPassStore({db:adapter,nowSeconds:()=>clock});
+const cipher=createCrypto(webcrypto,new Map([['lab1',webcrypto.getRandomValues(new Uint8Array(32))]]),'lab1');
+const context=(owner,revision)=>({installationId:owner,ticketId,revision,purpose:'receipt'});
+async function put(owner,revision=1){
+ const dep=policy.dependencies(record);assert.deepEqual(dep.keys,keys);
+ assert.ok(await store.register({owner,ticketId,revision,keys:dep.keys,cipher:await cipher.seal(dep.record,context(owner,revision))}));
+}
+const epochs=()=>new Map(keys.map(k=>{const r=db.prepare('SELECT epoch,ready FROM lab_draw_epoch WHERE draw_key=?').get(k.replace(':date:',':'));return [k,{epoch:r.epoch,ready:!!r.ready}]}));
+async function checked(owner){
+ const row=await store.read(owner,ticketId);assert.ok(row);
+ const opened=await cipher.open(row.cipher,context(owner,row.revision));
+ return {row,plan:policy.check({record:opened,ticketId,revision:row.revision,epochs:epochs(),trustedSnapshot:{games}})};
+}
+const snapshot=createCompactSnapshot({cipher}),mixed=createMixedReserve({db:adapter,nowSeconds:()=>clock});
+const bono='BONO:'+last,ordinaryId='receipt:lab-bono',t=clock;
+const numbers=games.BONO[last].result.numbers,reintegro=games.BONO[last].result.reintegro;
+const ordinaryRecord={kind:'receipt',schemaVersion:1,drawDates:[last],receipt:{game:'bonoloto',drawDate:last,drawCode:null,drawCount:1,subscription:0,modality:'several',amountCents:null,combinationCount:2,selections:[{main:numbers,extra:[]},{main:[1,3,4,5,9,10],extra:[]}],complements:{reintegro},evidence:Object.fromEntries(['game','drawDate','modality','selections','complements.reintegro'].map(k=>[k,{source:'manual',state:'confirmed'}]))}};
+const evaluate=snapshot.evaluator({games:{BONO:{[last]:games.BONO[last]}}});
+async function publish(draw,epoch,ready,at){await draws.publish(draw,epoch,ready);db.prepare('INSERT INTO lab_group_publications VALUES(?,?,?) ON CONFLICT(draw_key) DO UPDATE SET epoch=excluded.epoch,published_at=excluded.published_at').run(draw,epoch,at)}
+async function putOrdinary(owner,id=ordinaryId){
+ const items=[{ticketId:id,revision:1,record:ordinaryRecord}];
+ assert.equal(evaluate(items)[0].state,'won');
+ assert.ok(await draws.register(bono,owner,1,await snapshot.seal(owner,bono,1,items)));
+}
+
+await publish('LAPR:'+first,1,true,t-86400);
+await publish('LAPR:'+last,1,false,t+30);
+await publish(bono,1,true,t);
+for(const owner of [a,b,c,d]){await put(owner);await putOrdinary(owner)}
+const received=[],attempts=new Map(),messages=[];
+const worker=createMixedDispatch({db:adapter,store:draws,reservations:mixed,snapshot,cipher,policy,evaluateForDraw:async()=>evaluate,loadEvidence:async()=>({epochs:epochs(),trustedSnapshot:{games}}),nowSeconds:()=>clock,randomToken:()=>id(++seq),send:async(job,fence)=>{
+ if(!await fence())return {outcome:'not_authorized'};
+ const n=(attempts.get(job.owner)||0)+1;attempts.set(job.owner,n);
+ if(job.owner===b&&n===1)return {outcome:'transient',status:429,retryAfterSeconds:90};
+ assert.ok(!received.some(x=>x.owner===job.owner&&x.ticketIds.some(id=>job.ticketIds.includes(id))));
+ received.push(job);return {outcome:'accepted'};
+}});
+let failWake=false;
+const queue=createMixedQueue({db:adapter,reservations:mixed,dispatch:worker,nowSeconds:()=>clock,enabled:true,maxOwners:2,sendWake:async(m,o)=>{
+ if(failWake)throw Error('synthetic queue failure');
+ assert.deepEqual(Object.keys(m).sort(),['createdAt','draw','type']);messages.push({message:m,due:clock+o.delaySeconds});
+}});
+assert.equal(await queue.start('LAPR:'+first),'idle');
+assert.equal(await queue.start(bono),'deferred');
+clock=t+30;await publish('LAPR:'+last,1,true,t+30);
+assert.equal(await queue.start('LAPR:'+last),'deferred');
+db.prepare('UPDATE lab_installations SET enabled=0 WHERE id=?').run(d);
+let cycles=0;
+async function drain(){
+ while(messages.length){
+  messages.sort((a,b)=>a.due-b.due);const item=messages.shift();clock=item.due;
+  const r=await queue.consume(item.message);
+  assert.ok(['continued','deferred','drained'].includes(r.state),JSON.stringify(r));
+  assert.ok(++cycles<30);
+ }
+}
+await drain();
+assert.equal(received.length,3);assert.equal(attempts.get(b),2);assert.equal(attempts.has(d),false);
+assert.ok(received.every(x=>JSON.stringify(x.ticketIds)===JSON.stringify([ordinaryId,ticketId])));
+assert.equal(db.prepare('SELECT count(*) n FROM lab_mixed_jobs').get().n,0);
+assert.equal(db.prepare('SELECT count(*) n FROM lab_pass_routes').get().n,0);
+for(const draw of [bono,'LAPR:'+first,'LAPR:'+last])assert.equal(await queue.start(draw),'idle');
+const e=id(5),f=id(6);
+for(const owner of [e,f]){db.prepare('INSERT INTO lab_installations VALUES(?,?,?,1,?,1)').run(owner,'a'.repeat(64),'endpoint-'+owner,clock+86400);await put(owner);await putOrdinary(owner)}
+const {row,plan}=await checked(e),ordinary=db.prepare('SELECT * FROM lab_owner_draw WHERE owner=?').get(e);
+assert.ok(await mixed.reserve(e,[{draw:bono,revision:ordinary.revision,epoch:1,cipher:ordinary.cipher}],[{ticketId,revision:row.revision,cipher:row.cipher,evidence:plan.evidence}],id(++seq)));
+failWake=true;assert.equal(await queue.start(bono),'fallback');failWake=false;
+assert.equal(await queue.start(bono),'continued');await drain();
+assert.equal(received.length,4);assert.equal(received.at(-1).owner,f);assert.equal(attempts.has(e),false);
+assert.equal(db.prepare('SELECT state FROM lab_owner_draw WHERE owner=?').get(e).state,'stopped');
+assert.equal(db.prepare('SELECT state FROM lab_pass WHERE owner=?').get(e).state,'stopped');
+assert.equal(db.prepare('SELECT count(*) n FROM lab_mixed_jobs').get().n,0);
+assert.equal(db.prepare('SELECT count(*) n FROM lab_pass_routes').get().n,0);
+assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
+console.log('MIXED_QUEUE: common wake chains, 429, revoke, handoff, whole-job expiry and no duplicates; cycles='+cycles);
+db.close();

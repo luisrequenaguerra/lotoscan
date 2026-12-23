@@ -1,0 +1,48 @@
+name: Notificaciones - laboratorio registro compacto
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'notifications/research/**'
+      - '.github/workflows/test-notifications-compact-lab.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    if: github.head_ref == 'investigacion/registro-compacto-notificaciones'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: node notifications/research/compact-draw-store.test.mjs
+      - run: node notifications/research/compact-snapshot.test.mjs
+      - run: node notifications/research/compact-push-contract.test.mjs
+      - run: node notifications/research/compact-queue-lab.test.mjs
+      - run: node notifications/research/compact-consent.test.mjs
+      - run: node notifications/research/compact-group-plan.test.mjs
+      - run: node notifications/research/compact-group-reserve.test.mjs
+      - run: node notifications/research/compact-group-dispatch.test.mjs
+      - run: node notifications/research/compact-group-queue.test.mjs
+      - run: node notifications/research/compact-pass-policy.test.mjs
+      - run: node notifications/research/compact-pass-store.test.mjs
+      - run: node notifications/research/compact-pass-dispatch.test.mjs
+      - run: node notifications/research/compact-pass-queue.test.mjs
+      - run: node notifications/research/compact-mixed-reserve.test.mjs
+      - run: node notifications/research/compact-mixed-settlement.test.mjs
+      - run: node notifications/research/compact-mixed-dispatch.test.mjs
+      - run: node notifications/research/compact-mixed-queue.test.mjs
+      - run: node notifications/research/compact-late-plan.test.mjs
+      - run: node notifications/research/compact-late-store.test.mjs
+      - run: node notifications/research/compact-integrated-group.test.mjs
+      - run: node notifications/research/compact-integrated-wire.test.mjs
+      - run: node notifications/research/compact-group-scale.test.mjs 10000
+      - run: node notifications/research/compact-group-scale.test.mjs 40000
+      - run: node notifications/research/compact-queue-scale.test.mjs 10000
+      - run: node notifications/research/compact-queue-scale.test.mjs 40000
+      - run: node notifications/research/compact-checked-dispatch.test.mjs 10000
+      - run: node notifications/research/compact-checked-dispatch.test.mjs 40000

@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {webcrypto} from 'node:crypto';
+import {createCrypto} from '../server/crypto.mjs';
+import {schema as compact,createCompactDrawStore} from './compact-draw-store.mjs';
+import {schema as consent,purgeTrigger} from './compact-consent.mjs';
+import {createPassPolicy} from './compact-pass-policy.mjs';
+import {schema,createPassStore} from './compact-pass-store.mjs';
+const db=new DatabaseSync(':memory:');db.exec(compact+consent+purgeTrigger+schema);
+const cache=new Map(),get=s=>{if(!cache.has(s))cache.set(s,db.prepare(s));return cache.get(s)};
+const adapter={prepare(s){return {bind:(...args)=>({all:async()=>({success:true,results:get(s).all(...args)}),first:async()=>get(s).get(...args)??null})}}};
+let clock=1800000000,seq=100;
+const id=n=>n.toString(16).padStart(32,'0'),a=id(1),b=id(2),c=id(3),d=id(4),ticketId='receipt:lab-pass';
+for(const owner of [a,b,c,d])db.prepare('INSERT INTO lab_installations VALUES(?,?,?,1,?,1)').run(owner,'a'.repeat(64),'endpoint-'+owner,clock+86400);
+const first='2026-11-19',last='2026-11-21',keys=[first,last].map(x=>'LAPR:date:'+x);
+const record={kind:'receipt',schemaVersion:1,drawDates:[first,last],receipt:{game:'primitiva',drawDate:first,drawCode:null,drawCount:2,subscription:1,modality:'simple',amountCents:null,combinationCount:1,selections:[{main:[1,2,3,4,5,6],extra:[]}],complements:{reintegro:2,joker:null}}};
+const games=JSON.parse(readFileSync(new URL('../../resultados/selae-interfaz.json',import.meta.url),'utf8')).games;
+const policy=createPassPolicy(),draws=createCompactDrawStore(adapter),store=createPassStore({db:adapter,nowSeconds:()=>clock});
+const cipher=createCrypto(webcrypto,new Map([['lab1',webcrypto.getRandomValues(new Uint8Array(32))]]),'lab1');
+const context=(owner,revision)=>({installationId:owner,ticketId,revision,purpose:'receipt'});
+async function put(owner,revision=1){
+ const dep=policy.dependencies(record);assert.deepEqual(dep.keys,keys);
+ assert.ok(await store.register({owner,ticketId,revision,keys:dep.keys,cipher:await cipher.seal(dep.record,context(owner,revision))}));
+}
+const epochs=()=>new Map(keys.map(k=>{const r=db.prepare('SELECT epoch,ready FROM lab_draw_epoch WHERE draw_key=?').get(k.replace(':date:',':'));return [k,{epoch:r.epoch,ready:!!r.ready}]}));
+async function checked(owner){
+ const row=await store.read(owner,ticketId);assert.ok(row);
+ const opened=await cipher.open(row.cipher,context(owner,row.revision));
+ return {row,plan:policy.check({record:opened,ticketId,revision:row.revision,epochs:epochs(),trustedSnapshot:{games}})};
+}
+const reserve=async owner=>{const {row,plan}=await checked(owner);return store.reserve(row,plan,id(++seq))};
+await draws.publish('LAPR:'+first,1,true);await draws.publish('LAPR:'+last,1,false);
+await put(a);assert.equal(await reserve(a),null);
+await draws.publish('LAPR:'+last,1,true);
+const stale=await checked(a);assert.equal(stale.plan.state,'ready');
+await draws.publish('LAPR:'+first,2,true);
+assert.equal(await store.reserve(stale.row,stale.plan,id(++seq)),null);
+const raced=await Promise.all([reserve(a),reserve(a)]);assert.equal(raced.filter(Boolean).length,1);
+let job=raced.find(Boolean);assert.ok(await store.authorized(job));
+await draws.publish('LAPR:'+first,3,true);assert.equal(await store.authorized(job),false);
+assert.equal(await store.settle(job,'unsent'),'pending');
+job=await reserve(a);assert.ok(await store.authorized(job));assert.equal(await store.settle(job,'accepted'),'sent');
+assert.ok(!(await store.read(a,ticketId)));
+await put(b);const old=await checked(b);await put(b,2);
+assert.equal(await store.reserve(old.row,old.plan,id(++seq)),null);
+job=await reserve(b);assert.ok(await store.authorized(job));
+db.prepare("UPDATE lab_installations SET generation=generation+1,endpoint_cipher='renewed' WHERE id=?").run(b);
+assert.equal(await store.authorized(job),false);assert.equal(await store.settle(job,'unsent'),'pending');
+job=await reserve(b);assert.ok(await store.authorized(job));assert.equal(await store.settle(job,'accepted'),'sent');
+await put(c);job=await reserve(c);db.prepare('UPDATE lab_installations SET enabled=0 WHERE id=?').run(c);
+assert.equal(await store.authorized(job),false);assert.equal(await store.settle(job,'accepted'),'unconfirmed');
+await put(d);job=await reserve(d);clock+=120;assert.ok(await store.expire(d,ticketId));
+assert.ok(!(await store.read(d,ticketId)));
+assert.equal(db.prepare('SELECT count(*) n FROM lab_pass WHERE cipher IS NOT NULL').get().n,0);
+db.close();
+console.log('Compact pass store: real historical engine and AES-GCM; all draw epochs fenced atomically, concurrent reservation, correction, receipt revision, renewal, revoke and ambiguous expiry passed; no actual push.');
