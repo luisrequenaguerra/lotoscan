@@ -22,7 +22,7 @@ from preparar_calendario_inicial import seed
 from calendario_deportivo_v2 import load_registry,suppress_fallback
 from calendario_deportivo_json import reuse_morning_observation
 from pendientes_sondeo_v2 import load,save,merge_legacy
-from planificador_sondeo_v2 import plan,record_attempt,migrate,TZ,VARIABLE,window,draw_day
+from planificador_sondeo_v2 import plan,record_attempt,migrate,TZ,VARIABLE,FIXED,SPORTS,window,draw_day
 from presupuesto_sondeo_v2 import SharedBudget
 from transporte_sondeo_v2 import retry_seconds
 from fuente_sondeo_v2 import url,decode
@@ -98,6 +98,15 @@ def make_plan_from_inputs(inputs,now,force=False,limit=9,sports_only=False):
     # Confirmed or previously observed draws use the normal V2 planner.
     today=draw_day(now).isoformat()
     fallback=[]
+    # Protect the nightly confirmed lottery draws against optional football
+    # discovery (including when a confirmed draw is in its 30-minute cooldown).
+    # Retain the early discovery slot and the second check once today's fixed
+    # draws are published. Never suppress a confirmed or observed sports draw;
+    # horse schedules and their separate lane are deliberately unchanged.
+    fixed_pending=now.time()>=dt.time(21,30) and any(
+        g in FIXED and d==today and (g,d) not in completed
+        and dt.date.fromisoformat(d).weekday() in FIXED[g]
+        for g,d in p["records"])
     # No speculative daily checks during morning recovery or after midnight.
     if window(now)=="night" and now.time()>=dt.time(20) and now>=until:
         for g in sorted(VARIABLE):
@@ -108,6 +117,9 @@ def make_plan_from_inputs(inputs,now,force=False,limit=9,sports_only=False):
                 continue
             if suppress_fallback(registry,g,today):continue
             row=p["records"].get(k)
+            if fixed_pending and g in SPORTS and (not row or not set(row["evidence"])-{"legacy","daily_fallback"}):
+                p["held"][k]="confirmed_fixed_priority"
+                continue
             if row:
                 if set(row["evidence"])-{"legacy","daily_fallback"}:continue
                 last=dt.datetime.fromisoformat(row["last_attempt"]).astimezone(TZ) if row["last_attempt"] else None
