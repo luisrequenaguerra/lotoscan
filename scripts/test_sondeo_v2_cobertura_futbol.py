@@ -1,10 +1,11 @@
 """Offline regression: only tightly corroborated football gaps skip discovery."""
 import datetime as dt
+import json
 import unittest
 from copy import deepcopy
 from pathlib import Path
 from calendario_deportivo_v2 import json_gap_covered
-from produccion_sondeo_v2 import load_plan_inputs, make_plan_from_inputs
+from produccion_sondeo_v2 import make_plan_from_inputs
 from preparar_calendario_inicial import seed
 from planificador_sondeo_v2 import FIXED, migrate, record_attempt
 from exportar_plan_v2_sombra import observation
@@ -59,14 +60,17 @@ class Gap(unittest.TestCase):
         self.assertNotIn("LAQU",[x["game"] for x in observation(data,at())["targets"]])
         self.assertEqual(before,data)
     def test_real_archive_no_earlier_query_for_known_round(self):
-        data=load_plan_inputs(ROOT)
-        reg=data[3]
-        # Verify actual December 2026 calendar: round 31 published, 32 confirmed.
+        # Freeze the audited 23 December snapshot, so future confirmations
+        # and calendar roll-forward cannot invalidate the regression fixture.
+        snap=json.loads((ROOT/"scripts/fixtures/calendario_gap_20261223.json").read_text())
+        reg=snap["registry"]
+        hist={(x["game"],x["date"]):x["id"] for x in snap["published"]}
+        done=set(hist)
         a=next(r for r in reg["jornadas"] if r["game_id"]=="LAQU" and r.get("jornada")==31 and r.get("temporada")=="2026-2027")
         b=next(r for r in reg["jornadas"] if r["game_id"]=="LAQU" and r.get("jornada")==32 and r.get("temporada")=="2026-2027")
         self.assertEqual(a["fin"],"2026-12-21")
         self.assertEqual(b["consulta_desde"],"2026-12-27T22:30:00+01:00")
-        self.assertTrue(json_gap_covered(reg,"LAQU",DAY,data[2],data[1]))
-        self.assertFalse(json_gap_covered(reg,"QGOL",DAY,data[2],data[1]))
-        self.assertFalse(json_gap_covered(reg,"LAQU","2026-12-27",data[2],data[1]))
+        self.assertTrue(json_gap_covered(reg,"LAQU",DAY,done,hist))
+        self.assertFalse(json_gap_covered(reg,"QGOL",DAY,done,hist))
+        self.assertFalse(json_gap_covered(reg,"LAQU","2026-12-27",done,hist))
 if __name__=="__main__":unittest.main(verbosity=2)
