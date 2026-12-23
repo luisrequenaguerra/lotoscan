@@ -54,3 +54,6 @@ Planificador validado. Almacén separado experimental con instantánea cifrada, 
 
 ## Integración ordinaria
 Validado el almacén de altas tardías en aislamiento. Nuevo ensayo conjunto de alta autenticada antes del sorteo, instantánea cifrada, motor real de Bonoloto, Primitiva y EuroDreams del 21/12/2026, señales independientes, reserva conjunta y cierre. 23 dispositivos, uno revocado, uno con 429; proveedor sintético. Se miden sentencias y cambios de fila. Falta integrar transporte real en esta misma prueba, unificar abonos y altas tardías (variantes aún separadas), recuperación y política única de propiedad/ruta, medir D1/CPU y migrar. Sin despliegue.
+
+## Integración del transporte ordinario
+La prueba integrada de 23 dispositivos superó sus controles: 22 avisos aceptados en simulación, 23 intentos, 8 señales, 125 sentencias SQL, máximo 43 por ciclo, 144 cambios de fila (incluye publicación y reintento). Se añade la misma prueba con el emisor Web Push existente, VAPID y descifrado RFC 8291 en receptor sintético, formatos v1/v2, TTL de 12 h y 429 real simulado mediante respuesta HTTP. Se conservan las dos pruebas para separar fallos del transporte. No hay acceso a Apple ni medición real D1. Abonos, altas posteriores y rutas deportivas aún no están integrados. Sin despliegue.
