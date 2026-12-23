@@ -57,3 +57,6 @@ Validado el almacén de altas tardías en aislamiento. Nuevo ensayo conjunto de 
 
 ## Integración del transporte ordinario
 La prueba integrada de 23 dispositivos superó sus controles: 22 avisos aceptados en simulación, 23 intentos, 8 señales, 125 sentencias SQL, máximo 43 por ciclo, 144 cambios de fila (incluye publicación y reintento). Se añade la misma prueba con el emisor Web Push existente, VAPID y descifrado RFC 8291 en receptor sintético, formatos v1/v2, TTL de 12 h y 429 real simulado mediante respuesta HTTP. Se conservan las dos pruebas para separar fallos del transporte. No hay acceso a Apple ni medición real D1. Abonos, altas posteriores y rutas deportivas aún no están integrados. Sin despliegue.
+
+## Integración de envío de abonos
+Prueba ordinaria con emisor Web Push superada: 22 avisos aceptados en receptor simulado, 23 intentos, 8 señales, máximo 43 sentencias por ciclo, 144 cambios de fila. Nuevo despachador excepcional de abonos que abre el resguardo cifrado, verifica todas las dependencias, reserva, autoriza justo antes del transporte y mantiene el mismo contrato de envío. Reintento 429 persistido hasta cuatro intentos, no repetición ambigua. Prueba con histórico real y proveedor simulado. Falta integrar descubrimiento, agrupación con ordinarios, consentimiento de alta, expiración y exclusión mutua de rutas, y comprobar D1. Sin despliegue.
