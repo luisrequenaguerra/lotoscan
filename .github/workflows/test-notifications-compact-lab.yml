@@ -31,6 +31,7 @@ jobs:
       - run: node notifications/research/compact-pass-policy.test.mjs
       - run: node notifications/research/compact-pass-store.test.mjs
       - run: node notifications/research/compact-late-plan.test.mjs
+      - run: node notifications/research/compact-late-store.test.mjs
       - run: node notifications/research/compact-group-scale.test.mjs 10000
       - run: node notifications/research/compact-group-scale.test.mjs 40000
       - run: node notifications/research/compact-queue-scale.test.mjs 10000
