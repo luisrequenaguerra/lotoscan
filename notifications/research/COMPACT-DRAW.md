@@ -51,3 +51,6 @@ Pruebas anteriores de reserva de abonos superadas. Nuevo planificador de instant
 
 ## Altas tardías: persistencia y exclusión mutua
 Planificador validado. Almacén separado experimental con instantánea cifrada, revisión y comparación exacta del cifrado, reserva exclusiva de todos los miembros pendientes, comprobación de época y generación de suscripción y cierre conservador ante ambigüedad. La revocación purga el registro. Las pruebas usan datos ficticios y no llaman al proveedor. No modifica la política vigente de no registrar boletos ya definitivos. Pendientes: sincronización autenticada y proyección real, reintentos, TTL de identidades, presupuesto/tamaño del sobre, integración de esta variante con cola y abonos y migración. No usar ambos almacenes para el mismo boleto. Sin despliegue.
+
+## Integración ordinaria
+Validado el almacén de altas tardías en aislamiento. Nuevo ensayo conjunto de alta autenticada antes del sorteo, instantánea cifrada, motor real de Bonoloto, Primitiva y EuroDreams del 21/12/2026, señales independientes, reserva conjunta y cierre. 23 dispositivos, uno revocado, uno con 429; proveedor sintético. Se miden sentencias y cambios de fila. Falta integrar transporte real en esta misma prueba, unificar abonos y altas tardías (variantes aún separadas), recuperación y política única de propiedad/ruta, medir D1/CPU y migrar. Sin despliegue.
