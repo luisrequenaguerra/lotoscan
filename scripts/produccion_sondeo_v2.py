@@ -115,7 +115,9 @@ def make_plan_from_inputs(inputs,now,force=False,limit=9,sports_only=False):
             if not force and pilot_lotu_too_early(now,g,today):
                 p["held"][k]="before_lototurf_ball_draw_margin"
                 continue
-            if suppress_fallback(registry,g,today):continue
+            if suppress_fallback(registry,g,today,completed,historical):
+                p["held"][k]="calendar_gap_covered"
+                continue
             row=p["records"].get(k)
             if fixed_pending and g in SPORTS and (not row or not set(row["evidence"])-{"legacy","daily_fallback"}):
                 p["held"][k]="confirmed_fixed_priority"

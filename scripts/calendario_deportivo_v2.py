@@ -12,7 +12,7 @@ from urllib.request import Request
 from urllib.error import HTTPError
 from actualizar_resultados_130 import open_once, HEADERS, write_json
 from calendario_variable import validate,TZ
-from calendario_deportivo_json import run as run_json, fetch_hints, STATE as JSON_STATE
+from calendario_deportivo_json import run as run_json, fetch_hints, known_identity, season_of, STATE as JSON_STATE
 from preparar_calendario_inicial import seed
 from presupuesto_sondeo_v2 import SharedBudget
 from transporte_sondeo_v2 import retry_seconds
@@ -31,12 +31,53 @@ def load_registry(root):
     validate(data["jornadas"])
     return data
 
-def suppress_fallback(data,game,day):
-    """Only a recent, clean PDF with every overlapping candidate confirmed
-    can suppress a speculative check. Never suppress known pending draws."""
+def json_gap_covered(data,game,day,completed,historical):
+    """Bounded negative inference, not an official assertion of no draw.
+
+    Require adjacent SELAE-confirmed round numbers, the previous result
+    actually published, matching identities, full schedules, a fresh next
+    observation and a strict gap between the two official match intervals.
+    Any partial, contradictory or stale information retains the fallback.
+    """
+    try:
+        if game not in SPORTS or completed is None or historical is None:return False
+        today=dt.date.fromisoformat(day)
+        season=season_of(today)
+        rows=[r for r in data["jornadas"] if r["game_id"]==game]
+        if any(r["inicio"]<=day<=r["fin"] for r in rows):return False
+        before=[r for r in rows if r["fin"]<day]
+        after=[r for r in rows if r["inicio"]>day]
+        if not before or not after:return False
+        left=max(before,key=lambda r:r["fin"])
+        right=min(after,key=lambda r:r["inicio"])
+        if sum(r["fin"]==left["fin"] for r in before)!=1 or sum(r["inicio"]==right["inicio"] for r in after)!=1:return False
+        for row in (left,right):
+            if row["temporada"]!=season or row["estado"]!="horarios_confirmados" or not known_identity(row):return False
+            last=dt.datetime.fromisoformat(row["ultimo_inicio"]).astimezone(TZ)
+            consult=dt.datetime.fromisoformat(row["consulta_desde"]).astimezone(TZ)
+            observed=dt.datetime.fromisoformat(row["confirmado_en"]).astimezone(TZ)
+            if not row["inicio"]<=last.date().isoformat()<=row["fin"] or consult!=last+dt.timedelta(minutes=150) or observed.date()>today:return False
+        if right["jornada"]!=left["jornada"]+1 or right["id_sorteo"]==left["id_sorteo"]:return False
+        if not 0<=(today-dt.datetime.fromisoformat(right["confirmado_en"]).astimezone(TZ).date()).days<=7:return False
+        if (dt.date.fromisoformat(right["inicio"])-dt.date.fromisoformat(left["fin"])).days>14:return False
+        left_key=(game,left["fecha_sorteo"])
+        if left_key not in completed or historical.get(left_key)!=str(left["id_sorteo"]):return False
+        # A recorded official draw inside the inferred gap overrides it.
+        if any(g==game and left["fecha_sorteo"]<d<right["fecha_sorteo"] for g,d in historical):return False
+        # Any additional calendar row between adjacent official round numbers
+        # (even if it lies outside the apparent date gap) is ambiguous.
+        if any(r is not left and r is not right and r.get("temporada")==season and
+               (r.get("jornada") in (left["jornada"],right["jornada"]) or
+                left["fin"]<r["inicio"]<right["inicio"]) for r in rows):return False
+        return True
+    except (ValueError,TypeError,KeyError,AttributeError,OverflowError):return False
+
+def suppress_fallback(data,game,day,completed=None,historical=None):
+    """Suppress only speculative dates in a bounded, corroborated gap.
+    The legacy PDF policy remains unchanged; JSON never trusts HTML alone."""
     if game not in SPORTS:return False
     state=data["mantenimiento"]
-    if state.get("modo")=="json":return False
+    if state.get("modo")=="json":return json_gap_covered(data,game,day,completed,historical)
     try:
         date=dt.date.fromisoformat(day)
         fresh=dt.date.fromisoformat(state["pdf_valido"])
