@@ -14,3 +14,5 @@ binding = "LAB_DB"
 database_name = "lotoscan-notifications-lab-db"
 database_id = "91c7218b-7d3b-4fe6-894a-639e0c7ca529"
 migrations_dir = "meter-migrations"
+
+# Initial lab build after dedicated branch selection. No scheduled triggers.
