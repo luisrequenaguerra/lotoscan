@@ -9,12 +9,17 @@ function createMixedQueue({db,reservations,dispatch,sendWake,nowSeconds,enabled=
  async function all(s,...a){const r=await q(s,...a).all();if(!r.success||!Array.isArray(r.results))throw Error('query');return r.results}
  const ordinary="SELECT p.owner,max(p.available_at,g.published_at+120) AS due FROM lab_owner_draw p INDEXED BY lab_due_work JOIN lab_draw_epoch e USING(draw_key) JOIN lab_group_publications g ON g.draw_key=e.draw_key AND g.epoch=e.epoch JOIN lab_installations i ON i.id=p.owner WHERE p.draw_key=? AND i.enabled=1 AND i.expires_at>? AND p.state IN('pending','prepared') AND p.state='pending' AND p.attempts<4 AND e.ready=1 AND (p.blocked_epoch IS NULL OR p.blocked_epoch<>e.epoch) AND NOT EXISTS(SELECT 1 FROM lab_mixed_jobs j WHERE j.owner=p.owner)";
  const pass="SELECT p.owner,max(p.available_at,120+(SELECT max(g.published_at) FROM json_each(p.dependencies) d JOIN lab_draw_epoch e ON e.draw_key=replace(d.value,':date:',':') JOIN lab_group_publications g ON g.draw_key=e.draw_key AND g.epoch=e.epoch)) AS due FROM lab_pass_routes r JOIN lab_pass p ON p.owner=r.owner AND p.ticket_id=r.ticket_id JOIN lab_installations i ON i.id=p.owner WHERE r.draw_key=? AND i.enabled=1 AND i.expires_at>? AND p.state='pending' AND p.attempts<4 AND NOT EXISTS(SELECT 1 FROM lab_mixed_jobs j WHERE j.owner=p.owner) AND NOT EXISTS(SELECT 1 FROM json_each(p.dependencies) d LEFT JOIN lab_draw_epoch e ON e.draw_key=replace(d.value,':date:',':') LEFT JOIN lab_group_publications g ON g.draw_key=e.draw_key AND g.epoch=e.epoch WHERE e.epoch IS NULL OR e.ready<>1 OR g.published_at IS NULL)";
- const union=ordinary+" UNION ALL "+pass;
+ // The ordinary draw has a single publication timestamp, so ordering
+ // by available_at yields the earliest due record via the partial index.
+ // Limit each family before merging: never sort the entire ordinary draw.
+ const ordinaryFirst=ordinary+" ORDER BY p.available_at,p.owner LIMIT 1";
+ const ordinaryPage=ordinary+" AND p.available_at<=? AND g.published_at<=?-120 ORDER BY p.available_at,p.owner LIMIT ?";
+ const passPage="SELECT owner,min(due) AS due FROM ("+pass+") WHERE due<=? GROUP BY owner ORDER BY min(due),owner LIMIT ?";
  async function candidates(draw,t,limit){
-  return all("SELECT owner,min(due) AS due FROM ("+union+") WHERE due<=? GROUP BY owner ORDER BY min(due),owner LIMIT ?",draw,t,draw,t,t,limit);
+  return all("SELECT owner,min(due) AS due FROM (SELECT * FROM ("+ordinaryPage+") UNION ALL SELECT * FROM ("+passPage+")) GROUP BY owner ORDER BY min(due),owner LIMIT ?",draw,t,t,t,limit,draw,t,t,limit,limit);
  }
  async function nextAt(draw,t){
-  const r=await q("SELECT min(due) AS due FROM (SELECT min(due) AS due FROM ("+union+") UNION ALL SELECT (SELECT lease_until FROM lab_mixed_jobs INDEXED BY lab_mixed_expiry ORDER BY lease_until,owner LIMIT 1))",draw,t,draw,t).first();
+  const r=await q("SELECT min(due) AS due FROM (SELECT (SELECT due FROM ("+ordinaryFirst+")) AS due UNION ALL SELECT min(due) AS due FROM ("+pass+") UNION ALL SELECT (SELECT lease_until FROM lab_mixed_jobs INDEXED BY lab_mixed_expiry ORDER BY lease_until,owner LIMIT 1))",draw,t,draw,t).first();
   if(!r||r.due!==null&&!Number.isSafeInteger(r.due))throw Error('due');
   return r.due;
  }
