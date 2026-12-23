@@ -1,0 +1,17 @@
+name: Cloudflare - recuperación autónoma plan V2
+on:
+  push:
+    branches: ['fix/v2-autorreparacion-plan']
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          sudo unshare --net -- node --test infra/cloudflare-lnac-shadow/v2-plan-recovery.test.mjs infra/cloudflare-lnac-shadow/v2-shadow.test.mjs infra/cloudflare-lnac-shadow/v2-recurring.test.mjs infra/cloudflare-lnac-shadow/v2-horse.test.mjs
+          git diff --exit-code

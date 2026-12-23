@@ -2,6 +2,7 @@ import {executeChristmasBackup,scheduleChristmasBackup} from './christmas-backup
 import {startProductionCycle,revalidateProduction} from './production-notification-adapter.mjs';
 import {executeProductionDispatch} from './production-publication-dispatch.mjs';
 import {executeSportsCalendar,scheduleSportsCalendar} from './sports-calendar-adapter.mjs';
+import {v2RefreshOrder,executeV2PlanRefresh} from './v2-plan-recovery.mjs';
 // LotoScan: observación y piloto acotado de entrada. Nunca consulta SELAE directamente.
 const STEP = 300;
 const HORIZON = 26 * 3600;
@@ -128,10 +129,16 @@ export function decideV2(p,head,now,basis=null,horseProof=null){
      p.starts%STEP!==0||p.generated<p.starts||p.generated>=p.starts+STEP||
      p.expires!==p.starts+HORIZON||!Array.isArray(p.intervals)||p.intervals.length>HORIZON/STEP)
     return reject("invalid_plan");
-  if(now<p.generated||now>=p.expires)return reject("stale_plan");
-  if(typeof head!=="string"||!SHA.test(head)||
-     (p.source!==head&&(!validV2Basis(basis)||!V2_BASIS.every(k=>basis[k]===p.basis[k]))))
-    return reject("source_changed");
+  // A stale snapshot never authorizes a provider call. It can only request
+  // a fresh Git-only snapshot, through a separate bounded durable gate.
+  const refresh=reason=>({...reject(reason),refresh:{head,source:p.source,generated:p.generated}});
+  if(typeof head!=="string"||!SHA.test(head))return reject("source_changed");
+  if(now<p.generated)return reject("stale_plan");
+  if(now>=p.expires)return refresh("stale_plan");
+  if(p.source!==head){
+    if(!validV2Basis(basis))return reject("source_changed");
+    if(!V2_BASIS.every(k=>basis[k]===p.basis[k]))return refresh("source_changed");
+  }
   let previous=p.starts,active=null;
   for(const i of p.intervals){
     if(!i||![i.start,i.end].every(Number.isSafeInteger)||i.start%STEP!==0||i.end%STEP!==0||
@@ -614,6 +621,12 @@ export class DispatchProbeGate {
         (url,opts)=>globalThis.fetch(url,opts),
         ()=>readV2Synchronized((url,opts)=>globalThis.fetch(url,opts),this.env.GITHUB_READ_TOKEN,Math.floor(Date.now()/1000))));
     }
+    if(path==="/v2-plan-refresh"){
+      let order;try{order=await request.json();}catch{return Response.json({state:"invalid_json"});}
+      return Response.json(await executeV2PlanRefresh(this.storage,this.env.GITHUB_DISPATCH_TOKEN,order,this.env.V2_RECURRING_ENABLED,Date.now,
+        (url,opts)=>globalThis.fetch(url,opts),
+        ()=>readV2Synchronized((url,opts)=>globalThis.fetch(url,opts),this.env.GITHUB_READ_TOKEN,Math.floor(Date.now()/1000))));
+    }
     if(path==="/v2-recurring"){
       let order;
       try{order=await request.json();}catch{return Response.json({state:"invalid_json"});}
@@ -708,6 +721,14 @@ export default {
     try{
       const v2=await readV2Synchronized((url,options)=>globalThis.fetch(url,options),env.GITHUB_READ_TOKEN,Math.floor(Date.now()/1000));
       console.log(JSON.stringify({component:"v2_sync_shadow",...v2,dispatch:false}));
+      const refresh=v2RefreshOrder(v2,env.V2_RECURRING_ENABLED);
+      if(refresh){
+        try{
+          const gate=env.DISPATCH_PROBE_GATE.get(env.DISPATCH_PROBE_GATE.idFromName("v2-plan-refresh-v1"));
+          const response=await gate.fetch("https://probe.invalid/v2-plan-refresh",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(refresh)});
+          console.log(JSON.stringify({component:"v2_plan_refresh",...await response.json()}));
+        }catch{console.log(JSON.stringify({component:"v2_plan_refresh",state:"gate_unavailable"}));}
+      }
       const pilot=v2PilotOrder(v2,Date.now());
       if(pilot){
         try{
