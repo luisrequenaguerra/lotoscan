@@ -34,6 +34,7 @@ jobs:
       - run: node notifications/research/compact-pass-queue.test.mjs
       - run: node notifications/research/compact-mixed-reserve.test.mjs
       - run: node notifications/research/compact-mixed-settlement.test.mjs
+      - run: node notifications/research/compact-mixed-dispatch.test.mjs
       - run: node notifications/research/compact-late-plan.test.mjs
       - run: node notifications/research/compact-late-store.test.mjs
       - run: node notifications/research/compact-integrated-group.test.mjs
