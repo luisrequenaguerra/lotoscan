@@ -6,7 +6,10 @@ CREATE TABLE lab_mixed_jobs(
  lease TEXT PRIMARY KEY,owner TEXT NOT NULL UNIQUE,
  generation INTEGER NOT NULL,endpoint_cipher TEXT NOT NULL,
  ordinary_count INTEGER NOT NULL,pass_count INTEGER NOT NULL,
- lease_until INTEGER NOT NULL,plan TEXT
+ lease_until INTEGER NOT NULL,plan TEXT,
+ max_attempts INTEGER NOT NULL DEFAULT 0 CHECK(max_attempts BETWEEN 0 AND 4),
+ outcome TEXT CHECK(outcome IN('accepted','unsent','retry429','unknown','expired')),
+ retry_at INTEGER NOT NULL DEFAULT 0
 ) WITHOUT ROWID;
 CREATE TRIGGER lab_mixed_claim AFTER INSERT ON lab_mixed_jobs
 BEGIN
@@ -32,7 +35,29 @@ BEGIN
  SELECT 1 FROM json_each(j.value,'$.evidence') v JOIN lab_draw_epoch e ON e.draw_key=replace(d.value,':date:',':')
  WHERE json_extract(v.value,'$.key')=d.value AND json_extract(v.value,'$.epoch')=e.epoch AND e.ready=1)));
  SELECT CASE WHEN changes()<>NEW.pass_count THEN RAISE(ABORT,'mixed stale') END;
- UPDATE lab_mixed_jobs SET plan=NULL WHERE lease=NEW.lease;
+ UPDATE lab_mixed_jobs SET plan=NULL,max_attempts=max(coalesce((SELECT max(attempts) FROM lab_owner_draw WHERE owner=NEW.owner AND lease=NEW.lease),0),coalesce((SELECT max(attempts) FROM lab_pass WHERE owner=NEW.owner AND lease=NEW.lease),0)) WHERE lease=NEW.lease;
+END;
+-- Settlement is atomic across both stores. A missing member rolls back all
+-- mutations. Never retry a request with an ambiguous provider outcome.
+CREATE TRIGGER lab_mixed_finish AFTER UPDATE OF outcome ON lab_mixed_jobs
+WHEN NEW.outcome IS NOT NULL AND OLD.outcome IS NULL
+BEGIN
+ UPDATE lab_owner_draw SET
+ state=CASE WHEN NEW.outcome='accepted' THEN 'sent' WHEN NEW.outcome IN('unsent','retry429') THEN 'pending' ELSE 'stopped' END,
+ cipher=CASE WHEN NEW.outcome IN('unsent','retry429') THEN cipher ELSE NULL END,
+ epoch=CASE WHEN NEW.outcome IN('unsent','retry429') THEN NULL ELSE epoch END,
+ lease=NULL,lease_until=NULL,available_at=NEW.retry_at,
+ attempts=max(0,attempts-(NEW.outcome='unsent'))
+ WHERE owner=NEW.owner AND lease=NEW.lease AND state='dispatching';
+ SELECT CASE WHEN changes()<>NEW.ordinary_count THEN RAISE(ABORT,'mixed settlement stale') END;
+ UPDATE lab_pass SET
+ state=CASE WHEN NEW.outcome='accepted' THEN 'sent' WHEN NEW.outcome IN('unsent','retry429') THEN 'pending' ELSE 'stopped' END,
+ cipher=CASE WHEN NEW.outcome IN('unsent','retry429') THEN cipher ELSE NULL END,
+ evidence=NULL,lease=NULL,lease_until=NULL,available_at=NEW.retry_at,
+ attempts=max(0,attempts-(NEW.outcome='unsent'))
+ WHERE owner=NEW.owner AND lease=NEW.lease AND state='dispatching';
+ SELECT CASE WHEN changes()<>NEW.pass_count THEN RAISE(ABORT,'mixed settlement stale') END;
+ DELETE FROM lab_mixed_jobs WHERE lease=NEW.lease;
 END;
 CREATE TRIGGER lab_mixed_revoke AFTER UPDATE OF enabled ON lab_installations
 WHEN NEW.enabled=0 AND OLD.enabled=1 BEGIN
@@ -61,6 +86,20 @@ function createMixedReserve({db,nowSeconds}){
   const r=await q("SELECT 1 AS ok FROM lab_mixed_jobs j JOIN lab_installations i ON i.id=j.owner WHERE j.lease=? AND j.owner=? AND j.lease_until>? AND i.enabled=1 AND i.expires_at>? AND i.generation=j.generation AND i.endpoint_cipher=j.endpoint_cipher AND j.generation=? AND j.endpoint_cipher=? AND (SELECT count(*) FROM lab_owner_draw p JOIN lab_draw_epoch e USING(draw_key) WHERE p.owner=j.owner AND p.lease=j.lease AND p.state='dispatching' AND p.lease_until>? AND p.epoch=e.epoch AND e.ready=1)=j.ordinary_count AND (SELECT count(*) FROM lab_pass p WHERE p.owner=j.owner AND p.lease=j.lease AND p.state='dispatching' AND p.lease_until>? AND json_array_length(p.dependencies)=json_array_length(p.evidence) AND NOT EXISTS(SELECT 1 FROM json_each(p.dependencies) d WHERE NOT EXISTS(SELECT 1 FROM json_each(p.evidence) v JOIN lab_draw_epoch e ON e.draw_key=replace(d.value,':date:',':') WHERE json_extract(v.value,'$.key')=d.value AND json_extract(v.value,'$.epoch')=e.epoch AND e.ready=1)))=j.pass_count",job.lease,job.owner,t,t,job.generation,job.endpointCipher,t,t).first();
   return !!r;
  }
- return Object.freeze({reserve,authorized});
+ // A trusted transport may report unsent only when it knows no request
+ // was transmitted. Expiry closes a possibly accepted request, never retries.
+ async function settle(job,outcome,retryAfter=0){
+  if(!id(job?.owner)||!id(job?.lease)||!['accepted','unsent','retry429','unknown','expired'].includes(outcome))throw Error('settlement');
+  if(!Number.isSafeInteger(retryAfter)||retryAfter<0||retryAfter>86400){if(outcome==='retry429')outcome='unknown';retryAfter=0}
+  const t=now();
+  const condition=outcome==='expired'?'lease_until<=?':'lease_until>?';
+  try{
+   const r=await q("UPDATE lab_mixed_jobs SET outcome=CASE WHEN ?='retry429' AND max_attempts>=4 THEN 'unknown' ELSE ? END,retry_at=CASE WHEN ?='retry429' AND max_attempts<4 THEN ?+max(60*(1 << (max_attempts-1)),?) ELSE 0 END WHERE owner=? AND lease=? AND outcome IS NULL AND "+condition+" RETURNING outcome",outcome,outcome,outcome,t,retryAfter,job.owner,job.lease,t).all();
+   if(!r.success||!Array.isArray(r.results)||r.results.length>1)throw Error('settle failed');
+   const final=r.results[0]?.outcome;
+   return final==='accepted'?'sent':final==='unsent'?'not_authorized':final==='retry429'?'retry':final?'stopped':'unconfirmed';
+  }catch(e){if(String(e.message).includes('mixed settlement stale'))return 'unconfirmed';throw e}
+ }
+ return Object.freeze({reserve,authorized,settle});
 }
 export {schema,createMixedReserve};
