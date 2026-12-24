@@ -555,11 +555,13 @@
     },
     {
       "evidence": [
-        "fixed_calendar"
+        "fixed_calendar",
+        "observed_response"
       ],
-      "status": "temporary_error",
+      "status": "publication_pending",
       "last_attempt": "2026-12-24T21:50:32.614697+01:00",
       "http_attempts": 1,
+      "observed_id": "1332601358",
       "game": "BONO",
       "date": "2026-12-24"
     },
