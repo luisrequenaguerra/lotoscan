@@ -2,6 +2,11 @@
   "version": 1,
   "jornadas": [
     {
+      "fecha": "2026-12-27",
+      "sede": "dos_hermanas",
+      "estado": "programada_anual"
+    },
+    {
       "fecha": "2027-01-03",
       "sede": "madrid",
       "estado": "programada_anual"

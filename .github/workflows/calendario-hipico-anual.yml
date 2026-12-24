@@ -1,8 +1,8 @@
 name: LotoScan - Renovacion y calendario hipico
 on:
   push:
-    branches: ['investigacion/calendario-hipico-coordinado']
-    paths: ['.github/workflows/calendario-hipico-anual.yml']
+    branches: ['investigacion/calendario-hipico-coordinado', 'fix/hipica-calendario-visible']
+    paths: ['.github/workflows/calendario-hipico-anual.yml', 'scripts/publicar_calendario_hipico.py', 'scripts/test_publicar_calendario_hipico.py', 'scripts/test_hipica_calendario_selector.js', 'datos/lotoscan/hipica/calendario.json']
   schedule:
     - cron: '43 11 * * *'
 permissions:

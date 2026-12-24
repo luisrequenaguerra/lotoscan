@@ -12,7 +12,7 @@ STATE=Path("datos/lotoscan/hipica/estado_anual.json")
 PUBLIC=Path("datos/lotoscan/hipica/calendario.json")
 BASELINE=Path("datos/lotoscan/hipica/calendario_2027_candidato.json")
 
-def project(state):
+def project(state, configured=None):
     validate_state(state)
     rows=[]
     for year,doc in sorted(state["temporadas"].items()):
@@ -20,7 +20,17 @@ def project(state):
             rows.append({"fecha":r["fecha"],"sede":r["sede"],"estado":"programada_anual"})
     dates=[r["fecha"] for r in rows]
     if dates!=sorted(set(dates)):raise ValueError("duplicate public date")
-    return {"version":1,"jornadas":rows}
+    # Include independently configured meetings using the same venue mapping as operations.
+    from hipica_calendario_operativo import CONFIG_VENUES,START
+    by_date={r["fecha"]:r for r in rows}
+    for day,cfg in (configured or {}).items():
+        if dt.date.fromisoformat(day)<START:continue
+        venue=CONFIG_VENUES.get(cfg.get("venue"))
+        if not venue:continue
+        if day in by_date and by_date[day]["sede"]!=venue:
+            raise ValueError("configured venue conflicts with annual calendar")
+        by_date[day]={"fecha":day,"sede":venue,"estado":"programada_anual"}
+    return {"version":1,"jornadas":[by_date[d] for d in sorted(by_date)]}
 
 def publish(root,now,fetch,fresh,persist):
     """Persist only these two exact paths; the reservation must reach main
@@ -28,12 +38,14 @@ def publish(root,now,fetch,fresh,persist):
     root=Path(root)
     fresh(root)
     baseline=json.loads((root/BASELINE).read_text(encoding="utf-8"))
+    from hipica_calendario_operativo import CONFIG,read
+    configured=read(root/CONFIG,{})
     def durable(phase,state):
         if phase=="reservation":
             persist(root,"LotoScan: reserve annual horse calendar check",(STATE,))
         else:
             from actualizar_resultados_130 import write_json
-            write_json(root/PUBLIC,project(state))
+            write_json(root/PUBLIC,project(state,configured))
             persist(root,"LotoScan: maintain annual horse calendar",(STATE,PUBLIC))
     state,report=run(root/STATE,baseline,now,fetch,persist=durable)
     return report

@@ -6,13 +6,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from publicar_calendario_hipico import BASELINE,STATE,PUBLIC,publish,project
 from hipica_estado_anual import load
+from hipica_calendario_operativo import CONFIG
 
 ROOT=Path(__file__).resolve().parents[1]
 class PublicationTests(unittest.TestCase):
     def setUp(self):
         self.tmp=TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
         self.root=Path(self.tmp.name)
-        for p in (BASELINE,STATE,PUBLIC):
+        for p in (BASELINE,STATE,PUBLIC,CONFIG):
             dest=self.root/p;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(ROOT/p,dest)
         self.events=[]
         self.baseline=json.loads((self.root/BASELINE).read_text())
@@ -23,7 +24,15 @@ class PublicationTests(unittest.TestCase):
         self.assertTrue(all((root/p).is_file() for p in paths))
     def test_seed_exact(self):
         state=load(self.root/STATE,self.baseline)
-        self.assertEqual(project(state),json.loads((self.root/PUBLIC).read_text()))
+        self.assertEqual(project(state,json.loads((self.root/CONFIG).read_text())),json.loads((self.root/PUBLIC).read_text()))
+    def test_configured_meeting_and_conflict(self):
+        state=load(self.root/STATE,self.baseline)
+        cfg=json.loads((self.root/CONFIG).read_text())
+        rows=project(state,cfg)["jornadas"]
+        self.assertIn({"fecha":"2026-12-27","sede":"dos_hermanas","estado":"programada_anual"},rows)
+        self.assertEqual(len(rows),len({r["fecha"] for r in rows}))
+        with self.assertRaises(ValueError):
+            project(state,{"2027-01-03":{"venue":"Gran Hipódromo de Andalucía"}})
     def test_due_gate_and_reservation(self):
         def fetch(url):
             self.assertEqual(self.events[-1],(STATE,))
