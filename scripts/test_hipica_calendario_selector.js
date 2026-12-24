@@ -14,9 +14,15 @@ for(const file of ['index.html','integracion-app/index.html','preview-reconocimi
   assert.equal(status(game,'2027-01-03',{},'2026-12-21'),'unknown');
   assert.equal(status(game,'2027-01-03',{hipica},'2027-01-04'),'unknown');
   assert.equal(status(game,'2026-12-20'),'confirmed');
+  assert.equal(status(game,'2026-12-27'),'provisional');
+  assert.equal(status(game,'2026-12-27',{hipica},'2026-12-28',{}),'unknown');
   const code=game==='lototurf'?'LOTU':'QUPL';
   const variable={jornadas:[{game_id:code,estado:'fecha_confirmada',fecha_sorteo:'2027-01-03',fuente_confirmacion:'fechav3'}]};
   assert.equal(status(game,'2027-01-03',{hipica,variable}),'confirmed');
+  const confirmed27={variable:{jornadas:[{game_id:code,estado:'fecha_confirmada',fecha_sorteo:'2026-12-27',fuente_confirmacion:'fechav3'}]},hipica};
+  assert.equal(status(game,'2026-12-27',confirmed27),'confirmed');
+  const official27={[code]:{'2026-12-27':{source:{provider:'SELAE'},draw:{date:'2026-12-27',game_id:code}}}};
+  assert.equal(status(game,'2026-12-27',{hipica},'2026-12-28',official27),'confirmed');
   const future={hipica:{version:1,jornadas:[{fecha:'2028-02-29',estado:'programada_anual'}]}};
   assert.equal(status(game,'2028-02-29',future),'provisional');
  }
