@@ -6063,6 +6063,135 @@
           "endpoint": "fechav3",
           "provider": "SELAE"
         }
+      },
+      "2026-12-25": {
+        "draw": {
+          "date": "2026-12-25",
+          "game_id": "BONO",
+          "id_sorteo": "1332701359",
+          "jornada": null,
+          "temporada": null
+        },
+        "issues": [],
+        "prizes": [
+          {
+            "amount_eur": "1994326.63",
+            "category_code": 1,
+            "category_label": "1ª  (6 Aciertos) ",
+            "product": "BONO",
+            "raw": {
+              "categoria": 1,
+              "ganadores": "1",
+              "premio": "1994326,63",
+              "tipo": "1ª  (6 Aciertos) "
+            },
+            "raw_amount": "1994326,63",
+            "winners": "1",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "109574.91",
+            "category_code": 2,
+            "category_label": "2ª  (5 Aciertos + C) ",
+            "product": "BONO",
+            "raw": {
+              "categoria": 2,
+              "ganadores": "1",
+              "premio": "109574,91",
+              "tipo": "2ª  (5 Aciertos + C) "
+            },
+            "raw_amount": "109574,91",
+            "winners": "1",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "660.09",
+            "category_code": 3,
+            "category_label": "3ª  (5 Aciertos) ",
+            "product": "BONO",
+            "raw": {
+              "categoria": 3,
+              "ganadores": "83",
+              "premio": "660,09",
+              "tipo": "3ª  (5 Aciertos) "
+            },
+            "raw_amount": "660,09",
+            "winners": "83",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "21.12",
+            "category_code": 4,
+            "category_label": "4ª  (4 Aciertos) ",
+            "product": "BONO",
+            "raw": {
+              "categoria": 4,
+              "ganadores": "3891",
+              "premio": "21,12",
+              "tipo": "4ª  (4 Aciertos) "
+            },
+            "raw_amount": "21,12",
+            "winners": "3891",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "4",
+            "category_code": 5,
+            "category_label": "5ª  (3 Aciertos) ",
+            "product": "BONO",
+            "raw": {
+              "categoria": 5,
+              "ganadores": "67396",
+              "premio": "4",
+              "tipo": "5ª  (3 Aciertos) "
+            },
+            "raw_amount": "4",
+            "winners": "67396",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "0.5",
+            "category_code": 6,
+            "category_label": "Reintegro",
+            "product": "BONO",
+            "raw": {
+              "categoria": 6,
+              "ganadores": "365476",
+              "premio": "0,5",
+              "tipo": "Reintegro"
+            },
+            "raw_amount": "0,5",
+            "winners": "365476",
+            "winners_europe": null
+          }
+        ],
+        "result": {
+          "complementary": 20,
+          "dream": null,
+          "elige8": null,
+          "joker": null,
+          "key_number": null,
+          "millon": null,
+          "numbers": [
+            13,
+            17,
+            23,
+            27,
+            38,
+            41
+          ],
+          "pleno_15": null,
+          "quiniela_signs": [],
+          "quinigol_scores": [],
+          "races": [],
+          "raw_combination": "13 - 17 - 23 - 27 - 38 - 41 C(20) R(7)",
+          "reintegro": 7,
+          "stars": []
+        },
+        "source": {
+          "endpoint": "fechav3",
+          "provider": "SELAE"
+        }
       }
     },
     "EDMS": {
