@@ -990,9 +990,10 @@
     {
       "evidence": [
         "fixed_calendar",
-        "observed_response"
+        "observed_response",
+        "historical_identity"
       ],
-      "status": "publication_pending",
+      "status": "published_complete",
       "last_attempt": "2026-12-25T22:25:29.542300+01:00",
       "http_attempts": 2,
       "observed_id": "1332702103",
