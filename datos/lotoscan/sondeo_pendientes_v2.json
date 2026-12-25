@@ -1833,6 +1833,16 @@
     },
     {
       "evidence": [
+        "daily_fallback"
+      ],
+      "status": "temporary_error",
+      "last_attempt": "2026-12-25T22:10:40.043014+01:00",
+      "http_attempts": 1,
+      "game": "LOTU",
+      "date": "2026-12-25"
+    },
+    {
+      "evidence": [
         "historical_identity"
       ],
       "status": "published_complete",
