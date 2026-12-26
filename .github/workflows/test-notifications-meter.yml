@@ -60,5 +60,19 @@ jobs:
           node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,6);assert.deepEqual(m.cases.map(x=>[x.history,x.active]),[[100,8],[1000,8]]);for(const x of m.cases){assert.equal(x.wake.queries,1);assert.equal(x.page.queries,3);assert.equal(x.idle.queries,1);for(const key of ["wake","page","idle"]){assert.equal(x[key].rowsWritten,0);assert.ok(Number.isFinite(x[key].rowsRead));}}for(const k of ["queries","rowsRead","rowsWritten"])assert.equal(m.total[k],m.cases.reduce((s,x)=>s+["seed","wake","page","fixtureClose","idle"].reduce((t,key)=>t+x[key][k],0),0));assert.ok(m.total.queries+m.guardQueries<=50);console.log("D1_LOCAL_DISCOVERY "+JSON.stringify(r));' "$RUNNER_TEMP/meter-discovery.json"
           curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" 'http://127.0.0.1:8793/measure?scenario=pass-discovery' > "$RUNNER_TEMP/meter-pass-discovery.json"
           node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,7);assert.deepEqual(m.cases.map(x=>[x.waiting,x.active]),[[100,8],[1000,8]]);for(const x of m.cases){assert.equal(x.wake.queries,1);assert.equal(x.page.queries,3);assert.equal(x.idle.queries,1);for(const key of ["wake","page","idle"]){assert.equal(x[key].rowsWritten,0);assert.ok(Number.isFinite(x[key].rowsRead));}}for(const k of ["queries","rowsRead","rowsWritten"])assert.equal(m.total[k],m.cases.reduce((s,x)=>s+["seed","wake","page","fixtureClose","idle"].reduce((t,key)=>t+x[key][k],0),0));assert.ok(m.total.queries+m.guardQueries<=50);console.log("D1_LOCAL_PASS_DISCOVERY "+JSON.stringify(r));' "$RUNNER_TEMP/meter-pass-discovery.json"
+          # Apply the experimental schema only after baseline measurements,
+          # to this disposable local DB. Restart dev to avoid concurrent access.
+          kill "$pid" 2>/dev/null || true
+          wait "$pid" 2>/dev/null || true
+          node --input-type=module -e 'import {schema} from "./notifications/research/compact-pass-cohort.mjs";process.stdout.write(schema)' > "$RUNNER_TEMP/cohort-local.sql"
+          "$w" d1 execute LAB_DB --local --persist-to "$state" --config "$cfg" --file "$RUNNER_TEMP/cohort-local.sql"
+          "$w" dev --local --ip 127.0.0.1 --port 8793 --config "$cfg" --persist-to "$state" --var "LAB_TOKEN:$token" >> "$RUNNER_TEMP/meter.log" 2>&1 &
+          pid=$!
+          for n in $(seq 1 40); do
+            if curl -s --max-time 2 http://127.0.0.1:8793/ >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" 'http://127.0.0.1:8793/measure?scenario=cohort' > "$RUNNER_TEMP/meter-cohort.json"
+          node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,8);assert.deepEqual(m.cases.map(x=>[x.waiting,x.active]),[[100,8],[1000,8]]);for(const x of m.cases){assert.equal(x.baseline.queries,2);assert.equal(x.cohort.queries,2);assert.equal(x.baseline.rowsWritten,0);assert.equal(x.cohort.rowsWritten,0);assert.ok(x.cohort.rowsRead<x.baseline.rowsRead);assert.ok(x.cohortIdle.rowsRead<x.baselineIdle.rowsRead);}console.log("D1_LOCAL_COHORT "+JSON.stringify(r));' "$RUNNER_TEMP/meter-cohort.json"
           rm "$cfg"
           git diff --exit-code
