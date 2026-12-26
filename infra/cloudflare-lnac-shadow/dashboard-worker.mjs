@@ -1,3 +1,4 @@
+import {executeOrdinaryPilot,scheduleOrdinaryPilot} from './ordinary-pilot.mjs';
 import {executeChristmasBackup,scheduleChristmasBackup} from './christmas-backup.mjs';
 import {startProductionCycle,revalidateProduction} from './production-notification-adapter.mjs';
 import {executeProductionDispatch} from './production-publication-dispatch.mjs';
@@ -640,6 +641,10 @@ export class DispatchProbeGate {
       let order;try{order=await request.json();}catch{return Response.json({state:"invalid_json"});}
       return Response.json(await executeProductionDispatch(this.storage,this.env.GITHUB_DISPATCH_TOKEN,order,this.env.NOTIFICATIONS_PRODUCTION_DISPATCH_ENABLED,Date.now,(url,opts)=>globalThis.fetch(url,opts),o=>revalidateProduction(o,this.env)));
     }
+    if(path==="/ordinary-pilot"){
+      let order;try{order=await request.json();}catch{return Response.json({state:"invalid_json"});}
+      return Response.json(await executeOrdinaryPilot(this.storage,this.env,order,Date.now,(url,opts)=>globalThis.fetch(url,opts)));
+    }
     if(path==="/christmas-backup"){
       let order;try{order=await request.json();}catch{return Response.json({state:"invalid_json"});}
       return Response.json(await executeChristmasBackup(this.storage,this.env,order,Date.now,(url,opts)=>globalThis.fetch(url,opts)));
@@ -678,6 +683,7 @@ export class DispatchProbeGate {
 // Cron entrypoint. No public endpoint; only the two explicitly bounded pilot orders.
 export default {
   async scheduled(_event,env,ctx){
+    scheduleOrdinaryPilot(_event,env,ctx,{report:r=>console.log(JSON.stringify({component:"ordinary_pilot",...r}))});
     scheduleChristmasBackup(_event,env,ctx,{report:r=>console.log(JSON.stringify({component:"christmas_backup",...r}))});
     // Independent sports maintenance. Disabled until runner and real dispatch are verified.
     scheduleSportsCalendar(env,ctx,{report:r=>console.log(JSON.stringify({component:"sports_calendar",...r}))});
