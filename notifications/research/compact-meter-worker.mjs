@@ -4,7 +4,7 @@ import {createCompactDrawStore} from './compact-draw-store.mjs';
 import {createGroupReserve} from './compact-group-reserve.mjs';
 import {createMixedReserve} from './compact-mixed-reserve.mjs';
 import {createMixedQueue,baselinePass} from './compact-mixed-queue.mjs';
-import {nextSql as cohortNext,pageSql as cohortPage} from './compact-pass-cohort.mjs';
+import {nextSql as cohortNext,pageSql as cohortPage,boundedNextSql,boundedPageSql} from './compact-pass-cohort.mjs';
 const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store'}});
 function equal(a,b){
  if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;
@@ -202,13 +202,13 @@ async function measurePassDiscovery(db,run){
 
 // CI-only comparative meter. The cohort schema is applied ONLY to a
 // disposable local D1 after the other measurements have finished.
-async function measureCohort(db,run){
+async function measureCohort(db,run,allReady=false){
  if(!Number.isInteger(run)||run<1||run>20)throw Error('lab run');
  const {adapter,totals}=meter(db),q=(s,...a)=>adapter.prepare(s).bind(...a),clock=Math.floor(Date.now()/1000),store=createCompactDrawStore(adapter),cases=[];
  for(const [code,waiting] of [['LAPR',100],['EDMS',1000]]){
   const day=String(run).padStart(2,'0'),draw=code+':2003-01-'+day,ready=code+':2003-02-'+day,missing=code+':2003-03-'+day;
   const prefix=(code==='LAPR'?'e':'f')+day,before={...totals};
-  for(const key of [draw,ready]){
+  for(const key of allReady?[draw,ready,missing]:[draw,ready]){
    if(!await store.publish(key,1,true))throw Error('cohort fixture exists');
    await q('INSERT INTO lab_group_publications VALUES(?,?,?)',key,1,clock-121).all();
   }
@@ -222,6 +222,14 @@ async function measureCohort(db,run){
    const start={...totals},r=await q(next,draw,clock).first(),p=await q(page,draw,clock,...args).all();
    return {due:r.due,owners:p.results.map(x=>x.owner),metrics:delta(start,totals)};
   }
+  if(allReady){
+   const unbounded=await measurePair(cohortNext,cohortPage,[clock,clock,8]);
+   const bounded=await measurePair(boundedNextSql,boundedPageSql,[clock,clock,8]);
+   if(unbounded.due!==clock-1||bounded.due!==unbounded.due||unbounded.owners.length!==8||JSON.stringify(unbounded.owners)!==JSON.stringify(bounded.owners))throw Error('ready comparison');
+   if(bounded.metrics.rowsRead>=unbounded.metrics.rowsRead||bounded.metrics.rowsWritten!==0||unbounded.metrics.rowsWritten!==0)throw Error('ready cost');
+   cases.push({ready:waiting+8,active:8,seed,unbounded:unbounded.metrics,bounded:bounded.metrics});
+   continue;
+  }
   const baseline=await measurePair(oldNext,oldPage,[clock,8]),cohort=await measurePair(cohortNext,cohortPage,[clock,clock,8]);
   if(baseline.due!==clock-1||cohort.due!==baseline.due||baseline.owners.length!==8||JSON.stringify(cohort.owners)!==JSON.stringify(baseline.owners))throw Error('cohort comparison');
   if(cohort.metrics.rowsRead>=baseline.metrics.rowsRead||cohort.metrics.rowsWritten!==0||baseline.metrics.rowsWritten!==0)throw Error('cohort cost');
@@ -234,7 +242,7 @@ async function measureCohort(db,run){
   cases.push({waiting,active:8,seed,baseline:baseline.metrics,cohort:cohort.metrics,fixtureClose,baselineIdle,cohortIdle});
  }
  if(totals.queries>49)throw Error('cohort query budget');
- return {cases,total:{...totals},guardQueries:1,note:'CI-only cohort prototype: equivalent pass-only next/page/idle SQL. Seed and settlement overhead separate. No real queue or dispatch. Catalog retention and large ready cohorts unvalidated.'};
+ return {cases,total:{...totals},guardQueries:1,note:allReady?'CI-only all-ready cohorts, equal time and distinct owners. No dispatch or transport. Bounded page may be short for duplicate owners; ineligible scans and many signatures not bounded.':'CI-only cohort prototype: equivalent pass-only next/page/idle SQL. Seed and settlement overhead separate. No real queue or dispatch. Catalog retention and large ready cohorts unvalidated.'};
 }
 
 export default {async fetch(request,env){
@@ -246,7 +254,7 @@ export default {async fetch(request,env){
   // Atomic run cap: no unlimited external usage. Dedicated guard must exist.
   const gate=await env.LAB_DB.prepare("UPDATE lab_meter_guard SET calls=calls+1 WHERE id=1 AND environment='synthetic-meter-v1' AND calls<20 RETURNING calls").all();
   if(!gate.success||gate.results.length!==1)return json({error:'guard_or_cap'},409);
-  return json({run:gate.results[0].calls,measurement:await (url.searchParams.get('scenario')==='cohort'?measureCohort(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='pass-discovery'?measurePassDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='discovery'?measureDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='incremental'?measureIncremental(env.LAB_DB):url.searchParams.get('scenario')==='multi'?measureMulti(env.LAB_DB):measure(env.LAB_DB))});
+  return json({run:gate.results[0].calls,measurement:await (url.searchParams.get('scenario')==='cohort-ready'?measureCohort(env.LAB_DB,gate.results[0].calls,true):url.searchParams.get('scenario')==='cohort'?measureCohort(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='pass-discovery'?measurePassDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='discovery'?measureDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='incremental'?measureIncremental(env.LAB_DB):url.searchParams.get('scenario')==='multi'?measureMulti(env.LAB_DB):measure(env.LAB_DB))});
  }catch{return json({error:'measurement_failed'},500)}
 }};
 export {measure,measureMulti,measureIncremental,measureDiscovery,measurePassDiscovery};
