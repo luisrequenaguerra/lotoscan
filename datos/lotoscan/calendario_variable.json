@@ -481,13 +481,47 @@
     },
     {
       "apto_para_restringir_sondeo": false,
+      "confirmado_en": "2026-12-26T20:00:42+01:00",
+      "equipos": [
+        {
+          "local": "Aston Villa",
+          "visitante": "Leeds"
+        },
+        {
+          "local": "Everton",
+          "visitante": "Sunderland"
+        },
+        {
+          "local": "Fulham",
+          "visitante": "Brighton"
+        },
+        {
+          "local": "Ipswich Town",
+          "visitante": "Brentford"
+        },
+        {
+          "local": "Tottenham",
+          "visitante": "Bournemouth"
+        },
+        {
+          "local": "Hull City",
+          "visitante": "Liverpool"
+        }
+      ],
       "estado": "por_confirmar",
-      "fin": "2026-12-27",
-      "fuente": "avance_html_el_teso",
+      "fecha_sorteo": "2026-12-26",
+      "fin": "2026-12-26",
+      "fuente": "fechav3",
+      "fuente_confirmacion": "fechav3",
       "game_id": "QGOL",
-      "inicio": "2026-12-27",
+      "horarios_informados": 1,
+      "id_sorteo": "1332807087",
+      "inicio": "2026-12-26",
       "jornada": 34,
-      "temporada": "2026-2027"
+      "partidos": 6,
+      "sha256_fuente": "aaee98e5bce413778eaaa72ae511ebc4d7f7011884b77dfb40a073e66f3ae7a8",
+      "temporada": "2026-2027",
+      "ultimo_inicio_informado": "2026-12-26T18:30:00+01:00"
     },
     {
       "apto_para_restringir_sondeo": false,

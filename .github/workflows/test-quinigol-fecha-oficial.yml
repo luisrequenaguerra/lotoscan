@@ -1,0 +1,37 @@
+name: LotoScan - Validar correccion oficial QGOL J34
+on:
+  push:
+    branches: ['fix/quinigol-j34-fecha-oficial']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_calendario_deportivo_json.py' -v
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_sondeo_v2_calendario_deportivo.py' -v
+          sudo unshare --net -- env PYTHONPATH=scripts python3 -B - <<'PY'
+          import json,datetime
+          from pathlib import Path
+          from calendario_variable import validate
+          from calendario_deportivo_json import known_identity,publish_hints,TZ
+          d=json.loads(Path('datos/lotoscan/calendario_variable.json').read_text())
+          rows=validate(d['jornadas'])
+          j=[r for r in rows if r['game_id']=='QGOL' and r.get('temporada')=='2026-2027' and r.get('jornada')==34]
+          assert len(j)==1 and known_identity(j[0])
+          assert j[0]['fecha_sorteo']=='2026-12-26' and j[0]['id_sorteo']=='1332807087'
+          assert j[0]['estado']=='por_confirmar' and not j[0]['apto_para_restringir_sondeo']
+          assert 'consulta_desde' not in j[0] and len(j[0]['equipos'])==6
+          state=json.loads(Path('datos/lotoscan/control_http/calendario_json.json').read_text())
+          updated=publish_hints(rows,'QGOL',state['sources']['QGOL']['hints'],datetime.datetime(2026,12,27,8,15,tzinfo=TZ),set())
+          assert [r for r in updated if r['game_id']=='QGOL' and r.get('temporada')=='2026-2027' and r.get('jornada')==34]==j
+          print('PASS official J34 date, no invented kickoffs, no duplicate from El Teso')
+          PY
+          node tests/test_sports_jornada.js
+          node tests/test_sports_teams.js
+          git diff --exit-code
