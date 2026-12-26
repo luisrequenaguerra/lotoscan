@@ -16,6 +16,8 @@ import {createMixedDispatch} from './compact-mixed-dispatch.mjs';
 import {schema as queueSchema,createMixedQueue} from './compact-mixed-queue.mjs';
 import {schema as cohortSchema} from './compact-pass-cohort.mjs';
 const cohortDiscovery=process.argv.includes('--cohort');
+const parallelOwners=process.argv.includes('--parallel')?2:1;
+let inFlight=0,peakInFlight=0;
 const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');db.exec(compact+consent+purgeTrigger+schema+publications+routes+mixedSchema+queueSchema+(cohortDiscovery?cohortSchema:''));
 const cache=new Map(),get=s=>{if(!cache.has(s))cache.set(s,db.prepare(s));return cache.get(s)};
 const adapter={prepare(s){return {bind:(...args)=>({all:async()=>({success:true,results:get(s).all(...args)}),first:async()=>get(s).get(...args)??null})}}};
@@ -57,13 +59,16 @@ for(const owner of [a,b,c,d]){await put(owner);await putOrdinary(owner)}
 const received=[],attempts=new Map(),messages=[];
 const worker=createMixedDispatch({db:adapter,store:draws,reservations:mixed,snapshot,cipher,policy,evaluateForDraw:async()=>evaluate,loadEvidence:async()=>({epochs:epochs(),trustedSnapshot:{games}}),nowSeconds:()=>clock,randomToken:()=>id(++seq),send:async(job,fence)=>{
  if(!await fence())return {outcome:'not_authorized'};
+ inFlight++;peakInFlight=Math.max(peakInFlight,inFlight);
+ await new Promise(resolve=>setTimeout(resolve,15));
+ inFlight--;
  const n=(attempts.get(job.owner)||0)+1;attempts.set(job.owner,n);
  if(job.owner===b&&n===1)return {outcome:'transient',status:429,retryAfterSeconds:90};
  assert.ok(!received.some(x=>x.owner===job.owner&&x.ticketIds.some(id=>job.ticketIds.includes(id))));
  received.push(job);return {outcome:'accepted'};
 }});
 let failWake=false;
-const queue=createMixedQueue({db:adapter,reservations:mixed,dispatch:worker,nowSeconds:()=>clock,enabled:true,maxOwners:2,cohortDiscovery,sendWake:async(m,o)=>{
+const queue=createMixedQueue({db:adapter,reservations:mixed,dispatch:worker,nowSeconds:()=>clock,enabled:true,maxOwners:2,cohortDiscovery,parallelOwners,sendWake:async(m,o)=>{
  if(failWake)throw Error('synthetic queue failure');
  assert.deepEqual(Object.keys(m).sort(),['createdAt','draw','type']);messages.push({message:m,due:clock+o.delaySeconds});
 }});
@@ -99,5 +104,7 @@ assert.equal(db.prepare('SELECT state FROM lab_pass WHERE owner=?').get(e).state
 assert.equal(db.prepare('SELECT count(*) n FROM lab_mixed_jobs').get().n,0);
 assert.equal(db.prepare('SELECT count(*) n FROM lab_pass_routes').get().n,0);
 assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
+assert.equal(peakInFlight,parallelOwners);
+console.log('MIXED_QUEUE_PEAK '+peakInFlight);
 console.log('MIXED_QUEUE mode='+ (cohortDiscovery?'cohort':'baseline')+' : common wake chains, 429, revoke, handoff, whole-job expiry and no duplicates; cycles='+cycles);
 db.close();
