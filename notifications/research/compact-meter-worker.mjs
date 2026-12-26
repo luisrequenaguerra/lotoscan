@@ -84,7 +84,7 @@ async function measureMulti(db){
   if(tickets!==5||delivery.queries!==3)throw Error('multi invariant');
   results.push({name:c.name,tickets,ordinaryDraws:rows.length,passTickets:passes.length,passDependencies:c.dependencies,registration,delivery,total:delta(start,totals)});
  }
- // 43 measured statements + one guard statement at most (Free D1 per-invocation budget).
+ // 43 measured statements + one guard statement; conservative lab cap, not the current D1 platform quota.
  if(totals.queries>49)throw Error('multi query budget');
  return {cases:results,publication,total:{...totals},guardQueries:1,note:'Fixed synthetic five-receipt comparison. Prechecked opaque data, simulated acceptance. No checker, real encryption, queue, Web Push or CPU. Publication separately counted; guard excluded from total.'};
 }
