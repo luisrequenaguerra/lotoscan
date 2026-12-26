@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
-import {schema,nextSql,pageSql} from './compact-pass-cohort.mjs';
+import {schema,nextSql,pageSql,maintenanceSchema,createCohortMaintenance} from './compact-pass-cohort.mjs';
 const db=new DatabaseSync(':memory:');
 db.exec('PRAGMA foreign_keys=ON');
 db.exec(readFileSync(new URL('./meter-migrations/0001_synthetic_meter.sql',import.meta.url),'utf8'));
@@ -48,4 +48,28 @@ addEpoch.run(missing,1,1);addPub.run(missing,1,t-121);
 assert.deepEqual(page(),Array.from({length:8},(_,i)=>id(i+1)));
 assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
 console.log('PASS_COHORT: 1000 incomplete passes, 8 ready, correction, retry, consent, duplicate owner and later dependency; plan='+JSON.stringify(plan));
+// Test maintenance separately: the extra live index is not part of the
+// previously measured cohort query configuration.
+db.exec(maintenanceSchema);
+const adapter={prepare(s){return {bind:(...args)=>({all:async()=>({success:true,results:db.prepare(s).all(...args)})})}}};
+const maintenance=createCohortMaintenance(adapter);
+const stale='LAPR:2026-12-03',staleDeps=deps(stale);
+const owner=id(2000);insertOwner.run(owner,'0'.repeat(64),'endpoint',t+86400);
+insertPass.run(owner,'receipt:stale',staleDeps,0);
+db.prepare("UPDATE lab_pass SET state='dispatching',lease='test',lease_until=? WHERE owner=?").run(t+120,owner);
+async function sweep(){
+ let cursor=null,removed=0,steps=0;
+ do{const r=await maintenance.prune(cursor,2);assert.ok(r.scanned<=2);removed+=r.removed;cursor=r.cursor;assert.ok(++steps<20)}while(cursor);
+ return removed;
+}
+assert.equal(await sweep(),0); // dispatching may return to pending
+db.prepare("UPDATE lab_pass SET state='pending',lease=NULL,lease_until=NULL WHERE owner=?").run(owner);
+assert.equal(await sweep(),0);
+db.prepare("UPDATE lab_pass SET state='sent',cipher=NULL WHERE owner=?").run(owner);
+assert.equal(await sweep(),2); // both routes for the now-terminal signature
+assert.equal(db.prepare('SELECT count(*) n FROM lab_pass_cohort_routes WHERE dependencies=?').get(staleDeps).n,0);
+insertPass.run(owner,'receipt:new',staleDeps,0);
+assert.equal(db.prepare('SELECT count(*) n FROM lab_pass_cohort_routes WHERE dependencies=?').get(staleDeps).n,2);
+assert.equal(await sweep(),0);
+console.log('PASS_COHORT_MAINTENANCE: bounded cursor, live/retry safety, terminal cleanup and restoration');
 db.close();
