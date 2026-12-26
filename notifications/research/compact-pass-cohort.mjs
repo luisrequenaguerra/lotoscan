@@ -39,4 +39,29 @@ const eligible=` FROM ready_cohorts c CROSS JOIN lab_pass p INDEXED BY lab_pass_
 const nextSql=ready+" SELECT min(max(p.available_at,c.due)) AS due"+eligible;
 const pageSql=ready+" SELECT p.owner,min(max(p.available_at,c.due)) AS due"+eligible+
  " AND p.available_at<=? AND c.due<=? GROUP BY p.owner ORDER BY due,p.owner LIMIT ?";
-export {schema,nextSql,pageSql};
+const maintenanceSchema="CREATE INDEX lab_pass_cohort_live ON lab_pass(dependencies) WHERE state IN('pending','dispatching');";
+// A cohort with no pending pass is harmless but must not accumulate forever.
+// Prune by exact indexed signature, with a bounded keyset scan. Callers must
+// persist the cursor and restart from the beginning after reaching the end.
+// The conditional delete rechecks pending state atomically; registration
+// restores route rows by trigger before a new pass can become visible.
+function createCohortMaintenance(db){
+ const q=(s,...a)=>db.prepare(s).bind(...a);
+ async function prune(cursor=null,limit=20){
+  if(!Number.isInteger(limit)||limit<1||limit>20||cursor!==null&&
+   (typeof cursor.draw_key!=='string'||typeof cursor.dependencies!=='string'))throw Error('cohort maintenance limit');
+  const page=await q("SELECT draw_key,dependencies FROM lab_pass_cohort_routes WHERE (draw_key,dependencies)>(?,?) ORDER BY draw_key,dependencies LIMIT ?",cursor?.draw_key??'',cursor?.dependencies??'',limit).all();
+  if(!page.success||!Array.isArray(page.results))throw Error('cohort maintenance page');
+  let removed=0;
+  for(const row of page.results){
+   // Dispatching passes can return to pending after an explicit 429.
+   // Preserve their catalog too; never delete a route that they may need.
+   const r=await q("DELETE FROM lab_pass_cohort_routes WHERE draw_key=? AND dependencies=? AND NOT EXISTS(SELECT 1 FROM lab_pass INDEXED BY lab_pass_cohort_live WHERE dependencies=? AND state IN('pending','dispatching')) RETURNING draw_key",row.draw_key,row.dependencies,row.dependencies).all();
+   if(!r.success||!Array.isArray(r.results)||r.results.length>1)throw Error('cohort maintenance delete');
+   removed+=r.results.length;
+  }
+  return {scanned:page.results.length,removed,cursor:page.results.length===limit?page.results.at(-1):null};
+ }
+ return Object.freeze({prune});
+}
+export {schema,nextSql,pageSql,maintenanceSchema,createCohortMaintenance};
