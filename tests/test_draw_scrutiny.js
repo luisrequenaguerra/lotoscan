@@ -4,7 +4,7 @@ const base=['BONO','LAPR','EMIL','ELGR','EDMS','LAQU','QGOL','LOTU','QUPL'];
 for(const path of ['index.html','integracion-app/index.html']){
  const html=fs.readFileSync(path,'utf8'),start=html.indexOf('const DRAWS_LATEST_GAMES='),end=html.indexOf(' function renderTicketPreview',start);
  assert(start>=0&&end>start);
- const context={OFFICIAL_DRAWS_UI:games,LNAC_DRAWS_066:{},gameIcon:()=>'',displayableDraw:(code,d)=>d.issues.every(i=>code==='LOTU'&&i==='lototurf_C_R_semantics_pending_validation')};
+ const context={hipicaRaceRecord:()=>null,OFFICIAL_DRAWS_UI:games,LNAC_DRAWS_066:{},gameIcon:()=>'',displayableDraw:(code,d)=>d.issues.every(i=>code==='LOTU'&&i==='lototurf_C_R_semantics_pending_validation')};
  vm.createContext(context);vm.runInContext(html.slice(start,end),context);
  for(const code of base){
   const dates=context.drawsOfficialDates(code,games[code]);assert(dates.length>1,code);
@@ -35,13 +35,18 @@ for(const path of ['index.html','integracion-app/index.html']){
  assert(oldCard.includes('Complementario: <strong>'+String(old.result.complementary).padStart(2,'0')+'</strong>'));
  assert(oldCard.includes('Reintegro: <strong>'+old.result.reintegro+'</strong>'));
  const latest=context.drawsOfficialDates('BONO',games.BONO)[0];
- const makeCard=(value,open=true)=>{const select={value,dataset:{latest},focus(){this.focused=true;}},prizes={open};return {dataset:{game:'BONO'},select,prizes,querySelector(q){return q==='.draws-card-date'?select:q==='.draws-prizes'?prizes:q==='.draws-prizes[open]'&&prizes.open?prizes:null;},querySelectorAll(){return [];},replaceWith(x){this.replaced=x;}}};
+ const makeCard=(value,open=true)=>{const select={value,dataset:{latest},focus(){this.focused=true;}},prizes={open};return {dataset:{game:'BONO'},select,prizes,querySelector(q){return q==='.draws-card-date'?select:q==='.draws-prizes:not(.draws-withdrawals)'?prizes:q==='.draws-prizes:not(.draws-withdrawals)[open]'&&prizes.open?prizes:null;},querySelectorAll(){return [];},replaceWith(x){this.replaced=x;}}};
+ context.window={matchMedia:()=>({matches:false})};
  const current=makeCard(latest),replacement=makeCard(oldDate,false);
  let rendered='';
  context.document={activeElement:current.select,createElement(tag){assert.equal(tag,'template');return {set innerHTML(x){rendered=x;},content:{firstElementChild:replacement}};}};
  context.bindDrawCard(current);
  current.select.value=oldDate;current.select.onchange();
  assert.equal(rendered,oldCard);assert.equal(current.replaced,replacement);assert(replacement.prizes.open);assert(replacement.select.focused);
+ context.window.matchMedia=query=>({matches:query==='(pointer: coarse)'});
+ delete replacement.select.focused;
+ current.select.onchange();
+ assert(!replacement.select.focused,'Touch selection must not reopen the native date picker');
  assert.equal(context.drawsCardState(replacement).date,oldDate);
  replacement.select.value=latest;assert.equal(context.drawsCardState(replacement).date,null);
  const prim=context.drawsPrizeContent('LAPR','2026-12-07',games.LAPR['2026-12-07']);
@@ -91,12 +96,13 @@ for(const path of ['index.html','integracion-app/index.html']){
  context.LNAC_DRAWS_066[prev]=allNational[last];
  assert(context.drawsLNACLatest(prev).includes('Cargando resultados'),'wrong date never shown');
  context.LNAC_DRAWS_066=allNational;
- const makeNational=(date,open)=>{const select={value:date,dataset:{latest:last},focus(){}},details={open};return {dataset:{game:'LNAC',date},select,details,querySelector(q){return q==='.draws-card-date'?select:q==='.draws-national-details'?details:q==='.draws-national-details[open]'&&details.open?details:null;},querySelectorAll(){return [];},replaceWith(x){this.replaced=x;}};};
+ const makeNational=(date,open)=>{const select={value:date,dataset:{latest:last},focus(){this.focused=true;}},details={open};return {dataset:{game:'LNAC',date},select,details,querySelector(q){return q==='.draws-card-date'?select:q==='.draws-national-details'?details:q==='.draws-national-details[open]'&&details.open?details:null;},querySelectorAll(){return [];},replaceWith(x){this.replaced=x;}};};
  const latestNational=makeNational(last,true),historicalNational=makeNational(prev,false);
  context.document={activeElement:latestNational.select,createElement(){return {set innerHTML(x){rendered=x;},content:{firstElementChild:historicalNational}};}};
  context.bindDrawCard(latestNational);
  latestNational.select.value=prev;latestNational.select.onchange();
  assert.equal(rendered,context.drawsLNACLatest(prev));assert.equal(latestNational.replaced,historicalNational);assert(historicalNational.details.open);
+ assert(!historicalNational.select.focused,'National touch selection must stay closed');
 
  console.log('OK '+path+': 9 games, archived draws, complements, international counts, missing values, safe HTML and all archived LNAC dates');
 }

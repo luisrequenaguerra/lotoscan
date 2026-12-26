@@ -1725,7 +1725,7 @@ const datePickers=Object.freeze({
  nDate:{game:'loteria_nacional',trigger:'nDateTrigger',label:'nDateLabel',calendar:'nDrawCalendar',help:'nCalendarHelp'}
 });
 const variablePickerCodes=Object.freeze({quiniela:'LAQU',quinigol:'QGOL',lototurf:'LOTU',quintuple:'QUPL',loteria_nacional:'LNAC'});
-const pickerData={variable:null,national:null,manifest:null};
+const pickerData={variable:null,national:null,manifest:null,hipica:null};
 const pickerFetches=new Map();
 async function fetchPickerJSON(path){
  const previous=pickerFetches.get(path);
@@ -1737,13 +1737,17 @@ async function loadPickerSources(game){
  if(!variablePickerCodes[game])return;
  if(typeof window.loadCalendarSources==='function'){
   const data=await window.loadCalendarSources(game);
-  if(data)for(const key of ['variable','national','manifest'])if(data[key]!=null)pickerData[key]=data[key];
+  if(data)for(const key of ['variable','national','manifest','hipica'])if(data[key]!=null)pickerData[key]=data[key];
  }else if(game==='loteria_nacional'){
   const [national,manifest]=await Promise.all([fetchPickerJSON('datos/lotoscan/lnac/calendario.json'),fetchPickerJSON('resultados/lnac/manifest.json')]);
   if(national?.draws)pickerData.national=national;if(Array.isArray(manifest?.draws))pickerData.manifest=manifest.draws;
  }else{
   const [,variable]=await Promise.all([loadHistory().catch(()=>{}),fetchPickerJSON('datos/lotoscan/calendario_variable.json')]);
   if(Array.isArray(variable?.jornadas))pickerData.variable=variable;
+  if(game==='lototurf'||game==='quintuple'){
+   const hipica=await fetchPickerJSON('datos/lotoscan/hipica/calendario.json');
+   if(hipica?.version===1&&Array.isArray(hipica.jornadas))pickerData.hipica=hipica;
+  }
  }
 }
 // Calendar hints only: an absent date is not evidence that a variable draw does not exist.
@@ -1779,6 +1783,7 @@ function pickerDateStatus(game,iso,history,data,today=pickerToday()){
  // An advance is only a provisional highlight while its jornada is still current or future.
  // Missing results on an expired jornada are unknown, not a second scheduled draw.
  if(rows.some(x=>x.estado==='por_confirmar'&&x.inicio===iso&&LotoScanRules.dateOf(x.fin)&&x.fin>=today&&!superseded(x)))return 'provisional';
+ if((code==='LOTU'||code==='QUPL')&&iso>=today&&data.hipica?.version===1&&Array.isArray(data.hipica.jornadas)&&data.hipica.jornadas.some(x=>x?.fecha===iso&&x.estado==='programada_anual'))return 'provisional';
  return 'unknown';
 }
 function pickerGame(id){return datePickers[id].game||currentGame;}
@@ -4147,9 +4152,53 @@ function hipicaRaceSource(url,date){
  ||date==='2026-11-12'&&/^https:\/\/federaciobaleardetrot\.com\/verCarrera\.php\?idCarrera=156(?:467|468|469|470|471)&idTipo=3$/.test(url);
 }
 function hipicaSource(url){return typeof url==='string'&&/^https:\/\/www\.loteriasyapuestas\.es\/f\/loterias\/documentos\/[A-Za-z0-9_%./-]+\.pdf$/.test(url)&&!url.includes('..');}
+// A Drive URL alone is not evidence. Accept only the dated GHA program
+// obtained from its official event; grandfather two already audited archives.
+// New venues require explicit official-program mapping provenance from the
+// validated collector, not a blanket exemption for an entire domain.
+function hipicaMappedSource(source,date,doc){
+ const p=source.provenance,hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
+ if(!p||p.kind!=='official_program_mapping'||p.date!==date||!hex(source.sha256)||!hex(p.program_sha256)||!Array.isArray(source.races)||!source.races.length||new Set(source.races).size!==source.races.length||source.races.some(i=>!Number.isInteger(i)||i<1||i>5))return false;
+ const d=date.replace(/-/g,''),parts=date.split('-');
+ const expected='https://www.loteriasyapuestas.es/f/loterias/documentos/Quíntuple Plus/Programas de carreras/Temporada '+parts[0]+'/PROGRAMA_DE_CARRERAS_APUESTA_HÍPICA_'+parts[2]+'_'+parts[1]+'_'+parts[0].slice(2)+'.pdf';
+ try{if(decodeURIComponent(p.program_url)!==expected)return false;}catch{return false;}
+ if(!doc.sources.some(s=>s.kind==='program'&&s.url===p.program_url&&s.sha256===p.program_sha256&&s.races?.join(',')==='1,2,3,4,5'))return false;
+ const m=p.mapping;
+ if(!m||Object.keys(m).sort().join(',')!=='1,2,3,4,5')return false;
+ const numbers=[1,2,3,4,5].map(i=>p.provider==='JCE'?m[i]:m[i]?.ordinal);
+ if(numbers.some((n,i)=>!Number.isInteger(n)||n<1||(i>0&&n<=numbers[i-1])))return false;
+ if(p.provider==='JCE'){
+  const venues={1:'Hipódromo de La Zarzuela',2:'Gran Hipódromo de Andalucía',3:'Hipódromo de San Sebastián',6:'Hipódromo de Pineda',10:'Hipódromo de Sanlúcar de Barrameda'};
+  return venues[p.venue_id]===doc.venue&&source.url==='https://jockey-club.es/datos-de-jornada/?date='+d+'&id='+p.venue_id;
+ }
+ if(p.provider!=='FBT'||({1:'Hipódromo de Son Pardo',2:'Hipódromo de Manacor'})[p.venue_id]!==doc.venue||!Number.isInteger(p.meeting_id)||p.meeting_id<1||!hex(p.meeting_sha256)||!hex(p.calendar_sha256)||source.races.length!==1)return false;
+ const ids=[1,2,3,4,5].map(i=>m[i]?.id);
+ if(ids.some(n=>!Number.isInteger(n)||n<1)||new Set(ids).size!==5)return false;
+ const i=source.races[0],type=source.kind==='race_result'?3:1;
+ return source.url==='https://federaciobaleardetrot.com/verCarrera.php?idCarrera='+m[i].id+'&idTipo='+type;
+}
+function hipicaSourceRecord(source,date,doc){
+ if(!source||typeof source.url!=='string')return false;
+ if(['race_program','race_result'].includes(source.kind)&&source.provenance?.kind==='official_program_mapping')return hipicaMappedSource(source,date,doc);
+ if(source.kind==='race_result')return hipicaRaceSource(source.url,date);
+ if(source.kind!=='race_program')return hipicaSource(source.url);
+ if(hipicaRaceSource(source.url,date))return true;
+ const m=/^https:\/\/drive\.usercontent\.google\.com\/download\?id=([A-Za-z0-9_-]{20,100})&export=download&confirm=t$/.exec(source.url);
+ if(!m||doc.venue!=='Gran Hipódromo de Andalucía'||!(/^[a-f0-9]{64}$/.test(source.sha256??''))||!Array.isArray(source.races)||source.races.join(',')!=='1,2,3,4,5')return false;
+ const historical={
+  '2026-12-13':['1ZnBuqYbeDky1hJzOEfby335Fmm9UVlS-','90cd37b61a67be0f1de5b3fa88359fe795021e26de7d41bdac21e17a4cbba5e8'],
+  '2026-12-20':['15BRgXf3ucWqb-0TXBAyCieX6Y-Ou5geB','78e39492f401d4587194597b8f3c8b88edcf00150fc61749f5f2944057fb6fec']
+ };
+ const old=historical[date];
+ // Historical exceptions are exact, even if a provenance object is added.
+ if(old)return m[1]===old[0]&&source.sha256===old[1];
+ const p=source.provenance,stamp=date.split('-').reverse().join('-');
+ if(!p||p.kind!=='official_event_link'||p.date!==date||p.label!=='PARTICIPANTES DEFINITIVOS GHA '+stamp||!(/^https:\/\/www\.granhipodromodeandalucia\.es\/\?tribe_events=[a-z0-9-]+$/.test(p.event_url??''))||!(/^[a-f0-9]{64}$/.test(p.event_sha256??'')))return false;
+ return p.link==='https://drive.google.com/file/d/'+m[1]+'/view';
+}
 function hipicaDorsals(a,max){return Array.isArray(a)&&a.length>0&&a.length<=max&&new Set(a).size===a.length&&a.every(n=>Number.isInteger(n)&&n>=1&&n<=max);}
 function hipicaRaceRecord(date,race,archive=HIPICA_DOCUMENTS){
- const doc=archive?.[date];if(!doc||doc.date!==date||doc.season!==Number(date.slice(0,4))||!Number.isInteger(doc.jornada)||doc.jornada<1||!Number.isInteger(race)||race<1||race>5||!Array.isArray(doc.sources)||!doc.sources.length||doc.sources.some(x=>['race_result','race_program'].includes(x.kind)?!hipicaRaceSource(x.url,date):!hipicaSource(x.url))||!Array.isArray(doc.withdrawals))return null;
+ const doc=archive?.[date];if(!doc||doc.date!==date||doc.season!==Number(date.slice(0,4))||!Number.isInteger(doc.jornada)||doc.jornada<1||!Number.isInteger(race)||race<1||race>5||!Array.isArray(doc.sources)||!doc.sources.length||doc.sources.some(x=>!hipicaSourceRecord(x,date,doc))||!Array.isArray(doc.withdrawals))return null;
  const max=20,program=doc.programs?.[race]??null;
  if(program!==null&&(!hipicaDorsals(program,max)||!doc.sources.some(x=>['program','race_program'].includes(x.kind)&&x.races?.includes(race))))return null;
  const notices=doc.withdrawals.filter(x=>x.race===race);
@@ -4159,7 +4208,7 @@ function hipicaRaceRecord(date,race,archive=HIPICA_DOCUMENTS){
  if(final!==null){
   // Final evidence must explicitly record effective starters and all winning dorsals.
   // Never infer it from a program or an incomplete withdrawal notice.
-  if(final.status!=='final'||final.method!=='race'||!hipicaRaceSource(final.source,date)||!doc.sources.some(x=>x.kind==='race_result'&&x.url===final.source&&x.races?.includes(race))||!LotoScanRules.dateOf(final.confirmed)||final.confirmed<date||!hipicaDorsals(final.participants,max)||!hipicaDorsals(final.winners,max)||final.winners.some(n=>!final.participants.includes(n))||program&&final.participants.some(n=>!program.includes(n))||withdrawn.some(n=>final.participants.includes(n)))return null;
+  if(final.status!=='final'||final.method!=='race'||!doc.sources.some(x=>x.kind==='race_result'&&x.url===final.source&&x.races?.includes(race)&&hipicaSourceRecord(x,date,doc))||!LotoScanRules.dateOf(final.confirmed)||final.confirmed<date||!hipicaDorsals(final.participants,max)||!hipicaDorsals(final.winners,max)||final.winners.some(n=>!final.participants.includes(n))||program&&final.participants.some(n=>!program.includes(n))||withdrawn.some(n=>final.participants.includes(n)))return null;
   if(!Array.isArray(final.withdrawn)||new Set(final.withdrawn).size!==final.withdrawn.length||final.withdrawn.some(n=>!Number.isInteger(n)||n<1||n>max||final.participants.includes(n))||withdrawn.some(n=>!final.withdrawn.includes(n))||!hipicaDorsals(final.order,max)||!Array.isArray(final.unclassified??[])||new Set(final.unclassified??[]).size!==(final.unclassified??[]).length||(final.unclassified??[]).some(n=>!final.participants.includes(n)||final.order.includes(n))||final.order.length+(final.unclassified??[]).length!==final.participants.length||final.order.some(n=>!final.participants.includes(n))||final.winners.length!==1||final.winners[0]!==final.order[0]||race===5&&(!hipicaDorsals(final.second,max)||final.second.length!==1||final.second[0]!==final.order[1]))return null;
   if(program&&program.some(n=>!final.participants.includes(n)&&!final.withdrawn.includes(n)))return null;
   // Preserve explicit dead heats without treating tied third-place runners
@@ -5120,6 +5169,31 @@ function drawsDateControl(code,date,dates){
  if(dates.length<2)return '<span class="draws-date">'+(date?drawsEsc(date.split('-').reverse().join('/')):'Sin publicar')+'</span>';
  return '<select class="draws-date draws-card-date" aria-label="Fecha del sorteo de '+drawsEsc(code==='LNAC'?'Lotería Nacional':DRAWS_LATEST_GAMES.find(([key])=>key===code)?.[1]||code)+'" data-latest="'+drawsEsc(dates[0])+'">'+dates.map(d=>'<option value="'+drawsEsc(d)+'"'+(d===date?' selected':'')+'>'+drawsEsc(d.split('-').reverse().join('/'))+'</option>').join('')+'</select>';
 }
+// Withdrawal details use the same validated evidence as the ticket motor.
+function drawsHipicaDetails(code,date,item){
+ if(code!=='LOTU'&&code!=='QUPL')return '';
+ const races=code==='LOTU'?[4]:[1,2,3,4,5];
+ const id=String(item?.draw?.id_sorteo??''),valid=item?.source?.provider==='SELAE'&&item.source.endpoint==='fechav3'&&item.draw?.date===date&&item.draw?.game_id===code&&/^\d{10}$/.test(id)&&Array.isArray(item.issues)&&item.issues.every(x=>code==='LOTU'&&x==='lototurf_C_R_semantics_pending_validation');
+ const other=OFFICIAL_DRAWS_UI[code==='LOTU'?'QUPL':'LOTU']?.[date];
+ const conflict=other&&(String(other.draw?.id_sorteo??'').slice(-3)!==id.slice(-3)||(code==='LOTU'?item?.result?.complementary!==other.result?.races?.[3]:item?.result?.races?.[3]!==other.result?.complementary));
+ let count=0,pending=0,rows='';
+ for(const i of races){
+  const rec=valid&&!conflict?hipicaRaceRecord(date,i):null;
+  const winner=code==='LOTU'?item?.result?.complementary:item?.result?.races?.[i-1];
+  const identity=rec&&rec.jornada===Number(id.slice(-3))&&Number.isInteger(winner);
+  const final=identity&&rec.final?.winners?.includes(winner)&&(code!=='QUPL'||i!==5||rec.final.second?.includes(item?.result?.second_fifth_race));
+  const nums=final?rec.withdrawn:identity?(rec.notices||[]).map(x=>x.horse):[];
+  if(!final)pending++;
+  if(!nums.length)continue;
+  const unique=[...new Set(nums)].sort((a,b)=>a-b);
+  count+=unique.length;
+  rows+='<div class="draws-match"><span>C.'+i+(code==='LOTU'?' · Lototurf':'')+(final?'':' · Aviso provisional')+'</span><strong>'+unique.map(n=>drawsEsc(String(n).padStart(2,'0'))).join(' · ')+'</strong></div>';
+ }
+ if(!count&&!pending)rows='<p class="ticketmeta">Sin retirados confirmados en '+(code==='LOTU'?'la cuarta carrera.':'las cinco carreras.')+'</p>';
+ if(pending)rows+='<p class="ticketmeta">'+(count?'Confirmación definitiva pendiente. ': '')+'Datos de retirados pendientes en '+(pending===1?'1 carrera.':pending+' carreras.')+'</p>';
+ const title='Caballos retirados'+(count?' · '+count:'');
+ return '<details class="draws-prizes draws-withdrawals"><summary>'+title+'</summary><div class="draws-prize-body"><div class="draws-prize-content"><div class="draws-matches">'+rows+'</div></div></div></details>';
+}
 function drawsLatestCard(code,name,selectedDate=null){
  const catalog=OFFICIAL_DRAWS_UI[code]||{};
  const dates=drawsOfficialDates(code,catalog);
@@ -5138,7 +5212,7 @@ function drawsLatestCard(code,name,selectedDate=null){
  if(code==='QUPL'){balls=(r.races||[]).map(n=>drawsBall(n)).join('');if(r.second_fifth_race!=null)extras.push('Segundo caballo de la 5.ª carrera: '+r.second_fifth_race)}
  const matches=Array.isArray(r.matches)?r.matches:[];
  const detail=matches.length?'<details class="draws-match-details"><summary>Ver '+matches.length+' partidos y marcadores</summary><div class="draws-matches">'+matches.map((m,i)=>'<div class="draws-match"><span>'+drawsEsc((i+1)+'. '+(m.local||'')+' – '+(m.visitante||''))+'</span><span><span class="draws-score">'+drawsEsc(m.marcador||'')+'</span> <span class="draws-pick">'+drawsEsc(m.signo||'')+'</span></span></div>').join('')+'</div></details>':'';
- return '<article class="draws-card" data-game="'+code+'">'+heading+(balls?'<div class="draws-balls">'+balls+'</div>':'<p class="notice">Combinación no disponible.</p>')+(extras.length?'<div class="draws-extra">'+extras.map(x=>{const pos=x.indexOf(': ');return pos>=0?'<span class="draws-extra-item">'+drawsEsc(x.slice(0,pos))+': <strong>'+drawsEsc(x.slice(pos+2))+'</strong></span>':'<span class="draws-extra-item">'+drawsEsc(x)+'</span>'}).join('')+'</div>':'')+detail+drawsPrizeDetails(code,date,item)+'</article>';
+ return '<article class="draws-card" data-game="'+code+'">'+heading+(balls?'<div class="draws-balls">'+balls+'</div>':'<p class="notice">Combinación no disponible.</p>')+(extras.length?'<div class="draws-extra">'+extras.map(x=>{const pos=x.indexOf(': ');return pos>=0?'<span class="draws-extra-item">'+drawsEsc(x.slice(0,pos))+': <strong>'+drawsEsc(x.slice(pos+2))+'</strong></span>':'<span class="draws-extra-item">'+drawsEsc(x)+'</span>'}).join('')+'</div>':'')+detail+drawsHipicaDetails(code,date,item)+drawsPrizeDetails(code,date,item)+'</article>';
 }
 function drawsNationalDates(){
  return [...new Set(getNationalDates())].filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)).sort().reverse();
@@ -5161,12 +5235,18 @@ function drawsLNACLatest(selectedDate=null){
 }
 function drawsCardState(card){
  const select=card.querySelector('.draws-card-date');
- return {date:select&&select.value!==select.dataset.latest?select.value:null,prizes:!!card.querySelector('.draws-prizes[open]'),matches:!!card.querySelector('.draws-match-details[open]'),nationalDetails:!!card.querySelector('.draws-national-details[open]'),extras:[...card.querySelectorAll('.draws-prize-extra[open]')].map(x=>x.dataset.product)};
+ return {date:select&&select.value!==select.dataset.latest?select.value:null,prizes:!!card.querySelector('.draws-prizes:not(.draws-withdrawals)[open]'),withdrawals:!!card.querySelector('.draws-withdrawals[open]'),matches:!!card.querySelector('.draws-match-details[open]'),nationalDetails:!!card.querySelector('.draws-national-details[open]'),extras:[...card.querySelectorAll('.draws-prize-extra[open]')].map(x=>x.dataset.product)};
+}
+function restoreDrawDateFocus(card){
+ // iOS opens the native picker when a replacement select receives focus.
+ if(window.matchMedia('(pointer: coarse)').matches)return;
+ card.querySelector('.draws-card-date')?.focus({preventScroll:true});
 }
 function bindDrawCard(card,state){
  if(state){
-  const prizes=card.querySelector('.draws-prizes'),matches=card.querySelector('.draws-match-details');
+  const prizes=card.querySelector('.draws-prizes:not(.draws-withdrawals)'),withdrawals=card.querySelector('.draws-withdrawals'),matches=card.querySelector('.draws-match-details');
   if(prizes)prizes.open=state.prizes;
+  if(withdrawals)withdrawals.open=!!state.withdrawals;
   if(matches)matches.open=state.matches;
   const nationalDetails=card.querySelector('.draws-national-details');if(nationalDetails)nationalDetails.open=!!state.nationalDetails;
   for(const extra of card.querySelectorAll('.draws-prize-extra'))extra.open=state.extras.includes(extra.dataset.product);
@@ -5183,7 +5263,7 @@ function bindDrawCard(card,state){
    if(!replacement||replacement.querySelector('.draws-national-status')){status.textContent='Resultado no disponible. Vuelve a seleccionar la fecha para reintentar.';return;}
    const focus=document.activeElement===card.querySelector('.draws-card-date');
    card.replaceWith(replacement);bindDrawCard(replacement,{...state,...next,nationalDetails:!!state?.nationalDetails||next.nationalDetails});
-   if(focus)replacement.querySelector('.draws-card-date')?.focus({preventScroll:true});
+   if(focus)restoreDrawDateFocus(replacement);
   };
   void load();
  }
@@ -5196,7 +5276,7 @@ function bindDrawCard(card,state){
   template.innerHTML=code==='LNAC'?drawsLNACLatest(next.date):drawsLatestCard(code,game[1],next.date);
   const replacement=template.content.firstElementChild;
   card.replaceWith(replacement);bindDrawCard(replacement,next);
-  if(focus)replacement.querySelector('.draws-card-date')?.focus({preventScroll:true});
+  if(focus)restoreDrawDateFocus(replacement);
  };
 }
 function renderLatestDraws(){

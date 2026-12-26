@@ -105,7 +105,7 @@
       "next_id": "1332609103",
       "price": 20.0,
       "source_time": "2026-12-22T08:30:00.000Z",
-      "status": "programado"
+      "status": "publicado"
     },
     "1332609103": {
       "attempt_reference": "2026-12-24T21:00:00.000Z",
@@ -118,7 +118,7 @@
       "next_id": "1333309105",
       "price": 3.0,
       "source_time": "2026-12-24T21:00:00.000Z",
-      "status": "programado"
+      "status": "pendiente"
     },
     "1333309105": {
       "attempt_reference": "2026-12-31T21:00:00.000Z",
@@ -170,6 +170,32 @@
       "next_id": "1334909004",
       "price": 3.0,
       "source_time": "2027-01-14T21:00:00.000Z",
+      "status": "programado"
+    },
+    "1334909004": {
+      "attempt_reference": "2027-01-16T13:00:00.000Z",
+      "attempts": {},
+      "date": "2027-01-16",
+      "id": "1334909004",
+      "kind": "extraordinario",
+      "model": 112,
+      "name": "SORTEO EXTRAORDINARIO \"80 ANIVERSARIO DE LA QUINIELA\"",
+      "next_id": "1335409005",
+      "price": 15.0,
+      "source_time": "2027-01-16T13:00:00.000Z",
+      "status": "programado"
+    },
+    "1335409005": {
+      "attempt_reference": "2027-01-21T21:00:00.000Z",
+      "attempts": {},
+      "date": "2027-01-21",
+      "id": "1335409005",
+      "kind": "ordinario",
+      "model": 88,
+      "name": "SORTEO DEL JUEVES",
+      "next_id": "1335609006",
+      "price": 3.0,
+      "source_time": "2027-01-21T21:00:00.000Z",
       "status": "programado"
     }
   },

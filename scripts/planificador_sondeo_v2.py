@@ -3,6 +3,7 @@ from datetime import date, datetime, timedelta, time
 from zoneinfo import ZoneInfo
 from calendario_variable import validate
 from planificador_variable_simulado import proposal
+from hipica_horario_sorteo import pilot_lotu_too_early
 
 TZ = ZoneInfo("Europe/Madrid")
 FIXED = {"BONO": set(range(7)), "LAPR": {0,3,5}, "EMIL": {1,4},
@@ -125,6 +126,8 @@ def plan(now, records, calendar, completed, historical, blocked_until=None,
             held[k] = "future"
         elif not set(row["evidence"]) - {"legacy","daily_fallback"}:
             held[k] = "existence_unverified"
+        elif not force and pilot_lotu_too_early(now,g,d):
+            held[k] = "before_lototurf_ball_draw_margin"
         elif blocked_until is not None and now < blocked_until:
             held[k] = "circuit_open"
         elif not (night or morning or force or k in sport_confirmed and k in scheduled):

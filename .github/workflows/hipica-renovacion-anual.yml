@@ -1,0 +1,38 @@
+name: LotoScan - Renovacion anual hipica sombra
+on:
+  push:
+    branches: ['investigacion/calendario-hipico-coordinado']
+    paths: ['.github/workflows/hipica-renovacion-anual.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validar:
+    if: github.ref == 'refs/heads/investigacion/calendario-hipico-coordinado'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned PDF extraction library
+        run: python -m pip install PyMuPDF==1.26.7
+      - name: Offline annual renewal and paired scheduling regressions
+        run: |
+          sudo unshare --net -- "$(which python)" -B -m unittest discover -s scripts -p 'test_hipica_renovacion_anual.py' -v
+          sudo unshare --net -- "$(which python)" -B -m unittest discover -s scripts -p 'test_hipica_calendario_coordinado.py' -v
+      # Validate timeout handling before one bounded public-source observation.
+      - name: Real published 2027 calendar comparison (read-only)
+        run: python -B scripts/validar_renovacion_hipica.py --at 2026-12-21 --baseline datos/lotoscan/hipica/calendario_2027_candidato.json
+      - name: Preserve diagnostic report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hipica-renovacion-informe
+          path: hipica-renovacion-informe.json
+          if-no-files-found: ignore
+      - name: Verify unchanged tracked files
+        run: git diff --exit-code && git diff --cached --exit-code

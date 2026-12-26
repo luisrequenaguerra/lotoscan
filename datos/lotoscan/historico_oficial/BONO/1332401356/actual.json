@@ -1,0 +1,52 @@
+{
+  "anyo": "2026",
+  "apuestas": "4801048",
+  "cdc": "13324",
+  "combinacion": "02 - 19 - 31 - 32 - 37 - 49 C(20) R(8)",
+  "dia_semana": "martes",
+  "escrutinio": [
+    {
+      "categoria": 1,
+      "ganadores": "0",
+      "premio": "0",
+      "tipo": "1ª  (6 Aciertos) "
+    },
+    {
+      "categoria": 2,
+      "ganadores": "2",
+      "premio": "77330,78",
+      "tipo": "2ª  (5 Aciertos + C) "
+    },
+    {
+      "categoria": 3,
+      "ganadores": "67",
+      "premio": "1154,19",
+      "tipo": "3ª  (5 Aciertos) "
+    },
+    {
+      "categoria": 4,
+      "ganadores": "3993",
+      "premio": "29,05",
+      "tipo": "4ª  (4 Aciertos) "
+    },
+    {
+      "categoria": 5,
+      "ganadores": "76732",
+      "premio": "4",
+      "tipo": "5ª  (3 Aciertos) "
+    },
+    {
+      "categoria": 6,
+      "ganadores": "480767",
+      "premio": "0,5",
+      "tipo": "Reintegro"
+    }
+  ],
+  "fecha_sorteo": "2026-12-22 21:32:00",
+  "fondo_bote": "327935",
+  "game_id": "BONO",
+  "id_sorteo": "1332401356",
+  "premio_bote": "600000",
+  "premios": "1320288",
+  "recaudacion": "2400524"
+}

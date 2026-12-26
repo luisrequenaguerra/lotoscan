@@ -1,7 +1,7 @@
 /* LotoScan experimental offline shell. Bump RELEASE for every shell publication.
    The worker scope is integracion-app/ only. Never intercept results or private data. */
 'use strict';
-const RELEASE='2026-12-14-lnac-edition-20';
+const RELEASE='2026-12-21-hipica-permanente-v1';
 const PREFIX='lotoscan-preview-shell-';
 const CACHE=PREFIX+RELEASE,LIBS='lotoscan-preview-decoders-v1';
 const root=new URL(self.registration.scope);
@@ -22,8 +22,14 @@ self.addEventListener('install',event=>{
 });
 self.addEventListener('activate',event=>{
  event.waitUntil((async()=>{
-  for(const key of await caches.keys())if(key.startsWith(PREFIX)&&key!==CACHE)await caches.delete(key);
-  await self.clients.claim();
+  const keys=await caches.keys();
+  const previous=keys.filter(key=>key.startsWith(PREFIX)&&key!==CACHE);
+  for(const key of previous)await caches.delete(key);
+  // On first install, claim the initial document. On a natural update the
+  // old controlled documents have already closed, so new navigations are
+  // controlled automatically. Avoid the unnecessary claim during upgrade:
+  // WebKit can leave activation pending after deleting the previous cache.
+  if(previous.length===0)await self.clients.claim();
  })());
 });
 async function shellResponse(key,request){

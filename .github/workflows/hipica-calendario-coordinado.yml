@@ -1,0 +1,36 @@
+name: LotoScan - Calendario hipico coordinado sombra
+on:
+  push:
+    branches: ['investigacion/calendario-hipico-coordinado']
+    paths: ['.github/workflows/hipica-calendario-coordinado.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validar:
+    if: github.ref == 'refs/heads/investigacion/calendario-hipico-coordinado'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Validate calendar and paired scheduling without network
+        run: sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_calendario_coordinado.py' -v
+      - name: Report real program schedule examples
+        run: |
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          import json
+          from pathlib import Path
+          from hipica_calendario_coordinado import annual_rows,program_schedule,slots,propose
+          annual=json.loads(Path('datos/lotoscan/hipica/calendario_2027_candidato.json').read_text())
+          fixtures=json.loads(Path('scripts/fixtures/hipica_programas_validados.json').read_text())
+          print('ANNUAL_DATES',len(annual_rows(annual)),annual['totales'])
+          for day,fixture in fixtures.items():
+              s=program_schedule(fixture['metadata'],day)
+              print('PROGRAM_SCHEDULE',json.dumps(s,ensure_ascii=False))
+              print('SLOTS',[v.isoformat() for v in slots(s)])
+              print('SHADOW',propose(s,s['first_check'],set(),{},9))
+          PY
+      - name: No repository changes
+        run: git diff --exit-code && git diff --cached --exit-code

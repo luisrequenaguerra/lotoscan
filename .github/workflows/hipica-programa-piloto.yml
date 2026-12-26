@@ -1,0 +1,70 @@
+name: LotoScan - Programa hipico permanente
+on:
+  push:
+    branches: ['investigacion/hipica-sincronizacion-v2', 'integracion/hipica-permanente', 'fix/hipica-programa-pdftotext']
+    paths: ['.github/workflows/hipica-programa-piloto.yml', 'scripts/publicar_programa_hipico_piloto.py', 'scripts/test_publicar_programa_hipico_piloto.py']
+  schedule:
+    - cron: '15 7,10,13 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validar:
+    if: github.ref == 'refs/heads/investigacion/hipica-sincronizacion-v2' || github.ref == 'refs/heads/integracion/hipica-permanente' || github.ref == 'refs/heads/fix/hipica-programa-pdftotext'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_publicar_programa_hipico_piloto.py' -v
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_programa_compartido.py' -v
+  gate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    outputs:
+      enabled: ${{ steps.check.outputs.enabled }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          persist-credentials: false
+      - id: check
+        run: |
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          import datetime as dt,os
+          from pathlib import Path
+          from hipica_calendario_operativo import meetings
+          due=bool(meetings(Path("."),dt.datetime.now(dt.timezone.utc),lookback=2,advance=5))
+          with open(os.environ["GITHUB_OUTPUT"],"a") as out:
+              out.write("enabled="+str(due).lower()+"\n")
+          PY
+  adquirir:
+    needs: gate
+    if: needs.gate.outputs.enabled == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency:
+      group: lotoscan-historico-oficial
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - name: Ensure PDF text extractor
+        run: |
+          command -v pdftotext || (sudo apt-get -o Acquire::Retries=2 update -qq && sudo apt-get -o Acquire::Retries=2 install -y --no-install-recommends poppler-utils)
+          pdftotext -v
+      - run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          command -v pdftotext
+          python3 -B scripts/publicar_programa_hipico_piloto.py
+      - name: Refresh committed V2 snapshot after program acquisition
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 2
+        run: python3 -B scripts/sincronizar_v2_desde_main.py

@@ -3,8 +3,9 @@
  * The caller must provide the official repository snapshot and manifest-resolved LNAC records.
  */
 'use strict';
-function createPrizeEngine({games={},hipica=null,national={}}={}){
+function createPrizeEngine({games={},hipica=null,national={},strictHorseEvidence=false}={}){
  // Isolate embedded UMD modules from both Node and browser global state.
+ // Their dependencies are embedded in this same scope, not external files.
  const globalThis={},module=undefined;
  // Require provenance, identity and complete normalized issue metadata before settlement.
  const OFFICIAL_DRAWS_UI=Object.create(null);
@@ -492,7 +493,7 @@ function officialUiIntegrity(draw,game,t){
 }
 ;
 /* Adaptador de combinaciones ordinarias. No calcula premios ni certifica modalidades SELAE. */
-(function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./receipt.js'):root.LotoScanReceipt);if(typeof module==='object'&&module.exports)module.exports=api;else root.LotoScanEuromillonesEntries=api;})(typeof globalThis!=='undefined'?globalThis:this,function(receipt){
+(function(root,factory){const api=factory(root.LotoScanReceipt);if(typeof module==='object'&&module.exports)module.exports=api;else root.LotoScanEuromillonesEntries=api;})(typeof globalThis!=='undefined'?globalThis:this,function(receipt){
 'use strict';
 function combinations(values,k){const out=[];function visit(start,chosen){if(chosen.length===k){out.push(chosen);return;}for(let i=start;i<=values.length-(k-chosen.length);i++)visit(i+1,[...chosen,values[i]]);}visit(0,[]);return out;}
 function expand(r){
@@ -510,7 +511,7 @@ return Object.freeze({expand});
 });
 
 /* Puente experimental: reutiliza el motor oficial, sin duplicar categorías ni importes. */
-(function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./euromillones-entries.js'):root.LotoScanEuromillonesEntries);if(typeof module==='object'&&module.exports)module.exports=api;else root.LotoScanEuromillonesCheck=api;})(typeof globalThis!=='undefined'?globalThis:this,function(entries){
+(function(root,factory){const api=factory(root.LotoScanEuromillonesEntries);if(typeof module==='object'&&module.exports)module.exports=api;else root.LotoScanEuromillonesCheck=api;})(typeof globalThis!=='undefined'?globalThis:this,function(entries){
 'use strict';
 function check(receipt,officialCheck,draw){
  const expanded=entries.expand(receipt);
@@ -598,7 +599,7 @@ return Object.freeze({validateBonoloto,price,expandBonoloto,MULTIPLE_COUNTS});
 });
 
 /* Puente experimental: categorías delegadas al motor existente; reintegro unitario agrupado. */
-(function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./bonoloto-receipt.js'):root.LotoScanBonolotoReceipt);if(typeof module==='object'&&module.exports)module.exports=api;else root.LotoScanBonolotoCheck=api;})(typeof globalThis!=='undefined'?globalThis:this,function(model){
+(function(root,factory){const api=factory(root.LotoScanBonolotoReceipt);if(typeof module==='object'&&module.exports)module.exports=api;else root.LotoScanBonolotoCheck=api;})(typeof globalThis!=='undefined'?globalThis:this,function(model){
 'use strict';
 const {validateBonoloto,expandBonoloto}=model;
 function check(r,officialCheck){
@@ -2083,9 +2084,53 @@ function hipicaRaceSource(url,date){
  ||date==='2026-11-12'&&/^https:\/\/federaciobaleardetrot\.com\/verCarrera\.php\?idCarrera=156(?:467|468|469|470|471)&idTipo=3$/.test(url);
 }
 function hipicaSource(url){return typeof url==='string'&&/^https:\/\/www\.loteriasyapuestas\.es\/f\/loterias\/documentos\/[A-Za-z0-9_%./-]+\.pdf$/.test(url)&&!url.includes('..');}
+// A Drive URL alone is not evidence. Accept only the dated GHA program
+// obtained from its official event; grandfather two already audited archives.
+// New venues require explicit official-program mapping provenance from the
+// validated collector, not a blanket exemption for an entire domain.
+function hipicaMappedSource(source,date,doc){
+ const p=source.provenance,hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
+ if(!p||p.kind!=='official_program_mapping'||p.date!==date||!hex(source.sha256)||!hex(p.program_sha256)||!Array.isArray(source.races)||!source.races.length||new Set(source.races).size!==source.races.length||source.races.some(i=>!Number.isInteger(i)||i<1||i>5))return false;
+ const d=date.replace(/-/g,''),parts=date.split('-');
+ const expected='https://www.loteriasyapuestas.es/f/loterias/documentos/Quíntuple Plus/Programas de carreras/Temporada '+parts[0]+'/PROGRAMA_DE_CARRERAS_APUESTA_HÍPICA_'+parts[2]+'_'+parts[1]+'_'+parts[0].slice(2)+'.pdf';
+ try{if(decodeURIComponent(p.program_url)!==expected)return false;}catch{return false;}
+ if(!doc.sources.some(s=>s.kind==='program'&&s.url===p.program_url&&s.sha256===p.program_sha256&&s.races?.join(',')==='1,2,3,4,5'))return false;
+ const m=p.mapping;
+ if(!m||Object.keys(m).sort().join(',')!=='1,2,3,4,5')return false;
+ const numbers=[1,2,3,4,5].map(i=>p.provider==='JCE'?m[i]:m[i]?.ordinal);
+ if(numbers.some((n,i)=>!Number.isInteger(n)||n<1||(i>0&&n<=numbers[i-1])))return false;
+ if(p.provider==='JCE'){
+  const venues={1:'Hipódromo de La Zarzuela',2:'Gran Hipódromo de Andalucía',3:'Hipódromo de San Sebastián',6:'Hipódromo de Pineda',10:'Hipódromo de Sanlúcar de Barrameda'};
+  return venues[p.venue_id]===doc.venue&&source.url==='https://jockey-club.es/datos-de-jornada/?date='+d+'&id='+p.venue_id;
+ }
+ if(p.provider!=='FBT'||({1:'Hipódromo de Son Pardo',2:'Hipódromo de Manacor'})[p.venue_id]!==doc.venue||!Number.isInteger(p.meeting_id)||p.meeting_id<1||!hex(p.meeting_sha256)||!hex(p.calendar_sha256)||source.races.length!==1)return false;
+ const ids=[1,2,3,4,5].map(i=>m[i]?.id);
+ if(ids.some(n=>!Number.isInteger(n)||n<1)||new Set(ids).size!==5)return false;
+ const i=source.races[0],type=source.kind==='race_result'?3:1;
+ return source.url==='https://federaciobaleardetrot.com/verCarrera.php?idCarrera='+m[i].id+'&idTipo='+type;
+}
+function hipicaSourceRecord(source,date,doc){
+ if(!source||typeof source.url!=='string')return false;
+ if(['race_program','race_result'].includes(source.kind)&&source.provenance?.kind==='official_program_mapping')return hipicaMappedSource(source,date,doc);
+ if(source.kind==='race_result')return hipicaRaceSource(source.url,date);
+ if(source.kind!=='race_program')return hipicaSource(source.url);
+ if(hipicaRaceSource(source.url,date))return true;
+ const m=/^https:\/\/drive\.usercontent\.google\.com\/download\?id=([A-Za-z0-9_-]{20,100})&export=download&confirm=t$/.exec(source.url);
+ if(!m||doc.venue!=='Gran Hipódromo de Andalucía'||!(/^[a-f0-9]{64}$/.test(source.sha256??''))||!Array.isArray(source.races)||source.races.join(',')!=='1,2,3,4,5')return false;
+ const historical={
+  '2026-12-13':['1ZnBuqYbeDky1hJzOEfby335Fmm9UVlS-','90cd37b61a67be0f1de5b3fa88359fe795021e26de7d41bdac21e17a4cbba5e8'],
+  '2026-12-20':['15BRgXf3ucWqb-0TXBAyCieX6Y-Ou5geB','78e39492f401d4587194597b8f3c8b88edcf00150fc61749f5f2944057fb6fec']
+ };
+ const old=historical[date];
+ // Historical exceptions are exact, even if a provenance object is added.
+ if(old)return m[1]===old[0]&&source.sha256===old[1];
+ const p=source.provenance,stamp=date.split('-').reverse().join('-');
+ if(!p||p.kind!=='official_event_link'||p.date!==date||p.label!=='PARTICIPANTES DEFINITIVOS GHA '+stamp||!(/^https:\/\/www\.granhipodromodeandalucia\.es\/\?tribe_events=[a-z0-9-]+$/.test(p.event_url??''))||!(/^[a-f0-9]{64}$/.test(p.event_sha256??'')))return false;
+ return p.link==='https://drive.google.com/file/d/'+m[1]+'/view';
+}
 function hipicaDorsals(a,max){return Array.isArray(a)&&a.length>0&&a.length<=max&&new Set(a).size===a.length&&a.every(n=>Number.isInteger(n)&&n>=1&&n<=max);}
 function hipicaRaceRecord(date,race,archive=HIPICA_DOCUMENTS){
- const doc=archive?.[date];if(!doc||doc.date!==date||doc.season!==Number(date.slice(0,4))||!Number.isInteger(doc.jornada)||doc.jornada<1||!Number.isInteger(race)||race<1||race>5||!Array.isArray(doc.sources)||!doc.sources.length||doc.sources.some(x=>['race_result','race_program'].includes(x.kind)?!hipicaRaceSource(x.url,date):!hipicaSource(x.url))||!Array.isArray(doc.withdrawals))return null;
+ const doc=archive?.[date];if(!doc||doc.date!==date||doc.season!==Number(date.slice(0,4))||!Number.isInteger(doc.jornada)||doc.jornada<1||!Number.isInteger(race)||race<1||race>5||!Array.isArray(doc.sources)||!doc.sources.length||doc.sources.some(x=>!hipicaSourceRecord(x,date,doc))||!Array.isArray(doc.withdrawals))return null;
  const max=20,program=doc.programs?.[race]??null;
  if(program!==null&&(!hipicaDorsals(program,max)||!doc.sources.some(x=>['program','race_program'].includes(x.kind)&&x.races?.includes(race))))return null;
  const notices=doc.withdrawals.filter(x=>x.race===race);
@@ -2095,7 +2140,7 @@ function hipicaRaceRecord(date,race,archive=HIPICA_DOCUMENTS){
  if(final!==null){
   // Final evidence must explicitly record effective starters and all winning dorsals.
   // Never infer it from a program or an incomplete withdrawal notice.
-  if(final.status!=='final'||final.method!=='race'||!hipicaRaceSource(final.source,date)||!doc.sources.some(x=>x.kind==='race_result'&&x.url===final.source&&x.races?.includes(race))||!LotoScanRules.dateOf(final.confirmed)||final.confirmed<date||!hipicaDorsals(final.participants,max)||!hipicaDorsals(final.winners,max)||final.winners.some(n=>!final.participants.includes(n))||program&&final.participants.some(n=>!program.includes(n))||withdrawn.some(n=>final.participants.includes(n)))return null;
+  if(final.status!=='final'||final.method!=='race'||!doc.sources.some(x=>x.kind==='race_result'&&x.url===final.source&&x.races?.includes(race)&&hipicaSourceRecord(x,date,doc))||!LotoScanRules.dateOf(final.confirmed)||final.confirmed<date||!hipicaDorsals(final.participants,max)||!hipicaDorsals(final.winners,max)||final.winners.some(n=>!final.participants.includes(n))||program&&final.participants.some(n=>!program.includes(n))||withdrawn.some(n=>final.participants.includes(n)))return null;
   if(!Array.isArray(final.withdrawn)||new Set(final.withdrawn).size!==final.withdrawn.length||final.withdrawn.some(n=>!Number.isInteger(n)||n<1||n>max||final.participants.includes(n))||withdrawn.some(n=>!final.withdrawn.includes(n))||!hipicaDorsals(final.order,max)||!Array.isArray(final.unclassified??[])||new Set(final.unclassified??[]).size!==(final.unclassified??[]).length||(final.unclassified??[]).some(n=>!final.participants.includes(n)||final.order.includes(n))||final.order.length+(final.unclassified??[]).length!==final.participants.length||final.order.some(n=>!final.participants.includes(n))||final.winners.length!==1||final.winners[0]!==final.order[0]||race===5&&(!hipicaDorsals(final.second,max)||final.second.length!==1||final.second[0]!==final.order[1]))return null;
   if(program&&program.some(n=>!final.participants.includes(n)&&!final.withdrawn.includes(n)))return null;
   // Preserve explicit dead heats without treating tied third-place runners
@@ -2163,6 +2208,21 @@ function lototurfRaceEvidence(date,officialHorse,archive=HIPICA_DOCUMENTS){
   return {status:'final',record:rec,evidence:{participants:rec.final.participants,winners:rec.final.winners}};
  }
  return {status:'partial',record:rec,evidence:null};
+}
+// Notification callers require the final evidence from the exact published
+// archive, not embedded historical documents or a merely decisive selection.
+function horseEvidenceReady(code,date,row,doc){
+ if(!['LOTU','QUPL'].includes(code)||!LotoScanRules.dateOf(date)||!doc||doc.date!==date||row?.source?.provider!=='SELAE'||row.source.endpoint!=='fechav3'||row.draw?.game_id!==code||row.draw.date!==date||!/^\d{10}$/.test(row.draw.id_sorteo)||Number(row.draw.id_sorteo.slice(-3))!==doc.jornada||!Array.isArray(row.issues)||row.issues.some(x=>code!=='LOTU'||x!=='lototurf_C_R_semantics_pending_validation'))return false;
+ const w=row.result;
+ if(code==='LOTU'){
+  const raw=/^\s*(\d{1,2}(?:\s*-\s*\d{1,2}){5})\s+C\((\d{1,2})\)\s+R\((\d)\)\s*$/.exec(w?.raw_combination||'');
+  if(!raw||!lototurfInts(w.numbers,1,31,6,6)||Number(raw[2])!==w.complementary||Number(raw[3])!==w.reintegro||raw[1].split('-').map(Number).sort((a,b)=>a-b).join(',')!==w.numbers.slice().sort((a,b)=>a-b).join(','))return false;
+  return lototurfRaceEvidence(date,w.complementary,{[date]:doc}).status==='final';
+ }
+ if(!Array.isArray(w?.races)||w.races.length!==5||w.races.some(n=>!Number.isInteger(n)||n<1||n>20)||!Number.isInteger(w.second_fifth_race)||w.second_fifth_race===w.races[4])return false;
+ const raw=/^\s*(\d{1,2}(?:\s*-\s*\d{1,2}){4})\s+C\((\d{1,2})\)\s*$/.exec(w.raw_combination||'');
+ if(!raw||raw[1].split('-').map(Number).join(',')!==w.races.join(',')||Number(raw[2])!==w.second_fifth_race)return false;
+ return w.races.every((n,i)=>{const f=hipicaRaceRecord(date,i+1,{[date]:doc})?.final;return !!f&&f.winners.includes(n)&&(i!==4||f.second.includes(w.second_fifth_race))});
 }
 function settleLototurf(r,history,raceEvidence={}){
  const pending=(message,draw=null,components=[])=>({state:'pending',message,draw,components}),bets=expandLototurf(r);
@@ -2765,6 +2825,7 @@ function check(r){
   if(r.game==='loteria_nacional')return settleNational(r,national[r.drawDate]);
   const code=codes[r.game],history=OFFICIAL_DRAWS_UI[code],draw=history?.[r.drawDate];
   if(draw&&r.drawCode!=null&&(!/^\d{1,3}$/.test(String(r.drawCode))||Number(r.drawCode)!==Number(String(draw.draw.id_sorteo??'').slice(-3))))return {...pending('Identificador de sorteo incompatible.'),...(r.game==='quintuple'?{state:'review'}:{})};
+  if(strictHorseEvidence&&['LOTU','QUPL'].includes(code)&&!horseEvidenceReady(code,r.drawDate,draw,HIPICA_DOCUMENTS[r.drawDate]))return pending('Documentación hípica final pendiente de verificar.');
   switch(r.game){
    case 'euromillones':return LotoScanEuromillonesCheck.check(r,officialUiCheck,draw);
    case 'bonoloto':return LotoScanBonolotoCheck.check(r,officialUiCheck);
@@ -2811,8 +2872,9 @@ function price(r){
  }catch{return unknown;}
 }
 
+if(strictHorseEvidence)for(const date of Object.keys(HIPICA_DOCUMENTS))delete HIPICA_DOCUMENTS[date];
 if(hipica)mergeHipicaArchive(hipica,OFFICIAL_DRAWS_UI);
-return Object.freeze({validate,check,dates,price,sportsJornadas,nextSportsJornada,sportsMatchTeams});
+return Object.freeze({validate,check,dates,price,sportsJornadas,nextSportsJornada,sportsMatchTeams,horseEvidenceReady});
 }
 if(typeof module==='object'&&module.exports)module.exports={createPrizeEngine};
 else globalThis.LotoScanPrizeEngine=Object.freeze({createPrizeEngine});

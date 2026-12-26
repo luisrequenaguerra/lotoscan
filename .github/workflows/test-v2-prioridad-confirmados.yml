@@ -1,0 +1,21 @@
+name: V2 - prioridad de sorteos confirmados
+on:
+  push:
+    branches: ['fix/v2-prioridad-sorteos-confirmados']
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_sondeo_v2*.py' -v
+          sudo unshare --net -- python3 -B scripts/test_hipica_sondeo_piloto.py
+          sudo unshare --net -- python3 -B scripts/test_hipica_v2_sombra.py
+          sudo unshare --net -- python3 -B scripts/test_exportar_plan_v2_sombra.py
+          git diff --exit-code

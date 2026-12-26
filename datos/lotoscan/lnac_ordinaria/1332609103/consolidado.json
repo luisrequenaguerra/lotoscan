@@ -1,0 +1,47 @@
+{
+  "id_sorteo": "1332609103",
+  "fecha_sorteo": "2026-12-24T19:00:00.000Z",
+  "tipo_sorteo": "J",
+  "primer_premio": "38986",
+  "segundo_premio": "05500",
+  "extracciones": {
+    "extraccionesDeCuatroCifras": [
+      "1442",
+      "1863",
+      "4970",
+      "8754"
+    ],
+    "extraccionesDeTresCifras": [
+      "233",
+      "269",
+      "309",
+      "672",
+      "674",
+      "698",
+      "866"
+    ],
+    "extraccionesDeDosCifras": [
+      "15",
+      "35",
+      "59",
+      "60",
+      "73",
+      "73",
+      "74",
+      "76",
+      "80"
+    ],
+    "reintegros": [
+      "6",
+      "7",
+      "8"
+    ]
+  },
+  "precio_decimo_original": 3.0,
+  "premios_verificados": false,
+  "publicable": false,
+  "fuente": "https://www.loteriasyapuestas.es/servicios/resultados1",
+  "contraste_fecha2": true,
+  "total_centimos": 21000000,
+  "sha256": "aafe6ea1fff5b64a9eeb3b9f123e6e5bca65dbf19f529e5117289b03a0e610c5"
+}

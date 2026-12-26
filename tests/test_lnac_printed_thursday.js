@@ -52,7 +52,16 @@ for(const path of ['index.html','integracion-app/index.html','preview-reconocimi
  assert.equal(engine.check({...sp,drawCode:'999'}).state,'pending');
  const christ=context.parseNationalBarcode(code('5','102','6','02','001','01234'));
  assert.equal(christ.status,'review');assert.equal(christ.receipt.drawDate,'2026-12-22');assert.equal(christ.receipt.estimatedUnitCents,2000);
- assert.equal(engine.check(r).state,'pending','future draw must not be checked');
+ // A previously future fixture may have been published since this test was written.
+ // Test the pending case against a snapshot without that draw, and the actual
+ // published case independently. Never depend on yesterday still being future.
+ const unpublished={...national};delete unpublished[r.drawDate];
+ assert.equal(createPrizeEngine({national:unpublished}).check(r).state,'pending','unpublished draw must not be checked');
+ if(national[r.drawDate]){
+  const winning={...r,number:national[r.drawDate].primerPremio.decimo};
+  const verified=engine.check(winning),normal=engine.check({...winning,printed:false});
+  assert.equal(verified.state,'won');assert.equal(verified.prize,normal.prize);
+ }
  const past=Object.entries(national).find(([date,d])=>d.modelDraw===88&&date.startsWith('2026'));
  assert(past);
  const [date,d]=past;

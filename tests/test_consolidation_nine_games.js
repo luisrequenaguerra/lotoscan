@@ -131,7 +131,10 @@ for(const [code,game] of Object.entries(names)){
     const previous=old(r,[col.map(x=>x[0].split('').join('-')).join(', ')],'');
     const categories=h>=2?[7-h]:[];
     const expected=sportsExpected(d,categories);
-    if(h===2&&publishedCents(d,5)===0&&Number(row(d,5).winners)>0)check(code,r,expected,'official nonpayable category');
+    // The old UI cannot represent zero-payment categories with winners.
+    // The official 16/12/26 QGOL scrutiny includes BOTH 3 and 2 hits at zero.
+    // Compare every such category directly to the official amount instead.
+    if(categories.some(n=>publishedCents(d,n)===0&&Number(row(d,n).winners)>0))check(code,r,expected,'official nonpayable category');
     else{assert.equal(previous.state,expected.state);assert.equal(cents(previous.prize),cents(expected.prize));check(code,r,previous,'legacy');}
    }
   }else if(code==='QUPL'){

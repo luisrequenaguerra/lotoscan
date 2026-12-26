@@ -1,0 +1,39 @@
+name: Notificaciones - cartera principal offline
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'sw.js'
+      - 'notifications/client/**'
+      - 'notifications/server/**'
+      - '.github/workflows/test-notifications-wallet.yml'
+      - 'integration/wallet-v1.js'
+      - 'integration/prize-engine.js'
+      - 'integration/wallet-service.js'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: node notifications/client/wallet-notifications.test.mjs
+      - run: node notifications/server/enrollment.test.mjs
+      - run: node notifications/server/ticket-registry.test.mjs
+      - run: node notifications/client/push-enrollment.test.mjs
+      - run: node notifications/server/registration-snapshot-reader.test.mjs
+      - run: node notifications/server/delivery.test.mjs
+      - run: node notifications/server/web-push-retention.test.mjs
+      - run: node notifications/server/publication-runtime.test.mjs
+      - run: node notifications/server/worker.test.mjs
+      - run: node notifications/server/publisher-general-cycle.test.mjs
+      - run: node notifications/client/push-receiver.test.mjs
+      - run: node notifications/client/settings-bridge.test.mjs
+      - run: python3 -B tests/test_cloudflare_preview.py -v
+      - run: python3 -B tests/test_cloudflare_watch_paths.py -v

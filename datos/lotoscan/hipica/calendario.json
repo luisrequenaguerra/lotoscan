@@ -1,0 +1,410 @@
+{
+  "version": 1,
+  "jornadas": [
+    {
+      "fecha": "2026-12-27",
+      "sede": "dos_hermanas",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-01-03",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-01-10",
+      "sede": "dos_hermanas",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-01-17",
+      "sede": "dos_hermanas",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-01-24",
+      "sede": "dos_hermanas",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-01-31",
+      "sede": "dos_hermanas",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-02-07",
+      "sede": "dos_hermanas",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-02-14",
+      "sede": "dos_hermanas",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-02-16",
+      "sede": "trote_balear",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-02-21",
+      "sede": "dos_hermanas",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-02-28",
+      "sede": "dos_hermanas",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-03-07",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-03-09",
+      "sede": "trote_balear",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-03-14",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-03-21",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-03-26",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-03-28",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-04-04",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-04-07",
+      "sede": "san_sebastian",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-04-11",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-04-14",
+      "sede": "san_sebastian",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-04-18",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-04-22",
+      "sede": "san_sebastian",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-04-25",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-04-29",
+      "sede": "trote_balear",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-05-02",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-05-04",
+      "sede": "trote_balear",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-05-09",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-05-16",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-05-23",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-05-30",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-06-03",
+      "sede": "san_sebastian",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-06-06",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-06-10",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-06-13",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-06-17",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-06-20",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-06-24",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-06-27",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-07-01",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-07-04",
+      "sede": "san_sebastian",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-07-08",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-07-11",
+      "sede": "san_sebastian",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-07-15",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-07-18",
+      "sede": "san_sebastian",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-07-22",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-07-25",
+      "sede": "san_sebastian",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-07-29",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-08-01",
+      "sede": "san_sebastian",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-08-05",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-08-08",
+      "sede": "san_sebastian",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-08-13",
+      "sede": "san_sebastian",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-08-15",
+      "sede": "san_sebastian",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-08-22",
+      "sede": "san_sebastian",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-08-27",
+      "sede": "sanlucar",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-08-31",
+      "sede": "san_sebastian",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-09-05",
+      "sede": "san_sebastian",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-09-10",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-09-12",
+      "sede": "san_sebastian",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-09-15",
+      "sede": "san_sebastian",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-09-19",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-09-22",
+      "sede": "san_sebastian",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-09-26",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-10-03",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-10-10",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-10-12",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-10-17",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-10-24",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-10-31",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-11-07",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-11-10",
+      "sede": "trote_balear",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-11-14",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-11-21",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-11-28",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-11-30",
+      "sede": "trote_balear",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-12-05",
+      "sede": "dos_hermanas",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-12-08",
+      "sede": "pineda",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-12-12",
+      "sede": "dos_hermanas",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-12-19",
+      "sede": "dos_hermanas",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-12-26",
+      "sede": "dos_hermanas",
+      "estado": "programada_anual"
+    },
+    {
+      "fecha": "2027-12-30",
+      "sede": "madrid",
+      "estado": "programada_anual"
+    }
+  ]
+}

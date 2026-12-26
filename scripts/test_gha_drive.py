@@ -1,7 +1,8 @@
 """Official event discovery and narrow Drive program transport. Offline only."""
 import unittest
+import hashlib
 from unittest.mock import patch
-from evidencia_gha_pdf import discover,fetch,drive_program_link,drive_download_url
+from evidencia_gha_pdf import discover,fetch,drive_program_link,drive_download_url,collect_gha
 
 DATE="2026-12-13"
 EVENT="https://www.granhipodromodeandalucia.es/?tribe_events=segunda-jornada-de-carreras-de-la-temporada-2026-2027"
@@ -35,6 +36,18 @@ class DriveTests(unittest.TestCase):
                 with self.assertRaises(ValueError):fetch(url,"PARTICIPANTES-DEFINITIVOS",DATE)
         with patch("evidencia_gha_pdf.build_opener",side_effect=AssertionError("network forbidden")):
             with self.assertRaises(ValueError):fetch(DIRECT,"RESULTADOS",DATE)
+    def test_collect_preserves_verified_event_provenance(self):
+        raw=html().encode("utf-8")
+        program=b"%PDF-program"
+        results=b"%PDF-result"
+        def fetcher(url,kind,date):
+            self.assertEqual(date,DATE)
+            return {EVENT:raw,DIRECT:program,RESULT:results}[url]
+        with patch("evidencia_gha_pdf.parse_program",return_value={i:[1,2] for i in range(1,6)}), patch("evidencia_gha_pdf.parse_results",return_value={i:{} for i in range(1,6)}):
+            _,_,sources,_=collect_gha(DATE,{"calendar_source":EVENT},fetcher=fetcher,extractor=lambda b:b.decode())
+        self.assertEqual(sources[0]["sha256"],hashlib.sha256(program).hexdigest())
+        self.assertEqual(sources[0]["provenance"],{"kind":"official_event_link","date":DATE,"event_url":EVENT,"event_sha256":hashlib.sha256(raw).hexdigest(),"label":LABEL,"link":VIEW})
+        self.assertNotIn("provenance",sources[1])
     def test_pdf_magic_and_bounded_response(self):
         class Response:
             status=200

@@ -1,0 +1,101 @@
+name: LotoScan - Sondeo hipico permanente
+on:
+  push:
+    branches: ['investigacion/hipica-sondeo-piloto-27', 'investigacion/hipica-piloto-integral-27', 'integracion/hipica-permanente']
+    paths:
+      - '.github/workflows/hipica-sondeo-piloto.yml'
+      - 'scripts/hipica_sondeo_piloto.py'
+      - 'scripts/hipica_sondeo_operativo.py'
+      - 'scripts/hipica_calendario_operativo.py'
+      - 'scripts/publicar_evidencia_hipica_operativa.py'
+      - 'scripts/test_hipica_operativa.py'
+      - 'scripts/test_hipica_mapped_sources.js'
+      - 'scripts/hipica_horario_sorteo.py'
+      - 'scripts/test_hipica_piloto_integral.py'
+      - 'scripts/planificador_sondeo_v2.py'
+      - 'scripts/test_hipica_sondeo_piloto.py'
+      - 'scripts/produccion_sondeo_v2.py'
+  schedule:
+    # Calendar gate prevents provider calls on non-racing days. UTC covers winter/summer and evening trotting.
+    - cron: '25,55 10-22 * * *'
+    - cron: '15 7 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validar:
+    if: github.ref == 'refs/heads/investigacion/hipica-sondeo-piloto-27' || github.ref == 'refs/heads/investigacion/hipica-piloto-integral-27' || github.ref == 'refs/heads/integracion/hipica-permanente'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_operativa.py' -v
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_sondeo_piloto.py' -v
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_piloto_integral.py' -v
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_v2_sombra.py' -v
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_sondeo_v2*.py' -v
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_programa_compartido.py' -v
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_publicar_programa_hipico_piloto.py' -v
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_fuentes_hibridas.py' -v
+          node scripts/test_hipica_mapped_sources.js
+          node scripts/test_hipica_sin_espera.js
+  gate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    outputs:
+      enabled: ${{ steps.check.outputs.enabled }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          persist-credentials: false
+      - id: check
+        run: |
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          import datetime as dt,os
+          from pathlib import Path
+          from hipica_sondeo_operativo import enabled
+          with open(os.environ["GITHUB_OUTPUT"],"a") as out:
+              out.write("enabled="+str(enabled(Path('.'),dt.datetime.now(dt.timezone.utc))).lower()+"\n")
+          PY
+  sondeo:
+    needs: gate
+    if: needs.gate.outputs.enabled == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    concurrency:
+      group: lotoscan-historico-oficial
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - name: Require existing V2 runtime
+        run: /usr/bin/python3 -c 'import sys; assert sys.version_info[:3] == (3, 14, 4)'
+      - name: Configure Git for durable reservations
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+      - name: Run permanent calendar-driven horse V2
+        run: /usr/bin/python3 -B scripts/produccion_sondeo_v2.py --hipica --output "$RUNNER_TEMP/hipica-v2"
+      - name: Publish independently verified venue evidence or retry pending
+        if: ${{ !cancelled() }}
+        run: |
+          command -v pdftotext
+          python3 -B scripts/publicar_evidencia_hipica_operativa.py
+      - name: Synchronize existing V2 snapshot from confirmed main
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 2
+        run: python3 -B scripts/sincronizar_v2_desde_main.py
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: hipica-v2-piloto
+          path: ${{ runner.temp }}/hipica-v2/
+          if-no-files-found: warn

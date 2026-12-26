@@ -3,6 +3,7 @@
 Never deploy the repository root. No network access or changes to V2.
 """
 import argparse
+import datetime as dt
 import hashlib
 import json
 from pathlib import Path
@@ -12,17 +13,28 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 SHELL = (
-    "index.html", "sw.js", "manifest.webmanifest",
+    "index.html", "sw.js", "manifest.webmanifest", "arcade/index.html",
     "integration/app-shell.js", "integration/game-selector-colors.css",
     "integration/wallet-v1.js", "integration/wallet-service.js",
     "integration/prize-engine.js",
     "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png",
+    "notifications/client/personal-consent.mjs",
+    "notifications/client/personal-journal.mjs",
+    "notifications/client/personal-sync.mjs",
+    "notifications/client/policy.mjs",
+    "notifications/client/receipt-projection.mjs",
+    "notifications/client/transport.mjs",
+    "notifications/client/wallet-notifications.mjs",
+    "notifications/client/push-enrollment.mjs",
+    "notifications/client/settings-bridge.mjs",
 )
+HORSE_CALENDAR = "datos/lotoscan/hipica/calendario.json"
 DATA = (
     "datos/lotoscan/calendario_variable.json",
     "datos/lotoscan/lnac/calendario.json",
     "resultados/selae-interfaz.json",
     "resultados/hipica-complementaria.json",
+    HORSE_CALENDAR,
     "resultados/lnac/manifest.json",
 )
 GAMES = {"BONO", "EDMS", "ELGR", "EMIL", "LAPR", "LAQU", "LOTU", "QGOL", "QUPL"}
@@ -73,6 +85,13 @@ def inventory(root):
         raise ValueError("Invalid LN calendar")
     if not isinstance(read_json(root, DATA[3]), dict):
         raise ValueError("Invalid horse-racing archive")
+    horse=read_json(root,HORSE_CALENDAR)
+    rows=horse.get("jornadas")
+    if horse.get("version")!=1 or not isinstance(rows,list) or not rows:
+        raise ValueError("Invalid annual horse calendar")
+    days=[r.get("fecha") for r in rows]
+    if days!=sorted(set(days)) or any(not isinstance(d,str) or dt.date.fromisoformat(d).isoformat()!=d for d in days) or any(r.get("estado")!="programada_anual" or r.get("sede") not in {"madrid","dos_hermanas","san_sebastian","trote_balear","sanlucar","pineda"} for r in rows):
+        raise ValueError("Invalid annual horse dates")
     for path in paths:
         if not isinstance(read_json(root, path), dict):
             raise ValueError(f"Invalid LN result: {path}")

@@ -6,6 +6,47 @@
  const names={euromillones:'Euromillones',bonoloto:'Bonoloto',primitiva:'La Primitiva',eurodreams:'EuroDreams',gordo:'El Gordo de la Primitiva',quiniela:'La Quiniela',quinigol:'El Quinigol',lototurf:'Lototurf',quintuple:'Quíntuple Plus',quintuple_plus:'Quíntuple Plus',loteria_nacional:'Lotería Nacional'};
  const codes={euromillones:'EMIL',bonoloto:'BONO',primitiva:'LAPR',eurodreams:'EDMS',gordo:'ELGR',quiniela:'LAQU',quinigol:'QGOL',lototurf:'LOTU',quintuple:'QUPL'};
  const screens=['appHome','appWallet','appDraws','appBalance','appGameForms'];
+ const arcadeFrame=production?document.getElementById('appArcadeFrame'):null;
+ if(arcadeFrame)screens.push('appArcade');
+ const arcadeBrands={menu:['LOTOSCAN','ARCADE.'],lotobreak:['LOTOBREAK','JUEGA. ROMPE. AVANZA.'],lotosnake:['LOTOSNAKE','GIRA. RECOGE. AVANZA.']};
+ const headerBrand=arcadeFrame?document.querySelector('.app>header .brand'):null,headerSubbrand=arcadeFrame?document.querySelector('.app>header .subbrand'):null;
+ const originalBrand=[headerBrand?.textContent,headerSubbrand?.textContent];
+ let arcadeRoute='menu';
+ function fitArcade(){
+  if(!arcadeFrame||!document.body.classList.contains('arcade-active'))return;
+  const bottom=document.getElementById('appNav').getBoundingClientRect().top,top=arcadeFrame.getBoundingClientRect().top;
+  arcadeFrame.style.setProperty('--arcade-viewport',Math.max(180,Math.floor(bottom-top))+'px');
+ }
+ function showArcadeBrand(active){
+  if(!headerBrand||!headerSubbrand)return;
+  const labels=active?arcadeBrands[arcadeRoute]:originalBrand;
+  headerBrand.textContent=labels[0];headerSubbrand.textContent=labels[1];
+ }
+ function arcadeVisibility(active){
+  if(!arcadeFrame)return;
+  document.body.classList.toggle('arcade-active',active);
+  showArcadeBrand(active);
+  if(active&&!arcadeFrame.hasAttribute('src'))arcadeFrame.src=arcadeFrame.dataset.src;
+  if(arcadeFrame.hasAttribute('src'))arcadeFrame.contentWindow?.postMessage({type:'LOTOSCAN_ARCADE_VISIBILITY',active},window.location.origin);
+  if(active){fitArcade();requestAnimationFrame(fitArcade)}
+ }
+ arcadeFrame?.addEventListener('load',()=>arcadeVisibility(view==='appArcade'));
+ if(arcadeFrame){
+  window.addEventListener('message',e=>{
+   if(e.source!==arcadeFrame.contentWindow||e.origin!==window.location.origin||e.data?.type!=='LOTOSCAN_ARCADE_ROUTE'||!Object.hasOwn(arcadeBrands,e.data.route))return;
+   arcadeRoute=e.data.route;
+   if(view==='appArcade'){showArcadeBrand(true);fitArcade()}
+  });
+  window.addEventListener('resize',fitArcade);
+  window.visualViewport?.addEventListener('resize',fitArcade);
+ }
+ // The recognition laboratory shares this shell but not production settings.
+ const hasSettings=production&&!!document.getElementById('appSettings');
+ if(hasSettings)screens.push('appSettings');
+ // Invitation-only production PWA. Server enrollment and delivery retain independent gates.
+ const NOTIFICATIONS_ROLLOUT=true;
+ let notificationsBridge=null;
+ let notificationFilter=null,pendingNotification=null;
  const nativeScreen=setPreviewScreen;
  let view='appHome',generation=0,editId=null,detailId=null,dirty=false,restored=null,busy=false,period='year',archive=null,activeReads=0;
  const national={}, sources=new Map();
@@ -16,7 +57,7 @@
  window.addEventListener('pageshow',()=>{leavingPage=false;});
  // Only public results are persisted, never ticket contents, images or QR data.
  const PUBLIC_CACHE='lotoscan-preview-public-results-v1',MAX_PUBLIC_FILES=64,MAX_PUBLIC_CHARS=5000000;
- const publicPath=p=>p==='datos/lotoscan/calendario_variable.json'||p==='datos/lotoscan/lnac/calendario.json'||p==='resultados/selae-interfaz.json'||p==='resultados/hipica-complementaria.json'||/^resultados\/lnac\/[A-Za-z0-9_-]+\.json$/.test(p);
+ const publicPath=p=>p==='datos/lotoscan/calendario_variable.json'||p==='datos/lotoscan/hipica/calendario.json'||p==='datos/lotoscan/lnac/calendario.json'||p==='resultados/selae-interfaz.json'||p==='resultados/hipica-complementaria.json'||/^resultados\/lnac\/[A-Za-z0-9_-]+\.json$/.test(p);
  const resultUrl=p=>new URL(p,siteRoot).href;
  // WebKit can evict window Cache Storage between documents. Keep an
  // independent, bounded copy of validated public files in IndexedDB.
@@ -172,22 +213,25 @@
    return perform();
   }finally{busy=false;}
  }
+ const mutateWallet=mutate;
+ mutate=async fn=>{const r=await mutateWallet(fn);if(r?.wallet)notificationsBridge?.changed();return r;};
  async function refreshHome(){
   const token=++generation;
   try{const w=W.read(localStorage).wallet;await loadFor(w.records);if(token!==generation||view!=='appHome')return;ui.setRecords(presentationRecords(w.records));ui.renderHome();}
   catch{if(token===generation)el('homeTickets').textContent='No se ha podido abrir la cartera; no se ha modificado.';}
  }
  function navHighlight(id){
-  const active=id==='appGameForms'?gameFormsOrigin:screens.includes(id)?id:id==='resultPanel'&&detailId?'appWallet':'scanPanel';
+  const active=id==='appSettings'?'appHome':id==='appBalance'&&arcadeFrame?'appWallet':id==='appGameForms'?gameFormsOrigin:screens.includes(id)?id:id==='resultPanel'&&detailId?'appWallet':'scanPanel';
   for(const b of document.querySelectorAll('#appNav button')){b.classList.toggle('active',b.dataset.screen===active);if(b.dataset.screen===active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}
  }
  // Preserve the preview navigation and editors; add shell panes to the same document.
  setPreviewScreen=function(id){
-  if(!['appHome','appWallet','appDraws','appBalance','appGameForms','scanPanel','receiptSummary','manualEditor','quinielaEditor','quinigolEditor','quintupleEditor','nationalEditor','resultPanel'].includes(id))throw Error('Pantalla desconocida');
+  if(![...screens,'scanPanel','receiptSummary','manualEditor','quinielaEditor','quinigolEditor','quintupleEditor','nationalEditor','resultPanel'].includes(id))throw Error('Pantalla desconocida');
   if(production&&id!=='scanPanel'&&(previewStream||cameraPending))stopPreviewCamera();
   view=id;generation++;
   nativeScreen(id);
   for(const name of screens)el(name).hidden=name!==id;
+  arcadeVisibility(id==='appArcade');
   navHighlight(id);
  };
  function reset(){
@@ -198,14 +242,15 @@
   scanStatus('Enfoca un nuevo boleto o elige una fotografía.');
  }
  function canLeave(){return !dirty||window.confirm('¿Salir de este boleto sin guardar los cambios?');}
- function navigate(id,manual=false){
+ function navigate(id,manual=false,keepNotificationFilter=false){
   if(busy||!canLeave())return;
   if(id==='appGameForms'){gameFormsOrigin=view==='appWallet'?'appWallet':'appHome';el('gameFormsBack').textContent=gameFormsOrigin==='appHome'?'← Volver a Inicio':'← Volver a mis boletos';}
-  reset();message('');setPreviewScreen(id);
+  if(!keepNotificationFilter)notificationFilter=null;reset();message('');setPreviewScreen(id);
   if(id==='appHome')refreshHome();
   if(id==='appWallet')void refreshWallet();
   if(id==='appDraws')void refreshDraws();
   if(id==='appBalance')void refreshBalance();
+  if(id==='appSettings')el('appSettingsTitle').focus({preventScroll:true});
   if(manual)openManualGames();
   else if(production&&id==='scanPanel')void startPreviewCamera(true);
  }
@@ -298,7 +343,8 @@
    return {manifest,national};
   }
   const [,variable]=await Promise.all([getHistory().catch(()=>{}),readSource('datos/lotoscan/calendario_variable.json',d=>Array.isArray(d?.jornadas)&&d.jornadas.every(x=>object(x)&&typeof x.game_id==='string'))]);
-  return {variable};
+  const hipica=game==='lototurf'||game==='quintuple'?await readSource('datos/lotoscan/hipica/calendario.json',d=>d?.version===1&&Array.isArray(d.jornadas)&&d.jornadas.every(x=>object(x)&&LotoScanRules.dateOf(x.fecha)&&x.estado==='programada_anual')):null;
+  return {variable,hipica};
  };
  loadHistory=getHistory;
  loadHipica=getArchive;
@@ -509,17 +555,21 @@
  }
  async function refreshWallet(quiet=false){
   const token=++generation,box=el('allTickets');if(!quiet)box.textContent='Cargando cartera…';
-  try{const w=W.read(localStorage).wallet;await loadFor(w.records);if(token!==generation||view!=='appWallet')return;ui.setRecords(presentationRecords(w.records));ui.renderWallet();}
+  try{const w=W.read(localStorage).wallet,records=notificationFilter?w.records.filter(r=>notificationFilter.has(r.id)):w.records;await loadFor(records);if(token!==generation||view!=='appWallet')return;ui.setRecords(presentationRecords(records));ui.renderWallet();notificationListBanner.hidden=!notificationFilter;}
   catch(e){if(token===generation)box.textContent=e.message||'Cartera no disponible.';}
  }
  async function refreshDraws(quiet=false){
-  const token=++generation,box=el('drawsLatestList');if(!quiet)box.textContent='Cargando histórico…';
+  const token=++generation,box=el('drawsLatestList');if(!quiet&&!box.querySelector('.draws-card[data-game]'))box.textContent='Cargando histórico…';
   activeReads++;
   try{
    await getHistory();
    const rows=await getManifest(),latest=rows?.filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&x.date<=keyDate()).sort((a,b)=>b.date.localeCompare(a.date))[0];
    if(rows)nationalDrawDates=rows.filter(x=>x.date<=keyDate()).map(x=>x.date).sort().reverse();
    if(latest)await getNational(latest.date,rows);
+   if(token!==generation||view!=='appDraws')return;ui.renderDraws('Resultados del archivo oficial');
+   // Load the same cached, validated horse archive even if no ticket is saved.
+   // Render ordinary results first; do not make them wait for this complement.
+   await getArchive().catch(()=>{});
    if(token!==generation||view!=='appDraws')return;ui.renderDraws('Resultados del archivo oficial');
   }catch{if(token===generation)box.textContent='No se pudo cargar el histórico.';}
   finally{activeReads--;}
@@ -537,13 +587,19 @@
   }catch(e){if(token===generation)box.textContent=e.message||'No se pudo calcular el balance.';}
  }
  el('confirmSummary').onclick=save;
- el('resultBack').onclick=()=>navigate('appWallet');
+ el('resultBack').onclick=()=>navigate('appWallet',false,!!notificationFilter);
  el('resultEdit').onclick=()=>{try{const r=W.read(localStorage).wallet.records.find(x=>x.id===detailId);if(r?.kind==='receipt')restore(r);}catch(e){message(e.message);}};
- el('appResultWallet').onclick=()=>navigate('appWallet');
+ el('appResultWallet').onclick=()=>navigate('appWallet',false,!!notificationFilter);
  el('appResultDelete').onclick=async()=>{if(!detailId||!window.confirm('¿Eliminar este boleto de tu cartera?'))return;try{const id=detailId;await mutate(w=>({wallet:W.remove(w,id)}));navigate('appWallet');}catch(e){message(e.message);}};
  for(const b of document.querySelectorAll('#appNav button'))b.onclick=()=>navigate(b.dataset.screen);
- const mapping={home:'appHome',scan:'scanPanel',tickets:'appWallet',draws:'appDraws',results:'appBalance',gameForms:'appGameForms'};
+ const mapping={home:'appHome',scan:'scanPanel',tickets:'appWallet',draws:'appDraws',results:'appBalance',arcade:'appArcade',gameForms:'appGameForms'};
  window.go=id=>navigate(mapping[id]||id);
+ if(hasSettings){
+  el('appSettingsOpen').onclick=()=>navigate('appSettings');
+  el('appSettingsBack').onclick=()=>{navigate('appHome');if(view==='appHome')el('appSettingsOpen').focus({preventScroll:true});};
+  // The disabled default remains until the verified rollout is enabled.
+  // No permission prompt or remote request on navigation.
+ }
  window.openGameForm=game=>begin(game==='quintuple_plus'?'quintuple':game);
  window.renderTickets=()=>void refreshWallet();
  window.setBalancePeriod=value=>{period=value;void refreshBalance();};
@@ -560,11 +616,12 @@
   else if(view==='appBalance')void refreshBalance(true);
   else if(view==='resultPanel')void openRecord(detailId,true);
  }
- window.addEventListener('focus',()=>refreshVisible());
- document.addEventListener('visibilitychange',()=>refreshVisible());
- window.addEventListener('offline',updateSourceNotice);
+ window.addEventListener('focus',()=>{refreshVisible();notificationsBridge?.resumed();});
+ document.addEventListener('visibilitychange',()=>{refreshVisible();if(document.visibilityState==='visible')notificationsBridge?.resumed();});
+ window.addEventListener('offline',()=>{updateSourceNotice();notificationsBridge?.render();});
  let reconnecting=null;
  window.addEventListener('online',()=>{
+  notificationsBridge?.resumed();
   transportRetryAt=0;updateSourceNotice();if(reconnecting)return;
   // Revalidate all public files previously consulted, even if the user
   // is currently viewing only one game or is in the middle of a draft.
@@ -579,7 +636,7 @@
    reconnecting=null;updateSourceNotice();refreshVisible(true,false);
   });
  });
- setInterval(()=>refreshVisible(),30000);
+ setInterval(()=>{refreshVisible();notificationsBridge?.refresh();},30000);
  el('gameFormsBack').onclick=()=>navigate(gameFormsOrigin);
  ui.renderGames();
  // Explicit, additive recovery of the original same-origin wallet. Never
@@ -632,15 +689,108 @@
   message(result.status==='unchanged'?'La copia ya está en tu cartera. No se ha añadido ningún boleto.':'Copia importada: '+result.added+' añadidos y '+result.unchanged+' ya guardados. Se conservan todos los anteriores.');
  }catch(e){message(e.message||'No se pudo importar la copia.');}};
  el('appExport').onclick=()=>{try{const w=W.read(localStorage).wallet;if(w.records.some(x=>x.kind==='legacy')&&!window.confirm('La copia conserva todos los campos originales, incluidos posibles códigos privados. Guárdala solo en tu dispositivo. ¿Exportar?'))return;const url=URL.createObjectURL(new Blob([JSON.stringify(service().exportBackup(w))],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='lotoscan-integracion-'+keyDate()+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);}catch(e){message(e.message);}};
- window.addEventListener('storage',e=>{if(e.key===W.KEY){if(view==='appWallet')void refreshWallet();else if(view==='appBalance')void refreshBalance();else if(view==='appHome')refreshHome();else message('La cartera cambió en otra pestaña. Se comprobará antes de guardar.');}});
+ window.addEventListener('storage',e=>{if(e.key===W.KEY){notificationsBridge?.changed();if(view==='appWallet')void refreshWallet();else if(view==='appBalance')void refreshBalance();else if(view==='appHome')refreshHome();else message('La cartera cambió en otra pestaña. Se comprobará antes de guardar.');}});
+ // A notification identifies only opaque local wallet IDs, never a remote URL.
+ const notificationListBanner=plain('div','','notice');
+ notificationListBanner.hidden=true;
+ notificationListBanner.append(plain('p','Boletos de esta notificación'),button('Ver todos mis boletos',()=>{notificationFilter=null;notificationListBanner.hidden=true;void refreshWallet();}));
+ el('allTickets').before(notificationListBanner);
+ const notificationDeferred=plain('div','','notice');
+ notificationDeferred.hidden=true;
+ notificationDeferred.append(plain('p','Tienes una notificación pendiente de abrir.'),button('Ver boleto(s) de la notificación',()=>{if(pendingNotification)void openNotification(pendingNotification);}));
+ el('appNotice').after(notificationDeferred);
+ function validNotificationIds(ids){return Array.isArray(ids)&&ids.length>=1&&ids.length<=100&&ids.every(id=>typeof id==='string'&&/^[a-f0-9]{32}$/.test(id))&&new Set(ids).size===ids.length;}
+ async function openNotification(ids){
+  if(!production||!validNotificationIds(ids))return;
+  pendingNotification=ids.slice();
+  if(busy){notificationDeferred.hidden=false;return;}
+  pendingNotification=null;notificationDeferred.hidden=true;
+  let found=[];
+  const startGeneration=generation;
+  try{const wanted=new Set(ids),records=W.read(localStorage).wallet.records.filter(r=>r.kind==='receipt');
+   const tokens=await Promise.all(records.map(async r=>({id:r.id,target:Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('lotoscan-notification-target-v1:'+r.id))).slice(0,16),b=>b.toString(16).padStart(2,'0')).join('')})));
+   found=tokens.filter(r=>wanted.has(r.target)).map(r=>r.id);
+  }catch{}
+  if(startGeneration!==generation||busy||!canLeave()){pendingNotification=ids.slice();notificationDeferred.hidden=false;return;}
+  reset();notificationFilter=null;message('');
+  if(ids.length===1&&found.length===1){setPreviewScreen('appWallet');await openRecord(found[0]);return;}
+  notificationFilter=found.length?new Set(found):null;
+  el('gameFilter').value='all';setPreviewScreen('appWallet');
+  await refreshWallet();
+  if(!found.length)message('Los boletos de la notificación ya no están disponibles en esta cartera.');
+  else if(found.length<ids.length)message('Algunos boletos de la notificación ya no están disponibles.');
+ }
  setPreviewScreen('appHome');updateSourceNotice();void refreshHome();
+ if(production){
+  const consumeNotificationHash=()=>{
+   if(!location.hash.startsWith('#notified='))return;
+   const ids=location.hash.slice(10).split(',');
+   history.replaceState(history.state,'',location.pathname+location.search);
+   if(validNotificationIds(ids))void openNotification(ids);
+  };
+  if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{
+   if(e.source!==navigator.serviceWorker.controller||e.data?.type!=='LOTOSCAN_OPEN_NOTIFIED_TICKETS')return;
+   if(validNotificationIds(e.data.ticketIds))void openNotification(e.data.ticketIds);
+  });
+  window.addEventListener('hashchange',consumeNotificationHash);
+  consumeNotificationHash();
+ }
  // Keep the preview's nested scope separate; the production root has its own shell.
  const appRoot=production?siteRoot:new URL('integracion-app/',siteRoot);
+ // Coarse local diagnostic only: no IDs, wallet data, secrets or telemetry.
+ const notificationScopes=Object.freeze(['https://luisrequenaguerra.github.io/lotoscan/','https://lotoscan-web-preview.luis-requena-guerra.workers.dev/']);
+ const publicAddress=value=>{try{const u=new URL(value);return u.origin+u.pathname;}catch{return 'desconocido';}};
+ const notificationDiagnostic=(code,scope)=>{
+  if(NOTIFICATIONS_ROLLOUT&&hasSettings&&!notificationsBridge){
+   const detail=code==='origen'||code==='ambito'?' Aplicación: '+publicAddress(location.href)+'. Raíz: '+publicAddress(siteRoot.href)+(scope?' · Ámbito: '+publicAddress(scope):''):'';
+   el('appNotificationsStatus').textContent='Las notificaciones todavía no están disponibles. ['+code+' · v31]'+detail;
+  }
+ };
+ if(NOTIFICATIONS_ROLLOUT&&hasSettings)notificationDiagnostic(
+  !notificationScopes.includes(siteRoot.href)?'origen':
+  document.documentElement.dataset.lotoscanNative==='true'?'nativa':
+  !('serviceWorker' in navigator)?'sin-worker':'inicio');
  if('serviceWorker' in navigator&&(location.pathname===appRoot.pathname||location.pathname===new URL('index.html',appRoot).pathname)){
   const sw=navigator.serviceWorker;
   navigator.serviceWorker.register(new URL('sw.js',appRoot).href,{scope:appRoot.href,updateViaCache:'none'}).then(reg=>{
    // The shared preview retains its previous passive update behaviour.
    if(!production)return;
+   if(NOTIFICATIONS_ROLLOUT&&hasSettings&&document.documentElement.dataset.lotoscanNative!=='true'){
+    const attach=async()=>{
+     if(notificationsBridge)return;
+     if(!notificationScopes.includes(siteRoot.href)){notificationDiagnostic('origen',reg.scope);return;}
+     if(reg.scope!==siteRoot.href){notificationDiagnostic('ambito',reg.scope);return;}
+     if(!(navigator.standalone===true||window.matchMedia?.('(display-mode: standalone)').matches)){notificationDiagnostic('no-instalada');return;}
+     if(!reg.active||reg.active.state!=='activated'){notificationDiagnostic('activando');return;}
+     if(!sw.controller||sw.controller.scriptURL!==new URL('sw.js',siteRoot).href){notificationDiagnostic('controlador');return;}
+     if(!reg.pushManager){notificationDiagnostic('sin-push');return;}
+     notificationDiagnostic('cargando');
+     try{
+      const {mountProductionSettings}=await import(new URL('notifications/client/settings-bridge.mjs',siteRoot).href);
+      if(!notificationsBridge)notificationsBridge=mountProductionSettings({rollout:NOTIFICATIONS_ROLLOUT,registration:reg,scope:siteRoot.href,storage:localStorage,wallet:W,makeEngine:()=>E.createPrizeEngine({games:OFFICIAL_DRAWS_UI,hipica:archive,national}),button:el('appNotificationsSwitch'),status:el('appNotificationsStatus'),document,window,navigator});
+      if(!notificationsBridge)notificationDiagnostic('montaje');
+     }catch{notificationDiagnostic('modulo');}
+    };
+    // The controller can change while its worker is still activating.
+    // Retry on worker state changes and foreground entry, not by network polling.
+    const seen=new WeakSet();
+    const watchNotifications=worker=>{
+     if(!worker||seen.has(worker))return;
+     seen.add(worker);worker.addEventListener('statechange',()=>void attach());
+    };
+    const tryAttach=()=>{
+     if(notificationsBridge)return;
+     watchNotifications(reg.active);watchNotifications(reg.waiting);watchNotifications(reg.installing);
+     void attach();
+    };
+    sw.addEventListener('controllerchange',tryAttach);
+    reg.addEventListener('updatefound',tryAttach);
+    window.addEventListener('focus',tryAttach);
+    window.addEventListener('pageshow',tryAttach);
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')tryAttach();});
+    void sw.ready.then(tryAttach).catch(()=>{});
+    tryAttach();
+   }
    const box=el('pwaUpdate'),dialog=el('pwaUpdateProgress');
    let dismissed=false,requested=false,lastCheck=-Infinity,checking=false,activationTimer=null;
    const notice=()=>{box.hidden=!(sw.controller&&reg.waiting?.state==='installed'&&!dismissed&&!requested);};
@@ -680,6 +830,6 @@
     activationTimer=setTimeout(()=>{if(requested)el('pwaUpdateProgressMessage').textContent='Si no se completa, cierra LotoScan y vuelve a abrirlo. Tus boletos guardados se conservan.';},12000);
     try{waiting.postMessage({type:'LOTOSCAN_ACTIVATE_UPDATE'},[channel.port2]);}catch{channel.port1.close();fail('error');}
    };
-  }).catch(()=>{/* Optional offline capability. */});
+  }).catch(()=>{notificationDiagnostic('registro-worker');});
  }
 })();

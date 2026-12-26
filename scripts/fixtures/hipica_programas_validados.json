@@ -1,0 +1,101 @@
+{
+  "2026-11-12": {
+    "metadata": {
+      "date": "2026-11-12",
+      "source": "https://www.loteriasyapuestas.es/f/loterias/documentos/Qu%C3%ADntuple%20Plus/Programas%20de%20carreras/Temporada%202026/PROGRAMA_DE_CARRERAS_APUESTA_H%C3%8DPICA_12_11_26.pdf",
+      "provider": "FBT",
+      "venue_id": 1,
+      "races": [
+        {
+          "ordinal": 1,
+          "title": "FINAL TORNEIG TROTADOR FRANCES (PREMIUM)",
+          "time": "19:07"
+        },
+        {
+          "ordinal": 2,
+          "title": "Premi APOLO Y.C. (PREMIUM)",
+          "time": "19:39"
+        },
+        {
+          "ordinal": 3,
+          "title": "Premi QUEL ATOUT G (PREMIUM)",
+          "time": "20:11"
+        },
+        {
+          "ordinal": 4,
+          "title": "Premi HOURVARI (PREMIUM))",
+          "time": "20:43"
+        },
+        {
+          "ordinal": 5,
+          "title": "Premi LEVIATAN (PREMIUM)",
+          "time": "21:15"
+        }
+      ],
+      "status": "program_metadata_candidate",
+      "publishable": false,
+      "sha256": "25c0a8300110a123208d3fa2ac684601d4b7aa5bc1caba1a679fbad218b4371e",
+      "parser_version": 1
+    },
+    "mapping": {
+      "1": 2,
+      "2": 3,
+      "3": 4,
+      "4": 5,
+      "5": 6
+    },
+    "validation_run": 49918410136
+  },
+  "2026-12-13": {
+    "metadata": {
+      "date": "2026-12-13",
+      "source": "https://www.loteriasyapuestas.es/f/loterias/documentos/Qu%C3%ADntuple%20Plus/Programas%20de%20carreras/Temporada%202026/PROGRAMA_DE_CARRERAS_APUESTA_H%C3%8DPICA_13_12_26.pdf",
+      "provider": "JCE",
+      "venue_id": 2,
+      "races": [
+        {
+          "ordinal": 1,
+          "title": "Premio Dos Hermanas al día (PISTA ARENA)",
+          "distance": 1500,
+          "time": "12:00"
+        },
+        {
+          "ordinal": 2,
+          "title": "Premio Asociación de Mujeres Profesionales del Turf (HÁNDICAP DE VALOR: TRES AÑOS: + 31,5; CUATRO AÑOS Y MÁS: + 33) (PISTA HIERBA)",
+          "distance": 2200,
+          "time": "12:35"
+        },
+        {
+          "ordinal": 3,
+          "title": "Premio Hipotour (HÁNDICAP DIVIDIDO 2ªPARTE) (PISTA HIERBA)",
+          "distance": 1500,
+          "time": "13:10"
+        },
+        {
+          "ordinal": 4,
+          "title": "Premio Programa Todo Caballo (HÁNDICAP DIVIDIDO 1ª PARTE) (PISTA HIERBA)",
+          "distance": 1500,
+          "time": "13:45"
+        },
+        {
+          "ordinal": 5,
+          "title": "Premio Programa La Tarde aquí y ahora (VENTA) (PISTA HIERBA)",
+          "distance": 1800,
+          "time": "14:20"
+        }
+      ],
+      "status": "program_metadata_candidate",
+      "publishable": false,
+      "sha256": "4f6615e5ae3d2126eda5993dc6cd4d1deb66a8ceeb3e8c3ebd51dee78f9634f2",
+      "parser_version": 1
+    },
+    "mapping": {
+      "1": 1,
+      "2": 2,
+      "3": 3,
+      "4": 4,
+      "5": 5
+    },
+    "validation_run": 49919168797
+  }
+}

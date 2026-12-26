@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from calendario_deportivo_json import parse_hints, official_row, source_url, STATE, known_identity, reuse_morning_observation
+from calendario_deportivo_json import parse_hints, official_row, source_url, STATE, known_identity, reuse_morning_observation, publish_hints
 from calendario_deportivo_v2 import maintenance, CALENDAR, suppress_fallback
 from calendario_deportivo import TZ
 from preparar_calendario_inicial import seed
@@ -121,7 +121,9 @@ class JSONCalendar(unittest.TestCase):
             events=maintenance(root,AT,fetch,discover)
             self.assertEqual(len(calls),4);self.assertEqual(len(sources),2)
             result=json.loads((root/CALENDAR).read_text())
-            self.assertEqual(len(result['jornadas']),2)
+            self.assertEqual(len(result['jornadas']),6)
+            self.assertEqual(sum(known_identity(r) for r in result['jornadas']),2)
+            self.assertEqual(sum(r.get('fuente')=='avance_html_el_teso' for r in result['jornadas']),4)
             self.assertFalse(suppress_fallback(result,'LAQU','2026-12-02'))
             self.assertEqual(maintenance(root,AT+dt.timedelta(hours=1),fetch,discover),[])
             self.assertEqual(len(calls),4);self.assertEqual(len(sources),2)
@@ -134,7 +136,34 @@ class JSONCalendar(unittest.TestCase):
                 intent();calls.append(endpoint);return None,{'http':403,'attempts':1}
             maintenance(root,AT,fetch,lambda g,s:(html(g),{'http':200,'attempts':1}))
             self.assertEqual(len(calls),1)
-            self.assertEqual(json.loads((root/CALENDAR).read_text())['jornadas'],[])
+            rows=json.loads((root/CALENDAR).read_text())['jornadas']
+            self.assertEqual(len(rows),3)
+            self.assertTrue(all(r['estado']=='por_confirmar' and not known_identity(r) and not r['apto_para_restringir_sondeo'] for r in rows))
+    def test_provisional_rounds_roll_forward_without_authorizing_queries(self):
+        from calendario_variable import due_all
+        from planificador_sondeo_v2 import plan
+        official=official_row('LAQU',hint('LAQU'),raw('LAQU'),AT)
+        hints=parse_hints(html('LAQU'),'2026-2027')
+        rows=publish_hints([official],'LAQU',hints,AT,set())
+        self.assertEqual(len(rows),3)
+        self.assertIn(official,rows)
+        pending=[r for r in rows if r.get('fuente')=='avance_html_el_teso']
+        self.assertEqual([r['jornada'] for r in pending],[27,28])
+        for r in pending:
+            self.assertFalse(known_identity(r))
+            self.assertFalse(r['apto_para_restringir_sondeo'])
+            self.assertNotIn('id_sorteo',r)
+            self.assertNotIn('equipos',r)
+            self.assertNotIn('consulta_desde',r)
+        self.assertEqual(due_all(pending,AT+dt.timedelta(days=12),{}),[])
+        self.assertEqual(publish_hints(rows,'LAQU',hints,AT,set()),rows)
+        later=publish_hints(rows,'LAQU',hints,AT+dt.timedelta(days=8),{('LAQU','2026-2027',28)})
+        self.assertIn(official,later)
+        self.assertEqual([r['jornada'] for r in later if r.get('fuente')=='avance_html_el_teso'],[29,30])
+        # Exact identity replaces the provisional hint without leaving duplicates.
+        just_hint=publish_hints([],'LAQU',hints,AT,set())[0]
+        self.assertEqual(official_row('LAQU',hint('LAQU'),raw('LAQU'),AT,just_hint),official)
+
     def test_bad_hint_never_calls_selae(self):
         with tempfile.TemporaryDirectory() as tmp,patch('produccion_sondeo_v2.persist_control'):
             root=Path(tmp);write_json(root/CALENDAR,{'version':1,'jornadas':[],'mantenimiento':{}})

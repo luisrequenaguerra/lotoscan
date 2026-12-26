@@ -1,0 +1,37 @@
+name: Notificaciones - prueba privada de recuperacion de produccion
+on:
+  push:
+    branches: [integracion/notificaciones-produccion-rpc]
+    paths:
+      - 'notifications/server/**'
+      - '.github/workflows/test-notifications-production-recovery.yml'
+  pull_request:
+    branches: [feature/notificaciones-lotoscan, main]
+    paths:
+      - 'notifications/server/**'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+      CLOUDFLARE_API_TOKEN: ''
+      CLOUDFLARE_ACCOUNT_ID: ''
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: node notifications/server/scheduler-recovery.test.mjs
+      - run: node notifications/server/publication-runtime.test.mjs
+      - run: node notifications/server/worker.test.mjs
+      - run: node notifications/server/verify-deploy.mjs --local-rehearsal
+      - name: Compile named service entrypoint without deployment
+        run: |
+          npm install --prefix "$RUNNER_TEMP/notification-worker-tools" --no-audit --no-fund --fetch-retries=1 wrangler@4.173.1
+          "$RUNNER_TEMP/notification-worker-tools/node_modules/.bin/wrangler" deploy --dry-run --outdir "$RUNNER_TEMP/notification-worker-bundle" --config notifications/server/.wrangler-local-rehearsal.toml
+          test -s "$RUNNER_TEMP/notification-worker-bundle/worker-entrypoint.js"

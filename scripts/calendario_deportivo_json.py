@@ -1,4 +1,5 @@
 """Rolling football calendar. External HTML supplies date hints only.
+Provisional rounds may be shown before official confirmation.
 All public teams and draw identities require the exact official fechav3 payload.
 No PDF/OCR, no result publication, no guessed draw dates or negative coverage.
 """
@@ -172,6 +173,38 @@ def reuse_morning_observation(data,game,day,raw,observed_at):
     # skips a draw whose official observation was confirmed on this local day.
     return {**data,"jornadas":sorted(proposed,key=lambda r:(r["inicio"],r["game_id"]))}
 
+def publish_hints(rows,game,hints,now,history):
+    """Expose only the next three dated hints; never authorize result polling.
+    A verified draw or archived jornada always takes precedence over a hint.
+    """
+    today=now.astimezone(TZ).date()
+    stamp=today.isoformat();season=season_of(today)
+    if game not in GAMES:raise ValueError("invalid hint game")
+    source="avance_html_el_teso"
+    kept=[r for r in rows if not (r.get("game_id")==game and r.get("fuente")==source and r.get("fuente_confirmacion") is None)]
+    candidates=[]
+    for h in hints:
+        day=dt.date.fromisoformat(h["date"]);n=h["jornada"]
+        if h["temporada"]!=season or season_of(day)!=season or type(n) is not int or not 1<=n<=99:
+            raise ValueError("invalid cached hint")
+        if stamp<=day.isoformat()<=str(today+dt.timedelta(days=35)):
+            candidates.append(h)
+    candidates.sort(key=lambda h:h["date"])
+    if len({h["date"] for h in candidates})!=len(candidates) or len({h["jornada"] for h in candidates})!=len(candidates):
+        raise ValueError("ambiguous cached hints")
+    for h in candidates[:HORIZON]:
+        day=h["date"];n=h["jornada"]
+        if (game,season,n) in history:continue
+        if any(r["game_id"]==game and (r.get("jornada")==n and
+            (r.get("temporada")==season or not r.get("temporada") and
+             abs((dt.date.fromisoformat(r["inicio"])-dt.date.fromisoformat(day)).days)<=7)
+            or r.get("fecha_sorteo")==day) for r in kept):continue
+        kept.append({"game_id":game,"jornada":n,"temporada":season,"inicio":day,"fin":day,
+                     "estado":"por_confirmar","fuente":source,"apto_para_restringir_sondeo":False})
+    kept.sort(key=lambda r:(r["inicio"],r["game_id"]))
+    validate(kept)
+    return kept
+
 def run(root,now,data,fetch,discover,save_registry,save_state,history):
     """At most four SELAE requests/day, two/game; intent persisted before each.
     Cache only six date hints per game; confirm at most three upcoming draws.
@@ -216,6 +249,16 @@ def run(root,now,data,fetch,discover,save_registry,save_state,history):
                     event["state"]="validated_hints";event["count"]=len(cached)
                 except (ValueError,UnicodeError,TypeError):event["state"]="invalid_hints"
                 save_state(state)
+        # Reuse the validated cached hints even if fechav3 has no record yet.
+        # No additional provider requests; no invented draw ID or match data.
+        if sources.get(game,{}).get("success"):
+            try:
+                freshness=(today-dt.date.fromisoformat(sources[game]["success"])).days
+                if 0<=freshness<=7:
+                    proposed=publish_hints(rows,game,cached,now,history)
+                    if proposed!=rows:
+                        rows[:]=proposed;save_registry()
+            except (ValueError,TypeError,KeyError):pass
         # Exact official observations may be refreshed even if the HTML source fails.
         existing=[r for r in rows if r.get("game_id")==game and known_identity(r) and r["fin"]>=stamp]
         targets={}

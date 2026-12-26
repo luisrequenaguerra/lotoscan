@@ -1,5 +1,5 @@
-# Staging-only, explicit dispatch from the existing Cloudflare scheduler.
-# No GitHub cron, workflow_run, result-source queries or application changes.
+# Production handoff using the same existing Cloudflare dispatch endpoint.
+# No GitHub cron, workflow_run, SELAE queries, Wrangler deployment or staging credentials.
 name: Notificaciones - publicador desde Cloudflare
 on:
   workflow_dispatch:
@@ -7,43 +7,30 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: notifications-staging-publication-auto
+  group: notifications-production-publication
   cancel-in-progress: false
 jobs:
   reconcile:
     if: >-
       github.repository == 'luisrequenaguerra/lotoscan' &&
       github.ref == 'refs/heads/main' &&
-      github.event_name == 'workflow_dispatch'
+      github.event_name == 'workflow_dispatch' &&
+      vars.LOTOSCAN_PRODUCTION_PUBLISHER == '1'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      # 17 Dec 20:00 CET to 19 Dec 13:00 CET; delayed accepted orders may finish.
-      - name: Limit the isolated pilot to the test window
-        id: window
-        shell: bash
-        run: |
-          now=$(date -u +%s)
-          if (( now >= 1797534000 && now < 1797681600 )); then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "Pilot window closed; no network or publication request."
-          fi
-      - uses: actions/checkout@v4
-        if: steps.window.outputs.enabled == 'true'
+      - uses: actions/checkout@v5
         with:
-          # Immutable tested feature code. Never checkout a caller-provided ref.
-          ref: 952769a9975c82a31a70c4a25ce39b9235255a50
+          # Immutable code used by the successful first production publication.
+          ref: 7387ff64babbfa6b310fe661c3373e288a77fe4a
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v4
-        if: steps.window.outputs.enabled == 'true'
+      - uses: actions/setup-node@v5
         with:
           node-version: '22.16.0'
-      - name: Reconcile the newest attested public release in isolated staging
-        if: steps.window.outputs.enabled == 'true'
+      - name: Reconcile the newest attested public release in production
         env:
           GH_TOKEN: ${{ github.token }}
-          PUBLICATION_INTAKE_KEY: ${{ secrets.PUBLICATION_INTAKE_KEY }}
-        run: node notifications/staging/publisher-general-cli.mjs
+          LOTOSCAN_PRODUCTION_PUBLISHER: '1'
+          PRODUCTION_PUBLICATION_INTAKE_KEY: ${{ secrets.PRODUCTION_PUBLICATION_INTAKE_KEY }}
+        run: node notifications/server/publisher-general-cli.mjs

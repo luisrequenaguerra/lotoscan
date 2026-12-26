@@ -21,6 +21,9 @@ class Pilot(unittest.TestCase):
     def budget(self):
         self.write("datos/lotoscan/control_http/estado.json",self.state)
     def test_exact_slots_and_expiry(self):
+        self.assertEqual(SLOTS, tuple(f"{DAY}T{t}:00Z" for t in
+            "12:20 12:50 13:20 13:50 14:20 14:50 15:20 15:50 16:20 16:50 17:00".split()))
+        self.assertEqual(gate(self.root, f"{DAY}T17:20:00Z", self.now), "invalid_slot")
         for slot in SLOTS:
             now=dt.datetime.fromisoformat(slot.replace("Z","+00:00"))
             self.assertEqual(gate(self.root,slot,now),"allow")

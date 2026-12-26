@@ -22,7 +22,7 @@ from preparar_calendario_inicial import seed
 from calendario_deportivo_v2 import load_registry,suppress_fallback
 from calendario_deportivo_json import reuse_morning_observation
 from pendientes_sondeo_v2 import load,save,merge_legacy
-from planificador_sondeo_v2 import plan,record_attempt,migrate,TZ,VARIABLE,window,draw_day
+from planificador_sondeo_v2 import plan,record_attempt,migrate,TZ,VARIABLE,FIXED,SPORTS,window,draw_day
 from presupuesto_sondeo_v2 import SharedBudget
 from transporte_sondeo_v2 import retry_seconds
 from fuente_sondeo_v2 import url,decode
@@ -31,6 +31,9 @@ from publicacion_sondeo_v2 import candidate,HISTORY,INTERFACE,read
 from transaccion_sondeo_v2 import prepare,git
 from persistencia_git_v2 import push_confirmed
 from validar_orden_v2_cloudflare import select as select_cf
+from hipica_sondeo_piloto import plan_pilot,dispatch_allowed,DAY as HORSE_PILOT_DAY
+from hipica_horario_sorteo import pilot_lotu_too_early
+from hipica_sondeo_operativo import plan_operativo,dispatch_allowed as operational_dispatch
 
 STATE=Path("datos/lotoscan/control_http/estado.json")
 LEDGER=Path("datos/lotoscan/sondeo_pendientes_v2.json")
@@ -95,17 +98,34 @@ def make_plan_from_inputs(inputs,now,force=False,limit=9,sports_only=False):
     # Confirmed or previously observed draws use the normal V2 planner.
     today=draw_day(now).isoformat()
     fallback=[]
+    # Protect the nightly confirmed lottery draws against optional football
+    # discovery (including when a confirmed draw is in its 30-minute cooldown).
+    # Retain the early discovery slot and the second check once today's fixed
+    # draws are published. Never suppress a confirmed or observed sports draw;
+    # horse schedules and their separate lane are deliberately unchanged.
+    fixed_pending=now.time()>=dt.time(21,30) and any(
+        g in FIXED and d==today and (g,d) not in completed
+        and dt.date.fromisoformat(d).weekday() in FIXED[g]
+        for g,d in p["records"])
     # No speculative daily checks during morning recovery or after midnight.
     if window(now)=="night" and now.time()>=dt.time(20) and now>=until:
         for g in sorted(VARIABLE):
             k=(g,today)
             if k in completed or k in expected:continue
-            if suppress_fallback(registry,g,today):continue
+            if not force and pilot_lotu_too_early(now,g,today):
+                p["held"][k]="before_lototurf_ball_draw_margin"
+                continue
+            if suppress_fallback(registry,g,today,completed,historical):
+                p["held"][k]="calendar_gap_covered"
+                continue
             row=p["records"].get(k)
+            if fixed_pending and g in SPORTS and (not row or not set(row["evidence"])-{"legacy","daily_fallback"}):
+                p["held"][k]="confirmed_fixed_priority"
+                continue
             if row:
                 if set(row["evidence"])-{"legacy","daily_fallback"}:continue
                 last=dt.datetime.fromisoformat(row["last_attempt"]).astimezone(TZ) if row["last_attempt"] else None
-                if last and (now-last<dt.timedelta(minutes=30) or last.time()>=dt.time(22,30) or now.time()<dt.time(22,30)):
+                if last and (now-last<dt.timedelta(minutes=30) or last.time()>=dt.time(22,30) or (now.time()<dt.time(22,30) and not (today>="2026-12-23" and g in ("LOTU","QUPL") and last.date()==now.date() and last.time()<dt.time(20)))):
                     continue
             else:
                 row=migrate({g:[today]})[k]
@@ -129,7 +149,7 @@ def summary_plan(p):
 
 def run_cycle(root,out,*,force=False,read_only=False,plan_only=False,at=None,
               clock=time.time,sleep=time.sleep,opener=open_once,limit=9,sports_only=False,
-              cloudflare_source='',cloudflare_keys='',cloudflare_lane=''):
+              cloudflare_source='',cloudflare_keys='',cloudflare_lane='',horse_pilot=False,horse_permanent=False):
     root=Path(root).resolve();out=Path(out).resolve()
     if out==root or root in out.parents:raise ValueError("output must be outside checkout")
     out.mkdir(parents=True,exist_ok=True)
@@ -144,9 +164,18 @@ def run_cycle(root,out,*,force=False,read_only=False,plan_only=False,at=None,
         report.update(state="cloudflare_denied",gate="invalid_input")
         print("V2_ENTRY_GATE",json.dumps({"allow":False,"reason":"invalid_input"}),flush=True)
         report_now();return report
+    if (horse_pilot or horse_permanent) and (cf or force or sports_only or horse_pilot and horse_permanent):
+        raise ValueError("pilot incompatible with other dispatch modes")
     if not plan_only:fresh(root)
     if cf:sports_only=cloudflare_lane=="sports"
-    p,expected,completed=make_plan(root,now,force,limit,sports_only=sports_only)
+    cf_horse=cf and cloudflare_lane=="horse"
+    horse_mode=horse_pilot or horse_permanent or cf_horse
+    if horse_mode:
+        inputs=load_plan_inputs(root)
+        baseline,_,_=make_plan_from_inputs(inputs,now,limit=limit,sports_only=window(now)=="closed")
+        p,expected,completed=(plan_operativo if horse_permanent or cf_horse else plan_pilot)(root,inputs,now,baseline,limit)
+    else:
+        p,expected,completed=make_plan(root,now,force,limit,sports_only=sports_only)
     if cf:
         chosen,reason=select_cf(root,now,git(root,"rev-parse","HEAD"),cloudflare_source,cloudflare_keys,cloudflare_lane,p)
         print("V2_ENTRY_GATE",json.dumps({"allow":bool(chosen),"reason":reason,"targets":chosen or []}),flush=True)
@@ -161,7 +190,9 @@ def run_cycle(root,out,*,force=False,read_only=False,plan_only=False,at=None,
     report.update(summary_plan(p),window=window(now),draw_day=draw_day(now).isoformat())
     if plan_only:
         report["state"]="plan_only";report_now();return report
-    if not (force or within_window(now) or p["targets"]) or sports_only and window(now)!="closed":
+    if horse_mode and not p["targets"]:
+        report["state"]="no_due_targets";report_now();return report
+    if not horse_mode and (not (force or within_window(now) or p["targets"]) or sports_only and window(now)!="closed"):
         report["state"]="outside_window";report_now();return report
     if audit(root/HISTORY)["errores"] or build(root)!=read(root/INTERFACE):
         raise RuntimeError("baseline audit/export mismatch")
@@ -169,7 +200,9 @@ def run_cycle(root,out,*,force=False,read_only=False,plan_only=False,at=None,
     stop=None
     for game,day in p["targets"]:
         k=(game,day)
-        if not force and (window(dt.datetime.fromtimestamp(clock(),TZ))!=window(now) or window(now)=="closed" and (game not in ("LAQU","QGOL") or "confirmed_calendar" not in records[k]["evidence"])):
+        if horse_mode and not (operational_dispatch if horse_permanent or cf_horse else dispatch_allowed)(root,dt.datetime.fromtimestamp(clock(),TZ),k):
+            stop="pilot_recheck_deferred";break
+        if not horse_mode and not force and (window(dt.datetime.fromtimestamp(clock(),TZ))!=window(now) or window(now)=="closed" and (game not in ("LAQU","QGOL") or "confirmed_calendar" not in records[k]["evidence"])):
             stop="outside_window";break
         fresh(root)
         budget=SharedBudget(root/STATE,clock,sleep)
@@ -304,12 +337,14 @@ def main():
     parser.add_argument("--solo-lectura",action="store_true")
     parser.add_argument("--solo-plan",action="store_true")
     parser.add_argument("--solo-deportivos",action="store_true",help="Only confirmed sports slots outside general windows")
+    parser.add_argument("--piloto-hipico",action="store_true",help="Protected December 27 supplemental pilot only")
+    parser.add_argument("--hipica",action="store_true",help="Permanent calendar-driven horse operations")
     parser.add_argument("--at",help="ISO timestamp, only with --solo-plan")
     a=parser.parse_args()
     if a.at and not a.solo_plan:parser.error("--at is plan-only")
     report=run_cycle(a.root,a.output,force=a.forzar,read_only=a.solo_lectura,
                      plan_only=a.solo_plan,at=dt.datetime.fromisoformat(a.at) if a.at else None,
-                     sports_only=a.solo_deportivos,cloudflare_source=os.environ.get('V2_CF_SOURCE',''),
+                     sports_only=a.solo_deportivos,horse_pilot=a.piloto_hipico,horse_permanent=a.hipica,cloudflare_source=os.environ.get('V2_CF_SOURCE',''),
                      cloudflare_keys=os.environ.get('V2_CF_KEYS',''),cloudflare_lane=os.environ.get('V2_CF_LANE',''))
     print("V2_SUMMARY",json.dumps(report,ensure_ascii=False),flush=True)
     if report["state"] in ("access_denied","transport_error"):raise SystemExit(2)
