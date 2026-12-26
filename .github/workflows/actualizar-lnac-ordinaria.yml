@@ -29,6 +29,18 @@ on:
         description: 'Validar sin publicar'
         type: boolean
         default: true
+      cloudflare_source:
+        description: 'Commit observado (solo piloto Cloudflare)'
+        type: string
+        default: ''
+      cloudflare_slot:
+        description: 'Franja local ISO (solo piloto Cloudflare)'
+        type: string
+        default: ''
+      cloudflare_key:
+        description: 'Identidad de intención (solo piloto Cloudflare)'
+        type: string
+        default: ''
 permissions:
   contents: write
 env:
@@ -52,19 +64,42 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+      - name: Revalidar entrada Cloudflare
+        id: ord_gate
+        env:
+          CF_SOURCE: ${{ inputs.cloudflare_source }}
+          CF_SLOT: ${{ inputs.cloudflare_slot }}
+          CF_KEY: ${{ inputs.cloudflare_key }}
+          FECHA: ${{ inputs.fecha }}
+          READ_ONLY: ${{ inputs.solo_lectura }}
+        run: |
+          if [ -z "$CF_SOURCE$CF_SLOT$CF_KEY" ]; then
+            echo "allow=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] || [ "$READ_ONLY" != false ] || [ -z "$CF_SOURCE" ] || [ -z "$CF_SLOT" ] || [ -z "$CF_KEY" ]; then
+            echo "allow=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python3 -B scripts/validar_orden_lnac_ordinaria_cloudflare.py --source="$CF_SOURCE" --slot="$CF_SLOT" --day="$FECHA" --key="$CF_KEY"
       - name: Validar y exportar
+        if: steps.ord_gate.outputs.allow == 'true'
         env:
           SLOT: ${{ github.event.schedule }}
           FECHA: ${{ inputs.fecha }}
+          CF_SLOT: ${{ inputs.cloudflare_slot }}
+          CF_ID: ${{ steps.ord_gate.outputs.draw_id }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+          if [ -n "$CF_SLOT" ]; then
+            python3 scripts/actualizar_lnac_ordinaria.py --planned-at="$CF_SLOT" --expected-id="$CF_ID"
+          elif [ "$GITHUB_EVENT_NAME" = schedule ]; then
             python3 scripts/actualizar_lnac_ordinaria.py --slot "$SLOT"
           else
             python3 scripts/actualizar_lnac_ordinaria.py --date "$FECHA"
           fi
           python3 scripts/exportar_lnac_ordinaria.py
       - name: Guardar histórico validado
-        if: github.event_name == 'schedule' || inputs.solo_lectura == false
+        if: steps.ord_gate.outputs.allow == 'true' && (github.event_name == 'schedule' || inputs.solo_lectura == false)
         run: |
           git add datos/lotoscan/lnac_ordinaria resultados/lnac
           git diff --cached --quiet && exit 0

@@ -1,0 +1,23 @@
+name: LNAC ordinaria - planificación sin red
+on:
+  push:
+    branches: ['optimizacion/lnac-ordinaria-plan-sombra']
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          sudo unshare --net -- python3 -B scripts/test_planificador_lnac_ordinaria_sombra.py
+          sudo unshare --net -- python3 -B scripts/test_validar_orden_lnac_ordinaria_cloudflare.py
+          sudo unshare --net -- python3 -B scripts/test_lnac_ordinaria_entrada.py
+          sudo unshare --net -- python3 -B scripts/test_sondeo_v2_lnac_compartido.py
+          sudo unshare --net -- python3 -B scripts/planificador_lnac_ordinaria_sombra.py --at '2026-12-19T12:00:00+01:00'
+          sudo unshare --net -- python3 -B scripts/planificador_lnac_ordinaria_sombra.py --at '2026-12-24T20:00:00+01:00'
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
