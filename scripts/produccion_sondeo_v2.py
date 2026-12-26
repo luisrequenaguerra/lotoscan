@@ -20,7 +20,7 @@ from coordinador_sondeo_v2 import inventory
 from calendario_variable import load as load_calendar
 from preparar_calendario_inicial import seed
 from calendario_deportivo_v2 import load_registry,suppress_fallback
-from calendario_deportivo_json import reuse_morning_observation
+from calendario_deportivo_json import reuse_sports_observation
 from pendientes_sondeo_v2 import load,save,merge_legacy
 from planificador_sondeo_v2 import plan,record_attempt,migrate,TZ,VARIABLE,FIXED,SPORTS,window,draw_day
 from presupuesto_sondeo_v2 import SharedBudget
@@ -255,7 +255,7 @@ def run_cycle(root,out,*,force=False,read_only=False,plan_only=False,at=None,
                     if not read_only and not force and game in ("LAQU","QGOL") and len(observed)==1:
                         seen_id=str(observed[0].get("id_sorteo",""))
                         if expected.get(k)==seen_id:
-                            calendar_update=reuse_morning_observation(
+                            calendar_update=reuse_sports_observation(
                                 load_registry(root),game,day,raw,dt.datetime.fromtimestamp(clock(),TZ))
                     result=candidate(root,raw,game,day,expected.get(k))
                     row.update(state=result["state"],errors=result.get("errors",[]))

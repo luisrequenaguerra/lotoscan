@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from calendario_deportivo_json import parse_hints, official_row, source_url, STATE, known_identity, reuse_morning_observation, publish_hints
+from calendario_deportivo_json import parse_hints, official_row, source_url, STATE, known_identity, reuse_morning_observation, publish_hints, reconcile_provisional_observation, reuse_sports_observation
 from calendario_deportivo_v2 import maintenance, CALENDAR, suppress_fallback
 from calendario_deportivo import TZ
 from preparar_calendario_inicial import seed
@@ -94,6 +94,70 @@ class JSONCalendar(unittest.TestCase):
         self.assertEqual(data,before)
         new=reuse_morning_observation(data,'LAQU','2026-12-02',body,morning)
         self.assertIsNone(reuse_morning_observation(new,'LAQU','2026-12-02',body,morning+dt.timedelta(minutes=5)))
+    def provisional(self,game,day,n,season="2026-2027"):
+        return {"game_id":game,"jornada":n,"temporada":season,"inicio":day,"fin":day,
+                "estado":"por_confirmar","fuente":"avance_html_el_teso","apto_para_restringir_sondeo":False}
+
+    def test_reconcile_real_quinigol_j34_at_night(self):
+        from hashlib import sha256
+        body=(ROOT/"tests/fixtures/quinigol_fechav3_20261226.json").read_bytes()
+        self.assertEqual(sha256(body).hexdigest(),"aaee98e5bce413778eaaa72ae511ebc4d7f7011884b77dfb40a073e66f3ae7a8")
+        old=self.provisional("QGOL","2026-12-27",34)
+        other=self.provisional("LAQU","2026-12-27",32)
+        data={"version":1,"jornadas":[old,other],"mantenimiento":{"modo":"json"}}
+        before=copy.deepcopy(data)
+        at=dt.datetime(2026,12,26,20,0,42,tzinfo=TZ)
+        new=reuse_sports_observation(data,"QGOL","2026-12-26",body,at)
+        self.assertIsNotNone(new);self.assertEqual(data,before)
+        self.assertIn(other,new["jornadas"])
+        row=next(r for r in new["jornadas"] if r["game_id"]=="QGOL")
+        self.assertTrue(known_identity(row));self.assertEqual(row["id_sorteo"],"1332807087")
+        self.assertEqual((row["inicio"],row["fin"],row["fecha_sorteo"]),("2026-12-26",)*3)
+        self.assertEqual(row["horarios_informados"],1);self.assertEqual(len(row["equipos"]),6)
+        self.assertEqual(row["estado"],"por_confirmar");self.assertNotIn("consulta_desde",row)
+        self.assertFalse(row["apto_para_restringir_sondeo"])
+        hints=[hint("QGOL","2026-12-27",34),hint("QGOL","2027-01-03",35)]
+        after=publish_hints(new["jornadas"],"QGOL",hints,at,set())
+        self.assertEqual([r for r in after if r["game_id"]=="QGOL" and r["jornada"]==34],[row])
+        self.assertIsNone(reuse_sports_observation(new,"QGOL","2026-12-26",body,at))
+
+    def test_reconcile_both_games_same_or_changed_date(self):
+        for game in ("LAQU","QGOL"):
+            n=hint(game)["jornada"]
+            for provisional_day in ("2026-12-02","2026-12-03","2026-12-01"):
+                with self.subTest(game=game,provisional_day=provisional_day):
+                    old=self.provisional(game,provisional_day,n)
+                    data={"version":1,"jornadas":[old],"mantenimiento":{"modo":"json"}}
+                    new=reconcile_provisional_observation(data,game,"2026-12-02",raw(game),AT)
+                    self.assertIsNotNone(new)
+                    self.assertEqual(new["jornadas"],[official_row(game,hint(game),raw(game),AT)])
+                    self.assertEqual(data["jornadas"],[old])
+
+    def test_reconcile_rejects_conflicting_or_unverified_identity(self):
+        game="LAQU";day="2026-12-02";n=hint(game)["jornada"]
+        old=self.provisional(game,"2026-12-03",n)
+        data={"version":1,"jornadas":[old],"mantenimiento":{"modo":"json"}}
+        official=official_row(game,hint(game),raw(game),AT)
+        conflicts=[
+            [],[old,copy.deepcopy(old)],[official],[old,official],
+            [old,self.provisional(game,day,n+1)],
+            [old,{**self.provisional(game,"2026-12-04",n),"temporada":None}],
+            [{**old,"id_sorteo":"1330406999"}],
+            [{**old,"fuente":"avance_pdf"}],
+            [{**old,"temporada":"2025-2026"}],
+        ]
+        for rows in conflicts:
+            self.assertIsNone(reconcile_provisional_observation({**data,"jornadas":rows},game,day,raw(game),AT))
+        for field,value in (("jornada","99"),("jornada",True),("fecha_sorteo","2026-12-03"),
+                            ("temporada","2025-2026"),("id_sorteo","bad"),("game_id","QGOL"),("partidos",[])):
+            x=payload(game);x[0][field]=value
+            self.assertIsNone(reconcile_provisional_observation(data,game,day,json.dumps(x).encode(),AT))
+        for body in (b'[]',b'{}',b'not json',json.dumps(payload(game)*2).encode()):
+            self.assertIsNone(reconcile_provisional_observation(data,game,day,body,AT))
+        self.assertIsNone(reconcile_provisional_observation({**data,"mantenimiento":{"modo":"pdf"}},game,day,raw(game),AT))
+        self.assertIsNone(reconcile_provisional_observation(data,game,day,raw(game),AT.replace(tzinfo=None)))
+        self.assertEqual(data["jornadas"],[old])
+
     def test_bad_payloads(self):
         for x in ([],[payload('LAQU')[0]]*2,'No hay registros',payload('QGOL')):
             with self.assertRaises(ValueError):official_row('LAQU',hint('LAQU'),json.dumps(x).encode(),AT)
