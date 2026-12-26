@@ -1,6 +1,7 @@
 // LAB ONLY. Common public draw signal for both receipt families.
 // Never run with independent consumers. Recovery closes the entire mixed job.
 const schema="CREATE INDEX lab_mixed_expiry ON lab_mixed_jobs(lease_until,owner);";
+const baselinePass="SELECT p.owner,max(p.available_at,120+(SELECT max(g.published_at) FROM json_each(p.dependencies) d JOIN lab_draw_epoch e ON e.draw_key=replace(d.value,':date:',':') JOIN lab_group_publications g ON g.draw_key=e.draw_key AND g.epoch=e.epoch)) AS due FROM lab_pass_routes r JOIN lab_pass p ON p.owner=r.owner AND p.ticket_id=r.ticket_id JOIN lab_installations i ON i.id=p.owner WHERE r.draw_key=? AND i.enabled=1 AND i.expires_at>? AND p.state='pending' AND p.attempts<4 AND NOT EXISTS(SELECT 1 FROM lab_mixed_jobs j WHERE j.owner=p.owner) AND NOT EXISTS(SELECT 1 FROM json_each(p.dependencies) d LEFT JOIN lab_draw_epoch e ON e.draw_key=replace(d.value,':date:',':') LEFT JOIN lab_group_publications g ON g.draw_key=e.draw_key AND g.epoch=e.epoch WHERE e.epoch IS NULL OR e.ready<>1 OR g.published_at IS NULL)";
 function createMixedQueue({db,reservations,dispatch,sendWake,nowSeconds,enabled=false,maxOwners=8}){
  if(!Number.isInteger(maxOwners)||maxOwners<1||maxOwners>8)throw Error('limit');
  const q=(s,...a)=>db.prepare(s).bind(...a);
@@ -8,7 +9,7 @@ function createMixedQueue({db,reservations,dispatch,sendWake,nowSeconds,enabled=
  const now=()=>{const t=nowSeconds();if(!Number.isSafeInteger(t)||t<=0)throw Error('clock');return t};
  async function all(s,...a){const r=await q(s,...a).all();if(!r.success||!Array.isArray(r.results))throw Error('query');return r.results}
  const ordinary="SELECT p.owner,max(p.available_at,g.published_at+120) AS due FROM lab_owner_draw p INDEXED BY lab_due_work JOIN lab_draw_epoch e USING(draw_key) JOIN lab_group_publications g ON g.draw_key=e.draw_key AND g.epoch=e.epoch JOIN lab_installations i ON i.id=p.owner WHERE p.draw_key=? AND i.enabled=1 AND i.expires_at>? AND p.state IN('pending','prepared') AND p.state='pending' AND p.attempts<4 AND e.ready=1 AND (p.blocked_epoch IS NULL OR p.blocked_epoch<>e.epoch) AND NOT EXISTS(SELECT 1 FROM lab_mixed_jobs j WHERE j.owner=p.owner)";
- const pass="SELECT p.owner,max(p.available_at,120+(SELECT max(g.published_at) FROM json_each(p.dependencies) d JOIN lab_draw_epoch e ON e.draw_key=replace(d.value,':date:',':') JOIN lab_group_publications g ON g.draw_key=e.draw_key AND g.epoch=e.epoch)) AS due FROM lab_pass_routes r JOIN lab_pass p ON p.owner=r.owner AND p.ticket_id=r.ticket_id JOIN lab_installations i ON i.id=p.owner WHERE r.draw_key=? AND i.enabled=1 AND i.expires_at>? AND p.state='pending' AND p.attempts<4 AND NOT EXISTS(SELECT 1 FROM lab_mixed_jobs j WHERE j.owner=p.owner) AND NOT EXISTS(SELECT 1 FROM json_each(p.dependencies) d LEFT JOIN lab_draw_epoch e ON e.draw_key=replace(d.value,':date:',':') LEFT JOIN lab_group_publications g ON g.draw_key=e.draw_key AND g.epoch=e.epoch WHERE e.epoch IS NULL OR e.ready<>1 OR g.published_at IS NULL)";
+ const pass=baselinePass;
  // The ordinary draw has a single publication timestamp, so ordering
  // by available_at yields the earliest due record via the partial index.
  // Limit each family before merging: never sort the entire ordinary draw.
@@ -65,4 +66,4 @@ function createMixedQueue({db,reservations,dispatch,sendWake,nowSeconds,enabled=
  }
  return Object.freeze({start,consume});
 }
-export {schema,createMixedQueue};
+export {schema,createMixedQueue,baselinePass};
