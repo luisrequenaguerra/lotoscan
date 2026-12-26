@@ -106,7 +106,10 @@ jobs:
           /usr/bin/python3 -B scripts/produccion_sondeo_v2.py --output "$RUNNER_TEMP/sondeo-v2" "${FLAGS[@]}"
       - name: Complementary horse evidence after official publication
         if: ${{ !cancelled() && inputs.cloudflare_lane == 'horse' }}
-        run: python3 -B scripts/publicar_evidencia_hipica_operativa.py
+        run: |
+          command -v pdftotext || (sudo apt-get -o Acquire::Retries=2 update -qq && sudo apt-get -o Acquire::Retries=2 install -y --no-install-recommends poppler-utils)
+          pdftotext -v
+          python3 -B scripts/publicar_evidencia_hipica_operativa.py
       - name: Sincronizar V2 desde main confirmado
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
         continue-on-error: true
