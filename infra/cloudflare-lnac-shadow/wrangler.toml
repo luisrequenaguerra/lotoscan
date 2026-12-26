@@ -37,6 +37,8 @@ new_sqlite_classes = ["DispatchProbeGate"]
 # Christmas 2026: read-only preflight verified on 18 Dec; dispatch only on eleven bounded slots on 22 Dec.
 NAVIDAD_BACKUP_MODE = "dispatch"
 LNAC_RECURRING_ENABLED = "1"
+# Ordinary draws: direct recurring scheduler, activated on deployment.
+LNAC_ORDINARY_RECURRING_MODE = "dispatch"
 # Enabled after production V2 pilot 49161066488; all GitHub V2 schedules remain.
 V2_RECURRING_ENABLED = "1"
 # Sports calendar: opt-in after isolated dispatch tests and runner date guard.
