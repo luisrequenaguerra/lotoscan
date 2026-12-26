@@ -68,9 +68,10 @@ class EntryTests(unittest.TestCase):
         self.assertEqual(self.run_engine({},now=AT+dt.timedelta(minutes=20)),([],0))
     def test_partial_input_no_http(self):
         with self.assertRaises(ValueError):self.run_engine({},args=["--expected-id",IDENT])
-    def test_workflow_schedules_unchanged(self):
+    def test_workflow_cloudflare_only_and_manual_recovery(self):
         w=yaml.safe_load((ROOT/".github/workflows/actualizar-lnac-ordinaria.yml").read_text())
-        self.assertEqual(len(w[True]["schedule"]),18)
+        self.assertEqual(set(w[True]),{"workflow_dispatch"})
+        self.assertEqual(set(w[True]["workflow_dispatch"]["inputs"]),{"fecha","solo_lectura","cloudflare_source","cloudflare_slot","cloudflare_key"})
         self.assertTrue(w[True]["workflow_dispatch"]["inputs"]["solo_lectura"]["default"])
         steps=w["jobs"]["update"]["steps"]
         self.assertTrue(any(x.get("id")=="ord_gate" for x in steps))

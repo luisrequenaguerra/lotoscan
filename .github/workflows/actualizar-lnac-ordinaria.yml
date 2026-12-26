@@ -1,24 +1,5 @@
 name: Actualizar LNAC ordinaria
 on:
-  schedule:
-    - cron: '0 20 * * 4'
-    - cron: '30 20 * * 4'
-    - cron: '0 21 * * 4'
-    - cron: '30 21 * * 4'
-    - cron: '0 22 * * 4'
-    - cron: '30 22 * * 4'
-    - cron: '0 23 * * 4'
-    - cron: '0 0 * * 5'
-    - cron: '0 1 * * 5'
-    - cron: '0 12 * * 6'
-    - cron: '30 12 * * 6'
-    - cron: '0 13 * * 6'
-    - cron: '30 13 * * 6'
-    - cron: '0 14 * * 6'
-    - cron: '30 14 * * 6'
-    - cron: '0 15 * * 6'
-    - cron: '0 16 * * 6'
-    - cron: '0 17 * * 6'
   workflow_dispatch:
     inputs:
       fecha:
@@ -30,15 +11,15 @@ on:
         type: boolean
         default: true
       cloudflare_source:
-        description: 'Commit observado (solo piloto Cloudflare)'
+        description: 'Commit observado (orden Cloudflare)'
         type: string
         default: ''
       cloudflare_slot:
-        description: 'Franja local ISO (solo piloto Cloudflare)'
+        description: 'Franja local ISO (orden Cloudflare)'
         type: string
         default: ''
       cloudflare_key:
-        description: 'Identidad de intención (solo piloto Cloudflare)'
+        description: 'Identidad de intención (orden Cloudflare)'
         type: string
         default: ''
 permissions:
@@ -85,21 +66,18 @@ jobs:
       - name: Validar y exportar
         if: steps.ord_gate.outputs.allow == 'true'
         env:
-          SLOT: ${{ github.event.schedule }}
           FECHA: ${{ inputs.fecha }}
           CF_SLOT: ${{ inputs.cloudflare_slot }}
           CF_ID: ${{ steps.ord_gate.outputs.draw_id }}
         run: |
           if [ -n "$CF_SLOT" ]; then
             python3 scripts/actualizar_lnac_ordinaria.py --planned-at="$CF_SLOT" --expected-id="$CF_ID"
-          elif [ "$GITHUB_EVENT_NAME" = schedule ]; then
-            python3 scripts/actualizar_lnac_ordinaria.py --slot "$SLOT"
           else
             python3 scripts/actualizar_lnac_ordinaria.py --date "$FECHA"
           fi
           python3 scripts/exportar_lnac_ordinaria.py
       - name: Guardar histórico validado
-        if: steps.ord_gate.outputs.allow == 'true' && (github.event_name == 'schedule' || inputs.solo_lectura == false)
+        if: steps.ord_gate.outputs.allow == 'true' && inputs.solo_lectura == false
         run: |
           git add datos/lotoscan/lnac_ordinaria resultados/lnac
           git diff --cached --quiet && exit 0
