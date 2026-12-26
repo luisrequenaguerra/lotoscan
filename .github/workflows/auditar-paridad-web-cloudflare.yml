@@ -1,0 +1,18 @@
+name: LotoScan - Auditoria real paridad web
+on:
+  push:
+    branches: ['investigacion/paridad-web-cloudflare']
+    paths:
+      - '.github/workflows/auditar-paridad-web-cloudflare.yml'
+      - 'tests/audit_public_origins.py'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: python3 -B tests/audit_public_origins.py
