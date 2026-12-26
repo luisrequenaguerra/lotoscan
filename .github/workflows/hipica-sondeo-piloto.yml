@@ -86,7 +86,8 @@ jobs:
       - name: Publish independently verified venue evidence or retry pending
         if: ${{ !cancelled() }}
         run: |
-          command -v pdftotext
+          command -v pdftotext || (sudo apt-get -o Acquire::Retries=2 update -qq && sudo apt-get -o Acquire::Retries=2 install -y --no-install-recommends poppler-utils)
+          pdftotext -v
           python3 -B scripts/publicar_evidencia_hipica_operativa.py
       - name: Synchronize existing V2 snapshot from confirmed main
         if: ${{ !cancelled() }}

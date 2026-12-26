@@ -1,0 +1,40 @@
+name: Hípica - validar dependencia PDF y operación sin red
+on:
+  push:
+    branches: ['fix/hipica-extractor-evidencia']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          sudo unshare --net -- python3 -B - <<'PY'
+          from pathlib import Path
+          import yaml
+          for name,job,step,prior in [
+              ("hipica-sondeo-piloto.yml","sondeo","Publish independently verified venue evidence or retry pending","Run permanent calendar-driven horse V2"),
+              ("sondeo-nocturno-selectivo.yml","sondeo","Complementary horse evidence after official publication","Execute V2 planner, protected transport and audited publication")]:
+              wf=yaml.safe_load((Path(".github/workflows")/name).read_text())
+              steps=wf["jobs"][job]["steps"]
+              ix=next(i for i,s in enumerate(steps) if s.get("name")==step)
+              before=next(i for i,s in enumerate(steps) if s.get("name")==prior)
+              assert before<ix
+              s=steps[ix]
+              assert "command -v pdftotext ||" in s["run"]
+              assert "install -y --no-install-recommends poppler-utils" in s["run"]
+              assert s["run"].index("pdftotext -v")<s["run"].index("python3 -B scripts/publicar_evidencia_hipica_operativa.py")
+              if name=="sondeo-nocturno-selectivo.yml":assert "inputs.cloudflare_lane == 'horse'" in s["if"]
+              assert "!cancelled()" in s["if"]
+          print("PASS: PDF dependency ensured only after official horse result cycle")
+          PY
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_operativa.py' -v
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_programa_compartido.py' -v
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_publicar_programa_hipico_piloto.py' -v
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_evidencia_hipica.py' -v
+          node scripts/test_hipica_sin_espera.js
+          git diff --exit-code
