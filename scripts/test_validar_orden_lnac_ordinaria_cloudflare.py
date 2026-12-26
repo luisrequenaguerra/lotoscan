@@ -1,4 +1,5 @@
 import datetime as dt
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,11 +13,20 @@ AT = dt.datetime(2026,12,24,22,0,tzinfo=MADRID)
 
 class GateTests(unittest.TestCase):
     def setUp(self):
-        self.row = export(ROOT, AT)["slots"][0]
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        p = self.root / "datos/lotoscan/lnac/calendario.json"
+        p.parent.mkdir(parents=True)
+        p.write_text(json.dumps({"draws":{"1332609103":{"id":"1332609103","date":"2026-12-24","kind":"ordinario"}}}))
+        p = self.root / "resultados/lnac/manifest.json"
+        p.parent.mkdir(parents=True)
+        p.write_text(json.dumps({"draws":[]}))
+        self.row = export(self.root, AT)["slots"][0]
         self.assertEqual(self.row["decision"], "candidate")
 
     def check(self, now=AT, **changes):
-        args = dict(root=ROOT, now=now, current=SHA, source=SHA,
+        args = dict(root=self.root, now=now, current=SHA, source=SHA,
                     slot=self.row["at"], day=self.row["date"], key=self.row["key"])
         args.update(changes)
         with patch("validar_orden_lnac_ordinaria_cloudflare.budget_status", return_value="available"):
@@ -39,17 +49,20 @@ class GateTests(unittest.TestCase):
         for day, slot, reason in [
             ("2026-12-17", "2026-12-17T22:00:00+01:00", "published"),
             ("2026-12-19", "2026-12-19T14:00:00+01:00", "unknown_calendar")]:
-            self.assertEqual(self.check(dt.datetime.fromisoformat(slot),day=day,slot=slot,key="b"*64),(False,reason))
+            self.assertEqual(self.check(dt.datetime.fromisoformat(slot),day=day,slot=slot,key="b"*64,root=ROOT),(False,reason))
+
+    def test_real_recovered_draw_is_not_dispatched(self):
+        self.assertEqual(self.check(root=ROOT), (False,"published"))
 
     def test_budget_and_invalid_state(self):
         with patch("validar_orden_lnac_ordinaria_cloudflare.budget_status",return_value="circuit_open"):
-            self.assertEqual(validate(ROOT,AT,SHA,SHA,self.row["at"],self.row["date"],self.row["key"]),(False,"http_deferred"))
+            self.assertEqual(validate(self.root,AT,SHA,SHA,self.row["at"],self.row["date"],self.row["key"]),(False,"http_deferred"))
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(self.check(root=Path(tmp)),(False,"uncertain_state"))
 
     def test_midnight_belongs_to_previous_draw(self):
         now=dt.datetime(2026,12,25,0,0,tzinfo=MADRID)
-        row=export(ROOT,now)["slots"][0]
+        row=export(self.root,now)["slots"][0]
         self.assertEqual(row["date"],"2026-12-24")
         self.assertEqual(self.check(now,slot=row["at"],day=row["date"],key=row["key"]),(True,"fresh_intent"))
 
