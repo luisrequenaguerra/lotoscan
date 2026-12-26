@@ -1,7 +1,7 @@
 name: LNAC ordinaria - planificación sin red
 on:
   push:
-    branches: ['optimizacion/lnac-ordinaria-plan-sombra']
+    branches: ['optimizacion/lnac-ordinaria-plan-sombra', 'optimizacion/lnac-ordinaria-solo-cloudflare']
 permissions:
   contents: read
 jobs:
