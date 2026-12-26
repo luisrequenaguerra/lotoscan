@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
-import {schema,nextSql,pageSql,maintenanceSchema,createCohortMaintenance} from './compact-pass-cohort.mjs';
+import {schema,nextSql,pageSql,boundedNextSql,boundedPageSql,maintenanceSchema,createCohortMaintenance} from './compact-pass-cohort.mjs';
 const db=new DatabaseSync(':memory:');
 db.exec('PRAGMA foreign_keys=ON');
 db.exec(readFileSync(new URL('./meter-migrations/0001_synthetic_meter.sql',import.meta.url),'utf8'));
@@ -48,6 +48,23 @@ addEpoch.run(missing,1,1);addPub.run(missing,1,t-121);
 assert.deepEqual(page(),Array.from({length:8},(_,i)=>id(i+1)));
 assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
 console.log('PASS_COHORT: 1000 incomplete passes, 8 ready, correction, retry, consent, duplicate owner and later dependency; plan='+JSON.stringify(plan));
+// The formerly incomplete cohort is now ready (1000 owners). The bounded
+// page selects a small indexed prefix rather than sorting the whole cohort.
+const boundedNext=()=>db.prepare(boundedNextSql).get(draw,t).due;
+const boundedPage=()=>db.prepare(boundedPageSql).all(draw,t,t,t,8).map(x=>x.owner);
+assert.equal(boundedNext(),next());
+assert.deepEqual(boundedPage(),page());
+const boundedPlan=db.prepare('EXPLAIN QUERY PLAN '+boundedPageSql).all(draw,t,t,t,8).map(x=>x.detail);
+assert.ok(boundedPlan.some(x=>x.includes('lab_pass_cohort_pending')&&x.includes('dependencies=?')),JSON.stringify(boundedPlan));
+// Duplicated receipts cannot produce duplicated owners. A short page is
+// permitted; a consumer must verify progress before scheduling continuation.
+for(let n=0;n<40;n++)insertPass.run(id(1),'receipt:extra'+n,deps(missing),0);
+const short=boundedPage();
+assert.ok(short.includes(id(1)));assert.equal(new Set(short).size,short.length);
+assert.ok(short.length<=8);
+db.prepare("UPDATE lab_pass SET state='sent',cipher=NULL WHERE owner=?").run(id(1));
+assert.ok(!boundedPage().includes(id(1)));assert.ok(boundedPage().includes(id(2)));
+console.log('PASS_COHORT_BOUNDED: ready population, indexed prefix, duplicate owners and continuation; plan='+JSON.stringify(boundedPlan));
 // Test maintenance separately: the extra live index is not part of the
 // previously measured cohort query configuration.
 db.exec(maintenanceSchema);
