@@ -173,6 +173,54 @@ def reuse_morning_observation(data,game,day,raw,observed_at):
     # skips a draw whose official observation was confirmed on this local day.
     return {**data,"jornadas":sorted(proposed,key=lambda r:(r["inicio"],r["game_id"]))}
 
+def reconcile_provisional_observation(data,game,day,raw,observed_at):
+    """Promote one matching unverified El Teso round using existing live V2 bytes.
+
+    Match game, season and round, not the provisional date. Never replace an
+    official identity, infer missing kickoffs, create an unhinted round, or
+    make a new provider request. Keep the previous morning policy separate.
+    """
+    try:
+        if game not in GAMES or observed_at.utcoffset() is None:return None
+        if data["mantenimiento"].get("modo")!="json":return None
+        payload=json.loads(raw.decode("utf-8-sig"))
+        if not isinstance(payload,list) or len(payload)!=1 or not isinstance(payload[0],dict):return None
+        x=payload[0]
+        if x.get("game_id")!=game or str(x.get("fecha_sorteo",""))[:10]!=day:return None
+        n=x.get("jornada")
+        if type(n) not in (int,str) or not re.fullmatch(r"[1-9][0-9]?",str(n)):return None
+        n=int(n);season=x.get("temporada")
+        if season!=season_of(dt.date.fromisoformat(day)):return None
+        rows=data["jornadas"]
+        same=[r for r in rows if r.get("game_id")==game and r.get("jornada")==n and r.get("temporada")==season]
+        if len(same)!=1:return None
+        old=same[0]
+        if (old.get("fuente")!="avance_html_el_teso" or old.get("estado")!="por_confirmar"
+                or old.get("apto_para_restringir_sondeo") is not False
+                or any(old.get(k) is not None for k in ("id_sorteo","fecha_sorteo","fuente_confirmacion","confirmado_en"))):
+            return None
+        # The hint is NOT an official interval. Do not pass it as the old
+        # observation: partial kickoff data must not retain its wrong date.
+        new=official_row(game,{"date":day,"jornada":n,"temporada":season},raw,observed_at.astimezone(TZ))
+        for r in rows:
+            if r is old or r.get("game_id")!=game:continue
+            if (str(r.get("id_sorteo",""))==new["id_sorteo"]
+                    or r.get("fecha_sorteo")==day
+                    or r.get("jornada")==n and not r.get("temporada")
+                    or r.get("fuente")=="avance_html_el_teso" and r.get("inicio")==day):
+                return None
+        proposed=sorted([new if r is old else r for r in rows],key=lambda r:(r["inicio"],r["game_id"]))
+        validate(proposed)
+        return {**data,"jornadas":proposed}
+    except (ValueError,TypeError,KeyError,AttributeError,UnicodeError,OverflowError):
+        return None
+
+def reuse_sports_observation(data,game,day,raw,observed_at):
+    """Reuse an existing V2 response; retain the established morning refresh."""
+    corrected=reconcile_provisional_observation(data,game,day,raw,observed_at)
+    if corrected is not None:return corrected
+    return reuse_morning_observation(data,game,day,raw,observed_at)
+
 def publish_hints(rows,game,hints,now,history):
     """Expose only the next three dated hints; never authorize result polling.
     A verified draw or archived jornada always takes precedence over a hint.

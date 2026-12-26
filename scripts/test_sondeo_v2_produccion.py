@@ -166,6 +166,59 @@ class Production(unittest.TestCase):
         self.assertEqual(read(work/INTERFACE),before)
         self.assertEqual(read(work/CALENDAR),json.loads(git(remote,'show','main:'+str(CALENDAR))))
         self.assertEqual(git(work,'status','--porcelain'),'')
+    def test_night_sports_fallback_corrects_provisional_date_without_extra_http(self):
+        from calendario_deportivo_json import season_of,known_identity
+        from calendario_deportivo_v2 import CALENDAR
+        from actualizar_resultados_130 import write_json
+        from pendientes_sondeo_v2 import load,save
+        from planificador_sondeo_v2 import migrate
+        base,remote,work=self.local_repo()
+        before=read(work/INTERFACE)
+        day=max(DAY,(dt.date.fromisoformat(max(before["games"]["QGOL"]))+dt.timedelta(days=1)).isoformat())
+        actual=dt.date.fromisoformat(day)
+        at=dt.datetime.combine(actual,dt.time(20),TZ)
+        wrong=(actual+dt.timedelta(days=1)).isoformat()
+        season=season_of(actual)
+        item=read(ROOT/"tests/fixtures/quinigol_fechav3_20261226.json")[0]
+        item.update(fecha_sorteo=day+" 00:00:00",temporada=season,jornada="90",id_sorteo="9999999989")
+        for m in item["partidos"]:
+            if m.get("fecha"):m["fecha"]=actual.strftime("%Y/%m/%d")+" 18:30:00"
+        body=json.dumps([item]).encode()
+        hint={"game_id":"QGOL","jornada":90,"temporada":season,"inicio":wrong,"fin":wrong,
+              "estado":"por_confirmar","fuente":"avance_html_el_teso","apto_para_restringir_sondeo":False}
+        write_json(work/CALENDAR,{"version":1,"jornadas":[hint],"mantenimiento":{"modo":"json"}})
+        records=load(work/LEDGER)
+        k=("QGOL",day)
+        row=migrate({"QGOL":[day]})[k]
+        row.update(evidence=["daily_fallback"],status="incomplete")
+        records[k]=row;save(work/LEDGER,records)
+        git(work,"add","--",str(CALENDAR),str(LEDGER))
+        git(work,"commit","-m","Prepare synthetic provisional wrong date")
+        git(work,"push","origin","HEAD:main")
+        calls=[]
+        def opener(request,timeout):
+            calls.append(request.full_url)
+            self.assertIn("game_id=QGOL&fecha_sorteo="+day.replace("-",""),request.full_url)
+            return Response(body)
+        def sports_only(*args,**kw):
+            p,expected,done=make_plan(*args,**kw)
+            self.assertIn(k,p["targets"]+p["deferred"])
+            self.assertNotIn(k,expected)
+            p["targets"]=[k];p["fallback"]=[k]
+            return p,expected,done
+        with patch("produccion_sondeo_v2.make_plan",side_effect=sports_only):
+            report=run_cycle(work,base/"reconcile",at=at,clock=lambda:at.timestamp(),
+                             sleep=lambda n:None,opener=opener)
+        self.assertEqual(len(calls),1);self.assertEqual(report["real_http"],1)
+        self.assertFalse(report["published"]);self.assertTrue(report["rows"][0]["calendar_reused"])
+        new=read(work/CALENDAR)["jornadas"][0]
+        self.assertTrue(known_identity(new));self.assertEqual(new["fecha_sorteo"],day)
+        self.assertEqual(new["id_sorteo"],"9999999989");self.assertEqual(new["fin"],day)
+        self.assertEqual(new["estado"],"por_confirmar");self.assertNotIn("consulta_desde",new)
+        self.assertEqual(read(work/INTERFACE),before)
+        self.assertEqual(read(work/CALENDAR),json.loads(git(remote,"show","main:"+str(CALENDAR))))
+        self.assertEqual(git(work,"status","--porcelain"),"")
+
     def test_403_stops_and_persists(self):
         base,remote,work=self.local_repo()
         before=read(work/INTERFACE);calls=[];clock=[NOW.timestamp()]
