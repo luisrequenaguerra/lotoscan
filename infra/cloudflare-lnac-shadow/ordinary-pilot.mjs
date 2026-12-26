@@ -1,14 +1,32 @@
-// Isolated, opt-in 31 Dec 2026 pilot. No SELAE calls. Existing schedules unchanged.
+// Opt-in recurring ordinary LNAC scheduler. Madrid wall time; no SELAE calls.
 const API="https://api.github.com/repos/luisrequenaguerra/lotoscan";
 const WORKFLOW=API+"/actions/workflows/actualizar-lnac-ordinaria.yml";
-const DAY="2026-12-31", ID="1333309105";
 const FIVE=300000, RECENT=20*60000, SHA=/^[a-f0-9]{40}$/;
-const SLOTS=["2026-12-31T22:00:00+01:00","2026-12-31T22:30:00+01:00","2026-12-31T23:00:00+01:00","2026-12-31T23:30:00+01:00","2027-01-01T00:00:00+01:00","2027-01-01T02:00:00+01:00"];
-// Inspect ten minutes after the normal schedule, without accelerating a recent run.
-export function pilotSlot(now){
+const madrid=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Madrid",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23",weekday:"short",timeZoneName:"longOffset"});
+// Three cron ticks per slot, starting immediately. Runner still enforces <20 minutes.
+export function ordinarySlot(now){
  if(!Number.isSafeInteger(now))return null;
- return SLOTS.find(slot=>now>=Date.parse(slot)+600000&&now<Date.parse(slot)+600000+FIVE)||null;
+ const t=new Date(now);
+ if(!Number.isFinite(t.getTime()))return null;
+ const p=Object.fromEntries(madrid.formatToParts(t).map(x=>[x.type,x.value]));
+ const h=Number(p.hour),m=Number(p.minute);
+ const offset=p.timeZoneName?.replace("GMT","");
+ if(!/^[+-]\d{2}:\d{2}$/.test(offset))return null;
+ let mins=[];
+ if(p.weekday==="Thu"&&(h===22||h===23))mins=[0,30];
+ if(p.weekday==="Fri"&&(h===0||h===2))mins=[0];
+ if(p.weekday==="Sat"&&(h===14||h===15))mins=[0,30];
+ if(p.weekday==="Sat"&&(h===16||h===18))mins=[0];
+ const minute=mins.find(v=>m>=v&&m<v+15);
+ if(minute===undefined)return null;
+ const localDay=p.year+"-"+p.month+"-"+p.day;
+ const slot=localDay+"T"+p.hour+":"+String(minute).padStart(2,"0")+":00"+offset;
+ const elapsed=now-Date.parse(slot);
+ if(!(elapsed>=0&&elapsed<900000))return null;
+ const day=p.weekday==="Fri"?new Date(Date.parse(localDay+"T00:00:00Z")-86400000).toISOString().slice(0,10):localDay;
+ return {slot,day};
 }
+export function pilotSlot(now){return ordinarySlot(now)?.slot??null;}
 function headers(token,accept="application/vnd.github+json"){
  return {Accept:accept,Authorization:"Bearer "+token,"User-Agent":"lotoscan-ordinary-pilot","X-GitHub-Api-Version":"2022-11-28"};
 }
@@ -41,8 +59,9 @@ export function budgetDecision(state,nowMs){
  return "candidate";
 }
 export async function inspectOrdinary(fetcher,token,now){
- const slot=pilotSlot(now);
- if(!slot||!token)return {state:"disabled_or_invalid"};
+ const target=ordinarySlot(now);
+ if(!target||!token)return {state:"disabled_or_invalid"};
+ const {slot,day}=target;
  try{
   const get=async(url,accept)=>{
    const r=await fetcher(url,{headers:headers(token,accept),redirect:"manual"});
@@ -55,22 +74,25 @@ export async function inspectOrdinary(fetcher,token,now){
   const read=path=>get(API+"/contents/"+path+"?ref="+source,"application/vnd.github.raw+json");
   const manifest=await read("resultados/lnac/manifest.json");
   if(!Array.isArray(manifest?.draws)||manifest.draws.some(x=>typeof x?.date!=="string"||typeof x?.file!=="string"))return {state:"review_manifest"};
-  if(manifest.draws.some(x=>x.date===DAY))return {state:"existing_publication"};
+  if(manifest.draws.some(x=>x.date===day))return {state:"existing_publication"};
   const calendar=await read("datos/lotoscan/lnac/calendario.json");
   if(!calendar?.draws||typeof calendar.draws!=="object"||Array.isArray(calendar.draws))return {state:"review_calendar"};
-  const rows=Object.values(calendar.draws).filter(r=>r?.date===DAY);
-  if(rows.length!==1||rows[0].kind!=="ordinario"||String(rows[0].id)!==ID||rows[0].status==="publicado")return {state:"review_identity"};
+  const rows=Object.values(calendar.draws).filter(r=>r?.date===day);
+  if(rows.length===0)return {state:"unknown_calendar"};
+  if(rows.length===1&&["extraordinario","navidad"].includes(rows[0].kind))return {state:"other_game_cycle"};
+  if(rows.length!==1||rows[0].kind!=="ordinario"||!/^\d{10}$/.test(String(rows[0].id))||rows[0].status==="publicado")return {state:"review_identity"};
+  const id=String(rows[0].id);
   const budget=budgetDecision(await read("datos/lotoscan/control_http/estado.json"),now);
   if(budget!=="candidate")return {state:budget};
   const runs=await get(WORKFLOW+"/runs?branch=main&per_page=100");
   const state=activityDecision(runs,now);
   if(state!=="candidate")return {state};
-  const key=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify([DAY,ID,slot])))),x=>x.toString(16).padStart(2,"0")).join("");
-  return {state,order:{source,slot,day:DAY,key}};
+  const key=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify([day,id,slot])))),x=>x.toString(16).padStart(2,"0")).join("");
+  return {state,order:{source,slot,day,key}};
  }catch{return {state:"read_error"};}
 }
 export async function executeOrdinaryPilot(storage,env,order,clock,fetcher){
- const mode=env.LNAC_ORDINARY_PILOT_MODE, now=clock(), slot=pilotSlot(now);
+ const mode=env.LNAC_ORDINARY_RECURRING_MODE, now=clock(), slot=pilotSlot(now);
  if(!["observe","dispatch"].includes(mode)||!slot||order?.slot!==slot)return {state:"disabled_or_invalid"};
  const first=await inspectOrdinary(fetcher,env.GITHUB_READ_TOKEN,now);
  if(first.state!=="candidate")return {state:first.state,slot};
@@ -96,7 +118,7 @@ export async function executeOrdinaryPilot(storage,env,order,clock,fetcher){
   else if(JSON.stringify(second.order)!==JSON.stringify(first.order))state="changed_before_dispatch";
   else if(pilotSlot(clock())===slot){
    try{
-    const r=await fetcher(WORKFLOW+"/dispatches",{method:"POST",redirect:"manual",headers:{...headers(env.GITHUB_DISPATCH_TOKEN),"Content-Type":"application/json"},body:JSON.stringify({ref:"main",inputs:{fecha:DAY,solo_lectura:false,cloudflare_source:first.order.source,cloudflare_slot:slot,cloudflare_key:first.order.key}})});
+    const r=await fetcher(WORKFLOW+"/dispatches",{method:"POST",redirect:"manual",headers:{...headers(env.GITHUB_DISPATCH_TOKEN),"Content-Type":"application/json"},body:JSON.stringify({ref:"main",inputs:{fecha:first.order.day,solo_lectura:false,cloudflare_source:first.order.source,cloudflare_slot:slot,cloudflare_key:first.order.key}})});
     state=[200,204].includes(r.status)?"accepted":"http_review";
     if(r.body)await r.body.cancel();
    }catch{state="uncertain";}
@@ -107,14 +129,14 @@ export async function executeOrdinaryPilot(storage,env,order,clock,fetcher){
  return {state,slot};
 }
 export function scheduleOrdinaryPilot(event,env,ctx,{clock=Date.now,report=()=>{}}={}){
- if(!["observe","dispatch"].includes(env.LNAC_ORDINARY_PILOT_MODE)||event?.cron!=="*/5 * * * *")return false;
- const now=clock(),slot=pilotSlot(now),raw=event.scheduledTime;
+ if(!["observe","dispatch"].includes(env.LNAC_ORDINARY_RECURRING_MODE)||event?.cron!=="*/5 * * * *")return false;
+ const now=clock(),target=ordinarySlot(now),slot=target?.slot,raw=event.scheduledTime;
  if(!slot||!Number.isSafeInteger(raw)||raw<=0||typeof ctx?.waitUntil!=="function")return false;
  const stamp=raw<100000000000?raw*1000:raw;
  if(stamp>now+60000||now-stamp>=FIVE||pilotSlot(stamp)!==slot)return false;
  ctx.waitUntil((async()=>{
   try{
-   const gate=env.DISPATCH_PROBE_GATE.get(env.DISPATCH_PROBE_GATE.idFromName("ordinary-pilot-2026-12-31"));
+   const gate=env.DISPATCH_PROBE_GATE.get(env.DISPATCH_PROBE_GATE.idFromName("ordinary-recurring-"+target.day));
    const r=await gate.fetch("https://probe.invalid/ordinary-pilot",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({slot})});
    report(await r.json());
   }catch{report({state:"gate_unavailable"});}
