@@ -3,6 +3,7 @@
 import {createCompactDrawStore} from './compact-draw-store.mjs';
 import {createGroupReserve} from './compact-group-reserve.mjs';
 import {createMixedReserve} from './compact-mixed-reserve.mjs';
+import {createMixedQueue} from './compact-mixed-queue.mjs';
 const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store'}});
 function equal(a,b){
  if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;
@@ -42,7 +43,7 @@ async function measure(db){
  return {cases,total:{...totals},note:'Synthetic same-draw opaque snapshots; measures storage and reservation only. No real encryption, checker, queue, Web Push or CPU. Registration includes one installation per case.'};
 }
 // Browser-only key generation. No secret is embedded or stored.
-const PANEL_HTML="<!doctype html><html lang=\"es\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>LotoScan · Laboratorio D1</title>\n<style nonce=\"NONCE_PLACEHOLDER\">*{box-sizing:border-box}body{font:16px system-ui;background:#f8f6ef;color:#303326;max-width:620px;margin:32px auto;padding:0 20px}button,input,select{font:inherit;width:100%;padding:12px;border:1px solid #939980;border-radius:8px;margin:8px 0}button{background:#626e45;color:white}button:disabled{opacity:.5}input{background:white}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:white;padding:12px;border-radius:8px}</style>\n<h1>Laboratorio D1</h1><p>Solo datos ficticios. Máximo 20 mediciones. No se envían notificaciones.</p>\n<h2>1. Clave de seguridad</h2><p>Genera una clave y cópiala como secreto LAB_TOKEN del Worker de laboratorio. No la compartas.</p>\n<button id=\"generate\" type=\"button\">Generar clave segura</button>\n<label for=\"key\">Clave (64 caracteres hexadecimales)</label><input id=\"key\" type=\"password\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\">\n<button id=\"copy\" type=\"button\">Copiar clave</button><small id=\"status\" role=\"status\"></small>\n<h2>2. Medir</h2><p>Una vez guardado el secreto en Cloudflare, introduce la misma clave si la página se ha cerrado.</p><label for=\"scenario\">Escenario</label><select id=\"scenario\"><option value=\"incremental\">Usuario existente: altas, cambios y sincronización</option><option value=\"multi\">Cinco boletos: varios sorteos y abonos</option><option value=\"same\">Mismo sorteo: 5, 10 y 20 boletos</option></select><button id=\"run\" type=\"button\">Ejecutar medición</button><pre id=\"result\" aria-live=\"polite\">Sin mediciones.</pre>\n<script nonce=\"NONCE_PLACEHOLDER\">const key=document.getElementById('key'),status=document.getElementById('status'),run=document.getElementById('run'),result=document.getElementById('result');document.getElementById('generate').onclick=()=>{key.value=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');status.textContent='Clave generada en este navegador.'};document.getElementById('copy').onclick=async()=>{if(!/^[a-f0-9]{64}$/.test(key.value)){status.textContent='Genera o introduce la clave primero.';return}try{await navigator.clipboard.writeText(key.value);status.textContent='Clave copiada.'}catch{key.type='text';key.select();status.textContent='Copia la clave manualmente y no la compartas.'}};run.onclick=async()=>{if(!/^[a-f0-9]{64}$/.test(key.value)){result.textContent='Introduce una clave válida.';return}run.disabled=true;result.textContent='Ejecutando…';try{const r=await fetch('/measure?scenario='+document.getElementById('scenario').value,{method:'POST',headers:{Authorization:'Bearer '+key.value},cache:'no-store',credentials:'omit',redirect:'error'});const body=await r.json();result.textContent='HTTP '+r.status+'\\n'+JSON.stringify(body,null,2)}catch{result.textContent='Error de conexión.'}finally{run.disabled=false}};</script></html>";
+const PANEL_HTML="<!doctype html><html lang=\"es\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>LotoScan · Laboratorio D1</title>\n<style nonce=\"NONCE_PLACEHOLDER\">*{box-sizing:border-box}body{font:16px system-ui;background:#f8f6ef;color:#303326;max-width:620px;margin:32px auto;padding:0 20px}button,input,select{font:inherit;width:100%;padding:12px;border:1px solid #939980;border-radius:8px;margin:8px 0}button{background:#626e45;color:white}button:disabled{opacity:.5}input{background:white}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:white;padding:12px;border-radius:8px}</style>\n<h1>Laboratorio D1</h1><p>Solo datos ficticios. Máximo 20 mediciones. No se envían notificaciones.</p>\n<h2>1. Clave de seguridad</h2><p>Genera una clave y cópiala como secreto LAB_TOKEN del Worker de laboratorio. No la compartas.</p>\n<button id=\"generate\" type=\"button\">Generar clave segura</button>\n<label for=\"key\">Clave (64 caracteres hexadecimales)</label><input id=\"key\" type=\"password\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\">\n<button id=\"copy\" type=\"button\">Copiar clave</button><small id=\"status\" role=\"status\"></small>\n<h2>2. Medir</h2><p>Una vez guardado el secreto en Cloudflare, introduce la misma clave si la página se ha cerrado.</p><label for=\"scenario\">Escenario</label><select id=\"scenario\"><option value=\"discovery\">Histórico creciente: 100 y 1.000 registros</option><option value=\"incremental\">Usuario existente: altas, cambios y sincronización</option><option value=\"multi\">Cinco boletos: varios sorteos y abonos</option><option value=\"same\">Mismo sorteo: 5, 10 y 20 boletos</option></select><button id=\"run\" type=\"button\">Ejecutar medición</button><pre id=\"result\" aria-live=\"polite\">Sin mediciones.</pre>\n<script nonce=\"NONCE_PLACEHOLDER\">const key=document.getElementById('key'),status=document.getElementById('status'),run=document.getElementById('run'),result=document.getElementById('result');document.getElementById('generate').onclick=()=>{key.value=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');status.textContent='Clave generada en este navegador.'};document.getElementById('copy').onclick=async()=>{if(!/^[a-f0-9]{64}$/.test(key.value)){status.textContent='Genera o introduce la clave primero.';return}try{await navigator.clipboard.writeText(key.value);status.textContent='Clave copiada.'}catch{key.type='text';key.select();status.textContent='Copia la clave manualmente y no la compartas.'}};run.onclick=async()=>{if(!/^[a-f0-9]{64}$/.test(key.value)){result.textContent='Introduce una clave válida.';return}run.disabled=true;result.textContent='Ejecutando…';try{const r=await fetch('/measure?scenario='+document.getElementById('scenario').value,{method:'POST',headers:{Authorization:'Bearer '+key.value},cache:'no-store',credentials:'omit',redirect:'error'});const body=await r.json();result.textContent='HTTP '+r.status+'\\n'+JSON.stringify(body,null,2)}catch{result.textContent='Error de conexión.'}finally{run.disabled=false}};</script></html>";
 function panel(){
  const nonce=crypto.randomUUID().replaceAll('-','');
  return new Response(PANEL_HTML.replaceAll('NONCE_PLACEHOLDER',nonce),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'nonce-"+nonce+"'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}});
@@ -125,6 +126,46 @@ async function measureIncremental(db){
  return {cases,publication,total:{...totals},guardQueries:1,note:'Synthetic existing installation; separate operation costs, not a calendar simulation. No wallet authentication, real encryption, checker, queue, Web Push or CPU. Publication separately counted; guard excluded.'};
 }
 
+// Measure real discovery SQL with an increasing terminal history but
+// identical active work. No real queue, transport or receipt evaluation.
+async function measureDiscovery(db,run){
+ if(!Number.isInteger(run)||run<1||run>20)throw Error('lab run');
+ const {adapter,totals}=meter(db),q=(s,...a)=>adapter.prepare(s).bind(...a),clock=Math.floor(Date.now()/1000);
+ const store=createCompactDrawStore(adapter),cases=[];
+ for(const [code,history] of [['BONO',100],['LAPR',1000]]){
+  const draw=code+':2001-01-'+String(run).padStart(2,'0'),before={...totals};
+  if(!await store.publish(draw,1,true))throw Error('discovery fixture exists');
+  await q('INSERT INTO lab_group_publications VALUES(?,?,?)',draw,1,clock-121).all();
+  // Deterministic owner IDs scoped by draw and run. Seed costs reported,
+  // but excluded from the discovery-only metrics.
+  const prefix=(code==='BONO'?'b':'a')+String(run).padStart(2,'0');
+  await q("WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<?) INSERT INTO lab_installations SELECT ?||printf('%029x',n),?,'synthetic-endpoint',1,?,1 FROM seq",history+8,prefix,'0'.repeat(64),clock+86400).all();
+  await q("WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<?) INSERT INTO lab_owner_draw(draw_key,owner,revision,cipher,state) SELECT ?,?||printf('%029x',n),1,CASE WHEN n>? THEN 'synthetic' ELSE NULL END,CASE WHEN n>? THEN 'pending' ELSE 'sent' END FROM seq",history+8,draw,prefix,history,history).all();
+  const seed=delta(before,totals),wakes=[],seen=[];
+  const queue=createMixedQueue({db:adapter,nowSeconds:()=>clock,enabled:true,maxOwners:8,
+   reservations:{settle:async()=>{throw Error('unexpected expiry')}},
+   dispatch:{process:async owner=>{seen.push(owner);return {state:'idle'}}},
+   sendWake:async (message,options)=>wakes.push({message,options})
+  });
+  let start={...totals};
+  if(await queue.start(draw)!=='continued'||wakes.length!==1||wakes[0].options.delaySeconds!==0)throw Error('discovery start');
+  const wake=delta(start,totals);start={...totals};
+  const consumed=await queue.consume(wakes[0].message);
+  if(consumed.state!=='fallback'||consumed.attempted!==8||seen.length!==8||new Set(seen).size!==8||seen.some(x=>!x.startsWith(prefix)||parseInt(x.slice(3),16)<=history))throw Error('discovery page');
+  const page=delta(start,totals);
+  // Mark the eight pending rows terminal to measure an idle draw.
+  start={...totals};
+  await q("UPDATE lab_owner_draw SET state='sent',cipher=NULL WHERE draw_key=? AND state='pending'",draw).all();
+  const fixtureClose=delta(start,totals);start={...totals};
+  if(await queue.start(draw)!=='idle'||wakes.length!==1)throw Error('discovery idle');
+  const idle=delta(start,totals);
+  if([wake,page,idle].some(x=>x.rowsWritten!==0))throw Error('discovery mutation');
+  cases.push({history,active:8,seed,wake,page,fixtureClose,idle});
+ }
+ if(totals.queries>49)throw Error('discovery query budget');
+ return {cases,total:{...totals},guardQueries:1,note:'Synthetic terminal history, eight active ordinary owners per draw, actual mixed-queue discovery SQL with simulated idle dispatch. No pass-route load, checker, encryption, Web Push, real Queue or CPU. Seed/fixture close costs are not delivery costs.'};
+}
+
 export default {async fetch(request,env){
  const url=new URL(request.url);
  if(request.method==='GET'&&url.pathname==='/')return panel();
@@ -135,7 +176,7 @@ export default {async fetch(request,env){
   // Atomic run cap: no unlimited external usage. Dedicated guard must exist.
   const gate=await env.LAB_DB.prepare("UPDATE lab_meter_guard SET calls=calls+1 WHERE id=1 AND environment='synthetic-meter-v1' AND calls<20 RETURNING calls").all();
   if(!gate.success||gate.results.length!==1)return json({error:'guard_or_cap'},409);
-  return json({run:gate.results[0].calls,measurement:await (url.searchParams.get('scenario')==='incremental'?measureIncremental(env.LAB_DB):url.searchParams.get('scenario')==='multi'?measureMulti(env.LAB_DB):measure(env.LAB_DB))});
+  return json({run:gate.results[0].calls,measurement:await (url.searchParams.get('scenario')==='discovery'?measureDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='incremental'?measureIncremental(env.LAB_DB):url.searchParams.get('scenario')==='multi'?measureMulti(env.LAB_DB):measure(env.LAB_DB))});
  }catch{return json({error:'measurement_failed'},500)}
 }};
-export {measure,measureMulti,measureIncremental};
+export {measure,measureMulti,measureIncremental,measureDiscovery};
