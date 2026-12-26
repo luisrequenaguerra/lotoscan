@@ -39,6 +39,27 @@ const eligible=` FROM ready_cohorts c CROSS JOIN lab_pass p INDEXED BY lab_pass_
 const nextSql=ready+" SELECT min(max(p.available_at,c.due)) AS due"+eligible;
 const pageSql=ready+" SELECT p.owner,min(max(p.available_at,c.due)) AS due"+eligible+
  " AND p.available_at<=? AND c.due<=? GROUP BY p.owner ORDER BY due,p.owner LIMIT ?";
+// Alternative bounded page for large READY cohorts. Select at most 32
+// eligible receipts per signature via its partial index; deduplicate owners
+// afterwards. May return a short page if one owner has many receipts.
+// Order within a cohort is available_at, owner, ticket_id (not the old
+// global tie order when several availability times precede publication).
+// Final reservation/authorization remains mandatory. This does not bound
+// scans over ineligible rows, number of signatures, or repeated no-progress.
+const indexed=` FROM lab_pass p INDEXED BY lab_pass_cohort_pending
+ JOIN lab_installations i ON i.id=p.owner
+ WHERE p.dependencies=c.dependencies AND p.state='pending' AND p.attempts<4
+ AND i.enabled=1 AND i.expires_at>?
+ AND NOT EXISTS(SELECT 1 FROM lab_mixed_jobs j WHERE j.owner=p.owner)`;
+const indexedOrder=" ORDER BY p.available_at,p.owner,p.ticket_id";
+const boundedNextSql=ready+" SELECT min((SELECT max(p.available_at,c.due)"+indexed+indexedOrder+" LIMIT 1)) AS due FROM ready_cohorts c";
+const boundedPageSql=ready+` SELECT json_extract(j.value,'$.owner') AS owner,
+ min(max(json_extract(j.value,'$.available'),c.due)) AS due
+ FROM ready_cohorts c CROSS JOIN json_each((
+ SELECT json_group_array(json_object('owner',owner,'available',available_at))
+ FROM (SELECT p.owner,p.available_at`+indexed+
+ " AND p.available_at<=? AND c.due<=?"+indexedOrder+
+ " LIMIT 32))) j GROUP BY owner ORDER BY due,owner LIMIT ?";
 const maintenanceSchema="CREATE INDEX lab_pass_cohort_live ON lab_pass(dependencies) WHERE state IN('pending','dispatching');";
 // A cohort with no pending pass is harmless but must not accumulate forever.
 // Prune by exact indexed signature, with a bounded keyset scan. Callers must
@@ -64,4 +85,4 @@ function createCohortMaintenance(db){
  }
  return Object.freeze({prune});
 }
-export {schema,nextSql,pageSql,maintenanceSchema,createCohortMaintenance};
+export {schema,nextSql,pageSql,boundedNextSql,boundedPageSql,maintenanceSchema,createCohortMaintenance};
