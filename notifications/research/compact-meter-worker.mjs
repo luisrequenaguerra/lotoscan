@@ -43,6 +43,52 @@ async function measure(db){
  const mixedDelivery=delta(before,totals);
  return {registration,ordinaryDelivery,mixedDelivery,total:{...totals},note:'Synthetic prechecked rows; no checker, Web Push, queue or CPU measurement. Includes D1 query metadata.'};
 }
+// Fixed synthetic cases; five receipts per device in every case. The pass is
+// one receipt with multiple draw dependencies, not multiple receipts.
+// No public input changes the workload; the existing LAB_TOKEN and cap apply.
+async function measureMulti(db){
+ const {adapter,totals}=meter(db),q=(s,...a)=>adapter.prepare(s).bind(...a),clock=Math.floor(Date.now()/1000),nowSeconds=()=>clock;
+ const store=createCompactDrawStore(adapter),normal=createGroupReserve({db:adapter,nowSeconds}),mixed=createMixedReserve({db:adapter,nowSeconds});
+ const id=()=>crypto.randomUUID().replaceAll('-','');
+ const draws=['BONO:2026-11-21','LAPR:2026-11-21','EDMS:2026-11-21','EMIL:2026-11-21','ELGR:2026-11-21'];
+ const passDraws=['LAPR:2026-11-12','LAPR:2026-11-14','LAPR:2026-11-19','LAPR:2026-11-21'];
+ const cases=[
+  {name:'one_draw',counts:[5],dependencies:0},
+  {name:'three_draws',counts:[2,2,1],dependencies:0},
+  {name:'five_draws',counts:[1,1,1,1,1],dependencies:0},
+  {name:'mixed_two_dates',counts:[2,2],dependencies:2},
+  {name:'mixed_four_dates',counts:[2,2],dependencies:4}
+ ];
+ for(const draw of new Set([...draws,...passDraws]))await store.publish(draw,1,true);
+ const publication={...totals},results=[];
+ // Model ciphertext length, not encryption or real checking.
+ function opaque(items){return 'x'.repeat(Math.ceil((new TextEncoder().encode(JSON.stringify(items)).length+28)*4/3))}
+ for(const c of cases){
+  const owner=id(),start={...totals},rows=[],passes=[];
+  await q('INSERT INTO lab_installations VALUES(?,?,?,1,?,1)',owner,'0'.repeat(64),'synthetic-endpoint',clock+86400).all();
+  for(let i=0;i<c.counts.length;i++){
+   const draw=draws[i],cipher=opaque(Array.from({length:c.counts[i]},(_,ordinal)=>({id:id(),draw,numbers:[1,2,3,4,5,6],ordinal})));
+   if(!await store.register(draw,owner,1,cipher))throw Error('multi seed');
+   rows.push({draw,revision:1,epoch:1,cipher});
+  }
+  if(c.dependencies){
+   const keys=passDraws.slice(-c.dependencies).map(k=>k.replace(':',':date:')),ticketId='receipt:'+id(),cipher=opaque([{id:ticketId,keys,numbers:[1,2,3,4,5,6]}]);
+   await q("INSERT INTO lab_pass(owner,ticket_id,revision,dependencies,cipher,state) VALUES(?,?,1,?,?,'pending')",owner,ticketId,JSON.stringify(keys),cipher).all();
+   passes.push({ticketId,revision:1,cipher,evidence:keys.map(key=>({key,epoch:1}))});
+  }
+  const registration=delta(start,totals),before={...totals};
+  const transport=passes.length?mixed:normal;
+  const job=passes.length?await mixed.reserve(owner,rows,passes,id()):await normal.reserve(owner,rows,id());
+  if(!job||!await transport.authorized(job)||await transport.settle(job,'accepted')!=='sent')throw Error('multi delivery');
+  const delivery=delta(before,totals),tickets=c.counts.reduce((a,b)=>a+b,0)+passes.length;
+  if(tickets!==5||delivery.queries!==3)throw Error('multi invariant');
+  results.push({name:c.name,tickets,ordinaryDraws:rows.length,passTickets:passes.length,passDependencies:c.dependencies,registration,delivery,total:delta(start,totals)});
+ }
+ // 43 measured statements + one guard statement at most (Free D1 per-invocation budget).
+ if(totals.queries>49)throw Error('multi query budget');
+ return {cases:results,publication,total:{...totals},guardQueries:1,note:'Fixed synthetic five-receipt comparison. Prechecked opaque data, simulated acceptance. No checker, real encryption, queue, Web Push or CPU. Publication separately counted; guard excluded from total.'};
+}
+
 export default {async fetch(request,env){
  const url=new URL(request.url);
  if(request.method!=='POST'||url.pathname!=='/measure')return json({error:'not_found'},404);
@@ -52,7 +98,7 @@ export default {async fetch(request,env){
   // Atomic run cap: no unlimited external usage. Dedicated guard must exist.
   const gate=await env.LAB_DB.prepare("UPDATE lab_meter_guard SET calls=calls+1 WHERE id=1 AND environment='synthetic-meter-v1' AND calls<20 RETURNING calls").all();
   if(!gate.success||gate.results.length!==1)return json({error:'guard_or_cap'},409);
-  return json({run:gate.results[0].calls,measurement:await measure(env.LAB_DB)});
+  return json({run:gate.results[0].calls,measurement:await (url.searchParams.get('scenario')==='multi'?measureMulti(env.LAB_DB):measure(env.LAB_DB))});
  }catch{return json({error:'measurement_failed'},500)}
 }};
-export {measure};
+export {measure,measureMulti};
