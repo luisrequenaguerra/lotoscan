@@ -3,7 +3,8 @@
 import {createCompactDrawStore} from './compact-draw-store.mjs';
 import {createGroupReserve} from './compact-group-reserve.mjs';
 import {createMixedReserve} from './compact-mixed-reserve.mjs';
-import {createMixedQueue} from './compact-mixed-queue.mjs';
+import {createMixedQueue,baselinePass} from './compact-mixed-queue.mjs';
+import {nextSql as cohortNext,pageSql as cohortPage} from './compact-pass-cohort.mjs';
 const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store'}});
 function equal(a,b){
  if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;
@@ -199,6 +200,43 @@ async function measurePassDiscovery(db,run){
  return {cases,total:{...totals},guardQueries:1,note:'Synthetic passes sharing one published draw; 100 or 1000 wait for another result, eight fully ready. Actual mixed-queue discovery SQL, simulated idle dispatch. No real Queue, checker, encryption, Web Push or CPU. Seed/fixture close costs are not delivery costs.'};
 }
 
+// CI-only comparative meter. The cohort schema is applied ONLY to a
+// disposable local D1 after the other measurements have finished.
+async function measureCohort(db,run){
+ if(!Number.isInteger(run)||run<1||run>20)throw Error('lab run');
+ const {adapter,totals}=meter(db),q=(s,...a)=>adapter.prepare(s).bind(...a),clock=Math.floor(Date.now()/1000),store=createCompactDrawStore(adapter),cases=[];
+ for(const [code,waiting] of [['LAPR',100],['EDMS',1000]]){
+  const day=String(run).padStart(2,'0'),draw=code+':2003-01-'+day,ready=code+':2003-02-'+day,missing=code+':2003-03-'+day;
+  const prefix=(code==='LAPR'?'e':'f')+day,before={...totals};
+  for(const key of [draw,ready]){
+   if(!await store.publish(key,1,true))throw Error('cohort fixture exists');
+   await q('INSERT INTO lab_group_publications VALUES(?,?,?)',key,1,clock-121).all();
+  }
+  const deps=key=>JSON.stringify([draw,key].map(k=>k.replace(':',':date:')).sort());
+  await q("WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<?) INSERT INTO lab_installations SELECT ?||printf('%029x',n),?,'synthetic-endpoint',1,?,1 FROM seq",waiting+8,prefix,'0'.repeat(64),clock+86400).all();
+  await q("WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<?) INSERT INTO lab_pass(owner,ticket_id,revision,dependencies,cipher,state) SELECT ?||printf('%029x',n),'receipt:synthetic',1,CASE WHEN n>? THEN ? ELSE ? END,'synthetic','pending' FROM seq",waiting+8,prefix,waiting,deps(ready),deps(missing)).all();
+  const seed=delta(before,totals);
+  const oldNext="SELECT min(due) AS due FROM ("+baselinePass+")";
+  const oldPage="SELECT owner,min(due) AS due FROM ("+baselinePass+") WHERE due<=? GROUP BY owner ORDER BY min(due),owner LIMIT ?";
+  async function measurePair(next,page,args){
+   const start={...totals},r=await q(next,draw,clock).first(),p=await q(page,draw,clock,...args).all();
+   return {due:r.due,owners:p.results.map(x=>x.owner),metrics:delta(start,totals)};
+  }
+  const baseline=await measurePair(oldNext,oldPage,[clock,8]),cohort=await measurePair(cohortNext,cohortPage,[clock,clock,8]);
+  if(baseline.due!==clock-1||cohort.due!==baseline.due||baseline.owners.length!==8||JSON.stringify(cohort.owners)!==JSON.stringify(baseline.owners))throw Error('cohort comparison');
+  if(cohort.metrics.rowsRead>=baseline.metrics.rowsRead||cohort.metrics.rowsWritten!==0||baseline.metrics.rowsWritten!==0)throw Error('cohort cost');
+  const start={...totals};
+  // Measure settlement index overhead separately, not as query cost.
+  for(const owner of baseline.owners)await q("UPDATE lab_pass SET state='sent',cipher=NULL WHERE owner=? AND ticket_id='receipt:synthetic' AND state='pending'",owner).all();
+  const fixtureClose=delta(start,totals);
+  const b={...totals},oldIdle=await q(oldNext,draw,clock).first(),baselineIdle=delta(b,totals),c={...totals},newIdle=await q(cohortNext,draw,clock).first(),cohortIdle=delta(c,totals);
+  if(oldIdle.due!==null||newIdle.due!==null)throw Error('cohort idle');
+  cases.push({waiting,active:8,seed,baseline:baseline.metrics,cohort:cohort.metrics,fixtureClose,baselineIdle,cohortIdle});
+ }
+ if(totals.queries>49)throw Error('cohort query budget');
+ return {cases,total:{...totals},guardQueries:1,note:'CI-only cohort prototype: equivalent pass-only next/page/idle SQL. Seed and settlement overhead separate. No real queue or dispatch. Catalog retention and large ready cohorts unvalidated.'};
+}
+
 export default {async fetch(request,env){
  const url=new URL(request.url);
  if(request.method!=='POST'||url.pathname!=='/measure')return json({error:'not_found'},404);
@@ -208,7 +246,7 @@ export default {async fetch(request,env){
   // Atomic run cap: no unlimited external usage. Dedicated guard must exist.
   const gate=await env.LAB_DB.prepare("UPDATE lab_meter_guard SET calls=calls+1 WHERE id=1 AND environment='synthetic-meter-v1' AND calls<20 RETURNING calls").all();
   if(!gate.success||gate.results.length!==1)return json({error:'guard_or_cap'},409);
-  return json({run:gate.results[0].calls,measurement:await (url.searchParams.get('scenario')==='pass-discovery'?measurePassDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='discovery'?measureDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='incremental'?measureIncremental(env.LAB_DB):url.searchParams.get('scenario')==='multi'?measureMulti(env.LAB_DB):measure(env.LAB_DB))});
+  return json({run:gate.results[0].calls,measurement:await (url.searchParams.get('scenario')==='cohort'?measureCohort(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='pass-discovery'?measurePassDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='discovery'?measureDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='incremental'?measureIncremental(env.LAB_DB):url.searchParams.get('scenario')==='multi'?measureMulti(env.LAB_DB):measure(env.LAB_DB))});
  }catch{return json({error:'measurement_failed'},500)}
 }};
 export {measure,measureMulti,measureIncremental,measureDiscovery,measurePassDiscovery};
