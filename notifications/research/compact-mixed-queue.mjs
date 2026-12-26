@@ -1,8 +1,9 @@
 // LAB ONLY. Common public draw signal for both receipt families.
 // Never run with independent consumers. Recovery closes the entire mixed job.
+import {boundedNextSql,boundedPageSql} from './compact-pass-cohort.mjs';
 const schema="CREATE INDEX lab_mixed_expiry ON lab_mixed_jobs(lease_until,owner);";
 const baselinePass="SELECT p.owner,max(p.available_at,120+(SELECT max(g.published_at) FROM json_each(p.dependencies) d JOIN lab_draw_epoch e ON e.draw_key=replace(d.value,':date:',':') JOIN lab_group_publications g ON g.draw_key=e.draw_key AND g.epoch=e.epoch)) AS due FROM lab_pass_routes r JOIN lab_pass p ON p.owner=r.owner AND p.ticket_id=r.ticket_id JOIN lab_installations i ON i.id=p.owner WHERE r.draw_key=? AND i.enabled=1 AND i.expires_at>? AND p.state='pending' AND p.attempts<4 AND NOT EXISTS(SELECT 1 FROM lab_mixed_jobs j WHERE j.owner=p.owner) AND NOT EXISTS(SELECT 1 FROM json_each(p.dependencies) d LEFT JOIN lab_draw_epoch e ON e.draw_key=replace(d.value,':date:',':') LEFT JOIN lab_group_publications g ON g.draw_key=e.draw_key AND g.epoch=e.epoch WHERE e.epoch IS NULL OR e.ready<>1 OR g.published_at IS NULL)";
-function createMixedQueue({db,reservations,dispatch,sendWake,nowSeconds,enabled=false,maxOwners=8}){
+function createMixedQueue({db,reservations,dispatch,sendWake,nowSeconds,enabled=false,maxOwners=8,cohortDiscovery=false}){
  if(!Number.isInteger(maxOwners)||maxOwners<1||maxOwners>8)throw Error('limit');
  const q=(s,...a)=>db.prepare(s).bind(...a);
  const type='compact-mixed-wake-lab-v1',validDraw=x=>typeof x==='string'&&/^[A-Z]{4}:\d{4}-\d{2}-\d{2}$/.test(x);
@@ -17,9 +18,23 @@ function createMixedQueue({db,reservations,dispatch,sendWake,nowSeconds,enabled=
  const ordinaryPage=ordinary+" AND p.available_at<=? AND g.published_at<=?-120 ORDER BY p.available_at,p.owner LIMIT ?";
  const passPage="SELECT owner,min(due) AS due FROM ("+pass+") WHERE due<=? GROUP BY owner ORDER BY min(due),owner LIMIT ?";
  async function candidates(draw,t,limit){
+  if(cohortDiscovery){
+   const ordinaryRows=await all(ordinaryPage,draw,t,t,t,limit);
+   const passRows=await all(boundedPageSql,draw,t,t,t,limit);
+   const owners=new Map();
+   for(const row of [...ordinaryRows,...passRows])owners.set(row.owner,Math.min(owners.get(row.owner)??Infinity,row.due));
+   return [...owners].map(([owner,due])=>({owner,due})).sort((a,b)=>a.due-b.due||(a.owner<b.owner?-1:a.owner>b.owner?1:0)).slice(0,limit);
+  }
   return all("SELECT owner,min(due) AS due FROM (SELECT * FROM ("+ordinaryPage+") UNION ALL SELECT * FROM ("+passPage+")) GROUP BY owner ORDER BY min(due),owner LIMIT ?",draw,t,t,t,limit,draw,t,t,limit,limit);
  }
  async function nextAt(draw,t){
+  if(cohortDiscovery){
+   const ordinaryDue=await q("SELECT min(due) AS due FROM (SELECT (SELECT due FROM ("+ordinaryFirst+")) AS due UNION ALL SELECT (SELECT lease_until FROM lab_mixed_jobs INDEXED BY lab_mixed_expiry ORDER BY lease_until,owner LIMIT 1))",draw,t).first();
+   const passDue=await q(boundedNextSql,draw,t).first();
+   if(!ordinaryDue||!passDue||[ordinaryDue.due,passDue.due].some(x=>x!==null&&!Number.isSafeInteger(x)))throw Error('due');
+   const values=[ordinaryDue.due,passDue.due].filter(x=>x!==null);
+   return values.length?Math.min(...values):null;
+  }
   const r=await q("SELECT min(due) AS due FROM (SELECT (SELECT due FROM ("+ordinaryFirst+")) AS due UNION ALL SELECT min(due) AS due FROM ("+pass+") UNION ALL SELECT (SELECT lease_until FROM lab_mixed_jobs INDEXED BY lab_mixed_expiry ORDER BY lease_until,owner LIMIT 1))",draw,t,draw,t).first();
   if(!r||r.due!==null&&!Number.isSafeInteger(r.due))throw Error('due');
   return r.due;
