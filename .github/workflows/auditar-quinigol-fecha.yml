@@ -1,0 +1,38 @@
+name: LotoScan - Diagnostico fecha Quinigol sin SELAE
+on:
+  push:
+    branches: ['investigacion/quinigol-fecha-oficial']
+    paths: ['.github/workflows/auditar-quinigol-fecha.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51993724235
+          name: lotoscan-sondeo-nocturno
+          path: ${{ runner.temp }}/quinigol-evidence
+      - name: Read captured official response without network
+        env:
+          PYTHONPATH: scripts
+        run: |
+          sudo --preserve-env=PYTHONPATH unshare --net -- python3 -B - "$RUNNER_TEMP/quinigol-evidence" <<'PY'
+          import sys,json,hashlib,datetime
+          from pathlib import Path
+          from calendario_deportivo_json import official_row,TZ
+          root=Path(sys.argv[1])
+          for p in root.rglob('*.json'):
+              if p.name not in ('QGOL-2026-12-26.json','LAQU-2026-12-26.json'):continue
+              raw=p.read_bytes()
+              print('EVIDENCE',p.name,len(raw),hashlib.sha256(raw).hexdigest(),raw.decode('utf-8-sig'))
+              if p.name.startswith('QGOL'):
+                  print('PROJECTED',json.dumps(official_row('QGOL',{'date':'2026-12-26','jornada':34,'temporada':'2026-2027'},raw,datetime.datetime(2026,12,26,20,0,42,tzinfo=TZ)),ensure_ascii=False))
+          PY
