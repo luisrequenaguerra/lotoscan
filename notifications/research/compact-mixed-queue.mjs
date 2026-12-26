@@ -3,8 +3,9 @@
 import {boundedNextSql,boundedPageSql} from './compact-pass-cohort.mjs';
 const schema="CREATE INDEX lab_mixed_expiry ON lab_mixed_jobs(lease_until,owner);";
 const baselinePass="SELECT p.owner,max(p.available_at,120+(SELECT max(g.published_at) FROM json_each(p.dependencies) d JOIN lab_draw_epoch e ON e.draw_key=replace(d.value,':date:',':') JOIN lab_group_publications g ON g.draw_key=e.draw_key AND g.epoch=e.epoch)) AS due FROM lab_pass_routes r JOIN lab_pass p ON p.owner=r.owner AND p.ticket_id=r.ticket_id JOIN lab_installations i ON i.id=p.owner WHERE r.draw_key=? AND i.enabled=1 AND i.expires_at>? AND p.state='pending' AND p.attempts<4 AND NOT EXISTS(SELECT 1 FROM lab_mixed_jobs j WHERE j.owner=p.owner) AND NOT EXISTS(SELECT 1 FROM json_each(p.dependencies) d LEFT JOIN lab_draw_epoch e ON e.draw_key=replace(d.value,':date:',':') LEFT JOIN lab_group_publications g ON g.draw_key=e.draw_key AND g.epoch=e.epoch WHERE e.epoch IS NULL OR e.ready<>1 OR g.published_at IS NULL)";
-function createMixedQueue({db,reservations,dispatch,sendWake,nowSeconds,enabled=false,maxOwners=8,cohortDiscovery=false}){
+function createMixedQueue({db,reservations,dispatch,sendWake,nowSeconds,enabled=false,maxOwners=8,cohortDiscovery=false,parallelOwners=1}){
  if(!Number.isInteger(maxOwners)||maxOwners<1||maxOwners>8)throw Error('limit');
+ if(!Number.isInteger(parallelOwners)||parallelOwners<1||parallelOwners>4||parallelOwners>maxOwners)throw Error('parallel limit');
  const q=(s,...a)=>db.prepare(s).bind(...a);
  const type='compact-mixed-wake-lab-v1',validDraw=x=>typeof x==='string'&&/^[A-Z]{4}:\d{4}-\d{2}-\d{2}$/.test(x);
  const now=()=>{const t=nowSeconds();if(!Number.isSafeInteger(t)||t<=0)throw Error('clock');return t};
@@ -63,14 +64,24 @@ function createMixedQueue({db,reservations,dispatch,sendWake,nowSeconds,enabled=
     if(await reservations.settle(job,'expired')==='stopped')progress++;else exception=true;
    }
    if(attempted<maxOwners&&now()-t<15){
-    for(const row of await candidates(m.draw,now(),maxOwners-attempted)){
+    const rows=await candidates(m.draw,now(),maxOwners-attempted);
+    // Each wave consists of distinct owners; durable reservations remain
+    // authoritative even if another consumer sees the same candidate.
+    // Wait for ALL started work before scheduling any continuation.
+    for(let offset=0;offset<rows.length;offset+=parallelOwners){
      if(now()-t>=15)break;
-     attempted++;
-     const result=await dispatch.process(row.owner);
-     if(result.state==='sent')sent++;
-     progress+=result.blocked??0;
-     if(['sent','retry','stopped','not_authorized'].includes(result.state))progress++;
-     if(['unsupported','unsupported_overlap','unsupported_size','unconfirmed'].includes(result.state)||result.incompletePasses>0)exception=true;
+     const wave=rows.slice(offset,offset+parallelOwners);
+     attempted+=wave.length;
+     const results=await Promise.allSettled(wave.map(async row=>dispatch.process(row.owner)));
+     for(const item of results){
+      if(item.status==='rejected'){exception=true;continue}
+      const result=item.value;
+      if(result.state==='sent')sent++;
+      progress+=result.blocked??0;
+      if(['sent','retry','stopped','not_authorized'].includes(result.state))progress++;
+      if(['unsupported','unsupported_overlap','unsupported_size','unconfirmed'].includes(result.state)||result.incompletePasses>0)exception=true;
+     }
+     if(exception)break;
     }
    }
    const next=await nextAt(m.draw,now());
