@@ -2175,7 +2175,7 @@
         "daily_fallback",
         "observed_response"
       ],
-      "status": "temporary_error",
+      "status": "incomplete",
       "last_attempt": "2026-12-26T20:35:43.402745+01:00",
       "http_attempts": 2,
       "observed_id": "1332807087",
