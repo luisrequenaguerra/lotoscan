@@ -48,5 +48,11 @@ jobs:
             curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" http://127.0.0.1:8793/measure > "$RUNNER_TEMP/meter-result.json"
             node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1]));assert.equal(r.run,Number(process.argv[2]));for(const x of [r.measurement.registration,r.measurement.ordinaryDelivery,r.measurement.mixedDelivery]){assert.ok(x.queries>0);assert.ok(Number.isFinite(x.rowsRead));assert.ok(Number.isFinite(x.rowsWritten));}console.log("D1_LOCAL_METER "+JSON.stringify(r));' "$RUNNER_TEMP/meter-result.json" "$n"
           done
+          # Run the same five fixed scenarios twice, on the same D1, to
+          # exercise existing publication rows and ensure the guard persists.
+          for n in 3 4; do
+            curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" 'http://127.0.0.1:8793/measure?scenario=multi' > "$RUNNER_TEMP/meter-multi.json"
+            node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,Number(process.argv[2]));assert.deepEqual(m.cases.map(x=>[x.name,x.tickets,x.ordinaryDraws,x.passTickets,x.passDependencies]),[["one_draw",5,1,0,0],["three_draws",5,3,0,0],["five_draws",5,5,0,0],["mixed_two_dates",5,2,1,2],["mixed_four_dates",5,2,1,4]]);for(const x of m.cases){assert.equal(x.delivery.queries,3);assert.equal(x.registration.queries,1+x.ordinaryDraws+x.passTickets);for(const k of ["queries","rowsRead","rowsWritten"]){assert.ok(Number.isFinite(x.total[k]));assert.equal(x.total[k],x.registration[k]+x.delivery[k]);}}assert.equal(m.total.queries,43);assert.equal(m.guardQueries,1);assert.ok(m.total.queries+m.guardQueries<=50);for(const k of ["queries","rowsRead","rowsWritten"])assert.equal(m.total[k],m.publication[k]+m.cases.reduce((s,x)=>s+x.total[k],0));console.log("D1_LOCAL_MULTI "+JSON.stringify(r));' "$RUNNER_TEMP/meter-multi.json" "$n"
+          done
           rm "$cfg"
           git diff --exit-code
