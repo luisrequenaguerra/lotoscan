@@ -42,10 +42,56 @@ async function measure(db){
  return {cases,total:{...totals},note:'Synthetic same-draw opaque snapshots; measures storage and reservation only. No real encryption, checker, queue, Web Push or CPU. Registration includes one installation per case.'};
 }
 // Browser-only key generation. No secret is embedded or stored.
-const PANEL_HTML="<!doctype html><html lang=\"es\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>LotoScan · Laboratorio D1</title>\n<style nonce=\"NONCE_PLACEHOLDER\">*{box-sizing:border-box}body{font:16px system-ui;background:#f8f6ef;color:#303326;max-width:620px;margin:32px auto;padding:0 20px}button,input{font:inherit;width:100%;padding:12px;border:1px solid #939980;border-radius:8px;margin:8px 0}button{background:#626e45;color:white}button:disabled{opacity:.5}input{background:white}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:white;padding:12px;border-radius:8px}</style>\n<h1>Laboratorio D1</h1><p>Solo datos ficticios. Máximo 20 mediciones. No se envían notificaciones.</p>\n<h2>1. Clave de seguridad</h2><p>Genera una clave y cópiala como secreto LAB_TOKEN del Worker de laboratorio. No la compartas.</p>\n<button id=\"generate\" type=\"button\">Generar clave segura</button>\n<label for=\"key\">Clave (64 caracteres hexadecimales)</label><input id=\"key\" type=\"password\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\">\n<button id=\"copy\" type=\"button\">Copiar clave</button><small id=\"status\" role=\"status\"></small>\n<h2>2. Medir</h2><p>Una vez guardado el secreto en Cloudflare, introduce la misma clave si la página se ha cerrado.</p><button id=\"run\" type=\"button\">Ejecutar medición</button><pre id=\"result\" aria-live=\"polite\">Sin mediciones.</pre>\n<script nonce=\"NONCE_PLACEHOLDER\">const key=document.getElementById('key'),status=document.getElementById('status'),run=document.getElementById('run'),result=document.getElementById('result');document.getElementById('generate').onclick=()=>{key.value=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');status.textContent='Clave generada en este navegador.'};document.getElementById('copy').onclick=async()=>{if(!/^[a-f0-9]{64}$/.test(key.value)){status.textContent='Genera o introduce la clave primero.';return}try{await navigator.clipboard.writeText(key.value);status.textContent='Clave copiada.'}catch{key.type='text';key.select();status.textContent='Copia la clave manualmente y no la compartas.'}};run.onclick=async()=>{if(!/^[a-f0-9]{64}$/.test(key.value)){result.textContent='Introduce una clave válida.';return}run.disabled=true;result.textContent='Ejecutando…';try{const r=await fetch('/measure',{method:'POST',headers:{Authorization:'Bearer '+key.value},cache:'no-store',credentials:'omit',redirect:'error'});const body=await r.json();result.textContent='HTTP '+r.status+'\\n'+JSON.stringify(body,null,2)}catch{result.textContent='Error de conexión.'}finally{run.disabled=false}};</script></html>";
+const PANEL_HTML="<!doctype html><html lang=\"es\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>LotoScan · Laboratorio D1</title>\n<style nonce=\"NONCE_PLACEHOLDER\">*{box-sizing:border-box}body{font:16px system-ui;background:#f8f6ef;color:#303326;max-width:620px;margin:32px auto;padding:0 20px}button,input,select{font:inherit;width:100%;padding:12px;border:1px solid #939980;border-radius:8px;margin:8px 0}button{background:#626e45;color:white}button:disabled{opacity:.5}input{background:white}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:white;padding:12px;border-radius:8px}</style>\n<h1>Laboratorio D1</h1><p>Solo datos ficticios. Máximo 20 mediciones. No se envían notificaciones.</p>\n<h2>1. Clave de seguridad</h2><p>Genera una clave y cópiala como secreto LAB_TOKEN del Worker de laboratorio. No la compartas.</p>\n<button id=\"generate\" type=\"button\">Generar clave segura</button>\n<label for=\"key\">Clave (64 caracteres hexadecimales)</label><input id=\"key\" type=\"password\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\">\n<button id=\"copy\" type=\"button\">Copiar clave</button><small id=\"status\" role=\"status\"></small>\n<h2>2. Medir</h2><p>Una vez guardado el secreto en Cloudflare, introduce la misma clave si la página se ha cerrado.</p><label for=\"scenario\">Escenario</label><select id=\"scenario\"><option value=\"multi\">Cinco boletos: varios sorteos y abonos</option><option value=\"same\">Mismo sorteo: 5, 10 y 20 boletos</option></select><button id=\"run\" type=\"button\">Ejecutar medición</button><pre id=\"result\" aria-live=\"polite\">Sin mediciones.</pre>\n<script nonce=\"NONCE_PLACEHOLDER\">const key=document.getElementById('key'),status=document.getElementById('status'),run=document.getElementById('run'),result=document.getElementById('result');document.getElementById('generate').onclick=()=>{key.value=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');status.textContent='Clave generada en este navegador.'};document.getElementById('copy').onclick=async()=>{if(!/^[a-f0-9]{64}$/.test(key.value)){status.textContent='Genera o introduce la clave primero.';return}try{await navigator.clipboard.writeText(key.value);status.textContent='Clave copiada.'}catch{key.type='text';key.select();status.textContent='Copia la clave manualmente y no la compartas.'}};run.onclick=async()=>{if(!/^[a-f0-9]{64}$/.test(key.value)){result.textContent='Introduce una clave válida.';return}run.disabled=true;result.textContent='Ejecutando…';try{const r=await fetch('/measure?scenario='+document.getElementById('scenario').value,{method:'POST',headers:{Authorization:'Bearer '+key.value},cache:'no-store',credentials:'omit',redirect:'error'});const body=await r.json();result.textContent='HTTP '+r.status+'\\n'+JSON.stringify(body,null,2)}catch{result.textContent='Error de conexión.'}finally{run.disabled=false}};</script></html>";
 function panel(){
  const nonce=crypto.randomUUID().replaceAll('-','');
  return new Response(PANEL_HTML.replaceAll('NONCE_PLACEHOLDER',nonce),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'nonce-"+nonce+"'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}});
+}
+
+// Fixed synthetic cases; five receipts per device in every case. The pass is
+// one receipt with multiple draw dependencies, not multiple receipts.
+// No public input changes the workload; the existing LAB_TOKEN and cap apply.
+async function measureMulti(db){
+ const {adapter,totals}=meter(db),q=(s,...a)=>adapter.prepare(s).bind(...a),clock=Math.floor(Date.now()/1000),nowSeconds=()=>clock;
+ const store=createCompactDrawStore(adapter),normal=createGroupReserve({db:adapter,nowSeconds}),mixed=createMixedReserve({db:adapter,nowSeconds});
+ const id=()=>crypto.randomUUID().replaceAll('-','');
+ const draws=['BONO:2026-11-21','LAPR:2026-11-21','EDMS:2026-11-21','EMIL:2026-11-21','ELGR:2026-11-21'];
+ const passDraws=['LAPR:2026-11-12','LAPR:2026-11-14','LAPR:2026-11-19','LAPR:2026-11-21'];
+ const cases=[
+  {name:'one_draw',counts:[5],dependencies:0},
+  {name:'three_draws',counts:[2,2,1],dependencies:0},
+  {name:'five_draws',counts:[1,1,1,1,1],dependencies:0},
+  {name:'mixed_two_dates',counts:[2,2],dependencies:2},
+  {name:'mixed_four_dates',counts:[2,2],dependencies:4}
+ ];
+ for(const draw of new Set([...draws,...passDraws]))await store.publish(draw,1,true);
+ const publication={...totals},results=[];
+ // Model ciphertext length, not encryption or real checking.
+ function opaque(items){return 'x'.repeat(Math.ceil((new TextEncoder().encode(JSON.stringify(items)).length+28)*4/3))}
+ for(const c of cases){
+  const owner=id(),start={...totals},rows=[],passes=[];
+  await q('INSERT INTO lab_installations VALUES(?,?,?,1,?,1)',owner,'0'.repeat(64),'synthetic-endpoint',clock+86400).all();
+  for(let i=0;i<c.counts.length;i++){
+   const draw=draws[i],cipher=opaque(Array.from({length:c.counts[i]},(_,ordinal)=>({id:id(),draw,numbers:[1,2,3,4,5,6],ordinal})));
+   if(!await store.register(draw,owner,1,cipher))throw Error('multi seed');
+   rows.push({draw,revision:1,epoch:1,cipher});
+  }
+  if(c.dependencies){
+   const keys=passDraws.slice(-c.dependencies).map(k=>k.replace(':',':date:')),ticketId='receipt:'+id(),cipher=opaque([{id:ticketId,keys,numbers:[1,2,3,4,5,6]}]);
+   await q("INSERT INTO lab_pass(owner,ticket_id,revision,dependencies,cipher,state) VALUES(?,?,1,?,?,'pending')",owner,ticketId,JSON.stringify(keys),cipher).all();
+   passes.push({ticketId,revision:1,cipher,evidence:keys.map(key=>({key,epoch:1}))});
+  }
+  const registration=delta(start,totals),before={...totals};
+  const transport=passes.length?mixed:normal;
+  const job=passes.length?await mixed.reserve(owner,rows,passes,id()):await normal.reserve(owner,rows,id());
+  if(!job||!await transport.authorized(job)||await transport.settle(job,'accepted')!=='sent')throw Error('multi delivery');
+  const delivery=delta(before,totals),tickets=c.counts.reduce((a,b)=>a+b,0)+passes.length;
+  if(tickets!==5||delivery.queries!==3)throw Error('multi invariant');
+  results.push({name:c.name,tickets,ordinaryDraws:rows.length,passTickets:passes.length,passDependencies:c.dependencies,registration,delivery,total:delta(start,totals)});
+ }
+ // 43 measured statements + one guard statement; conservative lab cap, not the current D1 platform quota.
+ if(totals.queries>49)throw Error('multi query budget');
+ return {cases:results,publication,total:{...totals},guardQueries:1,note:'Fixed synthetic five-receipt comparison. Prechecked opaque data, simulated acceptance. No checker, real encryption, queue, Web Push or CPU. Publication separately counted; guard excluded from total.'};
 }
 
 export default {async fetch(request,env){
@@ -58,7 +104,7 @@ export default {async fetch(request,env){
   // Atomic run cap: no unlimited external usage. Dedicated guard must exist.
   const gate=await env.LAB_DB.prepare("UPDATE lab_meter_guard SET calls=calls+1 WHERE id=1 AND environment='synthetic-meter-v1' AND calls<20 RETURNING calls").all();
   if(!gate.success||gate.results.length!==1)return json({error:'guard_or_cap'},409);
-  return json({run:gate.results[0].calls,measurement:await measure(env.LAB_DB)});
+  return json({run:gate.results[0].calls,measurement:await (url.searchParams.get('scenario')==='multi'?measureMulti(env.LAB_DB):measure(env.LAB_DB))});
  }catch{return json({error:'measurement_failed'},500)}
 }};
-export {measure};
+export {measure,measureMulti};
