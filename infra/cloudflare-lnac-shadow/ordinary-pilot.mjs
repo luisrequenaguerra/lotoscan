@@ -1,9 +1,9 @@
-// Isolated, opt-in 24 Dec 2026 pilot. No SELAE calls. Existing schedules unchanged.
+// Isolated, opt-in 31 Dec 2026 pilot. No SELAE calls. Existing schedules unchanged.
 const API="https://api.github.com/repos/luisrequenaguerra/lotoscan";
 const WORKFLOW=API+"/actions/workflows/actualizar-lnac-ordinaria.yml";
-const DAY="2026-12-24", ID="1332609103";
+const DAY="2026-12-31", ID="1333309105";
 const FIVE=300000, RECENT=20*60000, SHA=/^[a-f0-9]{40}$/;
-const SLOTS=["2026-12-24T22:00:00+01:00","2026-12-24T22:30:00+01:00","2026-12-24T23:00:00+01:00","2026-12-24T23:30:00+01:00","2026-12-25T00:00:00+01:00","2026-12-25T02:00:00+01:00"];
+const SLOTS=["2026-12-31T22:00:00+01:00","2026-12-31T22:30:00+01:00","2026-12-31T23:00:00+01:00","2026-12-31T23:30:00+01:00","2027-01-01T00:00:00+01:00","2027-01-01T02:00:00+01:00"];
 // Inspect ten minutes after the normal schedule, without accelerating a recent run.
 export function pilotSlot(now){
  if(!Number.isSafeInteger(now))return null;
@@ -114,7 +114,7 @@ export function scheduleOrdinaryPilot(event,env,ctx,{clock=Date.now,report=()=>{
  if(stamp>now+60000||now-stamp>=FIVE||pilotSlot(stamp)!==slot)return false;
  ctx.waitUntil((async()=>{
   try{
-   const gate=env.DISPATCH_PROBE_GATE.get(env.DISPATCH_PROBE_GATE.idFromName("ordinary-pilot-2026-12-24"));
+   const gate=env.DISPATCH_PROBE_GATE.get(env.DISPATCH_PROBE_GATE.idFromName("ordinary-pilot-2026-12-31"));
    const r=await gate.fetch("https://probe.invalid/ordinary-pilot",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({slot})});
    report(await r.json());
   }catch{report({state:"gate_unavailable"});}

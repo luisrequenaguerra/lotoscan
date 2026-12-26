@@ -2,6 +2,7 @@
 # No public HTTP route; separate least-privilege GitHub credentials.
 name = "lotoscan-lnac-observacion"
 main = "dashboard-worker.mjs"
+keep_vars = true
 compatibility_date = "2026-12-11"
 workers_dev = false
 preview_urls = false
@@ -33,7 +34,7 @@ new_sqlite_classes = ["DispatchProbeGate"]
 
 # Enabled after verified production calendar pilot 49090149538. Independent GitHub backup remains.
 [vars]
-# Christmas 2026: read-only preflight verified on 18 Dec; dispatch only on four bounded slots on 22 Dec.
+# Christmas 2026: read-only preflight verified on 18 Dec; dispatch only on eleven bounded slots on 22 Dec.
 NAVIDAD_BACKUP_MODE = "dispatch"
 LNAC_RECURRING_ENABLED = "1"
 # Enabled after production V2 pilot 49161066488; all GitHub V2 schedules remain.
@@ -41,18 +42,10 @@ V2_RECURRING_ENABLED = "1"
 # Sports calendar: opt-in after isolated dispatch tests and runner date guard.
 SPORTS_CALENDAR_ENABLED = "1"
 
-# Isolated staging recovery: verified real RPC receipt at 10:00:14 CET.
-NOTIFICATIONS_RECOVERY_ENABLED = "1"
-NOTIFICATIONS_RECOVERY_PROBE = "0"
-# Third and manual pilots: bounded evening slots on 17 and 18 Dec.
-NOTIFICATIONS_FAST_DELIVERY_ENABLED = "1"
-# Bounded observation on 17–19 Dec; hard stop 19 Dec 13:00 CET.
-NOTIFICATIONS_PUBLICATION_OBSERVE_ENABLED = "1"
-# Isolated dispatch pilot after physical observation and workflow validation.
-# The observation gate also covers manual registration and delayed results.
-NOTIFICATIONS_PUBLICATION_DISPATCH_ENABLED = "1"
+# Notification switches are managed in the production dashboard.
+# Missing switches are disabled in code; preserve manual enable/disable on redeploy.
 
 [[services]]
-binding = "NOTIFICATIONS_RECOVERY"
-service = "lotoscan-notifications-staging"
-entrypoint = "PublicationRecovery"
+binding = "NOTIFICATIONS_PRODUCTION"
+service = "lotoscan-notifications-production"
+entrypoint = "ProductionRecovery"

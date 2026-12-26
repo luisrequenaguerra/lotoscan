@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {pilotSlot,activityDecision,budgetDecision,inspectOrdinary,executeOrdinaryPilot,scheduleOrdinaryPilot} from "./ordinary-pilot.mjs";
-const now=Date.parse("2026-12-24T21:10:00Z"),slot=pilotSlot(now),order={slot};
+const now=Date.parse("2026-12-31T21:10:00Z"),slot=pilotSlot(now),order={slot};
 const sha="a".repeat(40), env={LNAC_ORDINARY_PILOT_MODE:"dispatch",GITHUB_READ_TOKEN:"read",GITHUB_DISPATCH_TOKEN:"write"};
 const response=(obj,status=200)=>({status,json:async()=>obj});
 function store(){
@@ -14,13 +14,13 @@ function store(){
   if(q.startsWith("UPDATE"))rows.get(args[1]).state=args[0];
  }}};
 }
-function fetcher({published=false,runs=[],post=204,id="1332609103",kind="ordinario",missing=false,budget={last:0,until:0,reservations_v2:[]}}={}){
+function fetcher({published=false,runs=[],post=204,id="1333309105",kind="ordinario",missing=false,budget={last:0,until:0,reservations_v2:[]}}={}){
  const calls=[];
  const fn=async(url,opt)=>{
   calls.push({url,opt});
   if(url.endsWith("/git/ref/heads/main"))return response({object:{sha}});
-  if(url.includes("/manifest.json?"))return response({draws:published?[{date:"2026-12-24",file:"result.json"}]:[]});
-  if(url.includes("/calendario.json?"))return response({draws:missing?{}:{[id]:{id,kind,date:"2026-12-24",status:"programado"}}});
+  if(url.includes("/manifest.json?"))return response({draws:published?[{date:"2026-12-31",file:"result.json"}]:[]});
+  if(url.includes("/calendario.json?"))return response({draws:missing?{}:{[id]:{id,kind,date:"2026-12-31",status:"programado"}}});
   if(url.includes("/estado.json?"))return response(budget);
   if(url.includes("/runs?"))return response({total_count:runs.length,workflow_runs:runs});
   if(url.endsWith("/dispatches")){if(post==="throw")throw Error("network");return response({},post);}
@@ -29,16 +29,16 @@ function fetcher({published=false,runs=[],post=204,id="1332609103",kind="ordinar
  return {fn,calls};
 }
 test("six bounded opportunities, midnight previous day, no annual recurrence",()=>{
- for(const t of ["2026-12-24T21:10:00Z","2026-12-24T21:40:00Z","2026-12-24T22:10:00Z","2026-12-24T22:40:00Z","2026-12-24T23:10:00Z","2026-12-25T01:10:00Z"]){
+ for(const t of ["2026-12-31T21:10:00Z","2026-12-31T21:40:00Z","2026-12-31T22:10:00Z","2026-12-31T22:40:00Z","2026-12-31T23:10:00Z","2027-01-01T01:10:00Z"]){
   const n=Date.parse(t);assert.ok(pilotSlot(n));assert.ok(pilotSlot(n+299999));assert.equal(pilotSlot(n+300000),null);
  }
- assert.equal(pilotSlot(now-1),null);assert.equal(pilotSlot(Date.parse("2027-12-24T21:10:00Z")),null);
+ assert.equal(pilotSlot(now-1),null);assert.equal(pilotSlot(Date.parse("2026-12-24T21:10:00Z")),null);assert.equal(pilotSlot(Date.parse("2027-12-31T21:10:00Z")),null);
 });
 test("reads pinned main, exact Python-compatible key",async()=>{
  const f=fetcher();const r=await inspectOrdinary(f.fn,"read",now);
  assert.equal(r.state,"candidate");
- const key=createHash("sha256").update(JSON.stringify(["2026-12-24","1332609103",slot])).digest("hex");
- assert.deepEqual(r.order,{source:sha,slot,day:"2026-12-24",key});
+ const key=createHash("sha256").update(JSON.stringify(["2026-12-31","1333309105",slot])).digest("hex");
+ assert.deepEqual(r.order,{source:sha,slot,day:"2026-12-31",key});
  assert.equal(f.calls.filter(c=>c.url.includes("?ref="+sha)).length,3);
 });
 test("published, missing, special and wrong identity fail closed",async()=>{
@@ -61,7 +61,7 @@ test("one dispatch only and exact payload",async()=>{
  assert.equal((await executeOrdinaryPilot(s,env,order,()=>now,f.fn)).state,"already_attempted");
  const posts=f.calls.filter(c=>c.opt.method==="POST");
  assert.equal(posts.length,1);assert.ok(posts[0].url.endsWith("/actualizar-lnac-ordinaria.yml/dispatches"));
- const payload=JSON.parse(posts[0].opt.body);assert.equal(payload.inputs.fecha,"2026-12-24");assert.equal(payload.inputs.solo_lectura,false);assert.equal(payload.inputs.cloudflare_slot,slot);
+ const payload=JSON.parse(posts[0].opt.body);assert.equal(payload.inputs.fecha,"2026-12-31");assert.equal(payload.inputs.solo_lectura,false);assert.equal(payload.inputs.cloudflare_slot,slot);
 });
 test("changed main or new run after reservation blocks dispatch",async()=>{
  for(const scenario of ["source","run"]){

@@ -1,7 +1,7 @@
 // Optional backup for 22 Dec 2026 only. Existing GitHub cron stays untouched.
 const API="https://api.github.com/repos/luisrequenaguerra/lotoscan";
 const WORKFLOW=API+"/actions/workflows/433212242";
-const SLOTS=["12:20","12:50","13:20","13:50"].map(t=>"2026-12-22T"+t+":00Z");
+const SLOTS=["12:20","12:50","13:20","13:50","14:20","14:50","15:20","15:50","16:20","16:50","17:00"].map(t=>"2026-12-22T"+t+":00Z");
 const FIVE=300000, RECENT=20*60000;
 // Four read-only preflight slots, one each day before the draw.
 const PREFLIGHT=[18,19,20,21].map(d=>Date.parse(`2026-12-${d}T12:20:00Z`));

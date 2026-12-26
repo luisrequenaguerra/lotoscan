@@ -1,9 +1,9 @@
 import {executeOrdinaryPilot,scheduleOrdinaryPilot} from './ordinary-pilot.mjs';
 import {executeChristmasBackup,scheduleChristmasBackup} from './christmas-backup.mjs';
-import {makePublicationOrder,executePublicationDispatch,revalidatePublication} from './publication-dispatch.mjs';
-import {schedulePublicationObservation} from './publication-observation-adapter.mjs';
-import {scheduleNotificationRecovery} from './scheduler-recovery-adapter.mjs';
+import {startProductionCycle,revalidateProduction} from './production-notification-adapter.mjs';
+import {executeProductionDispatch} from './production-publication-dispatch.mjs';
 import {executeSportsCalendar,scheduleSportsCalendar} from './sports-calendar-adapter.mjs';
+import {v2RefreshOrder,executeV2PlanRefresh} from './v2-plan-recovery.mjs';
 // LotoScan: observación y piloto acotado de entrada. Nunca consulta SELAE directamente.
 const STEP = 300;
 const HORIZON = 26 * 3600;
@@ -92,7 +92,36 @@ function validDate(s){
   const t=Date.parse(s+"T00:00:00Z");
   return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===s;
 }
-export function decideV2(p,head,now,basis=null){
+// Additive horse lane, not another cron or another SELAE budget.
+// Existing V2, LNAC, Christmas and notification decisions are unchanged.
+const HORSE_BASIS=["datos/lotoscan/hipica","datos/lotoscan/fuentes_hipicas.json","resultados/hipica-complementaria.json"];
+function validHorseBasis(b){
+  return b&&typeof b==="object"&&!Array.isArray(b)&&Object.keys(b).length===HORSE_BASIS.length&&HORSE_BASIS.every(k=>typeof b[k]==="string"&&SHA.test(b[k]));
+}
+function horseDecision(p,head,now,proof){
+  if(now<Date.parse("2026-12-23T00:00:00+01:00")/1000||!validHorseBasis(p.horse_basis)||
+     p.source!==head&&(!validHorseBasis(proof)||!HORSE_BASIS.every(k=>proof[k]===p.horse_basis[k]))||
+     !Array.isArray(p.horse_intervals)||p.horse_intervals.length>HORIZON/STEP)return null;
+  let previous=p.starts,active=null;
+  for(const i of p.horse_intervals){
+    if(!i||i.lane!=="horse"||![i.start,i.end].every(Number.isSafeInteger)||i.start%STEP||i.end%STEP||
+       i.start<previous||i.end<=i.start||i.end>p.expires||!Number.isSafeInteger(i.deferred)||i.deferred<0||
+       !Array.isArray(i.targets)||i.targets.length<1||i.targets.length>2)return null;
+    const keys=new Set(),draws=new Set();
+    for(const t of i.targets){
+      if(!t||!["LOTU","QUPL"].includes(t.game)||!validDate(t.date)||t.date<"2026-12-23"||
+         typeof t.key!=="string"||!KEY.test(t.key)||keys.has(t.key)||draws.has(t.game+":"+t.date))return null;
+      keys.add(t.key);draws.add(t.game+":"+t.date);
+    }
+    previous=i.end;
+    if(i.start<=now&&now<i.end)active=i;
+  }
+  return active?{scope:"v2",action:"candidate",source:head,observedSource:p.source,generated:p.generated,
+    expires:p.expires,dispatch:false,lane:"horse",targets:active.targets,deferred:active.deferred}:null;
+}
+function forV2Lane(r,lane){return lane==="horse"?(r?.lane==="horse"?r:r?.horseCandidate):r;}
+
+export function decideV2(p,head,now,basis=null,horseProof=null){
   const reject=reason=>({action:"review",reason,scope:"v2",dispatch:false});
   if(!p||p.schema!==1||p.mode!=="shadow_only"||p.scope!=="v2"||
      p.dispatch!==false||p.real_http!==0||typeof p.source!=="string"||!SHA.test(p.source)||
@@ -101,10 +130,16 @@ export function decideV2(p,head,now,basis=null){
      p.starts%STEP!==0||p.generated<p.starts||p.generated>=p.starts+STEP||
      p.expires!==p.starts+HORIZON||!Array.isArray(p.intervals)||p.intervals.length>HORIZON/STEP)
     return reject("invalid_plan");
-  if(now<p.generated||now>=p.expires)return reject("stale_plan");
-  if(typeof head!=="string"||!SHA.test(head)||
-     (p.source!==head&&(!validV2Basis(basis)||!V2_BASIS.every(k=>basis[k]===p.basis[k]))))
-    return reject("source_changed");
+  // A stale snapshot never authorizes a provider call. It can only request
+  // a fresh Git-only snapshot, through a separate bounded durable gate.
+  const refresh=reason=>({...reject(reason),refresh:{head,source:p.source,generated:p.generated}});
+  if(typeof head!=="string"||!SHA.test(head))return reject("source_changed");
+  if(now<p.generated)return reject("stale_plan");
+  if(now>=p.expires)return refresh("stale_plan");
+  if(p.source!==head){
+    if(!validV2Basis(basis))return reject("source_changed");
+    if(!V2_BASIS.every(k=>basis[k]===p.basis[k]))return refresh("source_changed");
+  }
   let previous=p.starts,active=null;
   for(const i of p.intervals){
     if(!i||![i.start,i.end].every(Number.isSafeInteger)||i.start%STEP!==0||i.end%STEP!==0||
@@ -122,11 +157,13 @@ export function decideV2(p,head,now,basis=null){
     previous=i.end;
     if(i.start<=now&&now<i.end)active=i;
   }
+  const h=horseDecision(p,head,now,horseProof);
+  if(h&&(!active||active.targets.every(t=>["LOTU","QUPL"].includes(t.game))))return h;
   return {scope:"v2",action:active?"candidate":"idle",source:head,observedSource:p.source,
     generated:p.generated,expires:p.expires,dispatch:false,
-    ...(active?{lane:active.lane,targets:active.targets,deferred:active.deferred}:{})};
+    ...(active?{lane:active.lane,targets:active.targets,deferred:active.deferred}:{}),...(h?{horseCandidate:h}:{})};
 }
-export async function readV2Basis(get,head){
+export async function readV2Basis(get,head,horseProof=null){
   const tree=async sha=>{
     if(typeof sha!=="string"||!SHA.test(sha))throw Error("invalid_tree_sha");
     const r=await get(API+"/git/trees/"+sha);
@@ -144,6 +181,13 @@ export async function readV2Basis(get,head){
   const app=await tree(entry(data,"lotoscan","tree"));
   const results=await tree(entry(root,"resultados","tree"));
   const control=await tree(entry(app,"control_http","tree"));
+  if(horseProof){
+    try{
+      horseProof[HORSE_BASIS[0]]=entry(app,"hipica","tree");
+      horseProof[HORSE_BASIS[1]]=entry(app,"fuentes_hipicas.json","blob");
+      horseProof[HORSE_BASIS[2]]=entry(results,"hipica-complementaria.json","blob");
+    }catch{/* Horse proof unavailable; preserve normal V2. */}
+  }
   return {code:entry(root,"scripts","tree"),history:entry(app,"historico_oficial","tree"),
     interface:entry(results,"selae-interfaz.json","blob"),calendar:entry(app,"calendario_variable.json","blob"),
     pending:entry(app,"sondeo_pendientes_v2.json","blob"),legacy:entry(app,"sondeo_pendientes.json","blob"),
@@ -195,12 +239,13 @@ export async function readSynchronized(fetcher, token, now, scope="lnac",onHead=
     // Read-only notification observer reuses this validated head; never lets
     // a diagnostic failure change the established lottery planning path.
     if(typeof sha==="string"&&SHA.test(sha)){try{onHead(sha)}catch{}}
-    let basis=null;
+    let basis=null,horseProof=null;
     if(plan?.source!==sha&&(v2?validV2Basis(plan?.basis):validBasis(plan?.basis))&&typeof sha==="string"&&SHA.test(sha)){
       stage="basis";
-      basis=await (v2?readV2Basis:readBasis)(get,sha);
+      if(v2){horseProof={};basis=await readV2Basis(get,sha,horseProof);}
+      else basis=await readBasis(get,sha);
     }
-    return v2?decideV2(plan,sha,now,basis):synchronizedDecision(plan,sha,now,basis);
+    return v2?decideV2(plan,sha,now,basis,horseProof):synchronizedDecision(plan,sha,now,basis);
   }catch(error){
     // Log only bounded diagnostic categories; never headers, bodies, or exception messages.
     const message=typeof error?.message==="string"?error.message:"";
@@ -417,7 +462,7 @@ const V2_CAP=18, V2_COOLDOWN=10*60*1000;
 const madridClock=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Madrid",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
 export function v2RecurringOrder(r,enabled,now){
   if(enabled!=="1"||r?.scope!=="v2"||r.action!=="candidate"||r.dispatch!==false||
-     typeof r.source!=="string"||!SHA.test(r.source)||!["general","sports"].includes(r.lane)||
+     typeof r.source!=="string"||!SHA.test(r.source)||!["general","sports","horse"].includes(r.lane)||
      !Number.isSafeInteger(now)||!Number.isSafeInteger(r.generated)||!Number.isSafeInteger(r.expires)||
      now<r.generated*1000||now>=r.expires*1000||
      !Array.isArray(r.targets)||!r.targets.length||r.targets.length>9)return null;
@@ -425,7 +470,8 @@ export function v2RecurringOrder(r,enabled,now){
   for(const t of r.targets){
     if(!t||!V2_GAMES.has(t.game)||!validDate(t.date)||typeof t.key!=="string"||!KEY.test(t.key)||
        keys.has(t.key)||draws.has(t.game+":"+t.date)||
-       (r.lane==="sports"&&!["LAQU","QGOL"].includes(t.game)))return null;
+       (r.lane==="sports"&&!["LAQU","QGOL"].includes(t.game))||
+       (r.lane==="horse"&&(!["LOTU","QUPL"].includes(t.game)||t.date<"2026-12-23"||now<Date.parse("2026-12-23T00:00:00+01:00"))))return null;
     keys.add(t.key);draws.add(t.game+":"+t.date);
   }
   // Provisional lower bound for today's Bonoloto only: the real 21:40 pilot
@@ -464,7 +510,7 @@ export async function readV2RecoveryEvidence(fetcher,token,previous,now){
 const V2_RECOVERY_LEASE=20*60*1000;
 export async function executeV2Recurring(storage,token,order,enabled,clock,fetcher,revalidate,recover=async()=>false){
   if(enabled!=="1"||!token||!order)return {state:"disabled_or_invalid"};
-  const observed=await revalidate();
+  const observed=forV2Lane(await revalidate(),order.lane);
   const current=v2RecurringOrder(observed,enabled,clock());
   if(!current||current.source!==order.source||current.lane!==order.lane||
      current.expires!==order.expires||JSON.stringify(current.keys)!==JSON.stringify(order.keys))
@@ -485,7 +531,7 @@ export async function executeV2Recurring(storage,token,order,enabled,clock,fetch
   if(eligible.size){
     const checked=await recover([...new Set(eligible.values())],now);
     if(checked===true){
-      const again=await revalidate();
+      const again=forV2Lane(await revalidate(),order.lane);
       const verified=v2RecurringOrder(again,enabled,clock());
       if(verified&&again.generated===observed.generated&&JSON.stringify(verified)===JSON.stringify(current))
         recovered=eligible;
@@ -576,6 +622,12 @@ export class DispatchProbeGate {
         (url,opts)=>globalThis.fetch(url,opts),
         ()=>readV2Synchronized((url,opts)=>globalThis.fetch(url,opts),this.env.GITHUB_READ_TOKEN,Math.floor(Date.now()/1000))));
     }
+    if(path==="/v2-plan-refresh"){
+      let order;try{order=await request.json();}catch{return Response.json({state:"invalid_json"});}
+      return Response.json(await executeV2PlanRefresh(this.storage,this.env.GITHUB_DISPATCH_TOKEN,order,this.env.V2_RECURRING_ENABLED,Date.now,
+        (url,opts)=>globalThis.fetch(url,opts),
+        ()=>readV2Synchronized((url,opts)=>globalThis.fetch(url,opts),this.env.GITHUB_READ_TOKEN,Math.floor(Date.now()/1000))));
+    }
     if(path==="/v2-recurring"){
       let order;
       try{order=await request.json();}catch{return Response.json({state:"invalid_json"});}
@@ -584,10 +636,10 @@ export class DispatchProbeGate {
         ()=>readV2Synchronized((url,opts)=>globalThis.fetch(url,opts),this.env.GITHUB_READ_TOKEN,Math.floor(Date.now()/1000)),
         (previous,now)=>readV2RecoveryEvidence((url,opts)=>globalThis.fetch(url,opts),this.env.GITHUB_READ_TOKEN,previous,now)));
     }
-    if(path==="/notification-publication"){
-      if(this.env.NOTIFICATIONS_PUBLICATION_DISPATCH_ENABLED!=="1")return Response.json({state:"disabled"});
+    if(path==="/notification-production-publication"){
+      if(this.env.NOTIFICATIONS_PRODUCTION_ENABLED!=="1"||this.env.NOTIFICATIONS_PRODUCTION_DISPATCH_ENABLED!=="1")return Response.json({state:"disabled"});
       let order;try{order=await request.json();}catch{return Response.json({state:"invalid_json"});}
-      return Response.json(await executePublicationDispatch(this.storage,this.env.GITHUB_DISPATCH_TOKEN,order,this.env.NOTIFICATIONS_PUBLICATION_DISPATCH_ENABLED,Date.now,(url,opts)=>globalThis.fetch(url,opts),o=>revalidatePublication(o,this.env)));
+      return Response.json(await executeProductionDispatch(this.storage,this.env.GITHUB_DISPATCH_TOKEN,order,this.env.NOTIFICATIONS_PRODUCTION_DISPATCH_ENABLED,Date.now,(url,opts)=>globalThis.fetch(url,opts),o=>revalidateProduction(o,this.env)));
     }
     if(path==="/ordinary-pilot"){
       let order;try{order=await request.json();}catch{return Response.json({state:"invalid_json"});}
@@ -635,17 +687,18 @@ export default {
     scheduleChristmasBackup(_event,env,ctx,{report:r=>console.log(JSON.stringify({component:"christmas_backup",...r}))});
     // Independent sports maintenance. Disabled until runner and real dispatch are verified.
     scheduleSportsCalendar(env,ctx,{report:r=>console.log(JSON.stringify({component:"sports_calendar",...r}))});
-    // Separate recovery from all lottery dispatch and external data reads.
-    scheduleNotificationRecovery(_event,env,ctx,{report:r=>console.log(JSON.stringify({component:'notifications_recovery',...r}))});
-    const result=await readSynchronized((url,options)=>globalThis.fetch(url,options),env.GITHUB_READ_TOKEN,Math.floor(Date.now()/1000),"lnac",head=>schedulePublicationObservation(_event,env,ctx,head,{report:r=>console.log(JSON.stringify({component:"notifications_publication_observe",...r})),onCandidate:async(r,slot)=>{
-      if(env.NOTIFICATIONS_PUBLICATION_DISPATCH_ENABLED!=="1")return;
-      const order=makePublicationOrder(r,head,slot,Date.now());if(!order)return;
-      try{
-        const gate=env.DISPATCH_PROBE_GATE.get(env.DISPATCH_PROBE_GATE.idFromName("notifications-publication-dispatch"));
-        const response=await gate.fetch("https://probe.invalid/notification-publication",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(order)});
-        console.log(JSON.stringify({component:"notifications_publication_dispatch",...await response.json()}));
-      }catch{console.log(JSON.stringify({component:"notifications_publication_dispatch",state:"gate_unavailable"}));}
-    }}));
+    // Independent production recovery; reuse the head already read by LNAC.
+    const observeProduction=startProductionCycle(_event,env,ctx,{
+      report:r=>console.log(JSON.stringify({component:"notifications_production",...r})),
+      onOrder:async order=>{
+        try{
+          const gate=env.DISPATCH_PROBE_GATE.get(env.DISPATCH_PROBE_GATE.idFromName("notifications-production-publication-v1"));
+          const response=await gate.fetch("https://probe.invalid/notification-production-publication",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(order)});
+          console.log(JSON.stringify({component:"notifications_production_dispatch",...await response.json()}));
+        }catch{console.log(JSON.stringify({component:"notifications_production_dispatch",state:"gate_unavailable"}));}
+      }
+    });
+    const result=await readSynchronized((url,options)=>globalThis.fetch(url,options),env.GITHUB_READ_TOKEN,Math.floor(Date.now()/1000),"lnac",observeProduction);
     console.log(JSON.stringify({component:"lnac_sync_shadow",...result}));
     const order=pilotIntent(result,Date.now());
     if(order){
@@ -674,6 +727,14 @@ export default {
     try{
       const v2=await readV2Synchronized((url,options)=>globalThis.fetch(url,options),env.GITHUB_READ_TOKEN,Math.floor(Date.now()/1000));
       console.log(JSON.stringify({component:"v2_sync_shadow",...v2,dispatch:false}));
+      const refresh=v2RefreshOrder(v2,env.V2_RECURRING_ENABLED);
+      if(refresh){
+        try{
+          const gate=env.DISPATCH_PROBE_GATE.get(env.DISPATCH_PROBE_GATE.idFromName("v2-plan-refresh-v1"));
+          const response=await gate.fetch("https://probe.invalid/v2-plan-refresh",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(refresh)});
+          console.log(JSON.stringify({component:"v2_plan_refresh",...await response.json()}));
+        }catch{console.log(JSON.stringify({component:"v2_plan_refresh",state:"gate_unavailable"}));}
+      }
       const pilot=v2PilotOrder(v2,Date.now());
       if(pilot){
         try{
@@ -687,7 +748,14 @@ export default {
         try{
           const gate=env.DISPATCH_PROBE_GATE.get(env.DISPATCH_PROBE_GATE.idFromName("v2-recurring-production"));
           const r=await gate.fetch("https://probe.invalid/v2-recurring",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(v2Order)});
-          console.log(JSON.stringify({component:"v2_recurring",...await r.json()}));
+          const receipt=await r.json();
+          console.log(JSON.stringify({component:"v2_recurring",...receipt}));
+          // If the normal lane has no new work, offer the horse intent to the SAME durable gate.
+          if(receipt.state==="already_attempted"&&v2.horseCandidate){
+            const h=v2RecurringOrder(v2.horseCandidate,env.V2_RECURRING_ENABLED,Date.now());
+            if(h){const hr=await gate.fetch("https://probe.invalid/v2-recurring",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(h)});
+              console.log(JSON.stringify({component:"v2_horse_recurring",...await hr.json()}));}
+          }
         }catch{console.log(JSON.stringify({component:"v2_recurring",state:"gate_unavailable"}));}
       }
     }catch{console.log(JSON.stringify({component:"v2_sync_shadow",action:"review",reason:"observer_error",dispatch:false}));}
