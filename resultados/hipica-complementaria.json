@@ -1911,5 +1911,276 @@
     ],
     "venue": "Gran Hipódromo de Andalucía",
     "withdrawals": []
+  },
+  "2026-12-27": {
+    "date": "2026-12-27",
+    "final": {
+      "1": {
+        "confirmed": "2026-12-27",
+        "method": "race",
+        "order": [
+          2,
+          1,
+          6,
+          5,
+          4,
+          3
+        ],
+        "participants": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "second": [
+          1
+        ],
+        "source": "https://www.granhipodromodeandalucia.es/wp-content/uploads/2026/12/RESULTADOS-GHA-27-12-2026.pdf",
+        "status": "final",
+        "unclassified": [],
+        "winners": [
+          2
+        ],
+        "withdrawn": []
+      },
+      "2": {
+        "confirmed": "2026-12-27",
+        "method": "race",
+        "order": [
+          4,
+          1,
+          5,
+          2,
+          3,
+          7,
+          8,
+          6
+        ],
+        "participants": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "second": [
+          1
+        ],
+        "source": "https://www.granhipodromodeandalucia.es/wp-content/uploads/2026/12/RESULTADOS-GHA-27-12-2026.pdf",
+        "status": "final",
+        "unclassified": [],
+        "winners": [
+          4
+        ],
+        "withdrawn": []
+      },
+      "3": {
+        "confirmed": "2026-12-27",
+        "method": "race",
+        "order": [
+          2,
+          5,
+          4,
+          9,
+          7,
+          3,
+          1,
+          6
+        ],
+        "participants": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          9
+        ],
+        "second": [
+          5
+        ],
+        "source": "https://www.granhipodromodeandalucia.es/wp-content/uploads/2026/12/RESULTADOS-GHA-27-12-2026.pdf",
+        "status": "final",
+        "unclassified": [],
+        "winners": [
+          2
+        ],
+        "withdrawn": [
+          8
+        ]
+      },
+      "4": {
+        "confirmed": "2026-12-27",
+        "method": "race",
+        "order": [
+          5,
+          1,
+          4,
+          2,
+          9,
+          7,
+          8,
+          10,
+          3
+        ],
+        "participants": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          7,
+          8,
+          9,
+          10
+        ],
+        "second": [
+          1
+        ],
+        "source": "https://www.granhipodromodeandalucia.es/wp-content/uploads/2026/12/RESULTADOS-GHA-27-12-2026.pdf",
+        "status": "final",
+        "unclassified": [],
+        "winners": [
+          5
+        ],
+        "withdrawn": [
+          6
+        ]
+      },
+      "5": {
+        "confirmed": "2026-12-27",
+        "method": "race",
+        "order": [
+          7,
+          1,
+          3,
+          2,
+          8,
+          6,
+          5,
+          4,
+          9
+        ],
+        "participants": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "second": [
+          1
+        ],
+        "source": "https://www.granhipodromodeandalucia.es/wp-content/uploads/2026/12/RESULTADOS-GHA-27-12-2026.pdf",
+        "status": "final",
+        "unclassified": [],
+        "winners": [
+          7
+        ],
+        "withdrawn": []
+      }
+    },
+    "jornada": 79,
+    "programs": {
+      "1": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "2": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "3": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "4": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "5": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    "season": 2026,
+    "sources": [
+      {
+        "kind": "race_program",
+        "provenance": {
+          "date": "2026-12-27",
+          "event_sha256": "2f82f80c8ae3b3b74d653e9a924e82434b70f9063eff1c9b5b3addf417baa2a5",
+          "event_url": "https://www.granhipodromodeandalucia.es/?tribe_events=cuarta-jornada-de-carreras-de-la-temporada-2026-2027",
+          "kind": "official_event_link",
+          "label": "PARTICIPANTES DEFINITIVOS GHA 27-12-2026",
+          "link": "https://drive.google.com/file/d/1jKC4JhuxahNJOQ9uNYW4zozUfQkxyHVs/view"
+        },
+        "races": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "sha256": "6ebbb64f1c99cbcf510e33cc5ee09ae41bd21c7759480f6b554d57e4085a2c3f",
+        "url": "https://drive.usercontent.google.com/download?id=1jKC4JhuxahNJOQ9uNYW4zozUfQkxyHVs&export=download&confirm=t"
+      },
+      {
+        "kind": "race_result",
+        "races": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "sha256": "9f5947fe3726cb63749a4c1286f1aef47ed512865b600956d81dcf567f71fc70",
+        "url": "https://www.granhipodromodeandalucia.es/wp-content/uploads/2026/12/RESULTADOS-GHA-27-12-2026.pdf"
+      }
+    ],
+    "venue": "Gran Hipódromo de Andalucía",
+    "withdrawals": []
   }
 }
