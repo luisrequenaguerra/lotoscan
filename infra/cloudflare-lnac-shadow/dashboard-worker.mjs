@@ -1,3 +1,4 @@
+import {executeHorseProgram,scheduleHorseProgram} from './horse-program-adapter.mjs';
 import {executeOrdinaryPilot,scheduleOrdinaryPilot} from './ordinary-pilot.mjs';
 import {executeChristmasBackup,scheduleChristmasBackup} from './christmas-backup.mjs';
 import {startProductionCycle,revalidateProduction} from './production-notification-adapter.mjs';
@@ -649,6 +650,10 @@ export class DispatchProbeGate {
       let order;try{order=await request.json();}catch{return Response.json({state:"invalid_json"});}
       return Response.json(await executeChristmasBackup(this.storage,this.env,order,Date.now,(url,opts)=>globalThis.fetch(url,opts)));
     }
+    if(path==="/horse-program"){
+      let order;try{order=await request.json();}catch{return Response.json({state:"invalid_json"});}
+      return Response.json(await executeHorseProgram(this.storage,this.env.GITHUB_DISPATCH_TOKEN,order,this.env.HORSE_PROGRAM_ENABLED,Date.now,(url,opts)=>globalThis.fetch(url,opts)));
+    }
     if(path==="/sports-calendar"){
       let order;
       try{order=await request.json();}catch{return Response.json({state:"invalid_json"});}
@@ -683,6 +688,7 @@ export class DispatchProbeGate {
 // Cron entrypoint. No public endpoint; only the two explicitly bounded pilot orders.
 export default {
   async scheduled(_event,env,ctx){
+    scheduleHorseProgram(_event,env,ctx,{report:r=>console.log(JSON.stringify({component:"horse_program",...r}))});
     scheduleOrdinaryPilot(_event,env,ctx,{report:r=>console.log(JSON.stringify({component:"ordinary_pilot",...r}))});
     scheduleChristmasBackup(_event,env,ctx,{report:r=>console.log(JSON.stringify({component:"christmas_backup",...r}))});
     // Independent sports maintenance. Disabled until runner and real dispatch are verified.
