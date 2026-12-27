@@ -3,8 +3,6 @@ on:
   push:
     branches: ['investigacion/hipica-sincronizacion-v2', 'integracion/hipica-permanente', 'fix/hipica-programa-pdftotext']
     paths: ['.github/workflows/hipica-programa-piloto.yml', 'scripts/publicar_programa_hipico_piloto.py', 'scripts/test_publicar_programa_hipico_piloto.py']
-  schedule:
-    - cron: '15 7,10,13 * * *'
   workflow_dispatch:
     inputs:
       cloudflare_slot:

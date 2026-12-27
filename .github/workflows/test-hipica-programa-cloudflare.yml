@@ -20,6 +20,7 @@ jobs:
           import yaml
           from pathlib import Path
           w=yaml.safe_load(Path('.github/workflows/hipica-programa-piloto.yml').read_text())
+          assert 'schedule' not in w[True]
           assert w[True]['workflow_dispatch']['inputs']['cloudflare_slot']['default']==''
           assert w['jobs']['adquirir']['concurrency']['group']=='lotoscan-historico-oficial'
           steps=w['jobs']['adquirir']['steps']
