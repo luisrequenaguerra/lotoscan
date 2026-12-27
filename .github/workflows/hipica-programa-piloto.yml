@@ -6,6 +6,11 @@ on:
   schedule:
     - cron: '15 7,10,13 * * *'
   workflow_dispatch:
+    inputs:
+      cloudflare_slot:
+        description: 'Franja local Madrid (solo disparador Cloudflare; vacío para consulta manual)'
+        type: string
+        default: ''
 permissions:
   contents: read
 jobs:
@@ -31,12 +36,16 @@ jobs:
           ref: main
           persist-credentials: false
       - id: check
+        env:
+          HORSE_PROGRAM_CF_SLOT: ${{ inputs.cloudflare_slot || '' }}
         run: |
           PYTHONPATH=scripts python3 -B - <<'PY'
           import datetime as dt,os
           from pathlib import Path
           from hipica_calendario_operativo import meetings
-          due=bool(meetings(Path("."),dt.datetime.now(dt.timezone.utc),lookback=2,advance=5))
+          from ventana_programa_hipico import permitted
+          now=dt.datetime.now(dt.timezone.utc)
+          due=permitted(now,os.environ['HORSE_PROGRAM_CF_SLOT']) and bool(meetings(Path('.'),now,lookback=2,advance=5))
           with open(os.environ["GITHUB_OUTPUT"],"a") as out:
               out.write("enabled="+str(due).lower()+"\n")
           PY
@@ -58,11 +67,22 @@ jobs:
         run: |
           command -v pdftotext || (sudo apt-get -o Acquire::Retries=2 update -qq && sudo apt-get -o Acquire::Retries=2 install -y --no-install-recommends poppler-utils)
           pdftotext -v
-      - run: |
+      - name: Acquire protected program after rechecking Cloudflare slot
+        env:
+          HORSE_PROGRAM_CF_SLOT: ${{ inputs.cloudflare_slot || '' }}
+        run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           command -v pdftotext
-          python3 -B scripts/publicar_programa_hipico_piloto.py
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          import os,datetime as dt
+          from ventana_programa_hipico import permitted
+          from publicar_programa_hipico_piloto import main
+          if permitted(dt.datetime.now(dt.timezone.utc),os.environ['HORSE_PROGRAM_CF_SLOT']):
+              main()
+          else:
+              print('HORSE_PROGRAM_ENTRY stale or invalid Cloudflare slot; no HTTP')
+          PY
       - name: Refresh committed V2 snapshot after program acquisition
         if: ${{ !cancelled() }}
         continue-on-error: true

@@ -1,0 +1,29 @@
+name: Hípica - validar entrada Cloudflare sin red
+on:
+  push:
+    branches: ['fix/hipica-programa-entrada-cloudflare', 'fix/hipica-programa-solo-cloudflare']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_ventana_programa_hipico.py' -v
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_publicar_programa_hipico_piloto.py' -v
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_programa_compartido.py' -v
+          python3 -B - <<'PY'
+          import yaml
+          from pathlib import Path
+          w=yaml.safe_load(Path('.github/workflows/hipica-programa-piloto.yml').read_text())
+          assert w[True]['workflow_dispatch']['inputs']['cloudflare_slot']['default']==''
+          assert w['jobs']['adquirir']['concurrency']['group']=='lotoscan-historico-oficial'
+          steps=w['jobs']['adquirir']['steps']
+          assert any('permitted(' in s.get('run','') and 'main()' in s.get('run','') for s in steps)
+          assert any('pdftotext -v' in s.get('run','') for s in steps)
+          print('PASS protected entry, serialization and PDF dependency retained')
+          PY
