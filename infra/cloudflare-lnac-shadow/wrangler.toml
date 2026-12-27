@@ -43,6 +43,7 @@ LNAC_ORDINARY_RECURRING_MODE = "dispatch"
 V2_RECURRING_ENABLED = "1"
 # Sports calendar: opt-in after isolated dispatch tests and runner date guard.
 SPORTS_CALENDAR_ENABLED = "1"
+HORSE_PROGRAM_ENABLED = "1"
 
 # Notification switches are managed in the production dashboard.
 # Missing switches are disabled in code; preserve manual enable/disable on redeploy.
