@@ -21,8 +21,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          # Immutable code used by the successful first production publication.
-          ref: 7387ff64babbfa6b310fe661c3373e288a77fe4a
+          # Immutable publisher: original production baseline plus validated GHA evidence fix.
+          ref: cebc9b456211c9b9c07190934cfecf461c45dd6c
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v5
