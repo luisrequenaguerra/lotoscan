@@ -1,0 +1,26 @@
+name: Notificaciones - regresion hipica real sin red
+on:
+  push:
+    branches: ['fix/notificaciones-evidencia-hipica-real']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: |
+          git show c67a4f13d711314e51b77a59362913cf4120dafc:integration/prize-engine.js > "$RUNNER_TEMP/old-horse-engine.cjs"
+          sudo unshare --net -- env OLD_HORSE_ENGINE="$RUNNER_TEMP/old-horse-engine.cjs" "$(command -v node)" notifications/server/horse-production-20261227.test.mjs
+          for test in notifications/server/*.test.mjs; do
+            if [ "$test" = "notifications/server/horse-production-20261227.test.mjs" ]; then continue; fi
+            sudo unshare --net -- "$(command -v node)" "$test"
+          done
+          git diff --exit-code
