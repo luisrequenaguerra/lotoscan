@@ -21806,6 +21806,254 @@
           "endpoint": "fechav3",
           "provider": "SELAE"
         }
+      },
+      "2026-12-27": {
+        "draw": {
+          "date": "2026-12-27",
+          "game_id": "LAQU",
+          "id_sorteo": "1332906077",
+          "jornada": "32",
+          "temporada": "2026-2027"
+        },
+        "issues": [],
+        "prizes": [
+          {
+            "amount_eur": "0",
+            "category_code": 1,
+            "category_label": "Pleno al 15 ",
+            "product": "LAQU",
+            "raw": {
+              "categoria": 1,
+              "ganadores": "0",
+              "premio": "0",
+              "tipo": "Pleno al 15 "
+            },
+            "raw_amount": "0",
+            "winners": "0",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "79575.48",
+            "category_code": 2,
+            "category_label": "1ª (14 Aciertos) ",
+            "product": "LAQU",
+            "raw": {
+              "categoria": 2,
+              "ganadores": "2",
+              "premio": "79575,48",
+              "tipo": "1ª (14 Aciertos) "
+            },
+            "raw_amount": "79575,48",
+            "winners": "2",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "4973.47",
+            "category_code": 3,
+            "category_label": "2ª (13 Aciertos) ",
+            "product": "LAQU",
+            "raw": {
+              "categoria": 3,
+              "ganadores": "15",
+              "premio": "4973,47",
+              "tipo": "2ª (13 Aciertos) "
+            },
+            "raw_amount": "4973,47",
+            "winners": "15",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "348.61",
+            "category_code": 4,
+            "category_label": "3ª (12 Aciertos) ",
+            "product": "LAQU",
+            "raw": {
+              "categoria": 4,
+              "ganadores": "214",
+              "premio": "348,61",
+              "tipo": "3ª (12 Aciertos) "
+            },
+            "raw_amount": "348,61",
+            "winners": "214",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "33.25",
+            "category_code": 5,
+            "category_label": "4ª (11 Aciertos) ",
+            "product": "LAQU",
+            "raw": {
+              "categoria": 5,
+              "ganadores": "2244",
+              "premio": "33,25",
+              "tipo": "4ª (11 Aciertos) "
+            },
+            "raw_amount": "33,25",
+            "winners": "2244",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "5.21",
+            "category_code": 6,
+            "category_label": "5ª (10 Aciertos) ",
+            "product": "LAQU",
+            "raw": {
+              "categoria": 6,
+              "ganadores": "17171",
+              "premio": "5,21",
+              "tipo": "5ª (10 Aciertos) "
+            },
+            "raw_amount": "5,21",
+            "winners": "17171",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "1524.51",
+            "category_code": 1,
+            "category_label": "8 Acertados 8 ",
+            "product": "ELIGE8",
+            "raw": {
+              "categoria": 1,
+              "ganadores": "15",
+              "premio": "1524,51",
+              "tipo": "8 Acertados 8 "
+            },
+            "raw_amount": "1524,51",
+            "winners": "15",
+            "winners_europe": null
+          }
+        ],
+        "result": {
+          "complementary": null,
+          "dream": null,
+          "elige8": {
+            "activo": "1",
+            "gameid": "ELG8",
+            "relsorteoid_asociado": "1332913077"
+          },
+          "joker": null,
+          "key_number": null,
+          "matches": [
+            {
+              "local": "Aston Villa (m)",
+              "marcador": "2 - 0",
+              "signo": "1 ",
+              "visitante": "Leeds (m)"
+            },
+            {
+              "local": "Everton (m)",
+              "marcador": "0 - 2",
+              "signo": "2 ",
+              "visitante": "Sunderland (m)"
+            },
+            {
+              "local": "Fulham (m)",
+              "marcador": "0 - 4",
+              "signo": "2 ",
+              "visitante": "Brighton (m)"
+            },
+            {
+              "local": "Ipswich Town (m)",
+              "marcador": "0 - 0",
+              "signo": "X ",
+              "visitante": "Brentford (m)"
+            },
+            {
+              "local": "Tottenham (m)",
+              "marcador": "1 - 0",
+              "signo": "1 ",
+              "visitante": "Bournemouth (m)"
+            },
+            {
+              "local": "Hull City (m)",
+              "marcador": "1 - 1",
+              "signo": "X ",
+              "visitante": "Liverpool (m)"
+            },
+            {
+              "local": "Newcastle (m)",
+              "marcador": "1 - 2",
+              "signo": "2 ",
+              "visitante": "Manchester City (m)"
+            },
+            {
+              "local": "Coventry (m)",
+              "marcador": "1 - 3",
+              "signo": "2 ",
+              "visitante": "Chelsea (m)"
+            },
+            {
+              "local": "Manchester United (m)",
+              "marcador": "2 - 0",
+              "signo": "1 ",
+              "visitante": "Nottingham Forest (m)"
+            },
+            {
+              "local": "Celtic (m)",
+              "marcador": "1 - 1",
+              "signo": "X ",
+              "visitante": "Motherwell (m)"
+            },
+            {
+              "local": "Dundee (m)",
+              "marcador": "3 - 2",
+              "signo": "1 ",
+              "visitante": "St. Mirren (m)"
+            },
+            {
+              "local": "Falkirk (m)",
+              "marcador": "0 - 1",
+              "signo": "2 ",
+              "visitante": "Dundee United (m)"
+            },
+            {
+              "local": "St. Johnstone (m)",
+              "marcador": "2 - 3",
+              "signo": "2 ",
+              "visitante": "Aberdeen (m)"
+            },
+            {
+              "local": "Kilmarnock (m)",
+              "marcador": "1 - 4",
+              "signo": "2 ",
+              "visitante": "Rangers (m)"
+            },
+            {
+              "local": "Crystal Palace (m)",
+              "marcador": "1 - 1",
+              "signo": "1-1",
+              "visitante": "Arsenal (m)"
+            }
+          ],
+          "millon": null,
+          "numbers": [],
+          "pleno_15": "11",
+          "quiniela_signs": [
+            "1",
+            "2",
+            "2",
+            "X",
+            "1",
+            "X",
+            "2",
+            "2",
+            "1",
+            "X",
+            "1",
+            "2",
+            "2",
+            "2"
+          ],
+          "quinigol_scores": [],
+          "races": [],
+          "raw_combination": "1 - 2 - 2 - X - 1 - X - 2 - 2 - 1 - X - 1 - 2 - 2 - 2 - 11",
+          "reintegro": null,
+          "stars": []
+        },
+        "source": {
+          "endpoint": "fechav3",
+          "provider": "SELAE"
+        }
       }
     },
     "LOTU": {
