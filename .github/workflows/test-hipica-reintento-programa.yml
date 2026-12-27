@@ -1,0 +1,20 @@
+name: Hípica - validar reintento de programa sin red
+on:
+  push:
+    branches: ['fix/hipica-reintento-programa-no-anunciado']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_programa_compartido.py' -v
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_publicar_programa_hipico_piloto.py' -v
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_ventana_programa_hipico.py' -v
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p 'test_hipica_operativa.py' -v
+          git diff --exit-code

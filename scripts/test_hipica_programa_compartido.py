@@ -58,6 +58,37 @@ class SharedProgramTests(unittest.TestCase):
         self.assertEqual(usable_programs(CAL,cache,at(DAY)),{})
         _,report=cycle(CAL,cache,at(DAY,"11:00"),set(),fetch)
         self.assertEqual(report["requests"],0)
+    def test_missing_dated_link_retries_next_slot_not_next_day(self):
+        calls=[]
+        def missing(url,mime,headers):
+            calls.append(url)
+            self.assertEqual(url,INDEX)
+            return 200,b"<html><a href='/other'>other</a></html>",{}
+        cache={"2026-12-13":{"failures":2,"retry_at":at(DAY,"03:00")}}
+        cache,report=cycle(CAL,cache,at(DAY,"09:20"),set(),missing,max_requests=2)
+        self.assertEqual(report["events"][0]["reason"],"dated program not yet advertised")
+        self.assertEqual(cache[DAY]["failures"],3)
+        self.assertEqual(cache[DAY]["retry_at"],at(DAY,"10:50"))
+        _,report=cycle(CAL,cache,at(DAY,"10:49"),set(),missing,max_requests=2)
+        self.assertEqual(report["requests"],0)
+        cache,report=cycle(CAL,cache,at(DAY,"11:15"),set(),missing,max_requests=2)
+        self.assertEqual(report["requests"],1)
+        self.assertEqual(cache[DAY]["retry_at"],at(DAY,"12:45"))
+        self.assertEqual(len(calls),2)
+        self.assertEqual(report["draw_requests"],0)
+        # Missing link the preceding afternoon cannot block race-day morning.
+        cache={DAY:{"failures":2,"retry_at":at("2026-12-12","03:00")}}
+        cache,_=cycle(CAL,cache,at("2026-12-12","14:15"),set(),missing,max_requests=2)
+        self.assertEqual(cache[DAY]["retry_at"],at(DAY,"08:15"))
+
+    def test_real_transport_failure_keeps_exponential_backoff(self):
+        def blocked(*args):raise OSError("HTTP 429")
+        old={DAY:{"failures":2,"retry_at":at(DAY,"03:00")}}
+        cache,report=cycle(CAL,old,at(DAY,"09:20"),set(),blocked,max_requests=2)
+        self.assertEqual(cache[DAY]["retry_at"],at("2026-12-14","09:20"))
+        self.assertEqual(report["requests"],1)
+        _,report=cycle(CAL,cache,at(DAY,"11:15"),set(),blocked,max_requests=2)
+        self.assertEqual(report["requests"],0)
     def test_completed_and_no_budget(self):
         def fetch(*args):self.fail("unexpected request")
         for completed,budget in [({("LOTU",DAY),("QUPL",DAY)},3),(set(),0),(set(),1)]:
