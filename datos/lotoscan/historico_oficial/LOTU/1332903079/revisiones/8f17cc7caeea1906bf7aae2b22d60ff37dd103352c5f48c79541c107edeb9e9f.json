@@ -1,0 +1,64 @@
+{
+  "anyo": "2026",
+  "apuestas": "114063",
+  "cdc": "13329",
+  "combinacion": "9 - 19 - 24 - 25 - 26 - 29 C(5) R(7)",
+  "dia_semana": "domingo",
+  "escrutinio": [
+    {
+      "categoria": 1,
+      "ganadores": "0",
+      "premio": "0",
+      "tipo": "1ª  (6 Números + Caballo Ganador) "
+    },
+    {
+      "categoria": 2,
+      "ganadores": "0",
+      "premio": "0",
+      "tipo": "2ª  (6 Números) "
+    },
+    {
+      "categoria": 3,
+      "ganadores": "6",
+      "premio": "570,32",
+      "tipo": "3ª  (5 Números + Caballo Ganador) "
+    },
+    {
+      "categoria": 4,
+      "ganadores": "22",
+      "premio": "207,39",
+      "tipo": "4ª  (5 Números) "
+    },
+    {
+      "categoria": 5,
+      "ganadores": "150",
+      "premio": "15,21",
+      "tipo": "5ª  (4 Números + Caballo Ganador) "
+    },
+    {
+      "categoria": 6,
+      "ganadores": "563",
+      "premio": "8,1",
+      "tipo": "6ª  (4 Números) "
+    },
+    {
+      "categoria": 7,
+      "ganadores": "1349",
+      "premio": "3,38",
+      "tipo": "7ª  (3 Números + Caballo Ganador) "
+    },
+    {
+      "categoria": 8,
+      "ganadores": "10569",
+      "premio": "1",
+      "tipo": "Reintegro"
+    }
+  ],
+  "fecha_sorteo": "2026-12-27 21:18:00",
+  "fondo_bote": "2000016",
+  "game_id": "LOTU",
+  "id_sorteo": "1332903079",
+  "premio_bote": "2010000",
+  "premios": "62734",
+  "recaudacion": "114063"
+}
