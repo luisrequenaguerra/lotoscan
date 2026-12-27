@@ -1,0 +1,23 @@
+name: Notificaciones - validar publicador fijado con hípica
+on:
+  push:
+    branches: ['fix/publicador-notificaciones-hipica-pin']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: |
+          git show 7387ff64babbfa6b310fe661c3373e288a77fe4a:integration/prize-engine.js > "$RUNNER_TEMP/old-horse-engine.cjs"
+          sudo unshare --net -- env OLD_HORSE_ENGINE="$RUNNER_TEMP/old-horse-engine.cjs" "$(command -v node)" notifications/server/horse-production-20261227.test.mjs
+          sudo unshare --net -- "$(command -v node)" notifications/server/publisher-general-cycle.test.mjs
+          git diff --exit-code
