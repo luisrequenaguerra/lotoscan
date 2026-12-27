@@ -121,7 +121,13 @@
       "status": "pendiente"
     },
     "1333309105": {
-      "attempt_reference": "2026-12-31T21:00:00.000Z",
+      "attempt_history": [
+        {
+          "attempts": {},
+          "reference": "2026-12-31T21:00:00.000Z"
+        }
+      ],
+      "attempt_reference": "2026-12-31T19:00:00.000Z",
       "attempts": {},
       "date": "2026-12-31",
       "id": "1333309105",
@@ -130,7 +136,7 @@
       "name": "SORTEO DEL JUEVES",
       "next_id": "1333909001",
       "price": 3.0,
-      "source_time": "2026-12-31T21:00:00.000Z",
+      "source_time": "2026-12-31T19:00:00.000Z",
       "status": "programado"
     },
     "1333909001": {
@@ -196,6 +202,32 @@
       "next_id": "1335609006",
       "price": 3.0,
       "source_time": "2027-01-21T21:00:00.000Z",
+      "status": "programado"
+    },
+    "1335609006": {
+      "attempt_reference": "2027-01-23T13:00:00.000Z",
+      "attempts": {},
+      "date": "2027-01-23",
+      "id": "1335609006",
+      "kind": "desconocido",
+      "model": 115,
+      "name": "SORTEO ESPECIAL \"NIÑOS DE SAN ILDEFONSO\"",
+      "next_id": "1336109007",
+      "price": 12.0,
+      "source_time": "2027-01-23T13:00:00.000Z",
+      "status": "programado"
+    },
+    "1336109007": {
+      "attempt_reference": "2027-01-28T21:00:00.000Z",
+      "attempts": {},
+      "date": "2027-01-28",
+      "id": "1336109007",
+      "kind": "ordinario",
+      "model": 88,
+      "name": "SORTEO DEL JUEVES",
+      "next_id": "1336309008",
+      "price": 3.0,
+      "source_time": "2027-01-28T21:00:00.000Z",
       "status": "programado"
     }
   },
