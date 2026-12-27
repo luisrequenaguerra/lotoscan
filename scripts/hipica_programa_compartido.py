@@ -83,7 +83,16 @@ def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3):
     def failure(day,reason):
         old=out.get(day,{})
         n=old.get("failures",0)+1
-        out[day]={**old,"failures":n,"retry_at":(now+dt.timedelta(hours=min(24,6*2**min(n-1,2)))).isoformat()}
+        retry=now+dt.timedelta(hours=min(24,6*2**min(n-1,2)))
+        # A successful index read without the dated link is not a transport
+        # failure. Do not lose the next scheduled opportunity on race day.
+        if reason=="dated program not yet advertised":
+            d=dt.date.fromisoformat(day)
+            if d==now.date():
+                retry=min(retry,now+dt.timedelta(minutes=90))
+            elif d>now.date():
+                retry=min(retry,dt.datetime.combine(d,dt.time(8,15),now.tzinfo))
+        out[day]={**old,"failures":n,"retry_at":retry.isoformat()}
         events.append({"date":day,"status":"pending","reason":str(reason)[:200]})
     links={}
     # Refresh the day-of-meeting program first; discovery can use the next cycle.
