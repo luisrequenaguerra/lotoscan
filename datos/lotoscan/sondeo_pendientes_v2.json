@@ -1910,6 +1910,17 @@
     },
     {
       "evidence": [
+        "legacy",
+        "daily_fallback"
+      ],
+      "status": "temporary_error",
+      "last_attempt": "2026-12-27T21:45:30.632677+01:00",
+      "http_attempts": 1,
+      "game": "LOTU",
+      "date": "2026-12-27"
+    },
+    {
+      "evidence": [
         "historical_identity"
       ],
       "status": "published_complete",
