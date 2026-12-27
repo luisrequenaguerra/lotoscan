@@ -1,0 +1,46 @@
+{
+  "anyo": "2026",
+  "apuestas": "18834",
+  "cdc": "13329",
+  "combinacion": "2 - 4 - 2 - 5 - 7 C(1)",
+  "dia_semana": "domingo",
+  "escrutinio": [
+    {
+      "categoria": 1,
+      "ganadores": "0",
+      "premio": "0",
+      "tipo": "Especial (1 solo resguardo de 1ª Cat) "
+    },
+    {
+      "categoria": 2,
+      "ganadores": "11",
+      "premio": "1314,77",
+      "tipo": "1ª (5 Caballos Gan+2º de 5ªCarrera) "
+    },
+    {
+      "categoria": 3,
+      "ganadores": "6",
+      "premio": "219,73",
+      "tipo": "2ª (5 Caballos Ganadores) "
+    },
+    {
+      "categoria": 4,
+      "ganadores": "208",
+      "premio": "6,9",
+      "tipo": "3ª (4 Caballos Gan+2º de 5ªCarrera) "
+    },
+    {
+      "categoria": 5,
+      "ganadores": "174",
+      "premio": "6,9",
+      "tipo": "4ª (4 Caballos Ganadores) "
+    }
+  ],
+  "fecha_sorteo": "2026-12-27 14:52:00",
+  "fondo_bote": "9942",
+  "game_id": "QUPL",
+  "id_sorteo": "1332908079",
+  "premio_bote": "26000",
+  "premios": "10358",
+  "recaudacion": "18834"
+}

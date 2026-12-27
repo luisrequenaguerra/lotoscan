@@ -2564,9 +2564,10 @@
     {
       "evidence": [
         "daily_fallback",
-        "observed_response"
+        "observed_response",
+        "historical_identity"
       ],
-      "status": "publication_pending",
+      "status": "published_complete",
       "last_attempt": "2026-12-27T20:00:43.564668+01:00",
       "http_attempts": 1,
       "observed_id": "1332908079",
