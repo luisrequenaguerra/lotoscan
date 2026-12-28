@@ -58,6 +58,9 @@ jobs:
             node notifications/research/compact-mixed-throughput.test.mjs 6 "$latency" 144 --page=18
           done
           node notifications/research/compact-mixed-throughput.test.mjs 6 80 24 --page=12 --overlap
+          node notifications/research/compact-mixed-throughput.test.mjs 6 80 144 --page=18 --batch
+          node notifications/research/compact-mixed-throughput.test.mjs 6 200 144 --page=18 --batch
+          node notifications/research/compact-mixed-throughput.test.mjs 6 80 24 --page=12 --batch --overlap
       - run: node notifications/research/compact-late-plan.test.mjs
       - run: node notifications/research/compact-late-store.test.mjs
       - run: node notifications/research/compact-integrated-group.test.mjs
