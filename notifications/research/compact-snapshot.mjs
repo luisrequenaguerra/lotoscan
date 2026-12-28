@@ -39,12 +39,23 @@ function createCompactSnapshot({cipher,projectionSnapshot={},maxMembers=10}){
   if(!data||Object.keys(data).sort().join(',')!=='members,v'||data.v!==1)throw Error('invalid snapshot payload');
   return validated(draw,data.members);
  }
- function evaluator(trustedSnapshot){
+ function evaluator(trustedSnapshot,{reuseDates=false}={}){
   const checker=prize.createPrizeEngine({...trustedSnapshot,strictHorseEvidence:true});
   const svc=service.createWalletService(wallet,checker);
   return members=>members.map(m=>{
    let state=null;
-   try{if(checker.validate(m.record.receipt).ready)state=policy.classifyCheck(svc.checkRecord({...m.record,id:m.ticketId}),checker.dates(m.record.receipt))}catch{}
+   try{
+    if(reuseDates&&m.record?.kind==='receipt'&&m.record.schemaVersion===1){
+     // dates() itself validates the receipt. check() validates again.
+     // Preserve the saved calendar comparison from checkRecord and use
+     // the same dates for classifyCheck, not a second dates() call.
+     // No cross-receipt or cross-invocation cache, no result reuse.
+     const dates=checker.dates(m.record.receipt);
+     if(Array.isArray(dates)&&(m.record.drawDates===null||JSON.stringify(m.record.drawDates)===JSON.stringify(dates))){
+      state=policy.classifyCheck(checker.check(m.record.receipt),dates);
+     }
+    }else if(checker.validate(m.record.receipt).ready)state=policy.classifyCheck(svc.checkRecord({...m.record,id:m.ticketId}),checker.dates(m.record.receipt));
+   }catch{}
    return {ticketId:m.ticketId,revision:m.revision,state};
   });
  }
