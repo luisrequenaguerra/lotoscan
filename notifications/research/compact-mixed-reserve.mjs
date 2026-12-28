@@ -102,4 +102,41 @@ function createMixedReserve({db,nowSeconds}){
  }
  return Object.freeze({reserve,authorized,settle});
 }
-export {schema,createMixedReserve};
+// Optional lab adapter: use the same validated SQL, not a second version
+// of the reservation protocol. Any aborted or uncertain batch is surfaced
+// as an error, never converted into a successful per-owner result.
+function createMixedBatchReserve({db,nowSeconds}){
+ const normal=createMixedReserve({db,nowSeconds});
+ async function runWave(items,invoke){
+  if(!Array.isArray(items)||items.length<1||items.length>6)throw Error('batch size');
+  const pending=[];
+  function collect(sql,args,first){
+   return new Promise((resolve,reject)=>pending.push({statement:db.prepare(sql).bind(...args),first,resolve,reject}));
+  }
+  const collector=createMixedReserve({db:{prepare(sql){return {bind:(...args)=>({all:()=>collect(sql,args,false),first:()=>collect(sql,args,true)})}}},nowSeconds});
+  const all=Promise.allSettled(items.map(async item=>invoke(collector,item)));
+  let failure=null;
+  try{
+   if(pending.length!==items.length)throw Error('batch statement count');
+   const results=await db.batch(pending.map(x=>x.statement));
+   if(!Array.isArray(results)||results.length!==pending.length||results.some(x=>x.success!==true||!Array.isArray(x.results)))throw Error('batch response');
+   pending.forEach((p,i)=>p.resolve(p.first?results[i].results[0]??null:results[i]));
+  }catch(error){
+   failure=error;
+   pending.forEach(p=>p.reject(error));
+  }
+  const results=await all;
+  if(failure||results.some(x=>x.status!=='fulfilled'))throw Error('mixed batch uncertain or aborted');
+  return results.map(x=>x.value);
+ }
+ async function reserveWave(items){
+  if(!Array.isArray(items)||new Set(items.map(x=>x.owner)).size!==items.length)throw Error('duplicate wave owner');
+  return runWave(items,(s,x)=>s.reserve(x.owner,x.ordinary,x.passes,x.lease));
+ }
+ async function settleWave(items){
+  if(!Array.isArray(items)||new Set(items.map(x=>x.job.owner)).size!==items.length)throw Error('duplicate wave settlement');
+  return runWave(items,(s,x)=>s.settle(x.job,x.outcome,x.retryAfter));
+ }
+ return Object.freeze({...normal,reserveWave,settleWave});
+}
+export {schema,createMixedReserve,createMixedBatchReserve};
