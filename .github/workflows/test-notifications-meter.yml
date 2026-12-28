@@ -108,5 +108,19 @@ jobs:
             curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" "http://127.0.0.1:8793/measure?scenario=hybrid-$kind" > "$RUNNER_TEMP/meter-hybrid.json"
             node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,Number(process.argv[2]));assert.equal(m.kind,process.argv[3]);assert.equal(m.hybridRecovery,true);assert.equal(m.owners,2);assert.equal(m.tickets,10);assert.equal(m.notifications,2);assert.equal(m.calls.batches,2);assert.equal(m.delivery.queries-m.calls.calls,2);assert.equal(m.wake.rowsWritten,0);assert.equal(m.idle.rowsWritten,0);assert.ok(m.delivery.rowsWritten>0);for(const k of ["queries","rowsRead","rowsWritten"])assert.equal(m.total[k],m.publication[k]+m.registration[k]+m.delivery[k]+m.verification[k]);assert.ok(m.total.queries+m.guardQueries<=50);console.log("D1_LOCAL_HYBRID "+JSON.stringify(r));' "$RUNNER_TEMP/meter-hybrid.json" "$n" "$kind"
           done
+          # Disposable hybrid-only variant: retain the global recovery index,
+          # remove the now redundant per-draw index. Never apply remotely.
+          kill "$pid" 2>/dev/null || true
+          wait "$pid" 2>/dev/null || true
+          printf '%s\n' 'DROP INDEX lab_expired_work;' > "$RUNNER_TEMP/single-expiry.sql"
+          "$w" d1 execute LAB_DB --local --persist-to "$state" --config "$cfg" --file "$RUNNER_TEMP/single-expiry.sql"
+          "$w" dev --local --ip 127.0.0.1 --port 8793 --config "$cfg" --persist-to "$state" --var "LAB_TOKEN:$token" >> "$RUNNER_TEMP/meter.log" 2>&1 &
+          pid=$!
+          for n in $(seq 1 40); do
+            if curl -s --max-time 2 http://127.0.0.1:8793/ >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" 'http://127.0.0.1:8793/measure?scenario=hybrid-one' > "$RUNNER_TEMP/meter-single-expiry.json"
+          node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,20);assert.equal(m.kind,"one");assert.equal(m.hybridRecovery,true);assert.equal(m.notifications,2);assert.equal(m.calls.batches,2);assert.equal(m.wake.rowsWritten,0);assert.equal(m.idle.rowsWritten,0);assert.ok(m.delivery.rowsWritten<=8);assert.ok(m.total.queries+m.guardQueries<=50);console.log("D1_LOCAL_SINGLE_EXPIRY "+JSON.stringify(r));' "$RUNNER_TEMP/meter-single-expiry.json"
           rm "$cfg"
           git diff --exit-code
