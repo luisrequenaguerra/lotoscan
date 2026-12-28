@@ -3,6 +3,7 @@
 import {createCompactDrawStore} from './compact-draw-store.mjs';
 import {createGroupReserve} from './compact-group-reserve.mjs';
 import {createMixedReserve,createMixedBatchReserve} from './compact-mixed-reserve.mjs';
+import {prepareHybridPilot} from './compact-hybrid-pilot.mjs';
 import {createHybridReserve} from './compact-hybrid-reserve.mjs';
 import {createMixedDispatch} from './compact-mixed-dispatch.mjs';
 import {createMixedQueue,baselinePass} from './compact-mixed-queue.mjs';
@@ -501,6 +502,14 @@ async function measureOrdinaryCoexist(db,run){
  return {cases,publication,verification:delta(before,totals),total:{...totals},guardQueries:1,note:'CI-only reservation comparison. One or three ordinary groups, independent synthetic owners. Same schema, direct path with mixed/pass exclusion. No discovery, checker, encryption, transport or integrated recovery.'};
 }
 
+// Same bounded full-page fixture as local CI, but initialise only additive
+// lab schema and preserve the original expiry index for old experiments.
+async function measurePilotPage(db,run){
+ const setup=await prepareHybridPilot(db,run);
+ const measurement=await measureIntegrated(db,run,'page',true);
+ return {...measurement,setup,note:measurement.note+' Additive pilot keeps both expiry indexes. Setup and gate excluded from delivery.'};
+}
+
 export default {async fetch(request,env){
  const url=new URL(request.url);
  if(request.method!=='POST'||url.pathname!=='/measure')return json({error:'not_found'},404);
@@ -510,7 +519,7 @@ export default {async fetch(request,env){
   // Atomic run cap: no unlimited external usage. Dedicated guard must exist.
   const gate=await env.LAB_DB.prepare("UPDATE lab_meter_guard SET calls=calls+1 WHERE id=1 AND environment='synthetic-meter-v1' AND calls<20 RETURNING calls").all();
   if(!gate.success||gate.results.length!==1)return json({error:'guard_or_cap'},409);
-  return json({run:gate.results[0].calls,measurement:await (url.searchParams.get('scenario')?.startsWith('hybrid-')?measureIntegrated(env.LAB_DB,gate.results[0].calls,url.searchParams.get('scenario').slice(7),true):url.searchParams.get('scenario')==='ordinary-coexist'?measureOrdinaryCoexist(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')?.startsWith('integrated-')?measureIntegrated(env.LAB_DB,gate.results[0].calls,url.searchParams.get('scenario').slice(11)):url.searchParams.get('scenario')==='batch-safety'?measureBatchSafety(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='phase-batches'?measurePhaseBatches(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='round-trips'?measureRoundTrips(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='cohort-ready'?measureCohort(env.LAB_DB,gate.results[0].calls,true):url.searchParams.get('scenario')==='cohort'?measureCohort(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='pass-discovery'?measurePassDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='discovery'?measureDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='incremental'?measureIncremental(env.LAB_DB):url.searchParams.get('scenario')==='multi'?measureMulti(env.LAB_DB):measure(env.LAB_DB))});
+  return json({run:gate.results[0].calls,measurement:await (url.searchParams.get('scenario')==='pilot-page'?measurePilotPage(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')?.startsWith('hybrid-')?measureIntegrated(env.LAB_DB,gate.results[0].calls,url.searchParams.get('scenario').slice(7),true):url.searchParams.get('scenario')==='ordinary-coexist'?measureOrdinaryCoexist(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')?.startsWith('integrated-')?measureIntegrated(env.LAB_DB,gate.results[0].calls,url.searchParams.get('scenario').slice(11)):url.searchParams.get('scenario')==='batch-safety'?measureBatchSafety(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='phase-batches'?measurePhaseBatches(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='round-trips'?measureRoundTrips(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='cohort-ready'?measureCohort(env.LAB_DB,gate.results[0].calls,true):url.searchParams.get('scenario')==='cohort'?measureCohort(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='pass-discovery'?measurePassDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='discovery'?measureDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='incremental'?measureIncremental(env.LAB_DB):url.searchParams.get('scenario')==='multi'?measureMulti(env.LAB_DB):measure(env.LAB_DB))});
  }catch{return json({error:'measurement_failed'},500)}
 }};
 export {measure,measureMulti,measureIncremental,measureDiscovery,measurePassDiscovery};
