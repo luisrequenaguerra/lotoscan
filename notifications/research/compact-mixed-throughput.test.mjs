@@ -11,23 +11,29 @@ import {createCompactSnapshot} from './compact-snapshot.mjs';
 import {schema as publications} from './compact-group-dispatch.mjs';
 import {schema as routes} from './compact-pass-queue.mjs';
 import {schema as mixedSchema,createMixedReserve,createMixedBatchReserve} from './compact-mixed-reserve.mjs';
+import {createHybridReserve} from './compact-hybrid-reserve.mjs';
 import {createMixedDispatch} from './compact-mixed-dispatch.mjs';
-import {schema as queueSchema,createMixedQueue} from './compact-mixed-queue.mjs';
+import {schema as queueSchema,hybridRecoverySchema,createMixedQueue} from './compact-mixed-queue.mjs';
 import {schema as cohortSchema} from './compact-pass-cohort.mjs';
 // Isolated benchmark: real SQLite, receipt crypto and prize engine; transport
 // is a timer, not Web Push. No live bindings or credentials.
 const [parallelOwners,latencyMs,size]=process.argv.slice(2,5).map(Number);
 const overlap=process.argv.includes('--overlap');
 const batchMutations=process.argv.includes('--batch');
+const hybridRecovery=process.argv.includes('--hybrid');
+const mix=Number(process.argv.find(x=>x.startsWith('--mixed-percent='))?.split('=')[1]??100);
+assert.ok([0,20,100].includes(mix));
+if(hybridRecovery)assert.equal(batchMutations,true);
 let batchCalls=0,adapterCalls=0;
 const pageSize=Number(process.argv.find(x=>x.startsWith('--page='))?.split('=')[1]??8);
 assert.ok([1,2,4,6].includes(parallelOwners));
 assert.ok([20,80,200].includes(latencyMs));
-assert.ok([24,80,144].includes(size));
+assert.ok([24,80,144,1000].includes(size));
 assert.ok([8,12,16,18].includes(pageSize)&&parallelOwners<=pageSize);
 let inFlight=0,peakInFlight=0,sql=0,invalidSends=0;
 const cohortDiscovery=true;
-const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');db.exec(compact+consent+purgeTrigger+schema+publications+routes+mixedSchema+queueSchema+(cohortDiscovery?cohortSchema:''));
+const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');db.exec(compact+consent+purgeTrigger+schema+publications+routes+mixedSchema+queueSchema+(cohortDiscovery?cohortSchema:'')+(hybridRecovery?hybridRecoverySchema:''));
+if(hybridRecovery)db.exec('DROP INDEX lab_expired_work');
 const cache=new Map(),get=s=>{if(!cache.has(s))cache.set(s,db.prepare(s));return cache.get(s)};
 const adapter={
  prepare(s){return {bind:(...args)=>({
@@ -59,14 +65,14 @@ async function checked(owner){
  const opened=await cipher.open(row.cipher,context(owner,row.revision));
  return {row,plan:policy.check({record:opened,ticketId,revision:row.revision,epochs:epochs(),trustedSnapshot:{games}})};
 }
-const snapshot=createCompactSnapshot({cipher}),mixed=(batchMutations?createMixedBatchReserve:createMixedReserve)({db:adapter,nowSeconds:()=>clock});
+const snapshot=createCompactSnapshot({cipher}),mixed=(hybridRecovery?createHybridReserve:batchMutations?createMixedBatchReserve:createMixedReserve)({db:adapter,nowSeconds:()=>clock});
 const bono='BONO:'+last,ordinaryId='receipt:lab-bono',t=clock;
 const numbers=games.BONO[last].result.numbers,reintegro=games.BONO[last].result.reintegro;
 const ordinaryRecord={kind:'receipt',schemaVersion:1,drawDates:[last],receipt:{game:'bonoloto',drawDate:last,drawCode:null,drawCount:1,subscription:0,modality:'several',amountCents:null,combinationCount:2,selections:[{main:numbers,extra:[]},{main:[1,3,4,5,9,10],extra:[]}],complements:{reintegro},evidence:Object.fromEntries(['game','drawDate','modality','selections','complements.reintegro'].map(k=>[k,{source:'manual',state:'confirmed'}]))}};
 const evaluate=snapshot.evaluator({games:{BONO:{[last]:games.BONO[last]}}});
 async function publish(draw,epoch,ready,at){await draws.publish(draw,epoch,ready);db.prepare('INSERT INTO lab_group_publications VALUES(?,?,?) ON CONFLICT(draw_key) DO UPDATE SET epoch=excluded.epoch,published_at=excluded.published_at').run(draw,epoch,at)}
-async function putOrdinary(owner){
- const items=Array.from({length:4},(_,i)=>({ticketId:ordinaryId+'-'+i,revision:1,record:ordinaryRecord}));
+async function putOrdinary(owner,count=4){
+ const items=Array.from({length:count},(_,i)=>({ticketId:ordinaryId+'-'+i,revision:1,record:ordinaryRecord}));
  assert.equal(evaluate(items)[0].state,'won');
  assert.ok(await draws.register(bono,owner,1,await snapshot.seal(owner,bono,1,items)));
 }
@@ -76,9 +82,11 @@ await publish('LAPR:'+last,1,true,t-121);
 await publish(bono,1,true,t-121);
 const owners=Array.from({length:size},(_,i)=>id(i+1));
 const install=db.prepare('INSERT INTO lab_installations VALUES(?,?,?,1,?,1)');
+const passOwners=new Set(owners.filter((owner,i)=>i%100<mix));
 for(const owner of owners){
  install.run(owner,'a'.repeat(64),'endpoint-'+owner,clock+86400);
- await put(owner);await putOrdinary(owner);
+ if(passOwners.has(owner))await put(owner);
+ await putOrdinary(owner,passOwners.has(owner)?4:5);
 }
 const received=new Set(),messages=[];
 let wakes=0;
@@ -89,7 +97,7 @@ const worker=createMixedDispatch({db:adapter,store:draws,reservations:mixed,snap
  received.add(job.owner);inFlight++;peakInFlight=Math.max(peakInFlight,inFlight);
  try{await new Promise(resolve=>setTimeout(resolve,latencyMs));return {outcome:'accepted'}}finally{inFlight--}
 }});
-const queue=createMixedQueue({db:adapter,reservations:mixed,dispatch:worker,nowSeconds:()=>clock,enabled:true,maxOwners:pageSize,parallelOwners,cohortDiscovery,batchMutations,sendWake:async(m,o)=>{wakes++;messages.push({message:m,delay:o.delaySeconds})}});
+const queue=createMixedQueue({db:adapter,reservations:mixed,dispatch:worker,nowSeconds:()=>clock,enabled:true,maxOwners:pageSize,parallelOwners,cohortDiscovery,batchMutations,hybridRecovery,sendWake:async(m,o)=>{wakes++;messages.push({message:m,delay:o.delaySeconds})}});
 const sql0=sql,calls0=adapterCalls,batch0=batchCalls,start=performance.now();
 assert.equal(await queue.start(bono),'continued');
 let cycles=0,fallbacks=0,attempted=0,reportedSent=0,maxQueriesPerCycle=0;
@@ -128,7 +136,7 @@ assert.ok(peakInFlight<=parallelOwners*(overlap?2:1));
 assert.ok(peakInFlight>=parallelOwners);
 if(!overlap){assert.equal(fallbacks,0);assert.equal(attempted,size);assert.equal(cycles,Math.ceil(size/pageSize));assert.equal(wakes,cycles);}
 for(const table of ['lab_owner_draw','lab_pass']){
- assert.equal(db.prepare("SELECT count(*) n FROM "+table+" WHERE state='sent' AND cipher IS NULL").get().n,size);
+ assert.equal(db.prepare("SELECT count(*) n FROM "+table+" WHERE state='sent' AND cipher IS NULL").get().n,table==='lab_pass'?passOwners.size:size);
 }
 assert.equal(db.prepare('SELECT count(*) n FROM lab_mixed_jobs').get().n,0);
 assert.equal(db.prepare('SELECT count(*) n FROM lab_pass_routes').get().n,0);
@@ -136,5 +144,5 @@ assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
 assert.equal(await queue.start(bono),'idle');
 cpuSamples.sort((a,b)=>a-b);
 const percentile=p=>cpuSamples.length?+cpuSamples[Math.ceil(cpuSamples.length*p)-1].toFixed(2):null;
-console.log('MIXED_BENCH '+JSON.stringify({parallelOwners,pageSize,latencyMs,owners:size,tickets:size*5,overlap,batchMutations,notifications:received.size,attempted,cycles,wakes,queueOpsEstimate:wakes*3,fallbacks,peakInFlight,cpuProcessP50Ms:percentile(.5),cpuProcessP95Ms:percentile(.95),elapsedMs:Math.round(elapsedMs),ownersPerSecond:+(size*1000/elapsedMs).toFixed(2),sqlStatements:sql-sql0,adapterCalls:adapterCalls-calls0,batchCalls:batchCalls-batch0,maxQueriesPerCycle:overlap?null:maxQueriesPerCycle,notes:'SQLite in memory, real fixture checker/AES-GCM, synthetic fixed latency, logical clock. Node process CPU is indicative only, includes runtime/SQLite/crypto work, not Cloudflare CPU. Queue ops assume 3 per delivered wake, no retries. No D1 billing or real Queue/Web Push; not capacity certification'}));
+console.log('MIXED_BENCH '+JSON.stringify({parallelOwners,pageSize,latencyMs,owners:size,tickets:size*5,overlap,batchMutations,hybridRecovery,passOwners:passOwners.size,notifications:received.size,attempted,cycles,wakes,queueOpsEstimate:wakes*3,fallbacks,peakInFlight,cpuProcessP50Ms:percentile(.5),cpuProcessP95Ms:percentile(.95),elapsedMs:Math.round(elapsedMs),ownersPerSecond:+(size*1000/elapsedMs).toFixed(2),sqlStatements:sql-sql0,adapterCalls:adapterCalls-calls0,batchCalls:batchCalls-batch0,maxQueriesPerCycle:overlap?null:maxQueriesPerCycle,notes:'SQLite in memory, real fixture checker/AES-GCM, synthetic fixed latency, logical clock. Node process CPU is indicative only, includes runtime/SQLite/crypto work, not Cloudflare CPU. Queue ops assume 3 per delivered wake, no retries. No D1 billing or real Queue/Web Push; not capacity certification'}));
 db.close();
