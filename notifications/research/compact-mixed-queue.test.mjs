@@ -12,15 +12,17 @@ import {createCompactSnapshot} from './compact-snapshot.mjs';
 import {schema as publications} from './compact-group-dispatch.mjs';
 import {schema as routes} from './compact-pass-queue.mjs';
 import {schema as mixedSchema,createMixedReserve,createMixedBatchReserve} from './compact-mixed-reserve.mjs';
+import {createHybridReserve} from './compact-hybrid-reserve.mjs';
 import {createMixedDispatch} from './compact-mixed-dispatch.mjs';
-import {schema as queueSchema,createMixedQueue} from './compact-mixed-queue.mjs';
+import {schema as queueSchema,hybridRecoverySchema,createMixedQueue} from './compact-mixed-queue.mjs';
 import {schema as cohortSchema} from './compact-pass-cohort.mjs';
 const cohortDiscovery=process.argv.includes('--cohort');
 const parallelOwners=process.argv.includes('--parallel')?2:1;
 const batchMutations=process.argv.includes('--batch');
+const hybridRecovery=process.argv.includes('--hybrid');
 let batchCalls=0,fault=null;
 let inFlight=0,peakInFlight=0;
-const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');db.exec(compact+consent+purgeTrigger+schema+publications+routes+mixedSchema+queueSchema+(cohortDiscovery?cohortSchema:''));
+const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');db.exec(compact+consent+purgeTrigger+schema+publications+routes+mixedSchema+queueSchema+(cohortDiscovery?cohortSchema:'')+(hybridRecovery?hybridRecoverySchema:''));
 const cache=new Map(),get=s=>{if(!cache.has(s))cache.set(s,db.prepare(s));return cache.get(s)};
 const adapter={
  prepare(s){return {bind:(...args)=>({execute:()=>({success:true,results:get(s).all(...args)}),all:async()=>({success:true,results:get(s).all(...args)}),first:async()=>get(s).get(...args)??null})}},
@@ -60,7 +62,7 @@ async function checked(owner){
  const opened=await cipher.open(row.cipher,context(owner,row.revision));
  return {row,plan:policy.check({record:opened,ticketId,revision:row.revision,epochs:epochs(),trustedSnapshot:{games}})};
 }
-const snapshot=createCompactSnapshot({cipher}),mixed=(batchMutations?createMixedBatchReserve:createMixedReserve)({db:adapter,nowSeconds:()=>clock});
+const snapshot=createCompactSnapshot({cipher}),mixed=(hybridRecovery?createHybridReserve:batchMutations?createMixedBatchReserve:createMixedReserve)({db:adapter,nowSeconds:()=>clock});
 const bono='BONO:'+last,ordinaryId='receipt:lab-bono',t=clock;
 const numbers=games.BONO[last].result.numbers,reintegro=games.BONO[last].result.reintegro;
 const ordinaryRecord={kind:'receipt',schemaVersion:1,drawDates:[last],receipt:{game:'bonoloto',drawDate:last,drawCode:null,drawCount:1,subscription:0,modality:'several',amountCents:null,combinationCount:2,selections:[{main:numbers,extra:[]},{main:[1,3,4,5,9,10],extra:[]}],complements:{reintegro},evidence:Object.fromEntries(['game','drawDate','modality','selections','complements.reintegro'].map(k=>[k,{source:'manual',state:'confirmed'}]))}};
@@ -88,7 +90,7 @@ const worker=createMixedDispatch({db:adapter,store:draws,reservations:mixed,snap
  received.push(job);return {outcome:'accepted'};
 }});
 let failWake=false;
-const queue=createMixedQueue({db:adapter,reservations:mixed,dispatch:worker,nowSeconds:()=>clock,enabled:true,maxOwners:2,cohortDiscovery,parallelOwners,batchMutations,sendWake:async(m,o)=>{
+const queue=createMixedQueue({db:adapter,reservations:mixed,dispatch:worker,nowSeconds:()=>clock,enabled:true,maxOwners:2,cohortDiscovery,parallelOwners,batchMutations,hybridRecovery,sendWake:async(m,o)=>{
  if(failWake)throw Error('synthetic queue failure');
  assert.deepEqual(Object.keys(m).sort(),['createdAt','draw','type']);messages.push({message:m,due:clock+o.delaySeconds});
 }});
@@ -148,7 +150,7 @@ if(batchMutations){
  const count=pair=>received.filter(x=>pair.includes(x.owner)).length;
  async function failPair(pair,phase,kind){
   fault={call:batchCalls+phase,kind};
-  await assert.rejects(worker.processWave(pair),/mixed batch uncertain or aborted/);
+  await assert.rejects(worker.processWave(pair),/(mixed|hybrid) batch uncertain or aborted/);
   fault=null;
  }
  async function recover(){
@@ -184,5 +186,46 @@ if(batchMutations){
  assert.equal(db.prepare('SELECT count(*) n FROM lab_pass_routes').get().n,0);
  assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
  console.log('MIXED_BATCH_FAULTS: reserve rollback, reserve lost response, settle rollback, settle lost response; no resend; conservative recovery');
+}
+// Integrated hybrid-only scenarios: ordinary and mixed in one wave,
+// global recovery triggered from a different draw, no busy wake loop.
+if(hybridRecovery){
+ const p=id(60),r=id(61),s=id(62),u=id(63);
+ for(const owner of [p,r,s,u]){
+  db.prepare('INSERT INTO lab_installations VALUES(?,?,?,1,?,1)').run(owner,'a'.repeat(64),'endpoint-'+owner,clock+86400);
+  await putOrdinary(owner);
+ }
+ await put(r);await put(s);
+ const before=received.length;
+ const wave=await worker.processWave([p,r]);
+ assert.deepEqual(wave.map(x=>[x.state,x.ordinary,x.passes]),[['sent',1,0],['sent',1,1]]);
+ assert.equal(received.length,before+2);
+ assert.equal(db.prepare('SELECT count(*) n FROM lab_mixed_jobs').get().n,0);
+ const row=db.prepare('SELECT * FROM lab_owner_draw WHERE owner=?').get(s);
+ const lease=await mixed.reserve(s,[{draw:bono,revision:row.revision,epoch:1,cipher:row.cipher}],[],id(++seq));
+ assert.equal(lease.kind,'ordinary');
+ assert.equal(db.prepare('SELECT count(*) n FROM lab_mixed_jobs').get().n,0);
+ // A ready pass for the same owner is excluded until the ordinary lease
+ // expires, even when the wake originated from a different draw.
+ const expiry=clock+120;
+ assert.equal(await queue.start('LAPR:'+last),'deferred');
+ assert.equal(messages[0].due,expiry);
+ await drain();
+ assert.equal(db.prepare('SELECT state FROM lab_owner_draw WHERE owner=?').get(s).state,'stopped');
+ assert.equal(db.prepare('SELECT state FROM lab_pass WHERE owner=?').get(s).state,'sent');
+ assert.equal(received.filter(x=>x.owner===s).length,1);
+ assert.deepEqual(received.find(x=>x.owner===s).ticketIds,[ticketId]);
+ // Lost direct settlement response after commit is terminal.
+ fault={call:batchCalls+2,kind:'lost-response'};
+ await assert.rejects(worker.processWave([u]),/hybrid batch uncertain or aborted/);
+ fault=null;
+ assert.equal(db.prepare('SELECT state FROM lab_owner_draw WHERE owner=?').get(u).state,'sent');
+ assert.equal(received.filter(x=>x.owner===u).length,1);
+ assert.equal(await queue.start(bono),'idle');
+ assert.equal(await queue.start('LAPR:'+last),'idle');
+ assert.equal(db.prepare("SELECT count(*) n FROM lab_owner_draw WHERE state='dispatching'").get().n,0);
+ assert.equal(db.prepare('SELECT count(*) n FROM lab_mixed_jobs').get().n,0);
+ assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
+ console.log('HYBRID_QUEUE: heterogeneous wave, global ordinary expiry, pass busy exclusion, direct lost response, no duplicates');
 }
 db.close();
