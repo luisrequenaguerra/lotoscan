@@ -435,7 +435,9 @@ async function measureIntegrated(db,run,kind,hybridRecovery=false,batchDiscovery
  }
  if(hasPass)await q("INSERT INTO lab_pass(owner,ticket_id,revision,dependencies,cipher,state) SELECT value,'receipt:pass',1,?,?,'pending' FROM json_each(?)",JSON.stringify(keys),JSON.stringify({keys}),JSON.stringify(passOwners)).all();
  const registration=delta(before,totals),seen=new Set(),messages=[];
+ const phaseTimings=[];
  const worker=createMixedDispatch({db:adapter,store,reservations,nowSeconds,randomToken:id,batchDiscovery,
+  observePhase:batchQueueReads?(phase,ms)=>phaseTimings.push({phase,ms}):null,
   snapshot:{open:async(owner,key,revision,cipher)=>JSON.parse(cipher)},
   cipher:{open:async cipher=>JSON.parse(cipher)},
   policy:{dependencies:r=>r,check:({record,epochs})=>{
@@ -457,18 +459,27 @@ async function measureIntegrated(db,run,kind,hybridRecovery=false,batchDiscovery
  const queue=createMixedQueue({db:adapter,reservations,dispatch:worker,nowSeconds,enabled:true,maxOwners:size,parallelOwners:fullPage?6:2,cohortDiscovery:true,batchMutations:true,hybridRecovery,batchQueueReads,sendWake:async(m,o)=>{if(o.delaySeconds!==0)throw Error('delay');messages.push(m)}});
  const start={...totals},calls0=callCounts(),wallStart=Date.now();
  if(await queue.start(draw)!=='continued'||messages.length!==1)throw Error('integrated start');
- const wake=delta(start,totals),cycleStart={...totals};
+ const wake=delta(start,totals),cycleStart={...totals},cycleWallStart=Date.now();
+ const wakeWallMs=cycleWallStart-wallStart;
  const result=await queue.consume(messages.shift());
  if(result.state!=='drained'||result.sent!==size||result.attempted!==size||seen.size!==size||messages.length!==0)throw Error('integrated drain');
- const cycle=delta(cycleStart,totals),idleStart={...totals};
+ const cycle=delta(cycleStart,totals),idleStart={...totals},idleWallStart=Date.now();
+ const cycleWallMs=idleWallStart-cycleWallStart;
  if(await queue.start(draw)!=='idle')throw Error('integrated idle');
  const idle=delta(idleStart,totals),delivery=delta(start,totals),calls=delta(calls0,callCounts()),elapsedMs=Date.now()-wallStart;
+ const profile=batchQueueReads?{
+  clock:'Date.now wall time, not CPU',
+  wakeWallMs,cycleWallMs,idleWallMs:Date.now()-idleWallStart,
+  phases:phaseTimings,
+  phaseTotals:Object.fromEntries(['discovery','prepare','reserve','authorizeTransport','settle'].map(phase=>[phase,phaseTimings.filter(x=>x.phase===phase).reduce((s,x)=>s+x.ms,0)])),
+  note:'Three serial waves, each phase may contain parallel work. authorizeTransport includes the final fence and simulated send. Queue work and JS between phases are outside phase totals.'
+ }:null;
  const verifyStart={...totals};
  const ordinary=await q("SELECT count(*) n FROM lab_owner_draw WHERE owner IN(SELECT value FROM json_each(?)) AND state='sent' AND cipher IS NULL",JSON.stringify(owners)).first();
  const passes=await q("SELECT count(*) n FROM lab_pass WHERE owner IN(SELECT value FROM json_each(?)) AND state='sent' AND cipher IS NULL",JSON.stringify(owners)).first();
  const jobs=await q("SELECT count(*) n FROM lab_mixed_jobs WHERE owner IN(SELECT value FROM json_each(?))",JSON.stringify(owners)).first();
  if(ordinary.n!==size*groups.length||passes.n!==passOwners.length||jobs.n!==0||wake.rowsWritten!==0||idle.rowsWritten!==0||calls.batches!==(fullPage?6:2)+(batchDiscovery?(fullPage?3:1):0)+(batchQueueReads?4:0)||totals.queries>(fullPage?199:49))throw Error('integrated verify');
- return {kind,hybridRecovery,batchDiscovery,batchQueueReads,owners:size,tickets:size*5,notifications:seen.size,ordinaryGroupsPerOwner:groups.length,passOwners:passOwners.length,passesPerOwner:fullPage?null:hasPass?1:0,publication,registration,wake,cycle,idle,delivery,calls,elapsedMs,verification:delta(verifyStart,totals),total:{...totals},guardQueries:1,note:'CI-only, two users or one complete 18-owner page. Integrated real D1 SQL, opaque fixture checker and simulated acceptance. No real crypto, push, CPU or registration auth. Includes cohort index and optional hybrid global expiry index, excludes additional maintenance index. Publication, registration and verification reported separately.'};
+ return {kind,hybridRecovery,batchDiscovery,batchQueueReads,owners:size,tickets:size*5,notifications:seen.size,ordinaryGroupsPerOwner:groups.length,passOwners:passOwners.length,passesPerOwner:fullPage?null:hasPass?1:0,publication,registration,wake,cycle,idle,delivery,calls,elapsedMs,profile,verification:delta(verifyStart,totals),total:{...totals},guardQueries:1,note:'CI-only, two users or one complete 18-owner page. Integrated real D1 SQL, opaque fixture checker and simulated acceptance. No real crypto, push, CPU or registration auth. Includes cohort index and optional hybrid global expiry index, excludes additional maintenance index. Publication, registration and verification reported separately.'};
 }
 
 // CI-only comparison of the ordinary-only fast path with the mixed
