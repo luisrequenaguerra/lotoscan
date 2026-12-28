@@ -21,6 +21,7 @@ const parallelOwners=process.argv.includes('--parallel')?2:1;
 const batchMutations=process.argv.includes('--batch');
 const hybridRecovery=process.argv.includes('--hybrid');
 const batchDiscovery=process.argv.includes('--read-batch');
+const batchQueueReads=process.argv.includes('--queue-read-batch');
 if(batchDiscovery)assert.equal(batchMutations,true);
 let batchCalls=0,fault=null;
 let inFlight=0,peakInFlight=0;
@@ -98,10 +99,19 @@ const worker=createMixedDispatch({db:adapter,batchDiscovery,store:draws,reservat
  received.push(job);return {outcome:'accepted'};
 }});
 let failWake=false;
-const queue=createMixedQueue({db:adapter,reservations:mixed,dispatch:worker,nowSeconds:()=>clock,enabled:true,maxOwners:2,cohortDiscovery,parallelOwners,batchMutations,hybridRecovery,sendWake:async(m,o)=>{
+const queue=createMixedQueue({db:adapter,reservations:mixed,dispatch:worker,nowSeconds:()=>clock,enabled:true,maxOwners:2,cohortDiscovery,parallelOwners,batchMutations,hybridRecovery,batchQueueReads,sendWake:async(m,o)=>{
  if(failWake)throw Error('synthetic queue failure');
  assert.deepEqual(Object.keys(m).sort(),['createdAt','draw','type']);messages.push({message:m,due:clock+o.delaySeconds});
 }});
+if(batchQueueReads){
+ fault={call:batchCalls+1,kind:'rollback'};
+ assert.equal(await queue.start(bono),'fallback');
+ fault=null;
+ assert.equal(messages.length,0);
+ assert.equal(received.length,0);
+ assert.equal(db.prepare('SELECT count(*) n FROM lab_mixed_jobs').get().n,0);
+ console.log('QUEUE_READ_BATCH_FAILURE: no wake or transport on failed discovery');
+}
 assert.equal(await queue.start('LAPR:'+first),'idle');
 assert.equal(await queue.start(bono),'deferred');
 clock=t+30;await publish('LAPR:'+last,1,true,t+30);
