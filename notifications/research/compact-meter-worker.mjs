@@ -3,6 +3,7 @@
 import {createCompactDrawStore} from './compact-draw-store.mjs';
 import {createGroupReserve} from './compact-group-reserve.mjs';
 import {createMixedReserve,createMixedBatchReserve} from './compact-mixed-reserve.mjs';
+import {createHybridReserve} from './compact-hybrid-reserve.mjs';
 import {createMixedDispatch} from './compact-mixed-dispatch.mjs';
 import {createMixedQueue,baselinePass} from './compact-mixed-queue.mjs';
 import {nextSql as cohortNext,pageSql as cohortPage,boundedNextSql,boundedPageSql} from './compact-pass-cohort.mjs';
@@ -405,10 +406,10 @@ async function measureBatchSafety(db,run){
 // reservation, authorization and settlement, with opaque synthetic receipt
 // fixtures. No real crypto/checker/transport; their correctness is tested
 // separately. Requires the disposable local cohort schema.
-async function measureIntegrated(db,run,kind){
+async function measureIntegrated(db,run,kind,hybridRecovery=false){
  if(!Number.isInteger(run)||run<1||run>20||!['one','three','mixed'].includes(kind))throw Error('lab run');
  const {adapter,totals,callCounts}=meter(db),q=(s,...a)=>adapter.prepare(s).bind(...a),clock=Math.floor(Date.now()/1000),nowSeconds=()=>clock;
- const store=createCompactDrawStore(adapter),reservations=createMixedBatchReserve({db:adapter,nowSeconds});
+ const store=createCompactDrawStore(adapter),reservations=(hybridRecovery?createHybridReserve:createMixedBatchReserve)({db:adapter,nowSeconds});
  const id=()=>crypto.randomUUID().replaceAll('-',''),owners=[id(),id()],day=String(run).padStart(2,'0');
  const draw='BONO:2007-01-'+day,extra1='EDMS:2007-01-'+day,extra2='EMIL:2007-01-'+day;
  const passDraws=['LAPR:2007-01-'+day,'LAPR:2007-02-'+day],keys=passDraws.map(k=>k.replace(':',':date:')).sort();
@@ -444,7 +445,7 @@ async function measureIntegrated(db,run,kind){
    seen.add(job.owner);return {outcome:'accepted'};
   }
  });
- const queue=createMixedQueue({db:adapter,reservations,dispatch:worker,nowSeconds,enabled:true,maxOwners:2,parallelOwners:2,cohortDiscovery:true,batchMutations:true,sendWake:async(m,o)=>{if(o.delaySeconds!==0)throw Error('delay');messages.push(m)}});
+ const queue=createMixedQueue({db:adapter,reservations,dispatch:worker,nowSeconds,enabled:true,maxOwners:2,parallelOwners:2,cohortDiscovery:true,batchMutations:true,hybridRecovery,sendWake:async(m,o)=>{if(o.delaySeconds!==0)throw Error('delay');messages.push(m)}});
  const start={...totals},calls0=callCounts(),wallStart=Date.now();
  if(await queue.start(draw)!=='continued'||messages.length!==1)throw Error('integrated start');
  const wake=delta(start,totals),cycleStart={...totals};
@@ -458,7 +459,7 @@ async function measureIntegrated(db,run,kind){
  const passes=await q("SELECT count(*) n FROM lab_pass WHERE owner IN(SELECT value FROM json_each(?)) AND state='sent' AND cipher IS NULL",JSON.stringify(owners)).first();
  const jobs=await q("SELECT count(*) n FROM lab_mixed_jobs WHERE owner IN(SELECT value FROM json_each(?))",JSON.stringify(owners)).first();
  if(ordinary.n!==2*groups.length||passes.n!==(kind==='mixed'?2:0)||jobs.n!==0||wake.rowsWritten!==0||idle.rowsWritten!==0||calls.batches!==2||totals.queries>49)throw Error('integrated verify');
- return {kind,owners:2,tickets:10,notifications:seen.size,ordinaryGroupsPerOwner:groups.length,passesPerOwner:kind==='mixed'?1:0,publication,registration,wake,cycle,idle,delivery,calls,elapsedMs,verification:delta(verifyStart,totals),total:{...totals},guardQueries:1,note:'CI-only, two users per scenario. Integrated real D1 SQL, opaque fixture checker and simulated acceptance. No real crypto, push, CPU or registration auth. Includes cohort index, excludes additional maintenance index. Publication, registration and verification reported separately.'};
+ return {kind,hybridRecovery,owners:2,tickets:10,notifications:seen.size,ordinaryGroupsPerOwner:groups.length,passesPerOwner:kind==='mixed'?1:0,publication,registration,wake,cycle,idle,delivery,calls,elapsedMs,verification:delta(verifyStart,totals),total:{...totals},guardQueries:1,note:'CI-only, two users per scenario. Integrated real D1 SQL, opaque fixture checker and simulated acceptance. No real crypto, push, CPU or registration auth. Includes cohort index and optional hybrid global expiry index, excludes additional maintenance index. Publication, registration and verification reported separately.'};
 }
 
 // CI-only comparison of the ordinary-only fast path with the mixed
@@ -501,7 +502,7 @@ export default {async fetch(request,env){
   // Atomic run cap: no unlimited external usage. Dedicated guard must exist.
   const gate=await env.LAB_DB.prepare("UPDATE lab_meter_guard SET calls=calls+1 WHERE id=1 AND environment='synthetic-meter-v1' AND calls<20 RETURNING calls").all();
   if(!gate.success||gate.results.length!==1)return json({error:'guard_or_cap'},409);
-  return json({run:gate.results[0].calls,measurement:await (url.searchParams.get('scenario')==='ordinary-coexist'?measureOrdinaryCoexist(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')?.startsWith('integrated-')?measureIntegrated(env.LAB_DB,gate.results[0].calls,url.searchParams.get('scenario').slice(11)):url.searchParams.get('scenario')==='batch-safety'?measureBatchSafety(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='phase-batches'?measurePhaseBatches(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='round-trips'?measureRoundTrips(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='cohort-ready'?measureCohort(env.LAB_DB,gate.results[0].calls,true):url.searchParams.get('scenario')==='cohort'?measureCohort(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='pass-discovery'?measurePassDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='discovery'?measureDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='incremental'?measureIncremental(env.LAB_DB):url.searchParams.get('scenario')==='multi'?measureMulti(env.LAB_DB):measure(env.LAB_DB))});
+  return json({run:gate.results[0].calls,measurement:await (url.searchParams.get('scenario')?.startsWith('hybrid-')?measureIntegrated(env.LAB_DB,gate.results[0].calls,url.searchParams.get('scenario').slice(7),true):url.searchParams.get('scenario')==='ordinary-coexist'?measureOrdinaryCoexist(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')?.startsWith('integrated-')?measureIntegrated(env.LAB_DB,gate.results[0].calls,url.searchParams.get('scenario').slice(11)):url.searchParams.get('scenario')==='batch-safety'?measureBatchSafety(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='phase-batches'?measurePhaseBatches(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='round-trips'?measureRoundTrips(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='cohort-ready'?measureCohort(env.LAB_DB,gate.results[0].calls,true):url.searchParams.get('scenario')==='cohort'?measureCohort(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='pass-discovery'?measurePassDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='discovery'?measureDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='incremental'?measureIncremental(env.LAB_DB):url.searchParams.get('scenario')==='multi'?measureMulti(env.LAB_DB):measure(env.LAB_DB))});
  }catch{return json({error:'measurement_failed'},500)}
 }};
 export {measure,measureMulti,measureIncremental,measureDiscovery,measurePassDiscovery};
