@@ -13,8 +13,8 @@ const ordinary=createGroupReserve({db:adapter,nowSeconds:()=>clock,coexistMixed:
 const mixed=createMixedReserve({db:adapter,nowSeconds:()=>clock});
 const draw='BONO:2007-01-01',other='EDMS:2007-01-01',deps=['LAPR:2007-01-01','LAPR:2007-01-02'],keys=deps.map(x=>x.replace(':',':date:'));
 for(const k of [draw,other,...deps])db.prepare('INSERT INTO lab_draw_epoch VALUES(?,1,1)').run(k);
-const a=id(1),b=id(2),c=id(3),d=id(4),e=id(5);
-for(const owner of [a,b,c,d,e]){
+const a=id(1),b=id(2),c=id(3),d=id(4),e=id(5),f=id(6);
+for(const owner of [a,b,c,d,e,f]){
  db.prepare('INSERT INTO lab_installations VALUES(?,?,?,1,?,1)').run(owner,'a'.repeat(64),'endpoint-'+owner,clock+86400);
  for(const k of [draw,other])db.prepare("INSERT INTO lab_owner_draw(draw_key,owner,revision,cipher,state) VALUES(?,?,1,'synthetic','pending')").run(k,owner);
  db.prepare("INSERT INTO lab_pass(owner,ticket_id,revision,dependencies,cipher,state) VALUES(?,'receipt:pass',1,?,'synthetic-pass','pending')").run(owner,JSON.stringify(keys));
@@ -55,9 +55,15 @@ assert.equal(await ordinary.expire(e,fifth.lease),'stopped');
 assert.deepEqual(states(e),['stopped','stopped']);
 assert.equal(await ordinary.expire(e,fifth.lease),'unconfirmed');
 // Recovery must not touch the live mixed ordinary rows, even after expiry.
-const mixedOnly=await mixed.reserve(a,[],pass,lease());assert.ok(mixedOnly);
-assert.equal(await ordinary.expire(a,mixedOnly.lease),'unconfirmed');
+const fresh=rows.map(r=>({...r,epoch:r.draw===draw?2:1}));
+const mixedOnly=await mixed.reserve(f,fresh,pass,lease());assert.ok(mixedOnly);
+assert.equal(await ordinary.expire(f,mixedOnly.lease),'unconfirmed');
 assert.equal(await mixed.authorized(mixedOnly),true);
+clock+=121;
+assert.equal(await ordinary.expire(f,mixedOnly.lease),'unconfirmed');
+assert.deepEqual(states(f),['dispatching','dispatching']);
+assert.equal(await mixed.settle(mixedOnly,'expired'),'stopped');
+assert.deepEqual(states(f),['stopped','stopped']);
 assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
 db.close();
 console.log('ORDINARY_COEXIST: ordinary and mixed mutual exclusion, pass-only busy, concurrent claims, correction, revoke, expired lease');
