@@ -2,29 +2,37 @@
 // Never run with independent consumers. Recovery closes the entire mixed job.
 import {boundedNextSql,boundedPageSql} from './compact-pass-cohort.mjs';
 const schema="CREATE INDEX lab_mixed_expiry ON lab_mixed_jobs(lease_until,owner);";
+// Opt-in index; measure its extra writes before choosing production layout.
+const hybridRecoverySchema="CREATE INDEX lab_ordinary_global_expiry ON lab_owner_draw(lease_until,owner,lease) WHERE state='dispatching';";
+const directBusy=" AND NOT EXISTS(SELECT 1 FROM lab_owner_draw x INDEXED BY lab_group_owner WHERE x.owner=p.owner AND x.state='dispatching')";
 const baselinePass="SELECT p.owner,max(p.available_at,120+(SELECT max(g.published_at) FROM json_each(p.dependencies) d JOIN lab_draw_epoch e ON e.draw_key=replace(d.value,':date:',':') JOIN lab_group_publications g ON g.draw_key=e.draw_key AND g.epoch=e.epoch)) AS due FROM lab_pass_routes r JOIN lab_pass p ON p.owner=r.owner AND p.ticket_id=r.ticket_id JOIN lab_installations i ON i.id=p.owner WHERE r.draw_key=? AND i.enabled=1 AND i.expires_at>? AND p.state='pending' AND p.attempts<4 AND NOT EXISTS(SELECT 1 FROM lab_mixed_jobs j WHERE j.owner=p.owner) AND NOT EXISTS(SELECT 1 FROM json_each(p.dependencies) d LEFT JOIN lab_draw_epoch e ON e.draw_key=replace(d.value,':date:',':') LEFT JOIN lab_group_publications g ON g.draw_key=e.draw_key AND g.epoch=e.epoch WHERE e.epoch IS NULL OR e.ready<>1 OR g.published_at IS NULL)";
-function createMixedQueue({db,reservations,dispatch,sendWake,nowSeconds,enabled=false,maxOwners=8,cohortDiscovery=false,parallelOwners=1,batchMutations=false}){
+function createMixedQueue({db,reservations,dispatch,sendWake,nowSeconds,enabled=false,maxOwners=8,cohortDiscovery=false,parallelOwners=1,batchMutations=false,hybridRecovery=false}){
  // Experimental ceilings only; defaults unchanged. Six is the platform's
  // outgoing-connection ceiling, not a recommended live configuration.
  if(!Number.isInteger(maxOwners)||maxOwners<1||maxOwners>18)throw Error('limit');
  if(!Number.isInteger(parallelOwners)||parallelOwners<1||parallelOwners>6||parallelOwners>maxOwners)throw Error('parallel limit');
  if(batchMutations&&typeof dispatch.processWave!=='function')throw Error('batch dispatch missing');
+ if(hybridRecovery&&!cohortDiscovery)throw Error('hybrid requires cohort discovery');
  const q=(s,...a)=>db.prepare(s).bind(...a);
  const type='compact-mixed-wake-lab-v1',validDraw=x=>typeof x==='string'&&/^[A-Z]{4}:\d{4}-\d{2}-\d{2}$/.test(x);
  const now=()=>{const t=nowSeconds();if(!Number.isSafeInteger(t)||t<=0)throw Error('clock');return t};
  async function all(s,...a){const r=await q(s,...a).all();if(!r.success||!Array.isArray(r.results))throw Error('query');return r.results}
  const ordinary="SELECT p.owner,max(p.available_at,g.published_at+120) AS due FROM lab_owner_draw p INDEXED BY lab_due_work JOIN lab_draw_epoch e USING(draw_key) JOIN lab_group_publications g ON g.draw_key=e.draw_key AND g.epoch=e.epoch JOIN lab_installations i ON i.id=p.owner WHERE p.draw_key=? AND i.enabled=1 AND i.expires_at>? AND p.state IN('pending','prepared') AND p.state='pending' AND p.attempts<4 AND e.ready=1 AND (p.blocked_epoch IS NULL OR p.blocked_epoch<>e.epoch) AND NOT EXISTS(SELECT 1 FROM lab_mixed_jobs j WHERE j.owner=p.owner)";
  const pass=baselinePass;
+ const ordinaryEligible=ordinary+(hybridRecovery?directBusy:'');
+ const passEligible=sql=>hybridRecovery?sql.replace("AND NOT EXISTS(SELECT 1 FROM lab_mixed_jobs j WHERE j.owner=p.owner)","AND NOT EXISTS(SELECT 1 FROM lab_mixed_jobs j WHERE j.owner=p.owner)"+directBusy):sql;
+ const directExpiry="SELECT p.owner,p.lease,p.lease_until FROM lab_owner_draw p INDEXED BY lab_ordinary_global_expiry WHERE p.state='dispatching' AND NOT EXISTS(SELECT 1 FROM lab_mixed_jobs j WHERE j.owner=p.owner)";
+
  // The ordinary draw has a single publication timestamp, so ordering
  // by available_at yields the earliest due record via the partial index.
  // Limit each family before merging: never sort the entire ordinary draw.
- const ordinaryFirst=ordinary+" ORDER BY p.available_at,p.owner LIMIT 1";
- const ordinaryPage=ordinary+" AND p.available_at<=? AND g.published_at<=?-120 ORDER BY p.available_at,p.owner LIMIT ?";
+ const ordinaryFirst=ordinaryEligible+" ORDER BY p.available_at,p.owner LIMIT 1";
+ const ordinaryPage=ordinaryEligible+" AND p.available_at<=? AND g.published_at<=?-120 ORDER BY p.available_at,p.owner LIMIT ?";
  const passPage="SELECT owner,min(due) AS due FROM ("+pass+") WHERE due<=? GROUP BY owner ORDER BY min(due),owner LIMIT ?";
  async function candidates(draw,t,limit){
   if(cohortDiscovery){
    const ordinaryRows=await all(ordinaryPage,draw,t,t,t,limit);
-   const passRows=await all(boundedPageSql,draw,t,t,t,limit);
+   const passRows=await all(passEligible(boundedPageSql),draw,t,t,t,limit);
    const owners=new Map();
    for(const row of [...ordinaryRows,...passRows])owners.set(row.owner,Math.min(owners.get(row.owner)??Infinity,row.due));
    return [...owners].map(([owner,due])=>({owner,due})).sort((a,b)=>a.due-b.due||(a.owner<b.owner?-1:a.owner>b.owner?1:0)).slice(0,limit);
@@ -34,9 +42,13 @@ function createMixedQueue({db,reservations,dispatch,sendWake,nowSeconds,enabled=
  async function nextAt(draw,t){
   if(cohortDiscovery){
    const ordinaryDue=await q("SELECT min(due) AS due FROM (SELECT (SELECT due FROM ("+ordinaryFirst+")) AS due UNION ALL SELECT (SELECT lease_until FROM lab_mixed_jobs INDEXED BY lab_mixed_expiry ORDER BY lease_until,owner LIMIT 1))",draw,t).first();
-   const passDue=await q(boundedNextSql,draw,t).first();
+   const passDue=await q(passEligible(boundedNextSql),draw,t).first();
    if(!ordinaryDue||!passDue||[ordinaryDue.due,passDue.due].some(x=>x!==null&&!Number.isSafeInteger(x)))throw Error('due');
    const values=[ordinaryDue.due,passDue.due].filter(x=>x!==null);
+   if(hybridRecovery){
+    const row=await q(directExpiry+" ORDER BY p.lease_until,p.owner,p.lease LIMIT 1").first();
+    if(row){if(!Number.isSafeInteger(row.lease_until))throw Error('ordinary due');values.push(row.lease_until);}
+   }
    return values.length?Math.min(...values):null;
   }
   const r=await q("SELECT min(due) AS due FROM (SELECT (SELECT due FROM ("+ordinaryFirst+")) AS due UNION ALL SELECT min(due) AS due FROM ("+pass+") UNION ALL SELECT (SELECT lease_until FROM lab_mixed_jobs INDEXED BY lab_mixed_expiry ORDER BY lease_until,owner LIMIT 1))",draw,t,draw,t).first();
@@ -64,7 +76,18 @@ function createMixedQueue({db,reservations,dispatch,sendWake,nowSeconds,enabled=
    for(const job of expired){
     if(now()-t>=15)break;
     attempted++;
-    if(await reservations.settle(job,'expired')==='stopped')progress++;else exception=true;
+    if(await reservations.settle(hybridRecovery?{...job,kind:'mixed'}:job,'expired')==='stopped')progress++;else exception=true;
+   }
+   if(hybridRecovery&&attempted<maxOwners&&now()-t<15){
+    // Index-bounded page of rows, not a global GROUP BY. Several rows
+    // can share a lease; a short page is safe and the next wake continues.
+    const rows=await all(directExpiry+" AND p.lease_until<=? ORDER BY p.lease_until,p.owner,p.lease LIMIT ?",now(),maxOwners-attempted);
+    const unique=new Map(rows.map(row=>[row.owner+':'+row.lease,row]));
+    for(const job of unique.values()){
+     if(now()-t>=15)break;
+     attempted++;
+     if(await reservations.settle({...job,kind:'ordinary'},'expired')==='stopped')progress++;else exception=true;
+    }
    }
    if(attempted<maxOwners&&now()-t<15){
     const rows=await candidates(m.draw,now(),maxOwners-attempted);
@@ -97,4 +120,4 @@ function createMixedQueue({db,reservations,dispatch,sendWake,nowSeconds,enabled=
  }
  return Object.freeze({start,consume});
 }
-export {schema,createMixedQueue,baselinePass};
+export {schema,hybridRecoverySchema,createMixedQueue,baselinePass};
