@@ -91,5 +91,22 @@ jobs:
           done
           curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" 'http://127.0.0.1:8793/measure?scenario=ordinary-coexist' > "$RUNNER_TEMP/meter-ordinary-coexist.json"
           node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,16);assert.deepEqual(m.cases.map(x=>[x.groups,x.mode]),[[1,"mixed"],[1,"direct"],[3,"mixed"],[3,"direct"]]);for(const x of m.cases)assert.equal(x.delivery.queries,3);for(let i=0;i<4;i+=2){assert.equal(m.cases[i].registration.rowsWritten,m.cases[i+1].registration.rowsWritten);assert.ok(m.cases[i+1].delivery.rowsWritten<m.cases[i].delivery.rowsWritten);}assert.ok(m.total.queries+m.guardQueries<=50);console.log("D1_LOCAL_ORDINARY_COEXIST "+JSON.stringify(r));' "$RUNNER_TEMP/meter-ordinary-coexist.json"
+          # Add the optional global recovery index only after baseline measurements.
+          kill "$pid" 2>/dev/null || true
+          wait "$pid" 2>/dev/null || true
+          node --input-type=module -e 'import {hybridRecoverySchema} from "./notifications/research/compact-mixed-queue.mjs";process.stdout.write(hybridRecoverySchema)' > "$RUNNER_TEMP/hybrid-local.sql"
+          "$w" d1 execute LAB_DB --local --persist-to "$state" --config "$cfg" --file "$RUNNER_TEMP/hybrid-local.sql"
+          "$w" dev --local --ip 127.0.0.1 --port 8793 --config "$cfg" --persist-to "$state" --var "LAB_TOKEN:$token" >> "$RUNNER_TEMP/meter.log" 2>&1 &
+          pid=$!
+          for n in $(seq 1 40); do
+            if curl -s --max-time 2 http://127.0.0.1:8793/ >/dev/null; then break; fi
+            sleep 1
+          done
+          n=16
+          for kind in one three mixed; do
+            n=$((n+1))
+            curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" "http://127.0.0.1:8793/measure?scenario=hybrid-$kind" > "$RUNNER_TEMP/meter-hybrid.json"
+            node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,Number(process.argv[2]));assert.equal(m.kind,process.argv[3]);assert.equal(m.hybridRecovery,true);assert.equal(m.owners,2);assert.equal(m.tickets,10);assert.equal(m.notifications,2);assert.equal(m.calls.batches,2);assert.equal(m.delivery.queries-m.calls.calls,2);assert.equal(m.wake.rowsWritten,0);assert.equal(m.idle.rowsWritten,0);assert.ok(m.delivery.rowsWritten>0);for(const k of ["queries","rowsRead","rowsWritten"])assert.equal(m.total[k],m.publication[k]+m.registration[k]+m.delivery[k]+m.verification[k]);assert.ok(m.total.queries+m.guardQueries<=50);console.log("D1_LOCAL_HYBRID "+JSON.stringify(r));' "$RUNNER_TEMP/meter-hybrid.json" "$n" "$kind"
+          done
           rm "$cfg"
           git diff --exit-code
