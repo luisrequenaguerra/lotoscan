@@ -1,5 +1,5 @@
 // LAB ONLY. Daily planning model, not an admission gate or live quota meter.
-// Costs are observed on two-owner D1 local fixtures at head 60212a2,
+// Costs are observed on D1 local fixtures at heads 60212a2 and f08e591,
 // with hybrid reservation and one global expiry index. Account-wide quotas
 // checked 2026-12-28; all costs must be revalidated against remote metrics.
 // https://developers.cloudflare.com/d1/platform/pricing/
@@ -8,11 +8,12 @@ const limits=Object.freeze({writes:100000,reads:5000000,queueOps:10000});
 const patterns=Object.freeze({
  one:Object.freeze({register:5,deliver:3}),
  three:Object.freeze({register:11,deliver:9}),
+ onePass:Object.freeze({register:12,deliver:13}),
  mixed:Object.freeze({register:15,deliver:16})
 });
 const integer=(n,max=1000000000)=>Number.isSafeInteger(n)&&n>=0&&n<=max;
 function counts(v){
- if(!v||Object.keys(v).sort().join(',')!=='mixed,one,three'||Object.values(v).some(n=>!integer(n)))throw Error('pattern counts');
+ if(!v||Object.keys(v).sort().join(',')!=='mixed,one,onePass,three'||Object.values(v).some(n=>!integer(n)))throw Error('pattern counts');
  return v;
 }
 // Counts refer to daily operations, not installed users. A person may
