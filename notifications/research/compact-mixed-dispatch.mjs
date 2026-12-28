@@ -4,7 +4,7 @@ import {planGroup} from './compact-group-plan.mjs';
 function createMixedDispatch({db,store,reservations,snapshot,cipher,policy,evaluateForDraw,loadEvidence,nowSeconds,randomToken,send}){
  const q=(s,...a)=>db.prepare(s).bind(...a);
  async function all(s,...a){const r=await q(s,...a).all();if(!r.success||!Array.isArray(r.results))throw Error('mixed discovery');return r.results}
- async function process(owner){
+ async function prepare(owner){
   if(typeof owner!=='string'||!/^[a-f0-9]{32}$/.test(owner))throw Error('owner');
   const t=nowSeconds();
   if(!Number.isSafeInteger(t)||t<=0)throw Error('clock');
@@ -35,8 +35,10 @@ function createMixedDispatch({db,store,reservations,snapshot,cipher,policy,evalu
   const selected=plan.groups.map(g=>rows.find(r=>r.draw===g.draw&&r.revision===g.revision&&r.epoch===g.epoch));
   const ordinaryPlan=selected.filter(r=>r.kind==='ordinary').map(({draw,revision,epoch,cipher})=>({draw,revision,epoch,cipher}));
   const passPlan=selected.filter(r=>r.kind==='pass').map(({ticketId,revision,evidence,cipher})=>({ticketId,revision,evidence,cipher}));
-  const job=await reservations.reserve(owner,ordinaryPlan,passPlan,randomToken());
-  if(!job)return {state:'stale',blocked,incompletePasses};
+  return {state:'prepared',owner,ordinaryPlan,passPlan,plan,blocked,incompletePasses};
+ }
+ async function transmit(prepared,job){
+  const {owner,ordinaryPlan,passPlan,plan,blocked,incompletePasses}=prepared;
   let used=false,permitted=false,response;
   const fence=async()=>{if(used)return false;used=true;permitted=await reservations.authorized(job);return permitted};
   try{response=await send({owner,endpointCipher:job.endpointCipher,ticketIds:plan.ticketIds},fence)}catch{response={outcome:'unknown'}}
@@ -44,8 +46,46 @@ function createMixedDispatch({db,store,reservations,snapshot,cipher,policy,evalu
   if(used&&!permitted&&response?.outcome==='not_authorized')outcome='unsent';
   else if(used&&permitted&&response?.outcome==='accepted')outcome='accepted';
   else if(used&&permitted&&response?.outcome==='transient'&&response.status===429)outcome='retry429';
-  return {state:await reservations.settle(job,outcome,response?.retryAfterSeconds??0),blocked,incompletePasses,ordinary:ordinaryPlan.length,passes:passPlan.length,tickets:plan.ticketIds.length};
+  return {job,outcome,retryAfter:response?.retryAfterSeconds??0,details:{blocked,incompletePasses,ordinary:ordinaryPlan.length,passes:passPlan.length,tickets:plan.ticketIds.length}};
  }
- return Object.freeze({process});
+ async function process(owner){
+  const p=await prepare(owner);
+  if(p.state!=='prepared')return p;
+  const job=await reservations.reserve(owner,p.ordinaryPlan,p.passPlan,randomToken());
+  if(!job)return {state:'stale',blocked:p.blocked,incompletePasses:p.incompletePasses};
+  const r=await transmit(p,job);
+  return {state:await reservations.settle(job,r.outcome,r.retryAfter),...r.details};
+ }
+ // Batch only the mutations, never the final authorization fence.
+ // Each actual transport still calls authorized immediately before sending.
+ // Do not retry an uncertain batch; recovery closes outstanding leases.
+ async function processWave(owners){
+  if(!Array.isArray(owners)||owners.length<1||owners.length>6||new Set(owners).size!==owners.length)throw Error('wave');
+  if(typeof reservations.reserveWave!=='function'||typeof reservations.settleWave!=='function')throw Error('batch reservations missing');
+  const prepared=await Promise.allSettled(owners.map(prepare)),results=new Array(owners.length),work=[];
+  prepared.forEach((r,i)=>{
+   if(r.status==='rejected')results[i]={state:'unconfirmed'};
+   else if(r.value.state!=='prepared')results[i]=r.value;
+   else work.push({i,p:r.value,lease:randomToken()});
+  });
+  if(!work.length)return results;
+  const jobs=await reservations.reserveWave(work.map(({p,lease})=>({owner:p.owner,ordinary:p.ordinaryPlan,passes:p.passPlan,lease})));
+  if(!Array.isArray(jobs)||jobs.length!==work.length)throw Error('reserve wave response');
+  const sends=await Promise.allSettled(work.map(async ({p},i)=>jobs[i]?transmit(p,jobs[i]):null));
+  const finished=[];
+  sends.forEach((r,i)=>{
+   const {p,i:index}=work[i];
+   if(r.status==='rejected')results[index]={state:'unconfirmed'};
+   else if(r.value===null)results[index]={state:'stale',blocked:p.blocked,incompletePasses:p.incompletePasses};
+   else finished.push({index,...r.value});
+  });
+  if(finished.length){
+   const states=await reservations.settleWave(finished);
+   if(!Array.isArray(states)||states.length!==finished.length)throw Error('settle wave response');
+   finished.forEach((r,i)=>{results[r.index]={state:states[i],...r.details}});
+  }
+  return results;
+ }
+ return Object.freeze({process,processWave});
 }
 export {createMixedDispatch};
