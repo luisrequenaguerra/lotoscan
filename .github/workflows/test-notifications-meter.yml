@@ -149,5 +149,24 @@ jobs:
             curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" "http://127.0.0.1:8793/measure?scenario=hybrid-$kind" > "$RUNNER_TEMP/meter-hybrid-page.json"
             node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,Number(process.argv[2]));assert.equal(m.kind,process.argv[3]);const page=m.kind==="page";assert.equal(m.owners,page?18:2);assert.equal(m.tickets,m.owners*5);assert.equal(m.notifications,m.owners);assert.equal(m.passOwners,page?4:2);assert.equal(m.calls.batches,page?6:2);assert.equal(m.wake.rowsWritten,0);assert.equal(m.idle.rowsWritten,0);assert.ok(m.total.queries+m.guardQueries<=(page?200:50));for(const k of ["queries","rowsRead","rowsWritten"])assert.equal(m.total[k],m.publication[k]+m.registration[k]+m.delivery[k]+m.verification[k]);console.log("D1_LOCAL_HYBRID_PAGE "+JSON.stringify(r));' "$RUNNER_TEMP/meter-hybrid-page.json" "$n" "$kind"
           done
+          # Pilot upgrade from the original laboratory schema; exercise twice
+          # to verify idempotence. Separate local DB, no remote access.
+          kill "$pid" 2>/dev/null || true
+          wait "$pid" 2>/dev/null || true
+          state="$RUNNER_TEMP/notification-meter-pilot-d1"
+          "$w" d1 migrations apply LAB_DB --local --persist-to "$state" --config "$cfg"
+          "$w" dev --local --ip 127.0.0.1 --port 8793 --config "$cfg" --persist-to "$state" --var "LAB_TOKEN:$token" >> "$RUNNER_TEMP/meter.log" 2>&1 &
+          pid=$!
+          for n in $(seq 1 40); do
+            if curl -s --max-time 2 http://127.0.0.1:8793/ >/dev/null; then break; fi
+            sleep 1
+          done
+          for n in 1 2; do
+            curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" 'http://127.0.0.1:8793/measure?scenario=pilot-page' > "$RUNNER_TEMP/meter-pilot-page.json"
+            node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,Number(process.argv[2]));assert.equal(m.setup.layout,"additive-two-expiry-indexes");assert.equal(m.setup.setupQueries,8);assert.equal(m.notifications,18);assert.equal(m.passOwners,4);assert.equal(m.delivery.rowsWritten,112);assert.ok(m.total.queries+m.guardQueries+m.setup.setupQueries<=200);console.log("D1_LOCAL_ADDITIVE_PILOT "+JSON.stringify(r));' "$RUNNER_TEMP/meter-pilot-page.json" "$n"
+          done
+          # Verify the original scenario remains usable after the upgrade.
+          curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" 'http://127.0.0.1:8793/measure' > "$RUNNER_TEMP/meter-pilot-legacy.json"
+          node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1]));assert.equal(r.run,3);assert.ok(r.measurement.ordinaryDelivery.queries>0);console.log("D1_LOCAL_PILOT_LEGACY_OK");' "$RUNNER_TEMP/meter-pilot-legacy.json"
           rm "$cfg"
           git diff --exit-code
