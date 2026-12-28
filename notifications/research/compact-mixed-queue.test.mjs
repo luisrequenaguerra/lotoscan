@@ -11,16 +11,25 @@ import {schema,createPassStore} from './compact-pass-store.mjs';
 import {createCompactSnapshot} from './compact-snapshot.mjs';
 import {schema as publications} from './compact-group-dispatch.mjs';
 import {schema as routes} from './compact-pass-queue.mjs';
-import {schema as mixedSchema,createMixedReserve} from './compact-mixed-reserve.mjs';
+import {schema as mixedSchema,createMixedReserve,createMixedBatchReserve} from './compact-mixed-reserve.mjs';
 import {createMixedDispatch} from './compact-mixed-dispatch.mjs';
 import {schema as queueSchema,createMixedQueue} from './compact-mixed-queue.mjs';
 import {schema as cohortSchema} from './compact-pass-cohort.mjs';
 const cohortDiscovery=process.argv.includes('--cohort');
 const parallelOwners=process.argv.includes('--parallel')?2:1;
+const batchMutations=process.argv.includes('--batch');
+let batchCalls=0;
 let inFlight=0,peakInFlight=0;
 const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');db.exec(compact+consent+purgeTrigger+schema+publications+routes+mixedSchema+queueSchema+(cohortDiscovery?cohortSchema:''));
 const cache=new Map(),get=s=>{if(!cache.has(s))cache.set(s,db.prepare(s));return cache.get(s)};
-const adapter={prepare(s){return {bind:(...args)=>({all:async()=>({success:true,results:get(s).all(...args)}),first:async()=>get(s).get(...args)??null})}}};
+const adapter={
+ prepare(s){return {bind:(...args)=>({execute:()=>({success:true,results:get(s).all(...args)}),all:async()=>({success:true,results:get(s).all(...args)}),first:async()=>get(s).get(...args)??null})}},
+ async batch(statements){
+  batchCalls++;db.exec('BEGIN');
+  try{const results=statements.map(x=>x.execute());db.exec('COMMIT');return results}
+  catch(error){db.exec('ROLLBACK');throw error}
+ }
+};
 let clock=1800000000,seq=100;
 const id=n=>n.toString(16).padStart(32,'0'),a=id(1),b=id(2),c=id(3),d=id(4),ticketId='receipt:lab-pass';
 for(const owner of [a,b,c,d])db.prepare('INSERT INTO lab_installations VALUES(?,?,?,1,?,1)').run(owner,'a'.repeat(64),'endpoint-'+owner,clock+86400);
@@ -40,7 +49,7 @@ async function checked(owner){
  const opened=await cipher.open(row.cipher,context(owner,row.revision));
  return {row,plan:policy.check({record:opened,ticketId,revision:row.revision,epochs:epochs(),trustedSnapshot:{games}})};
 }
-const snapshot=createCompactSnapshot({cipher}),mixed=createMixedReserve({db:adapter,nowSeconds:()=>clock});
+const snapshot=createCompactSnapshot({cipher}),mixed=(batchMutations?createMixedBatchReserve:createMixedReserve)({db:adapter,nowSeconds:()=>clock});
 const bono='BONO:'+last,ordinaryId='receipt:lab-bono',t=clock;
 const numbers=games.BONO[last].result.numbers,reintegro=games.BONO[last].result.reintegro;
 const ordinaryRecord={kind:'receipt',schemaVersion:1,drawDates:[last],receipt:{game:'bonoloto',drawDate:last,drawCode:null,drawCount:1,subscription:0,modality:'several',amountCents:null,combinationCount:2,selections:[{main:numbers,extra:[]},{main:[1,3,4,5,9,10],extra:[]}],complements:{reintegro},evidence:Object.fromEntries(['game','drawDate','modality','selections','complements.reintegro'].map(k=>[k,{source:'manual',state:'confirmed'}]))}};
@@ -68,7 +77,7 @@ const worker=createMixedDispatch({db:adapter,store:draws,reservations:mixed,snap
  received.push(job);return {outcome:'accepted'};
 }});
 let failWake=false;
-const queue=createMixedQueue({db:adapter,reservations:mixed,dispatch:worker,nowSeconds:()=>clock,enabled:true,maxOwners:2,cohortDiscovery,parallelOwners,sendWake:async(m,o)=>{
+const queue=createMixedQueue({db:adapter,reservations:mixed,dispatch:worker,nowSeconds:()=>clock,enabled:true,maxOwners:2,cohortDiscovery,parallelOwners,batchMutations,sendWake:async(m,o)=>{
  if(failWake)throw Error('synthetic queue failure');
  assert.deepEqual(Object.keys(m).sort(),['createdAt','draw','type']);messages.push({message:m,due:clock+o.delaySeconds});
 }});
@@ -105,6 +114,8 @@ assert.equal(db.prepare('SELECT count(*) n FROM lab_mixed_jobs').get().n,0);
 assert.equal(db.prepare('SELECT count(*) n FROM lab_pass_routes').get().n,0);
 assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
 assert.equal(peakInFlight,parallelOwners);
+assert.equal(batchCalls>0,batchMutations);
+console.log('MIXED_QUEUE_BATCH_CALLS '+batchCalls);
 console.log('MIXED_QUEUE_PEAK '+peakInFlight);
 console.log('MIXED_QUEUE mode='+ (cohortDiscovery?'cohort':'baseline')+' : common wake chains, 429, revoke, handoff, whole-job expiry and no duplicates; cycles='+cycles);
 db.close();
