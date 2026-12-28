@@ -10,7 +10,7 @@ import {schema,createPassStore} from './compact-pass-store.mjs';
 import {createCompactSnapshot} from './compact-snapshot.mjs';
 import {schema as publications} from './compact-group-dispatch.mjs';
 import {schema as routes} from './compact-pass-queue.mjs';
-import {schema as mixedSchema,createMixedReserve} from './compact-mixed-reserve.mjs';
+import {schema as mixedSchema,createMixedReserve,createMixedBatchReserve} from './compact-mixed-reserve.mjs';
 import {createMixedDispatch} from './compact-mixed-dispatch.mjs';
 import {schema as queueSchema,createMixedQueue} from './compact-mixed-queue.mjs';
 import {schema as cohortSchema} from './compact-pass-cohort.mjs';
@@ -18,6 +18,8 @@ import {schema as cohortSchema} from './compact-pass-cohort.mjs';
 // is a timer, not Web Push. No live bindings or credentials.
 const [parallelOwners,latencyMs,size]=process.argv.slice(2,5).map(Number);
 const overlap=process.argv.includes('--overlap');
+const batchMutations=process.argv.includes('--batch');
+let batchCalls=0,adapterCalls=0;
 const pageSize=Number(process.argv.find(x=>x.startsWith('--page='))?.split('=')[1]??8);
 assert.ok([1,2,4,6].includes(parallelOwners));
 assert.ok([20,80,200].includes(latencyMs));
@@ -27,7 +29,18 @@ let inFlight=0,peakInFlight=0,sql=0,invalidSends=0;
 const cohortDiscovery=true;
 const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');db.exec(compact+consent+purgeTrigger+schema+publications+routes+mixedSchema+queueSchema+(cohortDiscovery?cohortSchema:''));
 const cache=new Map(),get=s=>{if(!cache.has(s))cache.set(s,db.prepare(s));return cache.get(s)};
-const adapter={prepare(s){return {bind:(...args)=>({all:async()=>{sql++;return {success:true,results:get(s).all(...args)}},first:async()=>{sql++;return get(s).get(...args)??null}})}}};
+const adapter={
+ prepare(s){return {bind:(...args)=>({
+  execute:()=>{sql++;return {success:true,results:get(s).all(...args)}},
+  all:async()=>{adapterCalls++;sql++;return {success:true,results:get(s).all(...args)}},
+  first:async()=>{adapterCalls++;sql++;return get(s).get(...args)??null}
+ })}},
+ async batch(statements){
+  batchCalls++;adapterCalls++;db.exec('BEGIN');
+  try{const results=statements.map(x=>x.execute());db.exec('COMMIT');return results}
+  catch(error){db.exec('ROLLBACK');throw error}
+ }
+};
 let clock=1800000000,seq=10000;
 const id=n=>n.toString(16).padStart(32,'0'),ticketId='receipt:lab-pass';
 const first='2026-11-19',last='2026-11-21',keys=[first,last].map(x=>'LAPR:date:'+x);
@@ -46,7 +59,7 @@ async function checked(owner){
  const opened=await cipher.open(row.cipher,context(owner,row.revision));
  return {row,plan:policy.check({record:opened,ticketId,revision:row.revision,epochs:epochs(),trustedSnapshot:{games}})};
 }
-const snapshot=createCompactSnapshot({cipher}),mixed=createMixedReserve({db:adapter,nowSeconds:()=>clock});
+const snapshot=createCompactSnapshot({cipher}),mixed=(batchMutations?createMixedBatchReserve:createMixedReserve)({db:adapter,nowSeconds:()=>clock});
 const bono='BONO:'+last,ordinaryId='receipt:lab-bono',t=clock;
 const numbers=games.BONO[last].result.numbers,reintegro=games.BONO[last].result.reintegro;
 const ordinaryRecord={kind:'receipt',schemaVersion:1,drawDates:[last],receipt:{game:'bonoloto',drawDate:last,drawCode:null,drawCount:1,subscription:0,modality:'several',amountCents:null,combinationCount:2,selections:[{main:numbers,extra:[]},{main:[1,3,4,5,9,10],extra:[]}],complements:{reintegro},evidence:Object.fromEntries(['game','drawDate','modality','selections','complements.reintegro'].map(k=>[k,{source:'manual',state:'confirmed'}]))}};
@@ -76,8 +89,8 @@ const worker=createMixedDispatch({db:adapter,store:draws,reservations:mixed,snap
  received.add(job.owner);inFlight++;peakInFlight=Math.max(peakInFlight,inFlight);
  try{await new Promise(resolve=>setTimeout(resolve,latencyMs));return {outcome:'accepted'}}finally{inFlight--}
 }});
-const queue=createMixedQueue({db:adapter,reservations:mixed,dispatch:worker,nowSeconds:()=>clock,enabled:true,maxOwners:pageSize,parallelOwners,cohortDiscovery,sendWake:async(m,o)=>{wakes++;messages.push({message:m,delay:o.delaySeconds})}});
-const sql0=sql,start=performance.now();
+const queue=createMixedQueue({db:adapter,reservations:mixed,dispatch:worker,nowSeconds:()=>clock,enabled:true,maxOwners:pageSize,parallelOwners,cohortDiscovery,batchMutations,sendWake:async(m,o)=>{wakes++;messages.push({message:m,delay:o.delaySeconds})}});
+const sql0=sql,calls0=adapterCalls,batch0=batchCalls,start=performance.now();
 assert.equal(await queue.start(bono),'continued');
 let cycles=0,fallbacks=0,attempted=0,reportedSent=0,maxQueriesPerCycle=0;
 async function consume(message){
@@ -108,6 +121,7 @@ if(received.size<size&&overlap){
  while(messages.length){assert.ok(cycles<size*4);const item=messages.shift();assert.equal(item.delay,0);await consume(item.message)}
 }
 const elapsedMs=performance.now()-start;
+assert.equal(batchCalls>batch0,batchMutations);
 assert.equal(invalidSends,0);assert.equal(received.size,size);assert.equal(reportedSent,size);
 assert.equal(inFlight,0);
 assert.ok(peakInFlight<=parallelOwners*(overlap?2:1));
@@ -122,5 +136,5 @@ assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
 assert.equal(await queue.start(bono),'idle');
 cpuSamples.sort((a,b)=>a-b);
 const percentile=p=>cpuSamples.length?+cpuSamples[Math.ceil(cpuSamples.length*p)-1].toFixed(2):null;
-console.log('MIXED_BENCH '+JSON.stringify({parallelOwners,pageSize,latencyMs,owners:size,tickets:size*5,overlap,notifications:received.size,attempted,cycles,wakes,queueOpsEstimate:wakes*3,fallbacks,peakInFlight,cpuProcessP50Ms:percentile(.5),cpuProcessP95Ms:percentile(.95),elapsedMs:Math.round(elapsedMs),ownersPerSecond:+(size*1000/elapsedMs).toFixed(2),sqlStatements:sql-sql0,maxQueriesPerCycle:overlap?null:maxQueriesPerCycle,notes:'SQLite in memory, real fixture checker/AES-GCM, synthetic fixed latency, logical clock. Node process CPU is indicative only, includes runtime/SQLite/crypto work, not Cloudflare CPU. Queue ops assume 3 per delivered wake, no retries. No D1 billing or real Queue/Web Push; not capacity certification'}));
+console.log('MIXED_BENCH '+JSON.stringify({parallelOwners,pageSize,latencyMs,owners:size,tickets:size*5,overlap,batchMutations,notifications:received.size,attempted,cycles,wakes,queueOpsEstimate:wakes*3,fallbacks,peakInFlight,cpuProcessP50Ms:percentile(.5),cpuProcessP95Ms:percentile(.95),elapsedMs:Math.round(elapsedMs),ownersPerSecond:+(size*1000/elapsedMs).toFixed(2),sqlStatements:sql-sql0,adapterCalls:adapterCalls-calls0,batchCalls:batchCalls-batch0,maxQueriesPerCycle:overlap?null:maxQueriesPerCycle,notes:'SQLite in memory, real fixture checker/AES-GCM, synthetic fixed latency, logical clock. Node process CPU is indicative only, includes runtime/SQLite/crypto work, not Cloudflare CPU. Queue ops assume 3 per delivered wake, no retries. No D1 billing or real Queue/Web Push; not capacity certification'}));
 db.close();
