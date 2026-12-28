@@ -23,6 +23,12 @@ const hybridRecovery=process.argv.includes('--hybrid');
 let batchCalls=0,fault=null;
 let inFlight=0,peakInFlight=0;
 const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');db.exec(compact+consent+purgeTrigger+schema+publications+routes+mixedSchema+queueSchema+(cohortDiscovery?cohortSchema:'')+(hybridRecovery?hybridRecoverySchema:''));
+// The hybrid consumer never uses the old per-draw expiry query. Test
+// a single global expiry index on disposable SQLite only, not a migration.
+if(process.argv.includes('--single-expiry')){
+ assert.equal(hybridRecovery,true);
+ db.exec('DROP INDEX lab_expired_work');
+}
 const cache=new Map(),get=s=>{if(!cache.has(s))cache.set(s,db.prepare(s));return cache.get(s)};
 const adapter={
  prepare(s){return {bind:(...args)=>({execute:()=>({success:true,results:get(s).all(...args)}),all:async()=>({success:true,results:get(s).all(...args)}),first:async()=>get(s).get(...args)??null})}},
