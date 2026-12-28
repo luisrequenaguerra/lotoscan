@@ -29,6 +29,7 @@ jobs:
       - run: node notifications/research/compact-ordinary-coexist.test.mjs
       - run: node notifications/research/compact-hybrid-reserve.test.mjs
       - run: node notifications/research/compact-daily-budget.test.mjs
+      - run: node notifications/research/compact-crypto-fast.test.mjs
       - run: node notifications/research/compact-cpu-probe.test.mjs
       - name: Generate exclusively synthetic pre-encrypted CPU fixtures
         run: |
