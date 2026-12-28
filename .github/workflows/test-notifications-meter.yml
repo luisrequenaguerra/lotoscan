@@ -224,5 +224,13 @@ jobs:
             done
             grep -F "\"marker\":\"CPU_QUEUE_PROBE_COMPLETED\",\"run\":$n," "$RUNNER_TEMP/meter.log"
           done
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST 'http://127.0.0.1:8793/measure?scenario=cpu-queue-integrated')" = 401
+          test "$(curl -s -o "$RUNNER_TEMP/meter-integrated-queue.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $token" 'http://127.0.0.1:8793/measure?scenario=cpu-queue-integrated')" = 202
+          node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1]));assert.equal(r.run,14);assert.equal(r.measurement.integrated,true);assert.equal(r.measurement.queued,true);assert.equal(r.measurement.size,18);console.log("D1_LOCAL_INTEGRATED_QUEUE_ENQUEUED "+JSON.stringify(r));' "$RUNNER_TEMP/meter-integrated-queue.json"
+          for attempt in $(seq 1 30); do
+            if grep -F '"marker":"INTEGRATED_QUEUE_PROBE_COMPLETED","run":14,' "$RUNNER_TEMP/meter.log"; then break; fi
+            sleep 1
+          done
+          node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const line=fs.readFileSync(process.argv[1],"utf8").split("\n").find(x=>x.startsWith("{\"marker\":\"INTEGRATED_QUEUE_PROBE_COMPLETED\",\"run\":14,"));assert.ok(line,"completion marker");const m=JSON.parse(line);assert.equal(m.owners,18);assert.equal(m.tickets,90);assert.equal(m.won,90);assert.equal(m.notifications,18);assert.equal(m.passes,4);assert.equal(m.delivery.rowsWritten,112);assert.ok(m.total.queries<=199);console.log("D1_LOCAL_INTEGRATED_QUEUE "+JSON.stringify(m));' "$RUNNER_TEMP/meter.log"
           rm "$cfg"
           git diff --exit-code
