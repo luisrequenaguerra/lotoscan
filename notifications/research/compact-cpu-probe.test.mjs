@@ -6,6 +6,7 @@ for(const size of [6,18]){
  const fixture=await createCpuFixture(webcrypto,size);
  const actual=await verifyCpuFixture(webcrypto,fixture);
  assert.deepEqual(await verifyCpuFixture(webcrypto,fixture,{fast:true}),actual);
+ assert.deepEqual(await verifyCpuFixture(webcrypto,fixture,{fast:true,reuseDates:true}),actual);
  assert.deepEqual(actual,{owners:size,tickets:size*5,ordinary:size*5-Math.floor(size/4),passes:Math.floor(size/4),won:size*5});
  if(size===18){
   for(const n of [6,18]){
