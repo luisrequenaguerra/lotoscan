@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {webcrypto} from 'node:crypto';
+import {createCrypto} from '../server/crypto.mjs';
+import {schema as compact,createCompactDrawStore} from './compact-draw-store.mjs';
+import {schema as consent,purgeTrigger} from './compact-consent.mjs';
+import {createPassPolicy} from './compact-pass-policy.mjs';
+import {schema,createPassStore} from './compact-pass-store.mjs';
+import {createCompactSnapshot} from './compact-snapshot.mjs';
+import {schema as publications} from './compact-group-dispatch.mjs';
+import {schema as routes} from './compact-pass-queue.mjs';
+import {schema as mixedSchema,createMixedReserve} from './compact-mixed-reserve.mjs';
+import {createMixedDispatch} from './compact-mixed-dispatch.mjs';
+import {schema as queueSchema,createMixedQueue} from './compact-mixed-queue.mjs';
+import {schema as cohortSchema} from './compact-pass-cohort.mjs';
+// Isolated benchmark: real SQLite, receipt crypto and prize engine; transport
+// is a timer, not Web Push. No live bindings or credentials.
+const [parallelOwners,latencyMs,size]=process.argv.slice(2,5).map(Number);
+const overlap=process.argv.includes('--overlap');
+assert.ok([1,2,4].includes(parallelOwners));
+assert.ok([20,80].includes(latencyMs));
+assert.ok([24,80].includes(size));
+let inFlight=0,peakInFlight=0,sql=0;
+const cohortDiscovery=true;
+const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');db.exec(compact+consent+purgeTrigger+schema+publications+routes+mixedSchema+queueSchema+(cohortDiscovery?cohortSchema:''));
+const cache=new Map(),get=s=>{if(!cache.has(s))cache.set(s,db.prepare(s));return cache.get(s)};
+const adapter={prepare(s){return {bind:(...args)=>({all:async()=>{sql++;return {success:true,results:get(s).all(...args)}},first:async()=>{sql++;return get(s).get(...args)??null}})}}};
+let clock=1800000000,seq=10000;
+const id=n=>n.toString(16).padStart(32,'0'),ticketId='receipt:lab-pass';
+const first='2026-11-19',last='2026-11-21',keys=[first,last].map(x=>'LAPR:date:'+x);
+const record={kind:'receipt',schemaVersion:1,drawDates:[first,last],receipt:{game:'primitiva',drawDate:first,drawCode:null,drawCount:2,subscription:1,modality:'simple',amountCents:null,combinationCount:1,selections:[{main:[1,2,3,4,5,6],extra:[]}],complements:{reintegro:2,joker:null}}};
+const games=JSON.parse(readFileSync(new URL('../../resultados/selae-interfaz.json',import.meta.url),'utf8')).games;
+const policy=createPassPolicy(),draws=createCompactDrawStore(adapter),store=createPassStore({db:adapter,nowSeconds:()=>clock});
+const cipher=createCrypto(webcrypto,new Map([['lab1',webcrypto.getRandomValues(new Uint8Array(32))]]),'lab1');
+const context=(owner,revision)=>({installationId:owner,ticketId,revision,purpose:'receipt'});
+async function put(owner,revision=1){
+ const dep=policy.dependencies(record);assert.deepEqual(dep.keys,keys);
+ assert.ok(await store.register({owner,ticketId,revision,keys:dep.keys,cipher:await cipher.seal(dep.record,context(owner,revision))}));
+}
+const epochs=()=>new Map(keys.map(k=>{const r=db.prepare('SELECT epoch,ready FROM lab_draw_epoch WHERE draw_key=?').get(k.replace(':date:',':'));return [k,{epoch:r.epoch,ready:!!r.ready}]}));
+async function checked(owner){
+ const row=await store.read(owner,ticketId);assert.ok(row);
+ const opened=await cipher.open(row.cipher,context(owner,row.revision));
+ return {row,plan:policy.check({record:opened,ticketId,revision:row.revision,epochs:epochs(),trustedSnapshot:{games}})};
+}
+const snapshot=createCompactSnapshot({cipher}),mixed=createMixedReserve({db:adapter,nowSeconds:()=>clock});
+const bono='BONO:'+last,ordinaryId='receipt:lab-bono',t=clock;
+const numbers=games.BONO[last].result.numbers,reintegro=games.BONO[last].result.reintegro;
+const ordinaryRecord={kind:'receipt',schemaVersion:1,drawDates:[last],receipt:{game:'bonoloto',drawDate:last,drawCode:null,drawCount:1,subscription:0,modality:'several',amountCents:null,combinationCount:2,selections:[{main:numbers,extra:[]},{main:[1,3,4,5,9,10],extra:[]}],complements:{reintegro},evidence:Object.fromEntries(['game','drawDate','modality','selections','complements.reintegro'].map(k=>[k,{source:'manual',state:'confirmed'}]))}};
+const evaluate=snapshot.evaluator({games:{BONO:{[last]:games.BONO[last]}}});
+async function publish(draw,epoch,ready,at){await draws.publish(draw,epoch,ready);db.prepare('INSERT INTO lab_group_publications VALUES(?,?,?) ON CONFLICT(draw_key) DO UPDATE SET epoch=excluded.epoch,published_at=excluded.published_at').run(draw,epoch,at)}
+async function putOrdinary(owner){
+ const items=Array.from({length:4},(_,i)=>({ticketId:ordinaryId+'-'+i,revision:1,record:ordinaryRecord}));
+ assert.equal(evaluate(items)[0].state,'won');
+ assert.ok(await draws.register(bono,owner,1,await snapshot.seal(owner,bono,1,items)));
+}
+
+await publish('LAPR:'+first,1,true,t-150);
+await publish('LAPR:'+last,1,true,t-121);
+await publish(bono,1,true,t-121);
+const owners=Array.from({length:size},(_,i)=>id(i+1));
+const install=db.prepare('INSERT INTO lab_installations VALUES(?,?,?,1,?,1)');
+for(const owner of owners){
+ install.run(owner,'a'.repeat(64),'endpoint-'+owner,clock+86400);
+ await put(owner);await putOrdinary(owner);
+}
+const received=new Set(),messages=[];
+const worker=createMixedDispatch({db:adapter,store:draws,reservations:mixed,snapshot,cipher,policy,evaluateForDraw:async()=>evaluate,loadEvidence:async()=>({epochs:epochs(),trustedSnapshot:{games}}),nowSeconds:()=>clock,randomToken:()=>id(++seq),send:async(job,fence)=>{
+ if(!await fence())return {outcome:'not_authorized'};
+ assert.equal(job.ticketIds.length,5);
+ assert.equal(new Set(job.ticketIds).size,5);
+ assert.ok(!received.has(job.owner),'duplicate '+job.owner);
+ received.add(job.owner);inFlight++;peakInFlight=Math.max(peakInFlight,inFlight);
+ try{await new Promise(resolve=>setTimeout(resolve,latencyMs));return {outcome:'accepted'}}finally{inFlight--}
+}});
+const queue=createMixedQueue({db:adapter,reservations:mixed,dispatch:worker,nowSeconds:()=>clock,enabled:true,maxOwners:8,parallelOwners,cohortDiscovery,sendWake:async(m,o)=>{messages.push({message:m,delay:o.delaySeconds})}});
+const sql0=sql,start=performance.now();
+assert.equal(await queue.start(bono),'continued');
+let cycles=0,fallbacks=0,attempted=0,reportedSent=0,maxQueriesPerCycle=0;
+async function consume(message){
+ const q0=sql,r=await queue.consume(message);
+ cycles++;attempted+=r.attempted;reportedSent+=r.sent;
+ if(r.state==='fallback')fallbacks++;
+ else assert.ok(['continued','deferred','drained'].includes(r.state),JSON.stringify(r));
+ // Per-cycle SQL is only meaningful in the non-overlapping run.
+ if(!overlap)maxQueriesPerCycle=Math.max(maxQueriesPerCycle,sql-q0);
+}
+if(overlap){
+ const item=messages.shift();
+ assert.equal(item.delay,0);
+ // Duplicate delivery of the SAME wake while reservations are in flight.
+ await Promise.all([consume(item.message),consume(item.message)]);
+}
+while(messages.length){
+ assert.ok(cycles<size*4,'runaway wake chain');
+ const item=messages.shift();
+ assert.equal(item.delay,0,'unexpected defer in all-ready fixture');
+ await consume(item.message);
+}
+// Duplicate wake may deliberately signal fallback. Recovery uses a new
+// discovery pass, not an unsafe resend of a previously accepted request.
+if(received.size<size&&overlap){
+ assert.equal(await queue.start(bono),'continued');
+ while(messages.length){assert.ok(cycles<size*4);const item=messages.shift();assert.equal(item.delay,0);await consume(item.message)}
+}
+const elapsedMs=performance.now()-start;
+assert.equal(received.size,size);assert.equal(reportedSent,size);
+assert.equal(inFlight,0);
+assert.ok(peakInFlight<=parallelOwners*(overlap?2:1));
+assert.equal(peakInFlight,parallelOwners);
+if(!overlap){assert.equal(fallbacks,0);assert.equal(attempted,size);assert.equal(cycles,Math.ceil(size/8));}
+for(const table of ['lab_owner_draw','lab_pass']){
+ assert.equal(db.prepare("SELECT count(*) n FROM "+table+" WHERE state='sent' AND cipher IS NULL").get().n,size);
+}
+assert.equal(db.prepare('SELECT count(*) n FROM lab_mixed_jobs').get().n,0);
+assert.equal(db.prepare('SELECT count(*) n FROM lab_pass_routes').get().n,0);
+assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
+assert.equal(await queue.start(bono),'idle');
+console.log('MIXED_BENCH '+JSON.stringify({parallelOwners,latencyMs,owners:size,tickets:size*5,overlap,notifications:received.size,attempted,cycles,fallbacks,peakInFlight,elapsedMs:Math.round(elapsedMs),ownersPerSecond:+(size*1000/elapsedMs).toFixed(2),sqlStatements:sql-sql0,maxQueriesPerCycle:overlap?null:maxQueriesPerCycle,notes:'SQLite in memory, real fixture checker/AES-GCM, synthetic fixed latency, logical clock, no D1 billing/CPU or real Queue/Web Push; not capacity certification'}));
+db.close();
