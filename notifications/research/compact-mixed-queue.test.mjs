@@ -18,16 +18,27 @@ import {schema as cohortSchema} from './compact-pass-cohort.mjs';
 const cohortDiscovery=process.argv.includes('--cohort');
 const parallelOwners=process.argv.includes('--parallel')?2:1;
 const batchMutations=process.argv.includes('--batch');
-let batchCalls=0;
+let batchCalls=0,fault=null;
 let inFlight=0,peakInFlight=0;
 const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');db.exec(compact+consent+purgeTrigger+schema+publications+routes+mixedSchema+queueSchema+(cohortDiscovery?cohortSchema:''));
 const cache=new Map(),get=s=>{if(!cache.has(s))cache.set(s,db.prepare(s));return cache.get(s)};
 const adapter={
  prepare(s){return {bind:(...args)=>({execute:()=>({success:true,results:get(s).all(...args)}),all:async()=>({success:true,results:get(s).all(...args)}),first:async()=>get(s).get(...args)??null})}},
  async batch(statements){
-  batchCalls++;db.exec('BEGIN');
-  try{const results=statements.map(x=>x.execute());db.exec('COMMIT');return results}
-  catch(error){db.exec('ROLLBACK');throw error}
+  batchCalls++;
+  const injected=fault?.call===batchCalls?fault.kind:null;
+  db.exec('BEGIN');
+  let results;
+  try{
+   results=statements.map((x,i)=>{
+    const r=x.execute();
+    if(injected==='rollback'&&i===0)throw Error('synthetic batch abort');
+    return r;
+   });
+   db.exec('COMMIT');
+  }catch(error){db.exec('ROLLBACK');throw error}
+  if(injected==='lost-response')throw Error('synthetic lost batch response');
+  return results;
  }
 };
 let clock=1800000000,seq=100;
@@ -118,4 +129,60 @@ assert.equal(batchCalls>0,batchMutations);
 console.log('MIXED_QUEUE_BATCH_CALLS '+batchCalls);
 console.log('MIXED_QUEUE_PEAK '+peakInFlight);
 console.log('MIXED_QUEUE mode='+ (cohortDiscovery?'cohort':'baseline')+' : common wake chains, 429, revoke, handoff, whole-job expiry and no duplicates; cycles='+cycles);
+// Exercise the real mixed batch protocol through the dispatcher and
+// consumer. A lost response is intentionally indistinguishable from an
+// uncertain commit; never infer delivery from an exception.
+if(batchMutations){
+ const makePair=async start=>{
+  const pair=[id(start),id(start+1)];
+  for(const owner of pair){
+   db.prepare('INSERT INTO lab_installations VALUES(?,?,?,1,?,1)').run(owner,'a'.repeat(64),'endpoint-'+owner,clock+86400);
+   await put(owner);await putOrdinary(owner);
+  }
+  return pair;
+ };
+ const states=(pair,state)=>{
+  for(const owner of pair)for(const table of ['lab_owner_draw','lab_pass'])
+   assert.equal(db.prepare('SELECT state FROM '+table+' WHERE owner=?').get(owner).state,state);
+ };
+ const count=pair=>received.filter(x=>pair.includes(x.owner)).length;
+ async function failPair(pair,phase,kind){
+  fault={call:batchCalls+phase,kind};
+  await assert.rejects(worker.processWave(pair),/mixed batch uncertain or aborted/);
+  fault=null;
+ }
+ async function recover(){
+  clock+=121;
+  assert.equal(await queue.start(bono),'continued');
+  await drain();
+  assert.equal(db.prepare('SELECT count(*) n FROM lab_mixed_jobs').get().n,0);
+ }
+ // Reserve transaction abort: no transport, both owners remain pending.
+ const g=await makePair(10);
+ await failPair(g,1,'rollback');
+ states(g,'pending');assert.equal(count(g),0);
+ assert.equal(db.prepare('SELECT count(*) n FROM lab_mixed_jobs').get().n,0);
+ const delivered=await worker.processWave(g);
+ assert.deepEqual(delivered.map(x=>x.state),['sent','sent']);states(g,'sent');assert.equal(count(g),2);
+ // Reserve committed but response lost: no transport, no blind retry.
+ const h=await makePair(20);
+ await failPair(h,1,'lost-response');
+ states(h,'dispatching');assert.equal(count(h),0);
+ await recover();states(h,'stopped');assert.equal(count(h),0);
+ // Settlement aborted after both simulated pushes accepted: recovery
+ // closes leases conservatively rather than sending those pushes again.
+ const i=await makePair(30);
+ await failPair(i,2,'rollback');
+ states(i,'dispatching');assert.equal(count(i),2);
+ await recover();states(i,'stopped');assert.equal(count(i),2);
+ // Settlement committed but response lost: terminal state prevents resend.
+ const j=await makePair(40);
+ await failPair(j,2,'lost-response');
+ states(j,'sent');assert.equal(count(j),2);
+ assert.equal(await queue.start(bono),'idle');
+ assert.equal(db.prepare('SELECT count(*) n FROM lab_mixed_jobs').get().n,0);
+ assert.equal(db.prepare('SELECT count(*) n FROM lab_pass_routes').get().n,0);
+ assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
+ console.log('MIXED_BATCH_FAULTS: reserve rollback, reserve lost response, settle rollback, settle lost response; no resend; conservative recovery');
+}
 db.close();
