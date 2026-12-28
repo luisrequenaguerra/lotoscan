@@ -24,6 +24,22 @@ assert.equal(checked.length,5);assert.ok(checked.every(x=>['won','lost','matched
 assert.equal(checked[0].state,'won');assert.equal(checked[1].state,'won');assert.equal(checked[2].state,'won');
 assert.deepEqual(checked.map(({ticketId,revision})=>({ticketId,revision})),members.map(({ticketId,revision})=>({ticketId,revision})));
 assert.ok(noResults(opened).every(x=>x.state===null));
+const reuse=snap.evaluator({games:{},national:{[date]:official}},{reuseDates:true});
+const reuseMissing=snap.evaluator({games:{},national:{}},{reuseDates:true});
+assert.deepEqual(reuse(opened),checked);
+assert.deepEqual(reuseMissing(opened),noResults(opened));
+const malformed=structuredClone(opened);
+malformed[0].record.drawDates=['2026-12-19'];
+malformed[1].record.receipt.number='abcde';
+malformed[2].record.drawDates=null;
+malformed[3].record.schemaVersion=2;
+malformed[4].record.receipt.drawCode='999';
+assert.deepEqual(reuse(malformed),evaluate(malformed));
+assert.equal(reuse(malformed)[0].state,null);
+assert.equal(reuse(malformed)[1].state,null);
+assert.equal(reuse(malformed)[3].state,null);
+console.log('REUSE_DATES: equivalent prize states for Christmas, missing results, mismatched calendars and malformed receipts');
+
 await assert.rejects(snap.open(id(2),draw,drawRevision,envelope));
 await assert.rejects(snap.open(a,'LNAC:2026-12-19',drawRevision,envelope));
 await assert.rejects(snap.open(a,draw,2,envelope));
