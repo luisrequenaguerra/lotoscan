@@ -39,6 +39,15 @@ jobs:
       - run: node notifications/research/compact-mixed-queue.test.mjs
       - run: node notifications/research/compact-mixed-queue.test.mjs --cohort
       - run: node notifications/research/compact-mixed-queue.test.mjs --cohort --parallel
+      - name: Benchmark synthetic transport latency and concurrency
+        run: |
+          set -euo pipefail
+          for latency in 20 80; do
+            for parallel in 1 2 4; do
+              node notifications/research/compact-mixed-throughput.test.mjs "$parallel" "$latency" 80
+            done
+          done
+          node notifications/research/compact-mixed-throughput.test.mjs 4 80 24 --overlap
       - run: node notifications/research/compact-late-plan.test.mjs
       - run: node notifications/research/compact-late-store.test.mjs
       - run: node notifications/research/compact-integrated-group.test.mjs
