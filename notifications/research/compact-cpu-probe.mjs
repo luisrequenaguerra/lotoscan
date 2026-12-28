@@ -32,10 +32,10 @@ async function createCpuFixture(webcrypto,size){
  }
  return {key:[...key],owners};
 }
-async function verifyCpuFixture(webcrypto,fixture,{fast=false}={}){
+async function verifyCpuFixture(webcrypto,fixture,{fast=false,reuseDates=false}={}){
  if(!fixture||!Array.isArray(fixture.key)||fixture.key.length!==32||fixture.key.some(x=>!Number.isInteger(x)||x<0||x>255)||!Array.isArray(fixture.owners)||![6,18].includes(fixture.owners.length))throw Error('fixture');
  const {cipher,snapshot,policy}=kit(webcrypto,Uint8Array.from(fixture.key),fast);
- const evaluate=snapshot.evaluator({games:{BONO:games.BONO}});
+ const evaluate=snapshot.evaluator({games:{BONO:games.BONO}},{reuseDates});
  const epochs=new Map(keys.map(k=>[k,{epoch:1,ready:true}]));
  let ordinary=0,passes=0,won=0;
  const seen=new Set();
