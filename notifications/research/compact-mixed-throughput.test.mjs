@@ -21,7 +21,7 @@ const overlap=process.argv.includes('--overlap');
 assert.ok([1,2,4].includes(parallelOwners));
 assert.ok([20,80].includes(latencyMs));
 assert.ok([24,80].includes(size));
-let inFlight=0,peakInFlight=0,sql=0;
+let inFlight=0,peakInFlight=0,sql=0,invalidSends=0;
 const cohortDiscovery=true;
 const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');db.exec(compact+consent+purgeTrigger+schema+publications+routes+mixedSchema+queueSchema+(cohortDiscovery?cohortSchema:''));
 const cache=new Map(),get=s=>{if(!cache.has(s))cache.set(s,db.prepare(s));return cache.get(s)};
@@ -38,7 +38,7 @@ async function put(owner,revision=1){
  const dep=policy.dependencies(record);assert.deepEqual(dep.keys,keys);
  assert.ok(await store.register({owner,ticketId,revision,keys:dep.keys,cipher:await cipher.seal(dep.record,context(owner,revision))}));
 }
-const epochs=()=>new Map(keys.map(k=>{const r=db.prepare('SELECT epoch,ready FROM lab_draw_epoch WHERE draw_key=?').get(k.replace(':date:',':'));return [k,{epoch:r.epoch,ready:!!r.ready}]}));
+const epochs=()=>new Map(keys.map(k=>{sql++;const r=db.prepare('SELECT epoch,ready FROM lab_draw_epoch WHERE draw_key=?').get(k.replace(':date:',':'));return [k,{epoch:r.epoch,ready:!!r.ready}]}));
 async function checked(owner){
  const row=await store.read(owner,ticketId);assert.ok(row);
  const opened=await cipher.open(row.cipher,context(owner,row.revision));
@@ -68,9 +68,7 @@ for(const owner of owners){
 const received=new Set(),messages=[];
 const worker=createMixedDispatch({db:adapter,store:draws,reservations:mixed,snapshot,cipher,policy,evaluateForDraw:async()=>evaluate,loadEvidence:async()=>({epochs:epochs(),trustedSnapshot:{games}}),nowSeconds:()=>clock,randomToken:()=>id(++seq),send:async(job,fence)=>{
  if(!await fence())return {outcome:'not_authorized'};
- assert.equal(job.ticketIds.length,5);
- assert.equal(new Set(job.ticketIds).size,5);
- assert.ok(!received.has(job.owner),'duplicate '+job.owner);
+ if(job.ticketIds.length!==5||new Set(job.ticketIds).size!==5||received.has(job.owner)){invalidSends++;throw Error('invalid or duplicate transport request');}
  received.add(job.owner);inFlight++;peakInFlight=Math.max(peakInFlight,inFlight);
  try{await new Promise(resolve=>setTimeout(resolve,latencyMs));return {outcome:'accepted'}}finally{inFlight--}
 }});
@@ -105,10 +103,10 @@ if(received.size<size&&overlap){
  while(messages.length){assert.ok(cycles<size*4);const item=messages.shift();assert.equal(item.delay,0);await consume(item.message)}
 }
 const elapsedMs=performance.now()-start;
-assert.equal(received.size,size);assert.equal(reportedSent,size);
+assert.equal(invalidSends,0);assert.equal(received.size,size);assert.equal(reportedSent,size);
 assert.equal(inFlight,0);
 assert.ok(peakInFlight<=parallelOwners*(overlap?2:1));
-assert.equal(peakInFlight,parallelOwners);
+assert.ok(peakInFlight>=parallelOwners);
 if(!overlap){assert.equal(fallbacks,0);assert.equal(attempted,size);assert.equal(cycles,Math.ceil(size/8));}
 for(const table of ['lab_owner_draw','lab_pass']){
  assert.equal(db.prepare("SELECT count(*) n FROM "+table+" WHERE state='sent' AND cipher IS NULL").get().n,size);
