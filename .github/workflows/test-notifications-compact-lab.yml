@@ -65,6 +65,12 @@ jobs:
           node notifications/research/compact-mixed-throughput.test.mjs 6 80 144 --page=18 --batch
           node notifications/research/compact-mixed-throughput.test.mjs 6 200 144 --page=18 --batch
           node notifications/research/compact-mixed-throughput.test.mjs 6 80 24 --page=12 --batch --overlap
+          # Single-expiry hybrid: same five receipts per owner, different mix.
+          node notifications/research/compact-mixed-throughput.test.mjs 6 80 144 --page=18 --batch --hybrid --mixed-percent=0
+          node notifications/research/compact-mixed-throughput.test.mjs 6 80 144 --page=18 --batch --hybrid
+          node notifications/research/compact-mixed-throughput.test.mjs 6 80 1000 --page=18 --batch --hybrid --mixed-percent=20
+          node notifications/research/compact-mixed-throughput.test.mjs 6 80 1000 --page=18 --batch --mixed-percent=20
+          node notifications/research/compact-mixed-throughput.test.mjs 6 80 24 --page=12 --batch --hybrid --mixed-percent=20 --overlap
       - run: node notifications/research/compact-late-plan.test.mjs
       - run: node notifications/research/compact-late-store.test.mjs
       - run: node notifications/research/compact-integrated-group.test.mjs
