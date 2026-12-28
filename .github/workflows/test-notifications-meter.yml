@@ -122,5 +122,26 @@ jobs:
           done
           curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" 'http://127.0.0.1:8793/measure?scenario=hybrid-one' > "$RUNNER_TEMP/meter-single-expiry.json"
           node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,20);assert.equal(m.kind,"one");assert.equal(m.hybridRecovery,true);assert.equal(m.notifications,2);assert.equal(m.calls.batches,2);assert.equal(m.wake.rowsWritten,0);assert.equal(m.idle.rowsWritten,0);assert.ok(m.delivery.rowsWritten<=8);assert.ok(m.total.queries+m.guardQueries<=50);console.log("D1_LOCAL_SINGLE_EXPIRY "+JSON.stringify(r));' "$RUNNER_TEMP/meter-single-expiry.json"
+          # Verify exhausted guard, then use an independent disposable local DB.
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $token" http://127.0.0.1:8793/measure)" = 409
+          kill "$pid" 2>/dev/null || true
+          wait "$pid" 2>/dev/null || true
+          state="$RUNNER_TEMP/notification-meter-single-expiry-d1"
+          "$w" d1 migrations apply LAB_DB --local --persist-to "$state" --config "$cfg"
+          "$w" d1 execute LAB_DB --local --persist-to "$state" --config "$cfg" --file "$RUNNER_TEMP/cohort-local.sql"
+          "$w" d1 execute LAB_DB --local --persist-to "$state" --config "$cfg" --file "$RUNNER_TEMP/hybrid-local.sql"
+          "$w" d1 execute LAB_DB --local --persist-to "$state" --config "$cfg" --file "$RUNNER_TEMP/single-expiry.sql"
+          "$w" dev --local --ip 127.0.0.1 --port 8793 --config "$cfg" --persist-to "$state" --var "LAB_TOKEN:$token" >> "$RUNNER_TEMP/meter.log" 2>&1 &
+          pid=$!
+          for n in $(seq 1 40); do
+            if curl -s --max-time 2 http://127.0.0.1:8793/ >/dev/null; then break; fi
+            sleep 1
+          done
+          n=0
+          for kind in one three mixed; do
+            n=$((n+1))
+            curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" "http://127.0.0.1:8793/measure?scenario=hybrid-$kind" > "$RUNNER_TEMP/meter-single-all.json"
+            node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,Number(process.argv[2]));assert.equal(m.kind,process.argv[3]);assert.equal(m.hybridRecovery,true);assert.equal(m.notifications,2);assert.equal(m.calls.batches,2);assert.equal(m.wake.rowsWritten,0);assert.equal(m.idle.rowsWritten,0);assert.equal(m.delivery.rowsWritten,{one:6,three:18,mixed:32}[m.kind]);assert.ok(m.total.queries+m.guardQueries<=50);console.log("D1_LOCAL_SINGLE_ALL "+JSON.stringify(r));' "$RUNNER_TEMP/meter-single-all.json" "$n" "$kind"
+          done
           rm "$cfg"
           git diff --exit-code
