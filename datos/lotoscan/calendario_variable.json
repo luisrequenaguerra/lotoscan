@@ -677,6 +677,16 @@
       "inicio": "2027-01-10",
       "jornada": 35,
       "temporada": "2026-2027"
+    },
+    {
+      "apto_para_restringir_sondeo": false,
+      "estado": "por_confirmar",
+      "fin": "2027-01-10",
+      "fuente": "avance_html_el_teso",
+      "game_id": "QGOL",
+      "inicio": "2027-01-10",
+      "jornada": 37,
+      "temporada": "2026-2027"
     }
   ],
   "mantenimiento": {
