@@ -20,6 +20,8 @@ const cohortDiscovery=process.argv.includes('--cohort');
 const parallelOwners=process.argv.includes('--parallel')?2:1;
 const batchMutations=process.argv.includes('--batch');
 const hybridRecovery=process.argv.includes('--hybrid');
+const batchDiscovery=process.argv.includes('--read-batch');
+if(batchDiscovery)assert.equal(batchMutations,true);
 let batchCalls=0,fault=null;
 let inFlight=0,peakInFlight=0;
 const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');db.exec(compact+consent+purgeTrigger+schema+publications+routes+mixedSchema+queueSchema+(cohortDiscovery?cohortSchema:'')+(hybridRecovery?hybridRecoverySchema:''));
@@ -85,7 +87,7 @@ await publish('LAPR:'+last,1,false,t+30);
 await publish(bono,1,true,t);
 for(const owner of [a,b,c,d]){await put(owner);await putOrdinary(owner)}
 const received=[],attempts=new Map(),messages=[];
-const worker=createMixedDispatch({db:adapter,store:draws,reservations:mixed,snapshot,cipher,policy,evaluateForDraw:async()=>evaluate,loadEvidence:async()=>({epochs:epochs(),trustedSnapshot:{games}}),nowSeconds:()=>clock,randomToken:()=>id(++seq),send:async(job,fence)=>{
+const worker=createMixedDispatch({db:adapter,batchDiscovery,store:draws,reservations:mixed,snapshot,cipher,policy,evaluateForDraw:async()=>evaluate,loadEvidence:async()=>({epochs:epochs(),trustedSnapshot:{games}}),nowSeconds:()=>clock,randomToken:()=>id(++seq),send:async(job,fence)=>{
  if(!await fence())return {outcome:'not_authorized'};
  inFlight++;peakInFlight=Math.max(peakInFlight,inFlight);
  await new Promise(resolve=>setTimeout(resolve,15));
@@ -155,7 +157,7 @@ if(batchMutations){
  };
  const count=pair=>received.filter(x=>pair.includes(x.owner)).length;
  async function failPair(pair,phase,kind){
-  fault={call:batchCalls+phase,kind};
+  fault={call:batchCalls+phase+Number(batchDiscovery),kind};
   await assert.rejects(worker.processWave(pair),/(mixed|hybrid) batch uncertain or aborted/);
   fault=null;
  }
@@ -203,6 +205,17 @@ if(hybridRecovery){
  }
  await put(r);await put(s);
  const before=received.length;
+ if(batchDiscovery){
+  const beforeCalls=batchCalls;
+  fault={call:batchCalls+1,kind:'rollback'};
+  await assert.rejects(worker.processWave([p,r]),/synthetic batch abort/);
+  fault=null;
+  assert.equal(batchCalls,beforeCalls+1);
+  assert.equal(received.length,before);
+  assert.equal(db.prepare("SELECT count(*) n FROM lab_owner_draw WHERE owner IN(?,?) AND state='pending'").get(p,r).n,2);
+  assert.equal(db.prepare('SELECT count(*) n FROM lab_mixed_jobs').get().n,0);
+  console.log('READ_BATCH_FAILURE: no reservation or transport after discovery failure');
+ }
  const wave=await worker.processWave([p,r]);
  assert.deepEqual(wave.map(x=>[x.state,x.ordinary,x.passes]),[['sent',1,0],['sent',1,1]]);
  assert.equal(received.length,before+2);
@@ -222,7 +235,7 @@ if(hybridRecovery){
  assert.equal(received.filter(x=>x.owner===s).length,1);
  assert.deepEqual(received.find(x=>x.owner===s).ticketIds,[ticketId]);
  // Lost direct settlement response after commit is terminal.
- fault={call:batchCalls+2,kind:'lost-response'};
+ fault={call:batchCalls+2+Number(batchDiscovery),kind:'lost-response'};
  await assert.rejects(worker.processWave([u]),/hybrid batch uncertain or aborted/);
  fault=null;
  assert.equal(db.prepare('SELECT state FROM lab_owner_draw WHERE owner=?').get(u).state,'sent');
