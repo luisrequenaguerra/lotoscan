@@ -82,3 +82,16 @@ jobs:
       - run: node notifications/research/compact-queue-scale.test.mjs 40000
       - run: node notifications/research/compact-checked-dispatch.test.mjs 10000
       - run: node notifications/research/compact-checked-dispatch.test.mjs 40000
+  hybrid-scale:
+    if: github.head_ref == 'investigacion/registro-compacto-notificaciones'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Hybrid 10000 owners and 50000 receipts, simulated transport only
+        run: node notifications/research/compact-mixed-throughput.test.mjs 6 80 10000 --page=18 --batch --hybrid --mixed-percent=20
