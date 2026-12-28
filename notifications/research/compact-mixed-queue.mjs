@@ -4,8 +4,10 @@ import {boundedNextSql,boundedPageSql} from './compact-pass-cohort.mjs';
 const schema="CREATE INDEX lab_mixed_expiry ON lab_mixed_jobs(lease_until,owner);";
 const baselinePass="SELECT p.owner,max(p.available_at,120+(SELECT max(g.published_at) FROM json_each(p.dependencies) d JOIN lab_draw_epoch e ON e.draw_key=replace(d.value,':date:',':') JOIN lab_group_publications g ON g.draw_key=e.draw_key AND g.epoch=e.epoch)) AS due FROM lab_pass_routes r JOIN lab_pass p ON p.owner=r.owner AND p.ticket_id=r.ticket_id JOIN lab_installations i ON i.id=p.owner WHERE r.draw_key=? AND i.enabled=1 AND i.expires_at>? AND p.state='pending' AND p.attempts<4 AND NOT EXISTS(SELECT 1 FROM lab_mixed_jobs j WHERE j.owner=p.owner) AND NOT EXISTS(SELECT 1 FROM json_each(p.dependencies) d LEFT JOIN lab_draw_epoch e ON e.draw_key=replace(d.value,':date:',':') LEFT JOIN lab_group_publications g ON g.draw_key=e.draw_key AND g.epoch=e.epoch WHERE e.epoch IS NULL OR e.ready<>1 OR g.published_at IS NULL)";
 function createMixedQueue({db,reservations,dispatch,sendWake,nowSeconds,enabled=false,maxOwners=8,cohortDiscovery=false,parallelOwners=1}){
- if(!Number.isInteger(maxOwners)||maxOwners<1||maxOwners>8)throw Error('limit');
- if(!Number.isInteger(parallelOwners)||parallelOwners<1||parallelOwners>4||parallelOwners>maxOwners)throw Error('parallel limit');
+ // Experimental ceilings only; defaults unchanged. Six is the platform's
+ // outgoing-connection ceiling, not a recommended live configuration.
+ if(!Number.isInteger(maxOwners)||maxOwners<1||maxOwners>18)throw Error('limit');
+ if(!Number.isInteger(parallelOwners)||parallelOwners<1||parallelOwners>6||parallelOwners>maxOwners)throw Error('parallel limit');
  const q=(s,...a)=>db.prepare(s).bind(...a);
  const type='compact-mixed-wake-lab-v1',validDraw=x=>typeof x==='string'&&/^[A-Z]{4}:\d{4}-\d{2}-\d{2}$/.test(x);
  const now=()=>{const t=nowSeconds();if(!Number.isSafeInteger(t)||t<=0)throw Error('clock');return t};
