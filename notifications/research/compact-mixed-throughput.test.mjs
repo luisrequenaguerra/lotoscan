@@ -28,7 +28,7 @@ let batchCalls=0,adapterCalls=0;
 const pageSize=Number(process.argv.find(x=>x.startsWith('--page='))?.split('=')[1]??8);
 assert.ok([1,2,4,6].includes(parallelOwners));
 assert.ok([20,80,200].includes(latencyMs));
-assert.ok([24,80,144,1000].includes(size));
+assert.ok([24,80,144,1000,10000].includes(size));
 assert.ok([8,12,16,18].includes(pageSize)&&parallelOwners<=pageSize);
 let inFlight=0,peakInFlight=0,sql=0,invalidSends=0;
 const cohortDiscovery=true;
@@ -82,7 +82,8 @@ await publish('LAPR:'+last,1,true,t-121);
 await publish(bono,1,true,t-121);
 const owners=Array.from({length:size},(_,i)=>id(i+1));
 const install=db.prepare('INSERT INTO lab_installations VALUES(?,?,?,1,?,1)');
-const passOwners=new Set(owners.filter((owner,i)=>i%100<mix));
+const passOwners=new Set(owners.filter((owner,i)=>Math.floor((i+1)*mix/100)>Math.floor(i*mix/100)));
+assert.equal(passOwners.size,Math.floor(size*mix/100));
 for(const owner of owners){
  install.run(owner,'a'.repeat(64),'endpoint-'+owner,clock+86400);
  if(passOwners.has(owner))await put(owner);
