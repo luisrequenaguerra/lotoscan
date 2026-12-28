@@ -39,6 +39,7 @@ jobs:
       - run: node notifications/research/compact-mixed-queue.test.mjs
       - run: node notifications/research/compact-mixed-queue.test.mjs --cohort
       - run: node notifications/research/compact-mixed-queue.test.mjs --cohort --parallel
+      - run: node notifications/research/compact-mixed-queue.test.mjs --cohort --parallel --batch
       - name: Benchmark synthetic transport latency and concurrency
         run: |
           set -euo pipefail
