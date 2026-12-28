@@ -190,5 +190,7 @@ jobs:
           done
           curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" 'http://127.0.0.1:8793/measure?scenario=cpu-fast-six' > "$RUNNER_TEMP/meter-cpu-fast.json"
           node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,10);assert.equal(m.codec,"optimized");assert.equal(m.owners,6);assert.equal(m.tickets,30);assert.equal(m.won,30);assert.equal(m.guardQueries,1);console.log("D1_LOCAL_CPU_FAST "+JSON.stringify(r));' "$RUNNER_TEMP/meter-cpu-fast.json"
+          curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" 'http://127.0.0.1:8793/measure?scenario=cpu-reuse-six' > "$RUNNER_TEMP/meter-cpu-reuse.json"
+          node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,11);assert.equal(m.codec,"optimized");assert.equal(m.reuseDates,true);assert.equal(m.owners,6);assert.equal(m.tickets,30);assert.equal(m.won,30);assert.equal(m.guardQueries,1);console.log("D1_LOCAL_CPU_REUSE "+JSON.stringify(r));' "$RUNNER_TEMP/meter-cpu-reuse.json"
           rm "$cfg"
           git diff --exit-code
