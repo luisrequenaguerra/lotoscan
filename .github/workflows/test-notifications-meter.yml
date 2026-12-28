@@ -192,5 +192,37 @@ jobs:
           node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,10);assert.equal(m.codec,"optimized");assert.equal(m.owners,6);assert.equal(m.tickets,30);assert.equal(m.won,30);assert.equal(m.guardQueries,1);console.log("D1_LOCAL_CPU_FAST "+JSON.stringify(r));' "$RUNNER_TEMP/meter-cpu-fast.json"
           curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" 'http://127.0.0.1:8793/measure?scenario=cpu-reuse-six' > "$RUNNER_TEMP/meter-cpu-reuse.json"
           node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,11);assert.equal(m.codec,"optimized");assert.equal(m.reuseDates,true);assert.equal(m.owners,6);assert.equal(m.tickets,30);assert.equal(m.won,30);assert.equal(m.guardQueries,1);console.log("D1_LOCAL_CPU_REUSE "+JSON.stringify(r));' "$RUNNER_TEMP/meter-cpu-reuse.json"
+          # Queue binding is deliberately absent in the earlier tests.
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $token" 'http://127.0.0.1:8793/measure?scenario=cpu-queue-six')" = 503
+          kill "$pid" 2>/dev/null || true
+          wait "$pid" 2>/dev/null || true
+          cat >> "$cfg" <<'QUEUE_CONFIG'
+          [[queues.producers]]
+          binding = "LAB_CPU_QUEUE"
+          queue = "lotoscan-notifications-cpu-lab"
+          [[queues.consumers]]
+          queue = "lotoscan-notifications-cpu-lab"
+          max_batch_size = 1
+          max_batch_timeout = 1
+          max_retries = 0
+          QUEUE_CONFIG
+          "$w" dev --local --ip 127.0.0.1 --port 8793 --config "$cfg" --persist-to "$state" --var "LAB_TOKEN:$token" >> "$RUNNER_TEMP/meter.log" 2>&1 &
+          pid=$!
+          for n in $(seq 1 40); do
+            if curl -s --max-time 2 http://127.0.0.1:8793/ >/dev/null; then break; fi
+            sleep 1
+          done
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST 'http://127.0.0.1:8793/measure?scenario=cpu-queue-six')" = 401
+          n=11
+          for kind in six eighteen; do
+            n=$((n+1))
+            test "$(curl -s -o "$RUNNER_TEMP/meter-cpu-queue.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $token" "http://127.0.0.1:8793/measure?scenario=cpu-queue-$kind")" = 202
+            node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1]));assert.equal(r.run,Number(process.argv[2]));assert.equal(r.measurement.queued,true);assert.equal(r.measurement.size,process.argv[3]==="six"?6:18);console.log("D1_LOCAL_CPU_QUEUE_ENQUEUED "+JSON.stringify(r));' "$RUNNER_TEMP/meter-cpu-queue.json" "$n" "$kind"
+            for attempt in $(seq 1 30); do
+              if grep -F "\"marker\":\"CPU_QUEUE_PROBE_COMPLETED\",\"run\":$n," "$RUNNER_TEMP/meter.log"; then break; fi
+              sleep 1
+            done
+            grep -F "\"marker\":\"CPU_QUEUE_PROBE_COMPLETED\",\"run\":$n," "$RUNNER_TEMP/meter.log"
+          done
           rm "$cfg"
           git diff --exit-code
