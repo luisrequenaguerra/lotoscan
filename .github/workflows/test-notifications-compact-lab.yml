@@ -48,6 +48,15 @@ jobs:
             done
           done
           node notifications/research/compact-mixed-throughput.test.mjs 4 80 24 --overlap
+          # Same 144 owners (720 receipts) for direct comparison.
+          # Include a slower 200 ms simulated provider, without changing production.
+          for latency in 80 200; do
+            node notifications/research/compact-mixed-throughput.test.mjs 4 "$latency" 144 --page=8
+            node notifications/research/compact-mixed-throughput.test.mjs 4 "$latency" 144 --page=16
+            node notifications/research/compact-mixed-throughput.test.mjs 6 "$latency" 144 --page=12
+            node notifications/research/compact-mixed-throughput.test.mjs 6 "$latency" 144 --page=18
+          done
+          node notifications/research/compact-mixed-throughput.test.mjs 6 80 24 --page=12 --overlap
       - run: node notifications/research/compact-late-plan.test.mjs
       - run: node notifications/research/compact-late-store.test.mjs
       - run: node notifications/research/compact-integrated-group.test.mjs
