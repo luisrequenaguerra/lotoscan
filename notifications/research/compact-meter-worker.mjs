@@ -284,6 +284,29 @@ async function measureRoundTrips(db,run){
  return {cases,publication,verification:delta(before,totals),total:{...totals},guardQueries:1,note:'D1 round trips for ordinary prechecked synthetic owners, sequential then six concurrent. Wall time is not CPU time. No receipt checking, real encryption, queue or Web Push. Six owners per case is not a load test.'};
 }
 
+// Collect exactly one reservation-store statement per owner. The store
+// remains the source of the SQL and validates each result independently.
+async function batchGroupPhase(db,record,clock,items,fn){
+ const pending=[];
+ function collect(s,args,first){
+  return new Promise((resolve,reject)=>{
+   pending.push({statement:db.prepare(s).bind(...args),first,resolve,reject});
+  });
+ }
+ const batched=createGroupReserve({db:{prepare(s){return {bind:(...args)=>({all:()=>collect(s,args,false),first:()=>collect(s,args,true)})}}},nowSeconds:()=>clock});
+ const settled=Promise.allSettled(items.map(async item=>fn(batched,item)));
+ try{
+  if(pending.length!==items.length||items.length<1||items.length>6)throw Error('phase statements');
+  const results=await db.batch(pending.map(x=>x.statement));
+  if(results.length!==pending.length)throw Error('batch response count');
+  const measured=results.map(record);
+  pending.forEach((entry,i)=>entry.resolve(entry.first?measured[i].results[0]??null:measured[i]));
+ }catch(error){pending.forEach(entry=>entry.reject(error));}
+ const result=await settled;
+ if(result.some(x=>x.status!=='fulfilled'))throw Error('phase failed');
+ return result.map(x=>x.value);
+}
+
 // Compare independent concurrent calls with D1 batch, retaining separate
 // reservation, authorization and settlement phases. Synthetic only: a
 // real sender must authorize immediately before transport and handle
@@ -300,30 +323,19 @@ async function measurePhaseBatches(db,run){
   await q("INSERT INTO lab_installations SELECT value,?,'synthetic-endpoint',1,?,1 FROM json_each(?)",'0'.repeat(64),clock+86400,JSON.stringify(owners)).all();
   await q("INSERT INTO lab_owner_draw(draw_key,owner,revision,cipher,state) SELECT ?,value,1,?,'pending' FROM json_each(?)",draw,cipher,JSON.stringify(owners)).all();
   const seed=delta(start,totals),before={...totals},wallStart=Date.now(),phases=[];
-  let pending=[];
-  function collect(s,args,first){
-   return new Promise((resolve,reject)=>pending.push({statement:db.prepare(s).bind(...args),first,resolve,reject}));
-  }
-  const batched=createGroupReserve({db:{prepare(s){return {bind:(...args)=>({all:()=>collect(s,args,false),first:()=>collect(s,args,true)})}}},nowSeconds:()=>clock});
   async function phase(name,items,fn){
    const initial={...totals},phaseStart=Date.now();
-   const settled=Promise.allSettled(items.map(item=>fn(mode==='batch'?batched:normal,item)));
-   if(mode==='batch'){
-    const queued=pending;pending=[];
-    try{
-     if(queued.length!==6)throw Error('phase statements');
-     const results=await db.batch(queued.map(x=>x.statement));
-     if(results.length!==queued.length)throw Error('batch response count');
-     const measured=results.map(record);
-     queued.forEach((entry,i)=>entry.resolve(entry.first?measured[i].results[0]??null:measured[i]));
-    }catch(error){queued.forEach(entry=>entry.reject(error));}
+   let result;
+   if(mode==='batch')result=await batchGroupPhase(db,record,clock,items,fn);
+   else{
+    const settled=await Promise.allSettled(items.map(item=>fn(normal,item)));
+    if(settled.some(x=>x.status!=='fulfilled'))throw Error('phase failed');
+    result=settled.map(x=>x.value);
    }
-   const result=await settled;
-   if(result.some(x=>x.status!=='fulfilled'))throw Error('phase failed');
    const metrics=delta(initial,totals);
    if(metrics.queries!==6)throw Error('phase queries');
    phases.push({name,elapsedMs:Date.now()-phaseStart,d1Calls:mode==='batch'?1:6,...metrics});
-   return result.map(x=>x.value);
+   return result;
   }
   const jobs=await phase('reserve',owners,(store,owner)=>store.reserve(owner,[{draw,revision:1,epoch:1,cipher}],id()));
   if(jobs.some(x=>!x))throw Error('reservation missing');
@@ -340,6 +352,49 @@ async function measurePhaseBatches(db,run){
  return {cases,publication,verification:delta(before,totals),total:{...totals},guardQueries:1,note:'Synthetic prechecked owners. Separate phase barriers; D1 batch atomic per phase. API call count is not SQL statement count or billing. No real transport, no receipt checking or CPU measurement. Batch errors may roll back a whole phase; not a production sender.'};
 }
 
+// CI-only failure-path checks with actual D1 batch transactions.
+// No external requests and no changes to the remote schema.
+async function measureBatchSafety(db,run){
+ if(!Number.isInteger(run)||run<1||run>20)throw Error('lab run');
+ const {adapter,totals,record}=meter(db),q=(s,...a)=>adapter.prepare(s).bind(...a),clock=Math.floor(Date.now()/1000);
+ const store=createCompactDrawStore(adapter),id=()=>crypto.randomUUID().replaceAll('-','');
+ const day=String(run).padStart(2,'0'),draw='BONO:2006-01-'+day,corrected='LAPR:2006-01-'+day,cipher='synthetic';
+ for(const key of [draw,corrected])if(!await store.publish(key,1,true))throw Error('safety fixture exists');
+ const owners=Array.from({length:5},id);
+ await q("INSERT INTO lab_installations SELECT value,?,'synthetic-endpoint',1,?,1 FROM json_each(?)",'0'.repeat(64),clock+86400,JSON.stringify(owners)).all();
+ const rows=owners.map((owner,i)=>({owner,draw:i===3?corrected:draw}));
+ await q("INSERT INTO lab_owner_draw(draw_key,owner,revision,cipher,state) SELECT json_extract(value,'$.draw'),json_extract(value,'$.owner'),1,?,'pending' FROM json_each(?)",cipher,JSON.stringify(rows)).all();
+ // Stale revision before reserve affects only that owner, not the others.
+ await q("UPDATE lab_owner_draw SET revision=2 WHERE owner=?",owners[1]).all();
+ const jobs=await batchGroupPhase(db,record,clock,rows,(s,row)=>s.reserve(row.owner,[{draw:row.draw,revision:1,epoch:1,cipher}],id()));
+ if(jobs[1]!==null||[0,2,3,4].some(i=>!jobs[i]))throw Error('stale isolation');
+ // Endpoint replacement, draw correction and consent revocation after reserve.
+ await q("UPDATE lab_installations SET generation=generation+1,endpoint_cipher='replacement' WHERE id=?",owners[2]).all();
+ if(!await store.publish(corrected,2,false))throw Error('correction');
+ await q("UPDATE lab_installations SET enabled=0,generation=generation+1,endpoint_cipher='' WHERE id=?",owners[4]).all();
+ const active=jobs.filter(Boolean);
+ const auth=await batchGroupPhase(db,record,clock,active,(s,job)=>s.authorized(job));
+ if(JSON.stringify(auth)!=='[true,false,false,false]')throw Error('authorization fence');
+ const outcomes=await batchGroupPhase(db,record,clock,active.map((job,i)=>({job,outcome:auth[i]?'accepted':'unsent'})),(s,x)=>s.settle(x.job,x.outcome));
+ if(JSON.stringify(outcomes)!=='["sent","not_authorized","not_authorized","unconfirmed"]')throw Error('settlement fence');
+ // Intentional CHECK violation: D1 must roll back the preceding mutation
+ // in the same batch. Do not retry the failed transaction automatically.
+ let rolledBack=false;
+ try{
+  const result=await db.batch([
+   db.prepare("UPDATE lab_installations SET generation=generation+1 WHERE id=?").bind(owners[0]),
+   db.prepare("UPDATE lab_installations SET generation=0 WHERE id=?").bind(owners[0])
+  ]);
+  if(result.some(x=>!x.success))rolledBack=true;
+ }catch{rolledBack=true}
+ const row=await q("SELECT generation FROM lab_installations WHERE id=?",owners[0]).first();
+ if(!rolledBack||row.generation!==1)throw Error('batch rollback');
+ const result=await q("SELECT owner,state,revision,attempts,cipher IS NULL AS cleared FROM lab_owner_draw WHERE owner IN(SELECT value FROM json_each(?))",JSON.stringify(owners)).all();
+ const states=owners.map(owner=>result.results.find(x=>x.owner===owner));
+ if(JSON.stringify(states.map(x=>[x.state,x.revision,x.attempts,x.cleared]))!==JSON.stringify([['sent',1,1,1],['pending',2,0,0],['pending',1,0,0],['pending',1,0,0],['revoked',1,1,1]]))throw Error('batch final states');
+ return {staleRejected:true,authorization:auth,settlement:outcomes,rollbackVerified:true,states:states.map(x=>x.state),total:{...totals},guardQueries:1,failedBatchStatements:2,note:'CI-only D1 batch fault checks. Failed batch metadata unavailable and excluded from measured totals. No transport.'};
+}
+
 export default {async fetch(request,env){
  const url=new URL(request.url);
  if(request.method!=='POST'||url.pathname!=='/measure')return json({error:'not_found'},404);
@@ -349,7 +404,7 @@ export default {async fetch(request,env){
   // Atomic run cap: no unlimited external usage. Dedicated guard must exist.
   const gate=await env.LAB_DB.prepare("UPDATE lab_meter_guard SET calls=calls+1 WHERE id=1 AND environment='synthetic-meter-v1' AND calls<20 RETURNING calls").all();
   if(!gate.success||gate.results.length!==1)return json({error:'guard_or_cap'},409);
-  return json({run:gate.results[0].calls,measurement:await (url.searchParams.get('scenario')==='phase-batches'?measurePhaseBatches(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='round-trips'?measureRoundTrips(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='cohort-ready'?measureCohort(env.LAB_DB,gate.results[0].calls,true):url.searchParams.get('scenario')==='cohort'?measureCohort(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='pass-discovery'?measurePassDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='discovery'?measureDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='incremental'?measureIncremental(env.LAB_DB):url.searchParams.get('scenario')==='multi'?measureMulti(env.LAB_DB):measure(env.LAB_DB))});
+  return json({run:gate.results[0].calls,measurement:await (url.searchParams.get('scenario')==='batch-safety'?measureBatchSafety(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='phase-batches'?measurePhaseBatches(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='round-trips'?measureRoundTrips(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='cohort-ready'?measureCohort(env.LAB_DB,gate.results[0].calls,true):url.searchParams.get('scenario')==='cohort'?measureCohort(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='pass-discovery'?measurePassDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='discovery'?measureDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='incremental'?measureIncremental(env.LAB_DB):url.searchParams.get('scenario')==='multi'?measureMulti(env.LAB_DB):measure(env.LAB_DB))});
  }catch{return json({error:'measurement_failed'},500)}
 }};
 export {measure,measureMulti,measureIncremental,measureDiscovery,measurePassDiscovery};
