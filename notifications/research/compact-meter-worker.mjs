@@ -2,7 +2,8 @@
 // no production binding, no cron. A secret and a 20-run DB guard are required.
 import {createCompactDrawStore} from './compact-draw-store.mjs';
 import {createGroupReserve} from './compact-group-reserve.mjs';
-import {createMixedReserve} from './compact-mixed-reserve.mjs';
+import {createMixedReserve,createMixedBatchReserve} from './compact-mixed-reserve.mjs';
+import {createMixedDispatch} from './compact-mixed-dispatch.mjs';
 import {createMixedQueue,baselinePass} from './compact-mixed-queue.mjs';
 import {nextSql as cohortNext,pageSql as cohortPage,boundedNextSql,boundedPageSql} from './compact-pass-cohort.mjs';
 const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store'}});
@@ -17,10 +18,15 @@ function meter(db){
   totals.queries++;totals.rowsRead+=r.meta.rows_read;totals.rowsWritten+=r.meta.rows_written;
   totals.sqlMs+=r.meta.timings?.sql_duration_ms??r.meta.duration??0;return r;
  }
- return {totals,record,adapter:{prepare(s){return {bind:(...args)=>({
-  all:async()=>record(await db.prepare(s).bind(...args).all()),
-  first:async()=>record(await db.prepare(s).bind(...args).all()).results[0]??null
- })}}}};
+ let calls=0,batches=0;
+ return {totals,record,callCounts:()=>({calls,batches}),adapter:{
+  prepare(s){return {bind:(...args)=>({
+   statement:db.prepare(s).bind(...args),
+   all:async()=>{calls++;return record(await db.prepare(s).bind(...args).all())},
+   first:async()=>{calls++;return record(await db.prepare(s).bind(...args).all()).results[0]??null}
+  })}},
+  async batch(statements){calls++;batches++;return (await db.batch(statements.map(x=>x.statement))).map(record)}
+ }};
 }
 const delta=(before,after)=>Object.fromEntries(Object.keys(after).map(k=>[k,after[k]-before[k]]));
 async function measure(db){
@@ -395,6 +401,66 @@ async function measureBatchSafety(db,run){
  return {staleRejected:true,authorization:auth,settlement:outcomes,rollbackVerified:true,states:states.map(x=>x.state),total:{...totals},guardQueries:1,failedBatchStatements:2,note:'CI-only D1 batch fault checks. Failed batch metadata unavailable and excluded from measured totals. No transport.'};
 }
 
+// CI-only integrated cost measurement. Real D1 discovery, mixed queue,
+// reservation, authorization and settlement, with opaque synthetic receipt
+// fixtures. No real crypto/checker/transport; their correctness is tested
+// separately. Requires the disposable local cohort schema.
+async function measureIntegrated(db,run,kind){
+ if(!Number.isInteger(run)||run<1||run>20||!['one','three','mixed'].includes(kind))throw Error('lab run');
+ const {adapter,totals,callCounts}=meter(db),q=(s,...a)=>adapter.prepare(s).bind(...a),clock=Math.floor(Date.now()/1000),nowSeconds=()=>clock;
+ const store=createCompactDrawStore(adapter),reservations=createMixedBatchReserve({db:adapter,nowSeconds});
+ const id=()=>crypto.randomUUID().replaceAll('-',''),owners=[id(),id()],day=String(run).padStart(2,'0');
+ const draw='BONO:2007-01-'+day,extra1='EDMS:2007-01-'+day,extra2='EMIL:2007-01-'+day;
+ const passDraws=['LAPR:2007-01-'+day,'LAPR:2007-02-'+day],keys=passDraws.map(k=>k.replace(':',':date:')).sort();
+ const groups=kind==='one'?[[draw,5]]:kind==='three'?[[draw,2],[extra1,2],[extra2,1]]:[[draw,2],[extra1,2]];
+ for(const key of [...groups.map(x=>x[0]),...(kind==='mixed'?passDraws:[])]){
+  if(!await store.publish(key,1,true))throw Error('integrated fixture exists');
+  await q('INSERT INTO lab_group_publications VALUES(?,?,?)',key,1,clock-121).all();
+ }
+ const publication={...totals},before={...totals};
+ await q("INSERT INTO lab_installations SELECT value,?,'synthetic-endpoint',1,?,1 FROM json_each(?)",'0'.repeat(64),clock+86400,JSON.stringify(owners)).all();
+ for(const [key,count] of groups){
+  const payload=JSON.stringify(Array.from({length:count},(_,i)=>({ticketId:'receipt:'+key.replace(':','-')+'-'+i,revision:1})));
+  await q("INSERT INTO lab_owner_draw(draw_key,owner,revision,cipher,state) SELECT ?,value,1,?,'pending' FROM json_each(?)",key,payload,JSON.stringify(owners)).all();
+ }
+ if(kind==='mixed')await q("INSERT INTO lab_pass(owner,ticket_id,revision,dependencies,cipher,state) SELECT value,'receipt:pass',1,?,?,'pending' FROM json_each(?)",JSON.stringify(keys),JSON.stringify({keys}),JSON.stringify(owners)).all();
+ const registration=delta(before,totals),seen=new Set(),messages=[];
+ const worker=createMixedDispatch({db:adapter,store,reservations,nowSeconds,randomToken:id,
+  snapshot:{open:async(owner,key,revision,cipher)=>JSON.parse(cipher)},
+  cipher:{open:async cipher=>JSON.parse(cipher)},
+  policy:{dependencies:r=>r,check:({record,epochs})=>{
+   const evidence=record.keys.map(key=>({key,epoch:epochs.get(key)?.epoch}));
+   if(evidence.some(x=>!Number.isInteger(x.epoch)))return {state:'pending'};
+   return {state:'ready',resultState:'lost',evidence};
+  }},
+  evaluateForDraw:async()=>items=>items.map(x=>({...x,state:'lost'})),
+  loadEvidence:async keys=>{
+   const result=await q("SELECT d.value AS key,e.epoch FROM json_each(?) d JOIN lab_draw_epoch e ON e.draw_key=replace(d.value,':date:',':') WHERE e.ready=1",JSON.stringify(keys)).all();
+   return {epochs:new Map(result.results.map(x=>[x.key,x]))};
+  },
+  send:async(job,fence)=>{
+   if(!await fence())return {outcome:'not_authorized'};
+   if(job.ticketIds.length!==5||new Set(job.ticketIds).size!==5||seen.has(job.owner))throw Error('integrated transport');
+   seen.add(job.owner);return {outcome:'accepted'};
+  }
+ });
+ const queue=createMixedQueue({db:adapter,reservations,dispatch:worker,nowSeconds,enabled:true,maxOwners:2,parallelOwners:2,cohortDiscovery:true,batchMutations:true,sendWake:async(m,o)=>{if(o.delaySeconds!==0)throw Error('delay');messages.push(m)}});
+ const start={...totals},calls0=callCounts(),wallStart=Date.now();
+ if(await queue.start(draw)!=='continued'||messages.length!==1)throw Error('integrated start');
+ const wake=delta(start,totals),cycleStart={...totals};
+ const result=await queue.consume(messages.shift());
+ if(result.state!=='drained'||result.sent!==2||result.attempted!==2||seen.size!==2||messages.length!==0)throw Error('integrated drain');
+ const cycle=delta(cycleStart,totals),idleStart={...totals};
+ if(await queue.start(draw)!=='idle')throw Error('integrated idle');
+ const idle=delta(idleStart,totals),delivery=delta(start,totals),calls=delta(calls0,callCounts()),elapsedMs=Date.now()-wallStart;
+ const verifyStart={...totals};
+ const ordinary=await q("SELECT count(*) n FROM lab_owner_draw WHERE owner IN(SELECT value FROM json_each(?)) AND state='sent' AND cipher IS NULL",JSON.stringify(owners)).first();
+ const passes=await q("SELECT count(*) n FROM lab_pass WHERE owner IN(SELECT value FROM json_each(?)) AND state='sent' AND cipher IS NULL",JSON.stringify(owners)).first();
+ const jobs=await q("SELECT count(*) n FROM lab_mixed_jobs WHERE owner IN(SELECT value FROM json_each(?))",JSON.stringify(owners)).first();
+ if(ordinary.n!==2*groups.length||passes.n!==(kind==='mixed'?2:0)||jobs.n!==0||wake.rowsWritten!==0||idle.rowsWritten!==0||calls.batches!==2||totals.queries>49)throw Error('integrated verify');
+ return {kind,owners:2,tickets:10,notifications:seen.size,ordinaryGroupsPerOwner:groups.length,passesPerOwner:kind==='mixed'?1:0,publication,registration,wake,cycle,idle,delivery,calls,elapsedMs,verification:delta(verifyStart,totals),total:{...totals},guardQueries:1,note:'CI-only, two users per scenario. Integrated real D1 SQL, opaque fixture checker and simulated acceptance. No real crypto, push, CPU or registration auth. Includes cohort index, excludes additional maintenance index. Publication, registration and verification reported separately.'};
+}
+
 export default {async fetch(request,env){
  const url=new URL(request.url);
  if(request.method!=='POST'||url.pathname!=='/measure')return json({error:'not_found'},404);
@@ -404,7 +470,7 @@ export default {async fetch(request,env){
   // Atomic run cap: no unlimited external usage. Dedicated guard must exist.
   const gate=await env.LAB_DB.prepare("UPDATE lab_meter_guard SET calls=calls+1 WHERE id=1 AND environment='synthetic-meter-v1' AND calls<20 RETURNING calls").all();
   if(!gate.success||gate.results.length!==1)return json({error:'guard_or_cap'},409);
-  return json({run:gate.results[0].calls,measurement:await (url.searchParams.get('scenario')==='batch-safety'?measureBatchSafety(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='phase-batches'?measurePhaseBatches(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='round-trips'?measureRoundTrips(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='cohort-ready'?measureCohort(env.LAB_DB,gate.results[0].calls,true):url.searchParams.get('scenario')==='cohort'?measureCohort(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='pass-discovery'?measurePassDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='discovery'?measureDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='incremental'?measureIncremental(env.LAB_DB):url.searchParams.get('scenario')==='multi'?measureMulti(env.LAB_DB):measure(env.LAB_DB))});
+  return json({run:gate.results[0].calls,measurement:await (url.searchParams.get('scenario')?.startsWith('integrated-')?measureIntegrated(env.LAB_DB,gate.results[0].calls,url.searchParams.get('scenario').slice(11)):url.searchParams.get('scenario')==='batch-safety'?measureBatchSafety(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='phase-batches'?measurePhaseBatches(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='round-trips'?measureRoundTrips(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='cohort-ready'?measureCohort(env.LAB_DB,gate.results[0].calls,true):url.searchParams.get('scenario')==='cohort'?measureCohort(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='pass-discovery'?measurePassDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='discovery'?measureDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='incremental'?measureIncremental(env.LAB_DB):url.searchParams.get('scenario')==='multi'?measureMulti(env.LAB_DB):measure(env.LAB_DB))});
  }catch{return json({error:'measurement_failed'},500)}
 }};
 export {measure,measureMulti,measureIncremental,measureDiscovery,measurePassDiscovery};
