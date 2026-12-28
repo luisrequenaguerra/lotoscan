@@ -143,5 +143,11 @@ jobs:
             curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" "http://127.0.0.1:8793/measure?scenario=hybrid-$kind" > "$RUNNER_TEMP/meter-single-all.json"
             node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,Number(process.argv[2]));assert.equal(m.kind,process.argv[3]);assert.equal(m.hybridRecovery,true);assert.equal(m.notifications,2);assert.equal(m.calls.batches,2);assert.equal(m.wake.rowsWritten,0);assert.equal(m.idle.rowsWritten,0);assert.equal(m.delivery.rowsWritten,{one:6,three:18,mixed:32}[m.kind]);assert.ok(m.total.queries+m.guardQueries<=50);console.log("D1_LOCAL_SINGLE_ALL "+JSON.stringify(r));' "$RUNNER_TEMP/meter-single-all.json" "$n" "$kind"
           done
+          # Exact pattern of the scale test, plus a fully populated page.
+          for kind in one-pass page; do
+            n=$((n+1))
+            curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" "http://127.0.0.1:8793/measure?scenario=hybrid-$kind" > "$RUNNER_TEMP/meter-hybrid-page.json"
+            node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,Number(process.argv[2]));assert.equal(m.kind,process.argv[3]);const page=m.kind==="page";assert.equal(m.owners,page?18:2);assert.equal(m.tickets,m.owners*5);assert.equal(m.notifications,m.owners);assert.equal(m.passOwners,page?4:2);assert.equal(m.calls.batches,page?6:2);assert.equal(m.wake.rowsWritten,0);assert.equal(m.idle.rowsWritten,0);assert.ok(m.total.queries+m.guardQueries<=(page?200:50));for(const k of ["queries","rowsRead","rowsWritten"])assert.equal(m.total[k],m.publication[k]+m.registration[k]+m.delivery[k]+m.verification[k]);console.log("D1_LOCAL_HYBRID_PAGE "+JSON.stringify(r));' "$RUNNER_TEMP/meter-hybrid-page.json" "$n" "$kind"
+          done
           rm "$cfg"
           git diff --exit-code
