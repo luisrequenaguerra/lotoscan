@@ -461,6 +461,37 @@ async function measureIntegrated(db,run,kind){
  return {kind,owners:2,tickets:10,notifications:seen.size,ordinaryGroupsPerOwner:groups.length,passesPerOwner:kind==='mixed'?1:0,publication,registration,wake,cycle,idle,delivery,calls,elapsedMs,verification:delta(verifyStart,totals),total:{...totals},guardQueries:1,note:'CI-only, two users per scenario. Integrated real D1 SQL, opaque fixture checker and simulated acceptance. No real crypto, push, CPU or registration auth. Includes cohort index, excludes additional maintenance index. Publication, registration and verification reported separately.'};
 }
 
+// CI-only comparison of the ordinary-only fast path with the mixed
+// reservation protocol. Same schema, already checked synthetic plans.
+// The fast path is NOT wired into discovery or the consumer.
+async function measureOrdinaryCoexist(db,run){
+ if(!Number.isInteger(run)||run<1||run>20)throw Error('lab run');
+ const {adapter,totals}=meter(db),q=(s,...a)=>adapter.prepare(s).bind(...a),clock=Math.floor(Date.now()/1000),nowSeconds=()=>clock;
+ const store=createCompactDrawStore(adapter),direct=createGroupReserve({db:adapter,nowSeconds,coexistMixed:true}),mixed=createMixedReserve({db:adapter,nowSeconds});
+ const id=()=>crypto.randomUUID().replaceAll('-',''),day=String(run).padStart(2,'0'),cipher='x'.repeat(1024);
+ const draws=['BONO:2008-01-'+day,'EDMS:2008-01-'+day,'EMIL:2008-01-'+day];
+ for(const draw of draws)if(!await store.publish(draw,1,true))throw Error('coexist fixture exists');
+ const publication={...totals},cases=[],owners=[];
+ for(const groups of [1,3]){
+  for(const mode of ['mixed','direct']){
+   const owner=id();owners.push(owner);
+   const start={...totals},rows=draws.slice(0,groups).map(draw=>({draw,revision:1,epoch:1,cipher}));
+   await q('INSERT INTO lab_installations VALUES(?,?,?,1,?,1)',owner,'0'.repeat(64),'synthetic-endpoint',clock+86400).all();
+   for(const row of rows)if(!await store.register(row.draw,owner,1,cipher))throw Error('coexist seed');
+   const registration=delta(start,totals),before={...totals};
+   const s=mode==='mixed'?mixed:direct;
+   const job=mode==='mixed'?await s.reserve(owner,rows,[],id()):await s.reserve(owner,rows,id());
+   if(!job||!await s.authorized(job)||await s.settle(job,'accepted')!=='sent')throw Error('coexist delivery');
+   cases.push({groups,mode,registration,delivery:delta(before,totals)});
+  }
+ }
+ const before={...totals};
+ const verify=await q("SELECT count(*) AS n FROM lab_owner_draw WHERE owner IN(SELECT value FROM json_each(?)) AND state='sent' AND cipher IS NULL",JSON.stringify(owners)).first();
+ const jobs=await q("SELECT count(*) AS n FROM lab_mixed_jobs WHERE owner IN(SELECT value FROM json_each(?))",JSON.stringify(owners)).first();
+ if(verify.n!==8||jobs.n!==0||totals.queries>49)throw Error('coexist verify');
+ return {cases,publication,verification:delta(before,totals),total:{...totals},guardQueries:1,note:'CI-only reservation comparison. One or three ordinary groups, independent synthetic owners. Same schema, direct path with mixed/pass exclusion. No discovery, checker, encryption, transport or integrated recovery.'};
+}
+
 export default {async fetch(request,env){
  const url=new URL(request.url);
  if(request.method!=='POST'||url.pathname!=='/measure')return json({error:'not_found'},404);
@@ -470,7 +501,7 @@ export default {async fetch(request,env){
   // Atomic run cap: no unlimited external usage. Dedicated guard must exist.
   const gate=await env.LAB_DB.prepare("UPDATE lab_meter_guard SET calls=calls+1 WHERE id=1 AND environment='synthetic-meter-v1' AND calls<20 RETURNING calls").all();
   if(!gate.success||gate.results.length!==1)return json({error:'guard_or_cap'},409);
-  return json({run:gate.results[0].calls,measurement:await (url.searchParams.get('scenario')?.startsWith('integrated-')?measureIntegrated(env.LAB_DB,gate.results[0].calls,url.searchParams.get('scenario').slice(11)):url.searchParams.get('scenario')==='batch-safety'?measureBatchSafety(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='phase-batches'?measurePhaseBatches(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='round-trips'?measureRoundTrips(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='cohort-ready'?measureCohort(env.LAB_DB,gate.results[0].calls,true):url.searchParams.get('scenario')==='cohort'?measureCohort(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='pass-discovery'?measurePassDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='discovery'?measureDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='incremental'?measureIncremental(env.LAB_DB):url.searchParams.get('scenario')==='multi'?measureMulti(env.LAB_DB):measure(env.LAB_DB))});
+  return json({run:gate.results[0].calls,measurement:await (url.searchParams.get('scenario')==='ordinary-coexist'?measureOrdinaryCoexist(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')?.startsWith('integrated-')?measureIntegrated(env.LAB_DB,gate.results[0].calls,url.searchParams.get('scenario').slice(11)):url.searchParams.get('scenario')==='batch-safety'?measureBatchSafety(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='phase-batches'?measurePhaseBatches(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='round-trips'?measureRoundTrips(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='cohort-ready'?measureCohort(env.LAB_DB,gate.results[0].calls,true):url.searchParams.get('scenario')==='cohort'?measureCohort(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='pass-discovery'?measurePassDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='discovery'?measureDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='incremental'?measureIncremental(env.LAB_DB):url.searchParams.get('scenario')==='multi'?measureMulti(env.LAB_DB):measure(env.LAB_DB))});
  }catch{return json({error:'measurement_failed'},500)}
 }};
 export {measure,measureMulti,measureIncremental,measureDiscovery,measurePassDiscovery};
