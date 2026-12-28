@@ -1,12 +1,13 @@
 {
-  "proxima_consulta": "2026-12-29",
+  "proxima_consulta": "2027-01-04",
   "temporadas": {
     "2027": {
       "fuente": {
         "documento": "https://www.hipodromos.org/wp-content/uploads/2026/12/Calendario-DEFINITIVO-SELAE-2027.pdf",
-        "metodo": "transcripcion_visual_verificada_por_totales",
+        "metodo": "coordenadas_y_color_pdf",
         "nota": "El gráfico denomina Son Pardo las seis jornadas azules; el comunicado incluye Son Pardo y Manacor. Sede concreta pendiente de programa. No confirma identificadores SELAE ni horas.",
         "publicado": "2026-12-11",
+        "sha256": "4e8dbc62d31e11da71168c0a42ef090bf05a65dcb0d60feac66e111465cc30cc",
         "tipo": "calendario_anual_asociacion_hipodromos",
         "url": "https://www.hipodromos.org/calendario-definitivo-selae-2027-asociacion-de-hipodromos"
       },
@@ -425,7 +426,17 @@
     }
   },
   "ultimo_informe": {
-    "status": "reserved"
+    "reports": [
+      {
+        "status": "unchanged",
+        "year": 2027
+      },
+      {
+        "status": "not_advertised",
+        "year": 2026
+      }
+    ],
+    "status": "observed"
   },
   "ultimo_intento": "2026-12-28",
   "version": 1
