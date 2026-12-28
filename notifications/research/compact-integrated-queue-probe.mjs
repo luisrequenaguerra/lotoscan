@@ -24,6 +24,8 @@ async function prepareIntegratedQueue(db,run){
  if(occupied?.n!==0)throw Error('integrated queue fixture occupied');
  const existing=await db.prepare("SELECT draw_key,epoch,ready FROM lab_draw_epoch WHERE draw_key IN(SELECT value FROM json_each(?))").bind(JSON.stringify([draw,...passDraws])).all();
  if(!existing.success||existing.results.some(r=>r.epoch!==1||r.ready!==1))throw Error('integrated queue epoch conflict');
+ const publications=await db.prepare("SELECT published_at FROM lab_group_publications WHERE draw_key IN(SELECT value FROM json_each(?)) AND epoch=1").bind(JSON.stringify([draw,...passDraws])).all();
+ if(!publications.success||publications.results.some(r=>r.published_at>t-120))throw Error('integrated queue publication not due');
  const statements=[];
  const add=(sql,...args)=>statements.push(db.prepare(sql).bind(...args));
  for(const k of [draw,...passDraws]){
@@ -63,7 +65,7 @@ async function runIntegratedQueue(db){
  const cipher=createCrypto(crypto,new Map([['lab1',Uint8Array.from(fixture.key)]]),'lab1'),snapshot=createCompactSnapshot({cipher}),policy=createPassPolicy();
  const evaluate=snapshot.evaluator({games:{BONO:games.BONO}}),store=createCompactDrawStore(adapter),reservations=createHybridReserve({db:adapter,nowSeconds});
  const seen=new Set(),phases=[];
- const worker=createMixedDispatch({db:adapter,store,reservations,nowSeconds,randomToken:id,batchDiscovery:true,snapshot,cipher,policy,
+ const worker=createMixedDispatch({db:adapter,store,reservations,nowSeconds,randomToken:id,batchDiscovery:true,snapshot,cipher,policy:{dependencies:policy.dependencies,check:args=>{const r=policy.check(args);if(r.state!=='ready'||r.resultState!=='won')throw Error('pass result');return r}},
   observePhase:(phase,ms)=>phases.push({phase,ms}),
   evaluateForDraw:async(d,epoch)=>{if(d!==draw||epoch!==1)throw Error('unexpected draw');return members=>{
    const checked=evaluate(members);if(checked.some(x=>x.state!=='won'))throw Error('ordinary result');return checked;
