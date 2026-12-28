@@ -1,7 +1,7 @@
 // LAB ONLY. One owner, one shared transport, for ordinary and multi-date
 // receipts. Never run with the older independent dispatchers.
 import {planGroup} from './compact-group-plan.mjs';
-function createMixedDispatch({db,store,reservations,snapshot,cipher,policy,evaluateForDraw,loadEvidence,nowSeconds,randomToken,send,batchDiscovery=false}){
+function createMixedDispatch({db,store,reservations,snapshot,cipher,policy,evaluateForDraw,loadEvidence,nowSeconds,randomToken,send,batchDiscovery=false,observePhase=null}){
  const q=(s,...a)=>db.prepare(s).bind(...a);
  async function all(s,...a){const r=await q(s,...a).all();if(!r.success||!Array.isArray(r.results))throw Error('mixed discovery');return r.results}
  const busySql='SELECT 1 AS busy FROM lab_mixed_jobs WHERE owner=?';
@@ -79,20 +79,29 @@ function createMixedDispatch({db,store,reservations,snapshot,cipher,policy,evalu
  // Batch only the mutations, never the final authorization fence.
  // Each actual transport still calls authorized immediately before sending.
  // Do not retry an uncertain batch; recovery closes outstanding leases.
+ // Optional laboratory instrumentation. Measures elapsed wall time of
+ // non-overlapping wave phases, never CPU; no extra SQL or network.
+ function measured(name,fn){
+  if(!observePhase)return fn();
+  const start=Date.now();
+  return (async()=>{try{return await fn()}finally{
+   observePhase(name,Math.max(0,Date.now()-start));
+  }})();
+ }
  async function processWave(owners){
   if(!Array.isArray(owners)||owners.length<1||owners.length>6||new Set(owners).size!==owners.length)throw Error('wave');
   if(typeof reservations.reserveWave!=='function'||typeof reservations.settleWave!=='function')throw Error('batch reservations missing');
-  const discovery=batchDiscovery?await discoverWave(owners):null;
-  const prepared=await Promise.allSettled(owners.map((owner,i)=>prepare(owner,discovery?.[i]??null))),results=new Array(owners.length),work=[];
+  const discovery=batchDiscovery?await measured('discovery',()=>discoverWave(owners)):null;
+  const prepared=await measured('prepare',()=>Promise.allSettled(owners.map((owner,i)=>prepare(owner,discovery?.[i]??null)))),results=new Array(owners.length),work=[];
   prepared.forEach((r,i)=>{
    if(r.status==='rejected')results[i]={state:'unconfirmed'};
    else if(r.value.state!=='prepared')results[i]=r.value;
    else work.push({i,p:r.value,lease:randomToken()});
   });
   if(!work.length)return results;
-  const jobs=await reservations.reserveWave(work.map(({p,lease})=>({owner:p.owner,ordinary:p.ordinaryPlan,passes:p.passPlan,lease})));
+  const jobs=await measured('reserve',()=>reservations.reserveWave(work.map(({p,lease})=>({owner:p.owner,ordinary:p.ordinaryPlan,passes:p.passPlan,lease}))));
   if(!Array.isArray(jobs)||jobs.length!==work.length)throw Error('reserve wave response');
-  const sends=await Promise.allSettled(work.map(async ({p},i)=>jobs[i]?transmit(p,jobs[i]):null));
+  const sends=await measured('authorizeTransport',()=>Promise.allSettled(work.map(async ({p},i)=>jobs[i]?transmit(p,jobs[i]):null)));
   const finished=[];
   sends.forEach((r,i)=>{
    const {p,i:index}=work[i];
@@ -101,7 +110,7 @@ function createMixedDispatch({db,store,reservations,snapshot,cipher,policy,evalu
    else finished.push({index,...r.value});
   });
   if(finished.length){
-   const states=await reservations.settleWave(finished);
+   const states=await measured('settle',()=>reservations.settleWave(finished));
    if(!Array.isArray(states)||states.length!==finished.length)throw Error('settle wave response');
    finished.forEach((r,i)=>{results[r.index]={state:states[i],...r.details}});
   }
