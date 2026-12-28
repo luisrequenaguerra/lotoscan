@@ -1,6 +1,7 @@
 // LAB ONLY. Real receipt decryption and checker, isolated from SQL and push.
 // Synthetic owners and ephemeral key; no live credentials or data.
 import {createCrypto} from '../server/crypto.mjs';
+import {createCrypto as createFastCrypto} from './compact-crypto-fast.mjs';
 import {createCompactSnapshot} from './compact-snapshot.mjs';
 import {createPassPolicy} from './compact-pass-policy.mjs';
 import {games} from './compact-cpu-results.mjs';
@@ -11,9 +12,9 @@ const {numbers,reintegro}=games.BONO[last].result;
 const ordinaryRecord={kind:'receipt',schemaVersion:1,drawDates:[last],receipt:{game:'bonoloto',drawDate:last,drawCode:null,drawCount:1,subscription:0,modality:'several',amountCents:null,combinationCount:2,selections:[{main:numbers,extra:[]},{main:[1,3,4,5,9,10],extra:[]}],complements:{reintegro},evidence:Object.fromEntries(['game','drawDate','modality','selections','complements.reintegro'].map(k=>[k,{source:'manual',state:'confirmed'}]))}};
 const context=owner=>({installationId:owner,ticketId,revision:1,purpose:'receipt'});
 const id=n=>n.toString(16).padStart(32,'0');
-function kit(webcrypto,key){
+function kit(webcrypto,key,fast=false){
  if(!(key instanceof Uint8Array)||key.length!==32)throw Error('fixture key');
- const cipher=createCrypto(webcrypto,new Map([['lab1',key]]),'lab1'),snapshot=createCompactSnapshot({cipher}),policy=createPassPolicy();
+ const cipher=(fast?createFastCrypto:createCrypto)(webcrypto,new Map([['lab1',key]]),'lab1'),snapshot=createCompactSnapshot({cipher}),policy=createPassPolicy();
  return {cipher,snapshot,policy};
 }
 async function createCpuFixture(webcrypto,size){
@@ -31,10 +32,10 @@ async function createCpuFixture(webcrypto,size){
  }
  return {key:[...key],owners};
 }
-async function verifyCpuFixture(webcrypto,fixture){
+async function verifyCpuFixture(webcrypto,fixture,{fast=false,reuseDates=false}={}){
  if(!fixture||!Array.isArray(fixture.key)||fixture.key.length!==32||fixture.key.some(x=>!Number.isInteger(x)||x<0||x>255)||!Array.isArray(fixture.owners)||![6,18].includes(fixture.owners.length))throw Error('fixture');
- const {cipher,snapshot,policy}=kit(webcrypto,Uint8Array.from(fixture.key));
- const evaluate=snapshot.evaluator({games:{BONO:games.BONO}});
+ const {cipher,snapshot,policy}=kit(webcrypto,Uint8Array.from(fixture.key),fast);
+ const evaluate=snapshot.evaluator({games:{BONO:games.BONO}},{reuseDates});
  const epochs=new Map(keys.map(k=>[k,{epoch:1,ready:true}]));
  let ordinary=0,passes=0,won=0;
  const seen=new Set();
