@@ -180,5 +180,13 @@ jobs:
             curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" "http://127.0.0.1:8793/measure?scenario=cpu-$kind" > "$RUNNER_TEMP/meter-cpu.json"
             node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement,size=process.argv[3]==="six"?6:18;assert.equal(r.run,Number(process.argv[2]));assert.equal(m.owners,size);assert.equal(m.tickets,size*5);assert.equal(m.won,size*5);assert.equal(m.passes,Math.floor(size/4));assert.equal(m.guardQueries,1);assert.ok(m.elapsedMs>=0);console.log("D1_LOCAL_CPU_PROBE "+JSON.stringify(r));' "$RUNNER_TEMP/meter-cpu.json" "$n" "$kind"
           done
+          # Same guard/bundle: compare no workload and authenticated decryption.
+          n=7
+          for kind in baseline decrypt; do
+            n=$((n+1))
+            test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:8793/measure?scenario=cpu-$kind")" = 401
+            curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" "http://127.0.0.1:8793/measure?scenario=cpu-$kind" > "$RUNNER_TEMP/meter-cpu-diagnostic.json"
+            node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement,kind=process.argv[3];assert.equal(r.run,Number(process.argv[2]));assert.equal(m.mode,kind);assert.equal(m.owners,kind==="decrypt"?6:0);assert.equal(m.tickets,kind==="decrypt"?30:0);assert.equal(m.checked,0);assert.equal(m.guardQueries,1);console.log("D1_LOCAL_CPU_DIAGNOSTIC "+JSON.stringify(r));' "$RUNNER_TEMP/meter-cpu-diagnostic.json" "$n" "$kind"
+          done
           rm "$cfg"
           git diff --exit-code
