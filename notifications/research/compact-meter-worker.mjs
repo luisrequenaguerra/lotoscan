@@ -407,24 +407,32 @@ async function measureBatchSafety(db,run){
 // fixtures. No real crypto/checker/transport; their correctness is tested
 // separately. Requires the disposable local cohort schema.
 async function measureIntegrated(db,run,kind,hybridRecovery=false){
- if(!Number.isInteger(run)||run<1||run>20||!['one','three','mixed'].includes(kind))throw Error('lab run');
+ if(!Number.isInteger(run)||run<1||run>20||!['one','three','mixed','one-pass','page'].includes(kind))throw Error('lab run');
+ const fullPage=kind==='page',hasPass=['mixed','one-pass','page'].includes(kind);
+ if((fullPage||kind==='one-pass')&&!hybridRecovery)throw Error('hybrid only');
+ const size=fullPage?18:2;
  const {adapter,totals,callCounts}=meter(db),q=(s,...a)=>adapter.prepare(s).bind(...a),clock=Math.floor(Date.now()/1000),nowSeconds=()=>clock;
  const store=createCompactDrawStore(adapter),reservations=(hybridRecovery?createHybridReserve:createMixedBatchReserve)({db:adapter,nowSeconds});
- const id=()=>crypto.randomUUID().replaceAll('-',''),owners=[id(),id()],day=String(run).padStart(2,'0');
+ const id=()=>crypto.randomUUID().replaceAll('-',''),owners=Array.from({length:size},id),day=String(run).padStart(2,'0');
  const draw='BONO:2007-01-'+day,extra1='EDMS:2007-01-'+day,extra2='EMIL:2007-01-'+day;
  const passDraws=['LAPR:2007-01-'+day,'LAPR:2007-02-'+day],keys=passDraws.map(k=>k.replace(':',':date:')).sort();
- const groups=kind==='one'?[[draw,5]]:kind==='three'?[[draw,2],[extra1,2],[extra2,1]]:[[draw,2],[extra1,2]];
- for(const key of [...groups.map(x=>x[0]),...(kind==='mixed'?passDraws:[])]){
+ const groups=kind==='one'?[[draw,5]]:kind==='three'?[[draw,2],[extra1,2],[extra2,1]]:kind==='mixed'?[[draw,2],[extra1,2]]:[[draw,4]];
+ const passOwners=hasPass?owners.filter((_,i)=>!fullPage||[3,7,11,15].includes(i)):[];
+ const plainOwners=owners.filter(owner=>!passOwners.includes(owner));
+ for(const key of [...groups.map(x=>x[0]),...(hasPass?passDraws:[])]){
   if(!await store.publish(key,1,true))throw Error('integrated fixture exists');
   await q('INSERT INTO lab_group_publications VALUES(?,?,?)',key,1,clock-121).all();
  }
  const publication={...totals},before={...totals};
  await q("INSERT INTO lab_installations SELECT value,?,'synthetic-endpoint',1,?,1 FROM json_each(?)",'0'.repeat(64),clock+86400,JSON.stringify(owners)).all();
  for(const [key,count] of groups){
-  const payload=JSON.stringify(Array.from({length:count},(_,i)=>({ticketId:'receipt:'+key.replace(':','-')+'-'+i,revision:1})));
-  await q("INSERT INTO lab_owner_draw(draw_key,owner,revision,cipher,state) SELECT ?,value,1,?,'pending' FROM json_each(?)",key,payload,JSON.stringify(owners)).all();
+  const groupsByOwner=fullPage?[[passOwners,count],[plainOwners,5]]:[[owners,count]];
+  for(const [ids,tickets] of groupsByOwner){
+   const payload=JSON.stringify(Array.from({length:tickets},(_,i)=>({ticketId:'receipt:'+key.replace(':','-')+'-'+i,revision:1})));
+   await q("INSERT INTO lab_owner_draw(draw_key,owner,revision,cipher,state) SELECT ?,value,1,?,'pending' FROM json_each(?)",key,payload,JSON.stringify(ids)).all();
+  }
  }
- if(kind==='mixed')await q("INSERT INTO lab_pass(owner,ticket_id,revision,dependencies,cipher,state) SELECT value,'receipt:pass',1,?,?,'pending' FROM json_each(?)",JSON.stringify(keys),JSON.stringify({keys}),JSON.stringify(owners)).all();
+ if(hasPass)await q("INSERT INTO lab_pass(owner,ticket_id,revision,dependencies,cipher,state) SELECT value,'receipt:pass',1,?,?,'pending' FROM json_each(?)",JSON.stringify(keys),JSON.stringify({keys}),JSON.stringify(passOwners)).all();
  const registration=delta(before,totals),seen=new Set(),messages=[];
  const worker=createMixedDispatch({db:adapter,store,reservations,nowSeconds,randomToken:id,
   snapshot:{open:async(owner,key,revision,cipher)=>JSON.parse(cipher)},
@@ -445,12 +453,12 @@ async function measureIntegrated(db,run,kind,hybridRecovery=false){
    seen.add(job.owner);return {outcome:'accepted'};
   }
  });
- const queue=createMixedQueue({db:adapter,reservations,dispatch:worker,nowSeconds,enabled:true,maxOwners:2,parallelOwners:2,cohortDiscovery:true,batchMutations:true,hybridRecovery,sendWake:async(m,o)=>{if(o.delaySeconds!==0)throw Error('delay');messages.push(m)}});
+ const queue=createMixedQueue({db:adapter,reservations,dispatch:worker,nowSeconds,enabled:true,maxOwners:size,parallelOwners:fullPage?6:2,cohortDiscovery:true,batchMutations:true,hybridRecovery,sendWake:async(m,o)=>{if(o.delaySeconds!==0)throw Error('delay');messages.push(m)}});
  const start={...totals},calls0=callCounts(),wallStart=Date.now();
  if(await queue.start(draw)!=='continued'||messages.length!==1)throw Error('integrated start');
  const wake=delta(start,totals),cycleStart={...totals};
  const result=await queue.consume(messages.shift());
- if(result.state!=='drained'||result.sent!==2||result.attempted!==2||seen.size!==2||messages.length!==0)throw Error('integrated drain');
+ if(result.state!=='drained'||result.sent!==size||result.attempted!==size||seen.size!==size||messages.length!==0)throw Error('integrated drain');
  const cycle=delta(cycleStart,totals),idleStart={...totals};
  if(await queue.start(draw)!=='idle')throw Error('integrated idle');
  const idle=delta(idleStart,totals),delivery=delta(start,totals),calls=delta(calls0,callCounts()),elapsedMs=Date.now()-wallStart;
@@ -458,8 +466,8 @@ async function measureIntegrated(db,run,kind,hybridRecovery=false){
  const ordinary=await q("SELECT count(*) n FROM lab_owner_draw WHERE owner IN(SELECT value FROM json_each(?)) AND state='sent' AND cipher IS NULL",JSON.stringify(owners)).first();
  const passes=await q("SELECT count(*) n FROM lab_pass WHERE owner IN(SELECT value FROM json_each(?)) AND state='sent' AND cipher IS NULL",JSON.stringify(owners)).first();
  const jobs=await q("SELECT count(*) n FROM lab_mixed_jobs WHERE owner IN(SELECT value FROM json_each(?))",JSON.stringify(owners)).first();
- if(ordinary.n!==2*groups.length||passes.n!==(kind==='mixed'?2:0)||jobs.n!==0||wake.rowsWritten!==0||idle.rowsWritten!==0||calls.batches!==2||totals.queries>49)throw Error('integrated verify');
- return {kind,hybridRecovery,owners:2,tickets:10,notifications:seen.size,ordinaryGroupsPerOwner:groups.length,passesPerOwner:kind==='mixed'?1:0,publication,registration,wake,cycle,idle,delivery,calls,elapsedMs,verification:delta(verifyStart,totals),total:{...totals},guardQueries:1,note:'CI-only, two users per scenario. Integrated real D1 SQL, opaque fixture checker and simulated acceptance. No real crypto, push, CPU or registration auth. Includes cohort index and optional hybrid global expiry index, excludes additional maintenance index. Publication, registration and verification reported separately.'};
+ if(ordinary.n!==size*groups.length||passes.n!==passOwners.length||jobs.n!==0||wake.rowsWritten!==0||idle.rowsWritten!==0||calls.batches!==(fullPage?6:2)||totals.queries>(fullPage?199:49))throw Error('integrated verify');
+ return {kind,hybridRecovery,owners:size,tickets:size*5,notifications:seen.size,ordinaryGroupsPerOwner:groups.length,passOwners:passOwners.length,passesPerOwner:fullPage?null:hasPass?1:0,publication,registration,wake,cycle,idle,delivery,calls,elapsedMs,verification:delta(verifyStart,totals),total:{...totals},guardQueries:1,note:'CI-only, two users or one complete 18-owner page. Integrated real D1 SQL, opaque fixture checker and simulated acceptance. No real crypto, push, CPU or registration auth. Includes cohort index and optional hybrid global expiry index, excludes additional maintenance index. Publication, registration and verification reported separately.'};
 }
 
 // CI-only comparison of the ordinary-only fast path with the mixed
