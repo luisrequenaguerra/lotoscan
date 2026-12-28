@@ -30,6 +30,9 @@ jobs:
       - run: node notifications/research/compact-hybrid-reserve.test.mjs
       - run: node notifications/research/compact-daily-budget.test.mjs
       - run: node notifications/research/compact-cpu-probe.test.mjs
+      - name: Generate exclusively synthetic pre-encrypted CPU fixtures
+        run: |
+          node --input-type=module -e 'import {webcrypto} from "node:crypto";import {createCpuFixture,verifyCpuFixture} from "./notifications/research/compact-cpu-probe.mjs";const f=await createCpuFixture(webcrypto,18);await verifyCpuFixture(webcrypto,f);await verifyCpuFixture(webcrypto,{key:f.key,owners:f.owners.slice(0,6)});console.log("CPU_FIXTURE_KEY "+JSON.stringify(f.key));for(const owner of f.owners)console.log("CPU_FIXTURE_OWNER "+JSON.stringify(owner));console.log("CPU_FIXTURE_END 18");'
       - run: node notifications/research/compact-group-dispatch.test.mjs
       - run: node notifications/research/compact-group-queue.test.mjs
       - run: node notifications/research/compact-pass-policy.test.mjs
