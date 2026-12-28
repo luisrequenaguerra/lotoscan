@@ -245,6 +245,45 @@ async function measureCohort(db,run,allReady=false){
  return {cases,total:{...totals},guardQueries:1,note:allReady?'CI-only all-ready cohorts, equal time and distinct owners. No dispatch or transport. Bounded page may be short for duplicate owners; ineligible scans and many signatures not bounded.':'CI-only cohort prototype: equivalent pass-only next/page/idle SQL. Seed and settlement overhead separate. No real queue or dispatch. Catalog retention and large ready cohorts unvalidated.'};
 }
 
+// Fixed remote round-trip comparison, no simulated sleep or real transport.
+// Twelve fictitious owners, same draw, independent reservations. Keep the
+// existing authenticated 20-run guard and conservative statement budget.
+async function measureRoundTrips(db,run){
+ if(!Number.isInteger(run)||run<1||run>20)throw Error('lab run');
+ const {adapter,totals}=meter(db),q=(s,...a)=>adapter.prepare(s).bind(...a),clock=Math.floor(Date.now()/1000);
+ const store=createCompactDrawStore(adapter),normal=createGroupReserve({db:adapter,nowSeconds:()=>clock});
+ const draw='BONO:2004-01-'+String(run).padStart(2,'0'),cipher='x'.repeat(1024);
+ const id=()=>crypto.randomUUID().replaceAll('-','');
+ if(!await store.publish(draw,1,true))throw Error('round trip fixture exists');
+ const publication={...totals},cases=[];
+ for(const concurrency of [1,6]){
+  const owners=Array.from({length:6},id),start={...totals};
+  await q("INSERT INTO lab_installations SELECT value,?,'synthetic-endpoint',1,?,1 FROM json_each(?)",'0'.repeat(64),clock+86400,JSON.stringify(owners)).all();
+  await q("INSERT INTO lab_owner_draw(draw_key,owner,revision,cipher,state) SELECT ?,value,1,?,'pending' FROM json_each(?)",draw,cipher,JSON.stringify(owners)).all();
+  const seed=delta(start,totals),before={...totals},wallStart=Date.now();
+  let active=0,peak=0,completed=0;
+  async function send(owner){
+   active++;peak=Math.max(peak,active);
+   try{
+    const job=await normal.reserve(owner,[{draw,revision:1,epoch:1,cipher}],id());
+    if(!job||!await normal.authorized(job)||await normal.settle(job,'accepted')!=='sent')throw Error('round trip invariant');
+    completed++;
+   }finally{active--}
+  }
+  for(let i=0;i<owners.length;i+=concurrency){
+   const results=await Promise.allSettled(owners.slice(i,i+concurrency).map(send));
+   if(results.some(x=>x.status!=='fulfilled'))throw Error('round trip wave');
+  }
+  const elapsedMs=Date.now()-wallStart,delivery=delta(before,totals);
+  if(completed!==6||active!==0||peak!==concurrency||delivery.queries!==18)throw Error('round trip count');
+  cases.push({concurrency,owners:6,peak,completed,seed,delivery,elapsedMs});
+ }
+ const before={...totals};
+ const verify=await q("SELECT count(*) AS n FROM lab_owner_draw WHERE draw_key=? AND state='sent' AND cipher IS NULL",draw).first();
+ if(verify.n!==12||totals.queries>49)throw Error('round trip verify');
+ return {cases,publication,verification:delta(before,totals),total:{...totals},guardQueries:1,note:'D1 round trips for ordinary prechecked synthetic owners, sequential then six concurrent. Wall time is not CPU time. No receipt checking, real encryption, queue or Web Push. Six owners per case is not a load test.'};
+}
+
 export default {async fetch(request,env){
  const url=new URL(request.url);
  if(request.method!=='POST'||url.pathname!=='/measure')return json({error:'not_found'},404);
@@ -254,7 +293,7 @@ export default {async fetch(request,env){
   // Atomic run cap: no unlimited external usage. Dedicated guard must exist.
   const gate=await env.LAB_DB.prepare("UPDATE lab_meter_guard SET calls=calls+1 WHERE id=1 AND environment='synthetic-meter-v1' AND calls<20 RETURNING calls").all();
   if(!gate.success||gate.results.length!==1)return json({error:'guard_or_cap'},409);
-  return json({run:gate.results[0].calls,measurement:await (url.searchParams.get('scenario')==='cohort-ready'?measureCohort(env.LAB_DB,gate.results[0].calls,true):url.searchParams.get('scenario')==='cohort'?measureCohort(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='pass-discovery'?measurePassDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='discovery'?measureDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='incremental'?measureIncremental(env.LAB_DB):url.searchParams.get('scenario')==='multi'?measureMulti(env.LAB_DB):measure(env.LAB_DB))});
+  return json({run:gate.results[0].calls,measurement:await (url.searchParams.get('scenario')==='round-trips'?measureRoundTrips(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='cohort-ready'?measureCohort(env.LAB_DB,gate.results[0].calls,true):url.searchParams.get('scenario')==='cohort'?measureCohort(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='pass-discovery'?measurePassDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='discovery'?measureDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='incremental'?measureIncremental(env.LAB_DB):url.searchParams.get('scenario')==='multi'?measureMulti(env.LAB_DB):measure(env.LAB_DB))});
  }catch{return json({error:'measurement_failed'},500)}
 }};
 export {measure,measureMulti,measureIncremental,measureDiscovery,measurePassDiscovery};
