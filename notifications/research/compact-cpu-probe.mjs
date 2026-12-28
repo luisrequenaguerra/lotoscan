@@ -56,4 +56,23 @@ async function verifyCpuFixture(webcrypto,fixture){
  if(ordinary+passes!==fixture.owners.length*5)throw Error('fixture receipt count');
  return {owners:seen.size,tickets:ordinary+passes,ordinary,passes,won};
 }
-export {createCpuFixture,verifyCpuFixture};
+// Diagnostic only. Same encrypted envelopes, authenticated context, and
+// JSON parsing as the full probe, but no projection/routing/prize engine.
+async function decryptCpuFixture(webcrypto,fixture){
+ if(!fixture||!Array.isArray(fixture.key)||fixture.key.length!==32||fixture.key.some(x=>!Number.isInteger(x)||x<0||x>255)||fixture.owners?.length!==6)throw Error('decrypt fixture');
+ const cipher=createCrypto(webcrypto,new Map([['lab1',Uint8Array.from(fixture.key)]]),'lab1');
+ const decoded=await Promise.all(fixture.owners.map(async ({owner,ordinary,pass})=>{
+  const data=await cipher.open(ordinary,{installationId:owner,ticketId:'compact-lab-'+draw.replace(':','-'),revision:1,purpose:'receipt'});
+  if(data?.v!==1||!Array.isArray(data.members)||data.members.length!==(pass?4:5))throw Error('decrypt ordinary shape');
+  if(pass){
+   const record=await cipher.open(pass,context(owner));
+   if(record?.kind!=='receipt'||record.schemaVersion!==1)throw Error('decrypt pass shape');
+  }
+  return {owner,ordinary:data.members.length,passes:pass?1:0};
+ }));
+ const owners=new Set(decoded.map(r=>r.owner)).size;
+ const ordinary=decoded.reduce((n,r)=>n+r.ordinary,0),passes=decoded.reduce((n,r)=>n+r.passes,0);
+ if(owners!==6||ordinary!==29||passes!==1)throw Error('decrypt counts');
+ return {owners,tickets:ordinary+passes,ordinary,passes,checked:0};
+}
+export {createCpuFixture,verifyCpuFixture,decryptCpuFixture};
