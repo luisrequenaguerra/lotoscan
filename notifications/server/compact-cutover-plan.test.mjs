@@ -6,6 +6,7 @@ import {createCrypto} from './crypto.mjs';
 import {createInstallationAuth} from './installation-auth.mjs';
 import {createEngineTicketRegistry} from './engine-ticket-registry.mjs';
 import {createCompactCutoverPlan} from './compact-cutover-plan.mjs';
+import {createCompactShadow} from './compact-cutover-shadow.mjs';
 const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');
 for(const f of readdirSync(new URL('./migrations/',import.meta.url)).filter(x=>x.endsWith('.sql')).sort())db.exec(readFileSync(new URL('./migrations/'+f,import.meta.url),'utf8'));
 const adapter={prepare(s){return {bind:(...args)=>({s,args,first:async()=>db.prepare(s).get(...args)??null,all:async()=>({success:true,results:db.prepare(s).all(...args)})})}},async batch(stmts){db.exec('BEGIN');try{const r=stmts.map(x=>({success:true,results:db.prepare(x.s).all(...x.args)}));db.exec('COMMIT');return r}catch(e){db.exec('ROLLBACK');throw e}}};
@@ -51,4 +52,30 @@ assert.equal((await race.prepare(a.id,3)).state,'stale');
 // An oversized draw is retained intact on the legacy path.
 for(let i=5;i<11;i++)assert.equal(await put(a,'a'+i),'registered');
 p=await plan.prepare(a.id,4);assert.equal(p.total,11);assert.equal(p.legacyCount,11);assert.equal(p.compact.length,0);
+// The shadow migration is deliberately outside production migrations.
+db.exec(readFileSync(new URL('./compact-migrations/0001_shadow_cutover.sql',import.meta.url),'utf8'));
+const shadow=createCompactShadow({db:adapter,plan,nowSeconds,randomToken:()=>Buffer.from(webcrypto.getRandomValues(new Uint8Array(16))).toString('hex')});
+const slot=()=>db.prepare('SELECT * FROM compact_cutover_shadow').get();
+const before=db.prepare('SELECT * FROM pending_tickets ORDER BY installation_id,ticket_id').all();
+assert.equal((await shadow.stage(b.id,1)).state,'ready');
+assert.equal(slot().installation_id,b.id);
+assert.equal(slot().state,'ready');
+assert.equal(JSON.parse(slot().payload)[0].count,1);
+assert.ok(!slot().payload.includes('reintegro'));
+assert.equal((await shadow.stage(a.id,1)).state,'unavailable');
+assert.deepEqual(db.prepare('SELECT * FROM pending_tickets ORDER BY installation_id,ticket_id').all(),before);
+assert.equal((await shadow.rollback()).state,'discarded');
+assert.equal(slot(),undefined);
+assert.deepEqual(db.prepare('SELECT * FROM pending_tickets ORDER BY installation_id,ticket_id').all(),before);
+// Race after plan's final re-read, before persistence: triggers invalidate.
+const racing=createCompactShadow({db:adapter,plan:{prepare:async(...args)=>{const p=await plan.prepare(...args);assert.equal(await put(b,'b0',2),'registered');return p}},nowSeconds,randomToken:()=>Buffer.from(webcrypto.getRandomValues(new Uint8Array(16))).toString('hex')});
+assert.equal((await racing.stage(b.id,2)).state,'stale');assert.equal(slot(),undefined);
+assert.equal((await shadow.stage(b.id,3)).state,'ready');
+db.prepare('UPDATE installations SET expires_at=expires_at+1 WHERE id=?').run(b.id);assert.equal(slot(),undefined);
+assert.equal((await shadow.stage(b.id,4)).state,'ready');
+db.prepare('DELETE FROM installations WHERE id=?').run(b.id);assert.equal(slot(),undefined);
+assert.equal(db.prepare('SELECT count(*) n FROM notices').get().n,0);
+assert.equal(db.prepare('SELECT count(*) n FROM notification_deliveries').get().n,0);
+assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
+console.log('CUTOVER_SHADOW: one slot, atomic invalidation after concurrent edit, rollback unchanged, renewal/revocation purge, no notices or delivery');
 db.close();console.log('CUTOVER_PLAN: real registry receipts, encrypted grouping, preserved expiry and revisions, wrong route retained, concurrent edit rejected, oversized group retained, original rows untouched');
