@@ -1,6 +1,7 @@
 import {productionGuard} from './delivery-fence.mjs';
-function createReconciler({store,openReceipt,makeChecker,nowSeconds,batchSize=1}){
+function createReconciler({store,openReceipt,makeChecker,nowSeconds,batchSize=1,batchInstallation=null}){
  if(!Number.isInteger(batchSize)||batchSize<1||batchSize>6||batchSize>1&&typeof store.queueMany!=='function')throw Error('reconciliation batch configuration');
+ if(batchInstallation!==null&&(typeof batchInstallation!=='string'||!/^[a-f0-9]{32}$/.test(batchInstallation)))throw Error('reconciliation batch installation');
  const limit=25,states=new Set(['won','lost','matched_unpaid']);
  const validId=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(s);
  function validCursor(c){return c===null||(c&&validId(c.installation_id)&&(typeof c.ticket_id==='string'&&/^(?:[A-Za-z0-9_-]{1,128}|receipt:[A-Za-z0-9_-]{1,120})$/.test(c.ticket_id))&&Number.isSafeInteger(c.revision)&&c.revision>0)}
@@ -21,8 +22,22 @@ function createReconciler({store,openReceipt,makeChecker,nowSeconds,batchSize=1}
    if(out.length!==1||out[0].id!==row.ticket_id)throw Error('invalid checker output');
    return states.has(out[0].state);
   }
-  for(let offset=0;offset<work.length;offset+=batchSize){
-   const wave=work.slice(offset,offset+batchSize);
+  for(let offset=0;offset<work.length;){
+   const row=work[offset];
+   let size=1;
+   if(batchSize>1&&(batchInstallation===null||row.installation_id===batchInstallation)){
+    while(size<batchSize&&offset+size<work.length&&work[offset+size].installation_id===row.installation_id)size++;
+   }
+   const wave=work.slice(offset,offset+size);offset+=size;
+   if(size===1){
+    try{
+     if(!await check(row)){stats.pending++;continue}
+     const settledAt=nowSeconds();
+     if(!Number.isSafeInteger(settledAt)||settledAt<now||settledAt>Number.MAX_SAFE_INTEGER-86400)throw Error('invalid clock');
+     if(await store.queue(row,settledAt,settledAt+86400))stats.queued++;else stats.skipped++;
+    }catch{stats.errors++}
+    continue;
+   }
    const checked=await Promise.allSettled(wave.map(check)),ready=[];
    for(let i=0;i<checked.length;i++){
     const r=checked[i];
@@ -34,7 +49,7 @@ function createReconciler({store,openReceipt,makeChecker,nowSeconds,batchSize=1}
    try{
     const settledAt=nowSeconds();
     if(!Number.isSafeInteger(settledAt)||settledAt<now||settledAt>Number.MAX_SAFE_INTEGER-86400)throw Error('invalid clock');
-    const outcomes=batchSize===1?[await store.queue(ready[0],settledAt,settledAt+86400)]:await store.queueMany(ready,settledAt,settledAt+86400);
+    const outcomes=await store.queueMany(ready,settledAt,settledAt+86400);
     if(!Array.isArray(outcomes)||outcomes.length!==ready.length||outcomes.some(x=>typeof x!=='boolean'))throw Error('queue outcomes');
     for(const accepted of outcomes)if(accepted)stats.queued++;else stats.skipped++;
    }catch{stats.errors+=ready.length}
