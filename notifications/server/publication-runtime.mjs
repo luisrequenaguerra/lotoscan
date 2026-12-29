@@ -11,6 +11,7 @@ import {createPublicationQueue} from './publication-queue.mjs';
 import {createReconciliationStore,createReconciler} from './reconcile.mjs';
 import {createPublicationOrchestrator} from './publication-orchestrator.mjs';
 import {productionGuard} from './delivery-fence.mjs';
+import {createCompactPendingAuthority} from './compact-pending-authority.mjs';
 const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');
 const raw=s=>Uint8Array.from(s.match(/../g),v=>parseInt(v,16));
 function publicationKeys(env){
@@ -38,6 +39,14 @@ async function makePublicationRuntime(env,webcrypto=crypto,fetcher=(url,init)=>g
  const signer=await webcrypto.subtle.importKey('raw',key,{name:'HMAC',hash:'SHA-256'},false,['sign']);
  const cipher=createCrypto(webcrypto,new Map([['receipt1',raw(keys[1])]]),'receipt1');
  const route=createRouting(null),queue=createPublicationQueue(db),enc=new TextEncoder();
+ // Rehearsal bridge only: the existing notice/recheck triggers are retained.
+ // Do not enable on live D1 before edit/status and expiry integration.
+ let compact=null;
+ if(env.NOTIFICATIONS_COMPACT_BRIDGE_ENABLED==='1'){
+  const key=env.COMPACT_RECEIPT_ENCRYPTION_KEY;
+  if(typeof key!=='string'||!/^[a-f0-9]{64}$/.test(key)||keys.includes(key))throw Error('distinct compact key required');
+  compact=createCompactPendingAuthority({db,sourceCipher:cipher,compactCipher:createCrypto(webcrypto,new Map([['compact1',raw(key)]]),'compact1'),nowSeconds});
+ }
  // Explicit allowlisted pilot, off by default. A single authoritative notice outbox.
  const pilot=env.NOTIFICATIONS_RECONCILIATION_BATCH_PILOT_INSTALLATION;
  const batchEnabled=env.NOTIFICATIONS_RECONCILIATION_BATCH_ENABLED==='1'&&typeof pilot==='string'&&/^[a-f0-9]{32}$/.test(pilot);
@@ -48,7 +57,14 @@ async function makePublicationRuntime(env,webcrypto=crypto,fetcher=(url,init)=>g
    const event={...draft,issuedAt:nowSeconds()},signature=hex(new Uint8Array(await webcrypto.subtle.sign('HMAC',signer,enc.encode(gate.signedText(event)))));
    return gate.accept(event,signature);
   },
-  makeReconciler:job=>createReconciler({store:createReconciliationStore(db,null,job),openReceipt:cipher.open,makeChecker,nowSeconds,batchSize:batchEnabled?6:1,batchInstallation:batchEnabled?pilot:null})
+  makeReconciler:job=>{
+   const legacy=createReconciler({store:createReconciliationStore(db,null,job),openReceipt:cipher.open,makeChecker,nowSeconds,batchSize:batchEnabled?6:1,batchInstallation:batchEnabled?pilot:null});
+   if(!compact)return legacy;
+   return {page:async(publication,cursor)=>{
+    await compact.restore({keys:publication.keys,job});
+    return legacy.page(publication,cursor);
+   }};
+  }
  });
  return Object.freeze({tick:orchestrator.tick});
 }
