@@ -10,8 +10,9 @@ import {makeAttestation,deploymentEvidence} from './publication-attestation.mjs'
 import {createNotificationCleanup} from './notification-cleanup.mjs';
 const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');
 for(const f of readdirSync(new URL('migrations/',import.meta.url)).sort())if(f.endsWith('.sql'))db.exec(readFileSync(new URL('migrations/'+f,import.meta.url),'utf8'));
-let reads=0;
-const adapter={prepare(sql){reads++;const stmt=(...args)=>({sql,args,first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({success:true,results:db.prepare(sql).all(...args)})});return {...stmt(),bind:stmt}},batch:async statements=>{db.exec('BEGIN');try{const out=statements.map(s=>({success:true,results:db.prepare(s.sql).all(...s.args)}));db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};
+const batchPilot=process.argv.includes('--batch-pilot');
+let reads=0,noticeBatches=[];
+const adapter={prepare(sql){reads++;const stmt=(...args)=>({sql,args,first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({success:true,results:db.prepare(sql).all(...args)})});return {...stmt(),bind:stmt}},batch:async statements=>{if(statements.some(s=>s.sql.startsWith('INSERT INTO notices(')))noticeBatches.push(statements.map(s=>s.args[2]));db.exec('BEGIN');try{const out=statements.map(s=>({success:true,results:db.prepare(s.sql).all(...s.args)}));db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};
 const now=1800000000,base='a'.repeat(40),release='b'.repeat(40),next='c'.repeat(40),day='2026-12-12',repo='luisrequenaguerra/lotoscan',api='https://notifications.example.test';
 const env={LOTOSCAN_ENV:'notifications-production-v1',NOTIFICATIONS_PUBLICATION_ENABLED:'1',NOTIFICATIONS_DB:adapter,ENDPOINT_ENCRYPTION_KEY:'1'.repeat(64),RECEIPT_ENCRYPTION_KEY:'2'.repeat(64),ENDPOINT_FINGERPRINT_KEY:'3'.repeat(64),PUBLICATION_SIGNING_KEY:'4'.repeat(64),PUBLICATION_INTAKE_KEY:'5'.repeat(64)};
 const normal='resultados/selae-interfaz.json',hip='resultados/hipica-complementaria.json',national='resultados/lnac/manifest.json',codes=['BONO','LAPR','EMIL','EDMS','ELGR','LAQU','QGOL','LOTU','QUPL'];
@@ -48,15 +49,31 @@ const sealed=await cipher.seal(record,{installationId:owner,ticketId:ticket,revi
 db.prepare("INSERT INTO ticket_heads VALUES(?,?,1,'pending')").run(owner,ticket);
 db.prepare("INSERT INTO pending_tickets VALUES(?,?,1,?,?)").run(owner,ticket,sealed,now+3600);
 db.prepare("INSERT INTO draw_routes VALUES(?,?,?,1)").run('BONO:date:'+day,owner,ticket);
+// Same attested publication, real crypto and checker; only one owner opts in.
+const other='2'.repeat(32);
+if(batchPilot){
+ env.NOTIFICATIONS_RECONCILIATION_BATCH_ENABLED='1';
+ env.NOTIFICATIONS_RECONCILIATION_BATCH_PILOT_INSTALLATION=owner;
+ db.prepare('INSERT INTO enrollment_admissions(invite_hash,expires_at) VALUES(?,?)').run('d'.repeat(64),now+3600);
+ db.prepare("INSERT INTO installations(id,credential_hash,platform,endpoint_cipher,endpoint_fingerprint,admission_hash,expires_at) VALUES(?,?,'web','synthetic',?,?,?)").run(other,'e'.repeat(64),'f'.repeat(64),'d'.repeat(64),now+3600);
+ for(const [id,count] of [[owner,4],[other,2]])for(let i=0;i<count;i++){
+  const t='batch-'+i,revision=i+1,c=await cipher.seal(record,{installationId:id,ticketId:t,revision,purpose:'receipt'});
+  db.prepare("INSERT INTO ticket_heads VALUES(?,?,?,'pending')").run(id,t,revision);
+  db.prepare('INSERT INTO pending_tickets VALUES(?,?,?,?,?)').run(id,t,revision,c,now+3600);
+  db.prepare('INSERT INTO draw_routes VALUES(?,?,?,?)').run('BONO:date:'+day,id,t,revision);
+ }
+}
 const event={key:'BONO:'+day,kind:'new',draft:{v:1,release:next,code:'BONO',date:day,drawId:original.draw.id_sorteo,digest:digests.normal,round:null,season:null,supplementDigest:null}};
 const att=plan(release,next,[event]);
 assert.equal((await request(att)).status,202);
 const replayReads=artifactReads;assert.equal((await request(att)).status,200);assert.equal(artifactReads,replayReads);
 const progress=await (await request({v:1,op:'tick'})).json();assert.equal(progress.ok,true);assert.equal(progress.result.failed,0);assert.equal(progress.checkpoint,next);
-assert.equal(db.prepare('SELECT count(*) n FROM notices').get().n,1);
+assert.equal(db.prepare('SELECT count(*) n FROM notices').get().n,batchPilot?7:1);
 assert.equal(db.prepare('SELECT count(*) n FROM pending_tickets').get().n,0);
-assert.equal((await request({v:1,op:'tick'})).status,200);assert.equal(db.prepare('SELECT count(*) n FROM notices').get().n,1);
+if(batchPilot){assert.equal(noticeBatches.length,1);assert.deepEqual(noticeBatches[0],Array(5).fill(owner));assert.equal(db.prepare('SELECT count(*) n FROM notices WHERE installation_id=?').get(other).n,2);assert.equal(db.prepare('SELECT count(*) n FROM notice_recheck_receipts').get().n,7);assert.equal(db.prepare("SELECT count(*) n FROM ticket_heads WHERE state='closed'").get().n,7)}else assert.equal(noticeBatches.length,0);
+assert.equal((await request({v:1,op:'tick'})).status,200);assert.equal(db.prepare('SELECT count(*) n FROM notices').get().n,batchPilot?7:1);
 const clean=createNotificationCleanup({nowSeconds:()=>now+90000});
 assert.equal(await clean.run(env),null);
-const cleared=await clean.run({...env,NOTIFICATIONS_CLEANUP_ENABLED:'1'});assert.equal(cleared.installations,1);assert.equal(db.prepare('SELECT count(*) n FROM notices').get().n,0);
+const cleared=await clean.run({...env,NOTIFICATIONS_CLEANUP_ENABLED:'1'});assert.equal(cleared.installations,batchPilot?2:1);assert.equal(db.prepare('SELECT count(*) n FROM notices').get().n,0);
+if(batchPilot)console.log('PRODUCTION_BATCH_PILOT: real checker, 5 selected receipts in a single D1 batch, 2 other receipts individual, 7 unique notices, correction copies and cleanup preserved');
 db.close();console.log('Production publisher: signed exact bytes, no unauthorized reads, verified artifacts, atomic attestation, real encrypted receipt reconciliation, replay and expiration cleanup passed');
