@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync,readdirSync} from 'node:fs';
+import {inspectCompactCutover} from './compact-cutover-inspection.mjs';
+const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');
+for(const f of readdirSync(new URL('./migrations/',import.meta.url)).filter(x=>x.endsWith('.sql')).sort())db.exec(readFileSync(new URL('./migrations/'+f,import.meta.url),'utf8'));
+const adapter={prepare(s){return {bind:(...args)=>({first:async()=>db.prepare(s).get(...args)??null})}}};
+const now=1800000000,inspect=()=>inspectCompactCutover({db:adapter,nowSeconds:()=>now});
+await assert.rejects(inspect(),/inspection/);
+db.exec("INSERT INTO notification_production_guard VALUES(1,'lotoscan-notifications-production-v1')");
+assert.equal((await inspect()).state,'shape_compatible');assert.equal((await inspect()).authorized,false);
+const hex=(n,l)=>n.toString(16).padStart(l,'0'),owner=hex(1,32),admission=hex(1,64);
+db.prepare('INSERT INTO enrollment_admissions(invite_hash,expires_at) VALUES(?,?)').run(admission,now+3600);
+db.prepare("INSERT INTO installations VALUES(?,?,'web',?,?,?,?)").run(owner,hex(2,64),'synthetic',hex(3,64),admission,now+3600);
+const ordinary='BONO:date:2027-01-15',pass=['LAPR:date:2027-01-14','LAPR:date:2027-01-16'];
+function add(ticket,keys,expiry=now+3600){
+ db.prepare("INSERT INTO ticket_heads VALUES(?,?,1,'pending')").run(owner,ticket);
+ db.prepare("INSERT INTO pending_tickets VALUES(?,?,1,?,?)").run(owner,ticket,'synthetic',expiry);
+ for(const key of keys)db.prepare('INSERT INTO draw_routes VALUES(?,?,?,1)').run(key,owner,ticket);
+}
+add('ordinary',[ordinary]);add('pass',pass);add('sport',['LAQU:round:2026-2027:32']);add('expired',[ordinary],now-1);
+let r=await inspect();assert.equal(r.state,'legacy_required');assert.deepEqual(r.counts,{pending:3,ordinary:1,passes:1,other:1,oversized_groups:0,queued:0,deliveries:0,active_publications:0});
+db.prepare('DELETE FROM pending_tickets WHERE ticket_id=?').run('sport');assert.equal((await inspect()).state,'shape_compatible');
+for(let i=0;i<10;i++)add('extra-'+i,[ordinary]);
+assert.equal((await inspect()).counts.oversized_groups,1);
+db.prepare("INSERT INTO notices(installation_id,ticket_id,revision,ready_at,expires_at) VALUES(?,?,1,?,?)").run(owner,'ordinary',now,now+600);
+assert.equal((await inspect()).state,'drain_required');
+assert.equal((await inspect()).authorized,false);
+assert.equal(db.prepare('SELECT count(*) n FROM notices').get().n,1);
+db.close();console.log('CUTOVER_INSPECTION: real production migrations, date/multi-date/round/expiry/capacity classification; no mutations or authorization');
