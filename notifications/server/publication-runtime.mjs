@@ -38,6 +38,9 @@ async function makePublicationRuntime(env,webcrypto=crypto,fetcher=(url,init)=>g
  const signer=await webcrypto.subtle.importKey('raw',key,{name:'HMAC',hash:'SHA-256'},false,['sign']);
  const cipher=createCrypto(webcrypto,new Map([['receipt1',raw(keys[1])]]),'receipt1');
  const route=createRouting(null),queue=createPublicationQueue(db),enc=new TextEncoder();
+ // Explicit allowlisted pilot, off by default. A single authoritative notice outbox.
+ const pilot=env.NOTIFICATIONS_RECONCILIATION_BATCH_PILOT_INSTALLATION;
+ const batchEnabled=env.NOTIFICATIONS_RECONCILIATION_BATCH_ENABLED==='1'&&typeof pilot==='string'&&/^[a-f0-9]{32}$/.test(pilot);
  const orchestrator=createPublicationOrchestrator({queue,nowSeconds,randomToken:()=>hex(webcrypto.getRandomValues(new Uint8Array(16))),
   authenticateDraft:async(draft,job)=>{
    const reader=await createAttestedRuntimeReader({db,job,fetcher,nowSeconds});
@@ -45,7 +48,7 @@ async function makePublicationRuntime(env,webcrypto=crypto,fetcher=(url,init)=>g
    const event={...draft,issuedAt:nowSeconds()},signature=hex(new Uint8Array(await webcrypto.subtle.sign('HMAC',signer,enc.encode(gate.signedText(event)))));
    return gate.accept(event,signature);
   },
-  makeReconciler:job=>createReconciler({store:createReconciliationStore(db,null,job),openReceipt:cipher.open,makeChecker,nowSeconds})
+  makeReconciler:job=>createReconciler({store:createReconciliationStore(db,null,job),openReceipt:cipher.open,makeChecker,nowSeconds,batchSize:batchEnabled?6:1,batchInstallation:batchEnabled?pilot:null})
  });
  return Object.freeze({tick:orchestrator.tick});
 }
