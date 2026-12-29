@@ -16,6 +16,7 @@ import {createHybridReserve} from './compact-hybrid-reserve.mjs';
 import {createMixedDispatch} from './compact-mixed-dispatch.mjs';
 import {schema as queueSchema,hybridRecoverySchema,createMixedQueue} from './compact-mixed-queue.mjs';
 import {schema as cohortSchema} from './compact-pass-cohort.mjs';
+import {partitionOf,partitionSchema} from './compact-queue-partitions.mjs';
 const cohortDiscovery=process.argv.includes('--cohort');
 const parallelOwners=process.argv.includes('--parallel')?2:1;
 const batchMutations=process.argv.includes('--batch');
@@ -256,5 +257,44 @@ if(hybridRecovery){
  assert.equal(db.prepare('SELECT count(*) n FROM lab_mixed_jobs').get().n,0);
  assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
  console.log('HYBRID_QUEUE: heterogeneous wave, global ordinary expiry, pass busy exclusion, direct lost response, no duplicates');
+}
+// A partition may only recover its own direct and mixed leases. A
+// pass-only owner must remain discoverable even if another shard has work.
+if(process.argv.includes('--partition-safety')){
+ assert.ok(hybridRecovery&&batchQueueReads&&batchMutations);
+ db.exec(partitionSchema);
+ const [p0,p1,p2,p3]=[100,101,102,103].map(id);
+ for(const owner of [p0,p1,p2,p3])db.prepare('INSERT INTO lab_installations VALUES(?,?,?,1,?,1)').run(owner,'a'.repeat(64),'endpoint-'+owner,clock+86400);
+ for(const owner of [p0,p1,p2])await putOrdinary(owner);
+ await put(p1);await put(p3);
+ const ordinary=owner=>{const r=db.prepare('SELECT * FROM lab_owner_draw WHERE owner=?').get(owner);return [{draw:bono,revision:r.revision,epoch:1,cipher:r.cipher}]};
+ const {row,plan}=await checked(p1);
+ assert.equal((await mixed.reserve(p0,ordinary(p0),[],id(++seq))).kind,'ordinary');
+ assert.equal((await mixed.reserve(p1,ordinary(p1),[{ticketId,revision:row.revision,cipher:row.cipher,evidence:plan.evidence}],id(++seq))).kind,'mixed');
+ clock+=121;
+ const pending=Array.from({length:4},()=>[]);
+ const partitions=pending.map((lane,index)=>createMixedQueue({db:adapter,reservations:mixed,dispatch:{processWave:owners=>{assert.ok(owners.every(o=>partitionOf(o)===index));return worker.processWave(owners)}},nowSeconds:()=>clock,enabled:true,maxOwners:2,parallelOwners:2,cohortDiscovery:true,batchMutations:true,hybridRecovery:true,batchQueueReads:true,partition:index,sendWake:async(m,o)=>{assert.equal(o.delaySeconds,0);lane.push(m)}}));
+ const state=owner=>db.prepare('SELECT state FROM lab_owner_draw WHERE owner=?').get(owner).state;
+ async function one(i,draw){
+  assert.equal(await partitions[i].start(draw),'continued');
+  const message=pending[i].shift();
+  assert.equal((await partitions[(i+1)%4].consume(message)).state,'ignored');
+  const r=await partitions[i].consume(message);
+  assert.equal(r.state,'drained',JSON.stringify(r));assert.equal(pending[i].length,0);
+  return r;
+ }
+ assert.equal((await one(2,bono)).sent,1);
+ assert.equal(state(p0),'dispatching');assert.equal(state(p1),'dispatching');
+ assert.equal((await one(3,'LAPR:'+last)).sent,1);
+ assert.equal(state(p0),'dispatching');assert.equal(state(p1),'dispatching');
+ assert.equal((await one(0,bono)).sent,0);assert.equal(state(p0),'stopped');assert.equal(state(p1),'dispatching');
+ assert.equal((await one(1,bono)).sent,0);assert.equal(state(p1),'stopped');
+ assert.equal(db.prepare('SELECT state FROM lab_pass WHERE owner=?').get(p1).state,'stopped');
+ assert.equal(db.prepare('SELECT state FROM lab_pass WHERE owner=?').get(p3).state,'sent');
+ assert.ok([p0,p1].every(o=>!received.some(r=>r.owner===o)));
+ assert.ok([p2,p3].every(o=>received.filter(r=>r.owner===o).length===1));
+ assert.equal(db.prepare('SELECT count(*) n FROM lab_mixed_jobs').get().n,0);
+ assert.ok((await Promise.all(partitions.map(q=>q.start(bono)))).every(s=>s==='idle'));
+ console.log('PARTITION_SAFETY: wrong wake ignored, direct/mixed leases isolated, ordinary/pass-only delivery exactly once');
 }
 db.close();
