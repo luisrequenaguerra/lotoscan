@@ -7,7 +7,7 @@ const schema="CREATE INDEX lab_mixed_expiry ON lab_mixed_jobs(lease_until,owner)
 const hybridRecoverySchema="CREATE INDEX lab_ordinary_global_expiry ON lab_owner_draw(lease_until,owner,lease) WHERE state='dispatching';";
 const directBusy=" AND NOT EXISTS(SELECT 1 FROM lab_owner_draw x INDEXED BY lab_group_owner WHERE x.owner=p.owner AND x.state='dispatching')";
 const baselinePass="SELECT p.owner,max(p.available_at,120+(SELECT max(g.published_at) FROM json_each(p.dependencies) d JOIN lab_draw_epoch e ON e.draw_key=replace(d.value,':date:',':') JOIN lab_group_publications g ON g.draw_key=e.draw_key AND g.epoch=e.epoch)) AS due FROM lab_pass_routes r JOIN lab_pass p ON p.owner=r.owner AND p.ticket_id=r.ticket_id JOIN lab_installations i ON i.id=p.owner WHERE r.draw_key=? AND i.enabled=1 AND i.expires_at>? AND p.state='pending' AND p.attempts<4 AND NOT EXISTS(SELECT 1 FROM lab_mixed_jobs j WHERE j.owner=p.owner) AND NOT EXISTS(SELECT 1 FROM json_each(p.dependencies) d LEFT JOIN lab_draw_epoch e ON e.draw_key=replace(d.value,':date:',':') LEFT JOIN lab_group_publications g ON g.draw_key=e.draw_key AND g.epoch=e.epoch WHERE e.epoch IS NULL OR e.ready<>1 OR g.published_at IS NULL)";
-function createMixedQueue({db,reservations,dispatch,sendWake,nowSeconds,enabled=false,maxOwners=8,cohortDiscovery=false,parallelOwners=1,batchMutations=false,hybridRecovery=false,batchQueueReads=false,partition=null}){
+function createMixedQueue({db,reservations,dispatch,sendWake,nowSeconds,enabled=false,maxOwners=8,cohortDiscovery=false,parallelOwners=1,batchMutations=false,hybridRecovery=false,batchQueueReads=false,partition=null,quota=null}){
  // Experimental ceilings only; defaults unchanged. Six is the platform's
  // outgoing-connection ceiling, not a recommended live configuration.
  if(!Number.isInteger(maxOwners)||maxOwners<1||maxOwners>18)throw Error('limit');
@@ -15,6 +15,14 @@ function createMixedQueue({db,reservations,dispatch,sendWake,nowSeconds,enabled=
  if(batchMutations&&typeof dispatch.processWave!=='function')throw Error('batch dispatch missing');
  if(hybridRecovery&&!cohortDiscovery)throw Error('hybrid requires cohort discovery');
  if(batchQueueReads&&(!cohortDiscovery||!hybridRecovery||typeof db.batch!=='function'))throw Error('queue read batch requires hybrid');
+ if(quota!==null&&(typeof quota.reserve!=='function'||!quota.startCost||!quota.consumeCost))throw Error('quota configuration');
+ // Optional experimental admission, before discovery or mutations. Costs
+ // must include ledger, recovery, continuation and other per-cycle overhead.
+ // Denial/uncertainty leaves pending work for an external bounded resumer.
+ async function admit(kind){
+  if(quota===null)return null;
+  try{const r=await quota.reserve(kind==='start'?quota.startCost:quota.consumeCost);return r?.state==='reserved'?null:r?.state==='deferred'?'quota_deferred':'quota_unknown'}catch{return 'quota_unknown'}
+ }
  const scoped=partition!==null;
  if(scoped&&(!hybridRecovery||!cohortDiscovery||!batchQueueReads||!batchMutations))throw Error('partition requires hybrid batches');
  const ownerFilter=scoped?partitionFilter(partition,'p.owner'):'';
@@ -87,11 +95,13 @@ function createMixedQueue({db,reservations,dispatch,sendWake,nowSeconds,enabled=
  async function start(draw){
   if(!enabled)return 'disabled';
   if(!validDraw(draw))throw Error('draw');
+  const denied=await admit('start');if(denied)return denied;
   try{const t=now();return await schedule(draw,t,await nextAt(draw,t))}catch{return 'fallback'}
  }
  async function consume(m){
   const t=now();
   if(!enabled||!m||Object.keys(m).sort().join(',')!=='createdAt,draw,type'||m.type!==type||!validDraw(m.draw)||!Number.isSafeInteger(m.createdAt)||m.createdAt>t||t-m.createdAt>1800)return {state:'ignored',attempted:0,sent:0};
+  const denied=await admit('consume');if(denied)return {state:denied,attempted:0,sent:0};
   let attempted=0,sent=0,progress=0,exception=false;
   try{
    const expired=await all("SELECT owner,lease FROM lab_mixed_jobs INDEXED BY "+expiryIndex+" WHERE lease_until<=?"+leaseFilter+" ORDER BY lease_until,owner LIMIT ?",t,maxOwners);
