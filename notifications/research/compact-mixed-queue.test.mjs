@@ -18,6 +18,9 @@ import {schema as queueSchema,hybridRecoverySchema,createMixedQueue} from './com
 import {schema as cohortSchema} from './compact-pass-cohort.mjs';
 import {partitionOf,partitionSchema} from './compact-queue-partitions.mjs';
 import {schema as quotaSchema,createQuotaGate} from './compact-quota-gate.mjs';
+import {createPilotSender} from './compact-pilot-sender.mjs';
+import {createPersonalSender} from '../server/personal-sender.mjs';
+import {createVapid} from '../server/web-push.mjs';
 const cohortDiscovery=process.argv.includes('--cohort');
 const parallelOwners=process.argv.includes('--parallel')?2:1;
 const batchMutations=process.argv.includes('--batch');
@@ -330,5 +333,34 @@ if(process.argv.includes('--partition-safety')){
  assert.equal(db.prepare('SELECT state FROM lab_owner_draw WHERE owner=?').get(owner).state,'sent');
  assert.equal(messages.length,0);
  console.log('QUOTA_QUEUE: quota denial and uncertainty preserve pending work; explicit next-day resumption sends once');
+}
+if(process.argv.includes('--partition-safety')){
+ const owner=id(108),other=id(109);
+ const recipient=await webcrypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveBits']);
+ const pair=await webcrypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
+ const vapid=await createVapid(webcrypto,await webcrypto.subtle.exportKey('jwk',pair.privateKey),'mailto:synthetic@example.test');
+ const sub={endpoint:'https://synthetic.push.apple.com/pilot',expirationTime:null,keys:{p256dh:Buffer.from(await webcrypto.subtle.exportKey('raw',recipient.publicKey)).toString('base64url'),auth:Buffer.from(webcrypto.getRandomValues(new Uint8Array(16))).toString('base64url')}};
+ const endpointCipher=await cipher.seal(sub,{installationId:owner,purpose:'endpoint'});
+ db.prepare('INSERT INTO lab_installations VALUES(?,?,?,1,?,1)').run(owner,'a'.repeat(64),endpointCipher,clock+86400);
+ await putOrdinary(owner);await put(owner);
+ let calls=0;
+ const sender=createPersonalSender({openSubscription:(v,id)=>cipher.open(v,{installationId:id,purpose:'endpoint'}),pushDeps:{webcrypto,vapid,nowSeconds:()=>clock,validateSubscription:async s=>{assert.deepEqual(s,sub);return s},targetInstallation:owner,fetcher:async(url,init)=>{
+  assert.equal(url,sub.endpoint);assert.equal(init.method,'POST');assert.equal(init.redirect,'manual');assert.equal(init.headers.TTL,'43200');assert.match(init.headers.Authorization,/^vapid t=/);assert.ok(init.body.length>86);calls++;return new Response(null,{status:201});
+ }}});
+ assert.throws(()=>createPilotSender({installationId:owner,sender}),/pilot configuration/);
+ const send=createPilotSender({enabled:true,installationId:owner,sender});
+ await assert.rejects(send({owner:other,endpointCipher,ticketIds:[ordinaryId]},async()=>true),/pilot target/);
+ assert.equal((await send({owner,endpointCipher,ticketIds:[ordinaryId]},async()=>false)).outcome,'not_authorized');
+ assert.equal(calls,0);
+ const pilotWorker=createMixedDispatch({db:adapter,batchDiscovery:true,store:draws,reservations:mixed,snapshot,cipher,policy,evaluateForDraw:async()=>evaluate,loadEvidence:async()=>({epochs:epochs(),trustedSnapshot:{games}}),nowSeconds:()=>clock,randomToken:()=>id(++seq),send});
+ const notices=[];
+ const pilotQueue=createMixedQueue({db:adapter,reservations:mixed,dispatch:pilotWorker,nowSeconds:()=>clock,enabled:true,maxOwners:1,parallelOwners:1,cohortDiscovery:true,batchMutations:true,hybridRecovery:true,batchQueueReads:true,partition:0,sendWake:async m=>notices.push(m)});
+ assert.equal(await pilotQueue.start(bono),'continued');
+ assert.equal((await pilotQueue.consume(notices.shift())).sent,1);
+ assert.equal(calls,1);
+ assert.equal(db.prepare('SELECT state FROM lab_owner_draw WHERE owner=?').get(owner).state,'sent');
+ assert.equal(db.prepare('SELECT state FROM lab_pass WHERE owner=?').get(owner).state,'sent');
+ assert.equal(await pilotQueue.start(bono),'idle');assert.equal(calls,1);
+ console.log('PILOT_PUSH: mixed queue to existing real Web Push cryptography and VAPID, single allowlisted owner, final fence, synthetic provider only');
 }
 db.close();
