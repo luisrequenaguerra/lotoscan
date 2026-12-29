@@ -1,0 +1,30 @@
+# Only an empty, dedicated compact pilot D1; never existing production or lab.
+name = "lotoscan-compact-pilot"
+main = "compact-staging-pilot-worker.mjs"
+compatibility_date = "2026-12-19"
+workers_dev = true
+preview_urls = false
+keep_vars = true
+
+[observability]
+enabled = true
+
+[vars]
+PILOT_ENV = "compact-pilot-v1"
+PILOT_ENABLED = "0"
+
+[[d1_databases]]
+binding = "PILOT_DB"
+database_name = "lotoscan-compact-pilot-db"
+database_id = "REPLACE_WITH_DEDICATED_PILOT_D1_UUID"
+migrations_dir = "pilot-migrations"
+
+[[queues.producers]]
+binding = "PILOT_QUEUE"
+queue = "lotoscan-compact-pilot"
+
+[[queues.consumers]]
+queue = "lotoscan-compact-pilot"
+max_batch_size = 1
+max_batch_timeout = 1
+max_retries = 0
