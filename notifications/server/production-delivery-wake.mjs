@@ -1,0 +1,82 @@
+// Optional real queue adapter for the existing production outbox.
+// One durable chain; no receipt or installation identifiers in messages.
+// Keep disabled until the separate rehearsal migrations and bindings are verified.
+import {publicationClear} from './delivery-fence.mjs';
+import {createProductionTickBudget} from './production-tick-budget.mjs';
+import {makeDeliveryRuntime} from './delivery-runtime.mjs';
+const queueName='lotoscan-notifications-delivery',type='lotoscan-delivery-wake-v1';
+const hex=s=>typeof s==='string'&&/^[a-f0-9]{32}$/.test(s);
+const valid=m=>m&&Object.keys(m).sort().join(',')==='token,type'&&m.type===type&&hex(m.token);
+const duration=1800,maxDelay=600,lease=120;
+async function nextDeliveryAt(db,now){
+ const r=await db.prepare("SELECT CASE WHEN "+publicationClear+" THEN (SELECT min(due) FROM (SELECT d.available_at AS due FROM notification_deliveries d JOIN installations i ON i.id=d.installation_id WHERE d.state='prepared' AND d.attempts<4 AND i.platform='web' AND i.expires_at>? UNION ALL SELECT d.dispatch_until FROM notification_deliveries d WHERE d.state='dispatching' AND d.dispatch_until IS NOT NULL UNION ALL SELECT n.ready_at+120 FROM notices n JOIN installations i ON i.id=n.installation_id JOIN ticket_heads h ON h.installation_id=n.installation_id AND h.ticket_id=n.ticket_id AND h.revision=n.revision WHERE n.status='queued' AND n.delivery_id IS NULL AND n.expires_at>max(?,n.ready_at+120) AND i.expires_at>max(?,n.ready_at+120) AND i.platform='web' AND h.state='closed' AND NOT EXISTS(SELECT 1 FROM notification_deliveries d WHERE d.installation_id=n.installation_id AND d.state IN ('prepared','dispatching')))) ELSE NULL END AS due").bind(now,now,now).first();
+ if(r?.due===null)return null;
+ if(!Number.isSafeInteger(r?.due)||r.due<0)throw Error('due');
+ return r.due;
+}
+function createProductionDeliveryWake({env,nowSeconds=()=>Math.floor(Date.now()/1000),randomToken=()=>crypto.randomUUID().replaceAll('-',''),makeRuntime=makeDeliveryRuntime}){
+ if(env?.LOTOSCAN_ENV!=='notifications-production-v1'||env.NOTIFICATIONS_DELIVERY_WAKE_ENABLED!=='1'||env.NOTIFICATIONS_DELIVERY_ENABLED!=='1'||env.NOTIFICATIONS_PUBLICATION_ENABLED!=='1')return null;
+ const db=env.NOTIFICATIONS_DB,queue=env.NOTIFICATIONS_DELIVERY_QUEUE;
+ const raw=env.NOTIFICATIONS_WAKE_DAILY_OPS,cap=typeof raw==='string'&&/^[1-9][0-9]{0,4}$/.test(raw)?Number(raw):0;
+ const budget=createProductionTickBudget({env,nowSeconds});
+ if(!db||typeof queue?.send!=='function'||cap<3||cap>10000||!budget)throw Error('wake configuration');
+ const clock=()=>{const t=nowSeconds();if(!Number.isSafeInteger(t)||t<120||t>253402298000)throw Error('clock');return t};
+ const token=()=>{const s=randomToken();if(!hex(s))throw Error('nonce');return s};
+ async function all(sql,...args){
+  const r=await db.prepare(sql).bind(...args).all();if(r?.success!==true||!Array.isArray(r.results)||r.results.length>1)throw Error('wake storage');return r.results;
+ }
+ async function reserveOps(t){
+  const day=new Date(t*1000).toISOString().slice(0,10);
+  const rows=await all("INSERT INTO notification_wake_budget VALUES(?,3) ON CONFLICT(day) DO UPDATE SET reserved_ops=reserved_ops+3 WHERE reserved_ops+3<=? RETURNING reserved_ops",day,cap);
+  return rows.length===1&&Number.isSafeInteger(rows[0].reserved_ops)&&rows[0].reserved_ops>=3&&rows[0].reserved_ops<=cap;
+ }
+ async function discard(s){await all("DELETE FROM notification_delivery_wake WHERE slot=1 AND token=? RETURNING slot",s)}
+ async function schedule(started,due,previous=null){
+  const t=clock(),delay=Math.max(0,due-t);
+  if(delay>maxDelay||t+delay-started>duration)return 'fallback';
+  const s=token(),at=t+delay;
+  const rows=previous===null?
+   await all("INSERT INTO notification_delivery_wake VALUES(1,?,?,?,?,'queued') ON CONFLICT(slot) DO UPDATE SET token=excluded.token,started_at=excluded.started_at,due_at=excluded.due_at,lease_until=excluded.lease_until,state='queued' WHERE lease_until<=? RETURNING token",s,started,at,at+lease,t):
+   await all("UPDATE notification_delivery_wake SET token=?,due_at=?,lease_until=?,state='queued' WHERE slot=1 AND token=? AND state='running' AND lease_until>? RETURNING token",s,at,at+lease,previous,t);
+  if(rows.length!==1||rows[0].token!==s)return 'busy';
+  if(!await reserveOps(t)){await discard(s);return 'deferred'}
+  // Never resend an uncertain queue handoff. The lease expires and the
+  // existing recovery scheduler remains active, with the same outbox.
+  await queue.send({type,token:s},{delaySeconds:delay});
+  return 'scheduled';
+ }
+ async function start(){
+  const t=clock();
+  const active=await db.prepare("SELECT 1 AS busy FROM notification_delivery_wake WHERE slot=1 AND lease_until>?").bind(t).first();
+  if(active)return 'busy';
+  const due=await nextDeliveryAt(db,t);
+  return due===null?'idle':schedule(t,due);
+ }
+ async function consume(batch){
+  if(batch?.queue!==queueName||!Array.isArray(batch.messages)||batch.messages.length>10)throw Error('wake queue');
+  let outcome='idle';
+  for(const m of batch.messages){
+   if(!valid(m.body)){m.ack();continue}
+   const t=clock(),s=m.body.token;
+   try{
+    const rows=await all("UPDATE notification_delivery_wake SET state='running',lease_until=? WHERE slot=1 AND token=? AND state='queued' AND due_at<=? AND lease_until>? AND started_at>=? RETURNING started_at",t+lease,s,t,t,t-duration);
+    if(rows.length!==1){m.ack();continue}
+    const started=rows[0].started_at;
+    if((await budget.reserve()).state!=='reserved'){await discard(s);outcome='deferred';m.ack();continue}
+    const due=await nextDeliveryAt(db,t);
+    if(due===null){await discard(s);outcome='idle';m.ack();continue}
+    if(due<=t){
+     const result=await (await makeRuntime(env)).drain();
+     if(!result||!Array.isArray(result.outcomes)||result.outcomes.includes('unconfirmed')||result.attempted===0){await discard(s);outcome='fallback';m.ack();continue}
+    }
+    const next=await nextDeliveryAt(db,clock());
+    if(next===null){await discard(s);outcome='drained'}
+    else{outcome=await schedule(started,next,s);if(outcome!=='scheduled')await discard(s)}
+   }catch{outcome='fallback'} // never replay an uncertain send or enqueue
+   m.ack();
+  }
+  return outcome;
+ }
+ return Object.freeze({start,consume});
+}
+export {createProductionDeliveryWake,queueName,nextDeliveryAt};
