@@ -26,3 +26,5 @@ queue = "lotoscan-compact-pilot"
 max_batch_size = 1
 max_batch_timeout = 1
 max_retries = 0
+
+# First closed deployment after operator confirmed the dedicated Git branch.
