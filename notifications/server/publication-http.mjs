@@ -8,6 +8,7 @@ import {createAttestedArtifactVerifier} from './publication-attested-artifacts.m
 import {makeDeliveryRuntime} from './delivery-runtime.mjs';
 import {publicationClear} from './delivery-fence.mjs';
 import {createProductionTickBudget} from './production-tick-budget.mjs';
+import {createProductionDeliveryWake} from './production-delivery-wake.mjs';
 import {createNotificationCleanup} from './notification-cleanup.mjs';
 import {makePublicationRuntime,assertProductionPublication,publicationKeys} from './publication-runtime.mjs';
 const exact=(x,k)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join(',')===k;
@@ -65,7 +66,13 @@ function createProductionPublicationHttp({apiOrigin,webcrypto=crypto,fetcher=(ur
      }
      catch{delivery={error:true}}
     }
-    return response(200,{ok:true,...await planning(),result,delivery});
+    // Queue wake is optional; the scheduled recovery path is unchanged.
+    let wake;
+    if(env.NOTIFICATIONS_DELIVERY_WAKE_ENABLED==='1'){
+     try{const runtime=createProductionDeliveryWake({env,nowSeconds});wake=runtime?await runtime.start():'disabled'}
+     catch{wake='fallback'}
+    }
+    return response(200,{ok:true,...await planning(),result,delivery,...(wake===undefined?{}:{wake})});
    }
    // Cleanup is separately requested by the existing authenticated recovery
    // caller, rather than added to every request or an independent schedule.
