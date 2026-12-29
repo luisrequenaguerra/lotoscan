@@ -114,6 +114,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
+      - name: Isolated staging pilot end to end
+        run: node notifications/research/compact-staging-pilot.test.mjs
       - name: Daily quota reservation safety
         run: node notifications/research/compact-quota-gate.test.mjs
       - name: Partition safety and recovery
