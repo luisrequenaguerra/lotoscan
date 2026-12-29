@@ -742,13 +742,85 @@
     },
     {
       "apto_para_restringir_sondeo": false,
-      "estado": "por_confirmar",
+      "confirmado_en": "2026-12-29T08:15:28.532043+01:00",
+      "consulta_desde": "2027-01-10T23:30:00+01:00",
+      "equipos": [
+        {
+          "local": "At. Madrid (m)",
+          "visitante": "Racing Santander (m)"
+        },
+        {
+          "local": "Deportivo (m)",
+          "visitante": "Rayo Vallecano (m)"
+        },
+        {
+          "local": "Valencia (m)",
+          "visitante": "Málaga (m)"
+        },
+        {
+          "local": "Real Madrid (m)",
+          "visitante": "Levante (m)"
+        },
+        {
+          "local": "Alavés (m)",
+          "visitante": "Real Sociedad (m)"
+        },
+        {
+          "local": "Espanyol (m)",
+          "visitante": "Betis (m)"
+        },
+        {
+          "local": "Athletic Club (m)",
+          "visitante": "Villarreal (m)"
+        },
+        {
+          "local": "Celta Fortuna (m)",
+          "visitante": "Granada (m)"
+        },
+        {
+          "local": "Ceuta (m)",
+          "visitante": "Girona (m)"
+        },
+        {
+          "local": "Leganés (m)",
+          "visitante": "Eibar (m)"
+        },
+        {
+          "local": "Athletic Club (f)",
+          "visitante": "Deportivo (f)"
+        },
+        {
+          "local": "Granada (f)",
+          "visitante": "Tenerife (f)"
+        },
+        {
+          "local": "Madrid Cff (f)",
+          "visitante": "Real Sociedad (f)"
+        },
+        {
+          "local": "Sevilla (f)",
+          "visitante": "Valencia (f)"
+        },
+        {
+          "local": "Osasuna (m)",
+          "visitante": "Barcelona (m)"
+        }
+      ],
+      "estado": "horarios_confirmados",
+      "fecha_sorteo": "2027-01-10",
       "fin": "2027-01-10",
-      "fuente": "avance_html_el_teso",
+      "fuente": "fechav3",
+      "fuente_confirmacion": "fechav3",
       "game_id": "LAQU",
-      "inicio": "2027-01-10",
+      "horarios_informados": 15,
+      "id_sorteo": "1334306003",
+      "inicio": "2027-01-09",
       "jornada": 35,
-      "temporada": "2026-2027"
+      "partidos": 15,
+      "sha256_fuente": "26f9e95a626a473d244e8ddd5205f47d1a010121119d3cb28dd3bbe1be61974b",
+      "temporada": "2026-2027",
+      "ultimo_inicio": "2027-01-10T21:00:00+01:00",
+      "ultimo_inicio_informado": "2027-01-10T21:00:00+01:00"
     },
     {
       "apto_para_restringir_sondeo": false,
