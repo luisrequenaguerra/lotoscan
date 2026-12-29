@@ -15,7 +15,7 @@ function createCompactCutoverPlan({db,sourceCipher,compactCipher,nowSeconds}){
  if(sourceCipher===compactCipher)throw Error('distinct compact cipher required');
  const engine=prize.createPrizeEngine({strictHorseEvidence:true}),project=createProjection(engine).project,routing=createRouting(engine);
  async function read(owner,t){
-  const r=await db.prepare(`SELECT p.ticket_id,p.revision,p.receipt_cipher,p.expires_at,i.expires_at AS installation_expiry,
+  const r=await db.prepare(`SELECT p.ticket_id,p.revision,p.receipt_cipher,p.expires_at,i.expires_at AS installation_expiry,(SELECT release FROM publication_checkpoint WHERE id=1) AS release,
   (SELECT json_group_array(draw_key) FROM (SELECT draw_key FROM draw_routes r WHERE r.installation_id=p.installation_id AND r.ticket_id=p.ticket_id AND r.revision=p.revision ORDER BY draw_key)) AS routes
   FROM pending_tickets p JOIN installations i ON i.id=p.installation_id
   JOIN ticket_heads h ON h.installation_id=p.installation_id AND h.ticket_id=p.ticket_id AND h.revision=p.revision
