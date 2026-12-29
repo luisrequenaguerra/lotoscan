@@ -1,12 +1,13 @@
 // LAB ONLY. Common public draw signal for both receipt families.
 // Never run with independent consumers. Recovery closes the entire mixed job.
 import {boundedNextSql,boundedPageSql} from './compact-pass-cohort.mjs';
+import {partitionOf,partitionFilter} from './compact-queue-partitions.mjs';
 const schema="CREATE INDEX lab_mixed_expiry ON lab_mixed_jobs(lease_until,owner);";
 // Opt-in index; measure its extra writes before choosing production layout.
 const hybridRecoverySchema="CREATE INDEX lab_ordinary_global_expiry ON lab_owner_draw(lease_until,owner,lease) WHERE state='dispatching';";
 const directBusy=" AND NOT EXISTS(SELECT 1 FROM lab_owner_draw x INDEXED BY lab_group_owner WHERE x.owner=p.owner AND x.state='dispatching')";
 const baselinePass="SELECT p.owner,max(p.available_at,120+(SELECT max(g.published_at) FROM json_each(p.dependencies) d JOIN lab_draw_epoch e ON e.draw_key=replace(d.value,':date:',':') JOIN lab_group_publications g ON g.draw_key=e.draw_key AND g.epoch=e.epoch)) AS due FROM lab_pass_routes r JOIN lab_pass p ON p.owner=r.owner AND p.ticket_id=r.ticket_id JOIN lab_installations i ON i.id=p.owner WHERE r.draw_key=? AND i.enabled=1 AND i.expires_at>? AND p.state='pending' AND p.attempts<4 AND NOT EXISTS(SELECT 1 FROM lab_mixed_jobs j WHERE j.owner=p.owner) AND NOT EXISTS(SELECT 1 FROM json_each(p.dependencies) d LEFT JOIN lab_draw_epoch e ON e.draw_key=replace(d.value,':date:',':') LEFT JOIN lab_group_publications g ON g.draw_key=e.draw_key AND g.epoch=e.epoch WHERE e.epoch IS NULL OR e.ready<>1 OR g.published_at IS NULL)";
-function createMixedQueue({db,reservations,dispatch,sendWake,nowSeconds,enabled=false,maxOwners=8,cohortDiscovery=false,parallelOwners=1,batchMutations=false,hybridRecovery=false,batchQueueReads=false}){
+function createMixedQueue({db,reservations,dispatch,sendWake,nowSeconds,enabled=false,maxOwners=8,cohortDiscovery=false,parallelOwners=1,batchMutations=false,hybridRecovery=false,batchQueueReads=false,partition=null}){
  // Experimental ceilings only; defaults unchanged. Six is the platform's
  // outgoing-connection ceiling, not a recommended live configuration.
  if(!Number.isInteger(maxOwners)||maxOwners<1||maxOwners>18)throw Error('limit');
@@ -14,8 +15,13 @@ function createMixedQueue({db,reservations,dispatch,sendWake,nowSeconds,enabled=
  if(batchMutations&&typeof dispatch.processWave!=='function')throw Error('batch dispatch missing');
  if(hybridRecovery&&!cohortDiscovery)throw Error('hybrid requires cohort discovery');
  if(batchQueueReads&&(!cohortDiscovery||!hybridRecovery||typeof db.batch!=='function'))throw Error('queue read batch requires hybrid');
+ const scoped=partition!==null;
+ if(scoped&&(!hybridRecovery||!cohortDiscovery||!batchQueueReads||!batchMutations))throw Error('partition requires hybrid batches');
+ const ownerFilter=scoped?partitionFilter(partition,'p.owner'):'';
+ const leaseFilter=scoped?partitionFilter(partition,'owner'):'';
+ const expiryIndex=scoped?'lab_partition_mixed_expiry':'lab_mixed_expiry';
  const q=(s,...a)=>db.prepare(s).bind(...a);
- const type='compact-mixed-wake-lab-v1',validDraw=x=>typeof x==='string'&&/^[A-Z]{4}:\d{4}-\d{2}-\d{2}$/.test(x);
+ const type=scoped?'compact-mixed-wake-lab-v2-p'+partition:'compact-mixed-wake-lab-v1',validDraw=x=>typeof x==='string'&&/^[A-Z]{4}:\d{4}-\d{2}-\d{2}$/.test(x);
  const now=()=>{const t=nowSeconds();if(!Number.isSafeInteger(t)||t<=0)throw Error('clock');return t};
  async function all(s,...a){const r=await q(s,...a).all();if(!r.success||!Array.isArray(r.results))throw Error('query');return r.results}
  // Batch independent read-only discoveries, not mutations or fences.
@@ -26,9 +32,9 @@ function createMixedQueue({db,reservations,dispatch,sendWake,nowSeconds,enabled=
  }
  const ordinary="SELECT p.owner,max(p.available_at,g.published_at+120) AS due FROM lab_owner_draw p INDEXED BY lab_due_work JOIN lab_draw_epoch e USING(draw_key) JOIN lab_group_publications g ON g.draw_key=e.draw_key AND g.epoch=e.epoch JOIN lab_installations i ON i.id=p.owner WHERE p.draw_key=? AND i.enabled=1 AND i.expires_at>? AND p.state IN('pending','prepared') AND p.state='pending' AND p.attempts<4 AND e.ready=1 AND (p.blocked_epoch IS NULL OR p.blocked_epoch<>e.epoch) AND NOT EXISTS(SELECT 1 FROM lab_mixed_jobs j WHERE j.owner=p.owner)";
  const pass=baselinePass;
- const ordinaryEligible=ordinary+(hybridRecovery?directBusy:'');
- const passEligible=sql=>hybridRecovery?sql.replace("AND NOT EXISTS(SELECT 1 FROM lab_mixed_jobs j WHERE j.owner=p.owner)","AND NOT EXISTS(SELECT 1 FROM lab_mixed_jobs j WHERE j.owner=p.owner)"+directBusy):sql;
- const directExpiry="SELECT p.owner,p.lease,p.lease_until FROM lab_owner_draw p INDEXED BY lab_ordinary_global_expiry WHERE p.state='dispatching' AND NOT EXISTS(SELECT 1 FROM lab_mixed_jobs j WHERE j.owner=p.owner)";
+ const ordinaryEligible=(scoped?ordinary.replace('lab_due_work','lab_partition_due'):ordinary)+(hybridRecovery?directBusy:'')+ownerFilter;
+ const passEligible=sql=>hybridRecovery?(scoped?sql.replace('lab_pass_cohort_pending','lab_partition_pass'):sql).replace("AND NOT EXISTS(SELECT 1 FROM lab_mixed_jobs j WHERE j.owner=p.owner)","AND NOT EXISTS(SELECT 1 FROM lab_mixed_jobs j WHERE j.owner=p.owner)"+directBusy+ownerFilter):sql;
+ const directExpiry="SELECT p.owner,p.lease,p.lease_until FROM lab_owner_draw p INDEXED BY "+(scoped?'lab_partition_direct_expiry':'lab_ordinary_global_expiry')+" WHERE p.state='dispatching' AND NOT EXISTS(SELECT 1 FROM lab_mixed_jobs j WHERE j.owner=p.owner)"+ownerFilter;
 
  // The ordinary draw has a single publication timestamp, so ordering
  // by available_at yields the earliest due record via the partial index.
@@ -49,7 +55,7 @@ function createMixedQueue({db,reservations,dispatch,sendWake,nowSeconds,enabled=
  }
  async function nextAt(draw,t){
   if(cohortDiscovery){
-   const ordinaryDueSql="SELECT min(due) AS due FROM (SELECT (SELECT due FROM ("+ordinaryFirst+")) AS due UNION ALL SELECT (SELECT lease_until FROM lab_mixed_jobs INDEXED BY lab_mixed_expiry ORDER BY lease_until,owner LIMIT 1))";
+   const ordinaryDueSql="SELECT min(due) AS due FROM (SELECT (SELECT due FROM ("+ordinaryFirst+")) AS due UNION ALL SELECT (SELECT lease_until FROM lab_mixed_jobs INDEXED BY "+expiryIndex+" WHERE 1=1"+leaseFilter+" ORDER BY lease_until,owner LIMIT 1))";
    const directDueSql=directExpiry+" ORDER BY p.lease_until,p.owner,p.lease LIMIT 1";
    let ordinaryDue,passDue,directDue;
    if(batchQueueReads){
@@ -88,7 +94,8 @@ function createMixedQueue({db,reservations,dispatch,sendWake,nowSeconds,enabled=
   if(!enabled||!m||Object.keys(m).sort().join(',')!=='createdAt,draw,type'||m.type!==type||!validDraw(m.draw)||!Number.isSafeInteger(m.createdAt)||m.createdAt>t||t-m.createdAt>1800)return {state:'ignored',attempted:0,sent:0};
   let attempted=0,sent=0,progress=0,exception=false;
   try{
-   const expired=await all("SELECT owner,lease FROM lab_mixed_jobs INDEXED BY lab_mixed_expiry WHERE lease_until<=? ORDER BY lease_until,owner LIMIT ?",t,maxOwners);
+   const expired=await all("SELECT owner,lease FROM lab_mixed_jobs INDEXED BY "+expiryIndex+" WHERE lease_until<=?"+leaseFilter+" ORDER BY lease_until,owner LIMIT ?",t,maxOwners);
+   if(scoped&&expired.some(r=>partitionOf(r.owner)!==partition))throw Error('partition recovery');
    for(const job of expired){
     if(now()-t>=15)break;
     attempted++;
@@ -98,6 +105,7 @@ function createMixedQueue({db,reservations,dispatch,sendWake,nowSeconds,enabled=
     // Index-bounded page of rows, not a global GROUP BY. Several rows
     // can share a lease; a short page is safe and the next wake continues.
     const rows=await all(directExpiry+" AND p.lease_until<=? ORDER BY p.lease_until,p.owner,p.lease LIMIT ?",now(),maxOwners-attempted);
+    if(scoped&&rows.some(r=>partitionOf(r.owner)!==partition))throw Error('partition direct recovery');
     const unique=new Map(rows.map(row=>[row.owner+':'+row.lease,row]));
     for(const job of unique.values()){
      if(now()-t>=15)break;
@@ -107,6 +115,7 @@ function createMixedQueue({db,reservations,dispatch,sendWake,nowSeconds,enabled=
    }
    if(attempted<maxOwners&&now()-t<15){
     const rows=await candidates(m.draw,now(),maxOwners-attempted);
+    if(scoped&&rows.some(r=>partitionOf(r.owner)!==partition))throw Error('partition candidate');
     // Each wave consists of distinct owners; durable reservations remain
     // authoritative even if another consumer sees the same candidate.
     // Wait for ALL started work before scheduling any continuation.
