@@ -30,6 +30,10 @@ jobs:
         run: node notifications/server/compact-cutover-inspection.test.mjs
       - name: Compact cutover plan from production registry
         run: node notifications/server/compact-cutover-plan.test.mjs
+      - name: Opt-in production reconciliation batch and single outbox
+        run: |
+          node notifications/server/publication-runtime.test.mjs
+          node notifications/server/publication-runtime.test.mjs --batch-pilot
       - name: Validate closed production template and empty database
         run: node notifications/server/verify-deploy.mjs --local-rehearsal
       - name: Install pinned local bundler
