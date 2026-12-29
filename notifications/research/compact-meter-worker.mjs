@@ -10,6 +10,7 @@ import {prepareHybridPilot} from './compact-hybrid-pilot.mjs';
 import {createHybridReserve} from './compact-hybrid-reserve.mjs';
 import {createMixedDispatch} from './compact-mixed-dispatch.mjs';
 import {createMixedQueue,baselinePass} from './compact-mixed-queue.mjs';
+import {partitionOf,partitionSchema} from './compact-queue-partitions.mjs';
 import {nextSql as cohortNext,pageSql as cohortPage,boundedNextSql,boundedPageSql} from './compact-pass-cohort.mjs';
 const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store'}});
 function equal(a,b){
@@ -410,18 +411,19 @@ async function measureBatchSafety(db,run){
 // reservation, authorization and settlement, with opaque synthetic receipt
 // fixtures. No real crypto/checker/transport; their correctness is tested
 // separately. Requires the disposable local cohort schema.
-async function measureIntegrated(db,run,kind,hybridRecovery=false,batchDiscovery=false,batchQueueReads=false){
+async function measureIntegrated(db,run,kind,hybridRecovery=false,batchDiscovery=false,batchQueueReads=false,{partitions=1,partitionExperiment=false}={}){
  if(!Number.isInteger(run)||run<1||run>20||!['one','three','mixed','one-pass','page'].includes(kind))throw Error('lab run');
  const fullPage=kind==='page',hasPass=['mixed','one-pass','page'].includes(kind);
  if((fullPage||kind==='one-pass')&&!hybridRecovery)throw Error('hybrid only');
+ if(![1,4].includes(partitions)||partitions===4&&(!fullPage||!batchQueueReads||!batchDiscovery))throw Error('partition meter');
  const size=fullPage?18:2;
  const {adapter,totals,callCounts}=meter(db),q=(s,...a)=>adapter.prepare(s).bind(...a),clock=Math.floor(Date.now()/1000),nowSeconds=()=>clock;
  const store=createCompactDrawStore(adapter),reservations=(hybridRecovery?createHybridReserve:createMixedBatchReserve)({db:adapter,nowSeconds});
- const id=()=>crypto.randomUUID().replaceAll('-',''),owners=Array.from({length:size},id),day=String(run).padStart(2,'0');
- const draw='BONO:2007-01-'+day,extra1='EDMS:2007-01-'+day,extra2='EMIL:2007-01-'+day;
- const passDraws=['LAPR:2007-01-'+day,'LAPR:2007-02-'+day],keys=passDraws.map(k=>k.replace(':',':date:')).sort();
+ const id=()=>crypto.randomUUID().replaceAll('-',''),owners=Array.from({length:size},(_,i)=>partitionExperiment?id().slice(0,-1)+(i%4).toString(16):id()),day=String(run).padStart(2,'0');
+ const draw=(partitionExperiment?'BONO:2007-03-':'BONO:2007-01-')+day,extra1='EDMS:2007-01-'+day,extra2='EMIL:2007-01-'+day;
+ const passDraws=(partitionExperiment?['LAPR:2007-03-','LAPR:2007-04-']:['LAPR:2007-01-','LAPR:2007-02-']).map(x=>x+day),keys=passDraws.map(k=>k.replace(':',':date:')).sort();
  const groups=kind==='one'?[[draw,5]]:kind==='three'?[[draw,2],[extra1,2],[extra2,1]]:kind==='mixed'?[[draw,2],[extra1,2]]:[[draw,4]];
- const passOwners=hasPass?owners.filter((_,i)=>!fullPage||[3,7,11,15].includes(i)):[];
+ const passOwners=hasPass?owners.filter((_,i)=>!fullPage||(partitionExperiment?[0,5,10,15]:[3,7,11,15]).includes(i)):[];
  const plainOwners=owners.filter(owner=>!passOwners.includes(owner));
  for(const key of [...groups.map(x=>x[0]),...(hasPass?passDraws:[])]){
   if(!await store.publish(key,1,true))throw Error('integrated fixture exists');
@@ -437,7 +439,7 @@ async function measureIntegrated(db,run,kind,hybridRecovery=false,batchDiscovery
   }
  }
  if(hasPass)await q("INSERT INTO lab_pass(owner,ticket_id,revision,dependencies,cipher,state) SELECT value,'receipt:pass',1,?,?,'pending' FROM json_each(?)",JSON.stringify(keys),JSON.stringify({keys}),JSON.stringify(passOwners)).all();
- const registration=delta(before,totals),seen=new Set(),messages=[];
+ const registration=delta(before,totals),seen=new Set(),lanes=Array.from({length:partitions},()=>[]);
  const phaseTimings=[];
  const worker=createMixedDispatch({db:adapter,store,reservations,nowSeconds,randomToken:id,batchDiscovery,
   observePhase:batchQueueReads?(phase,ms)=>phaseTimings.push({phase,ms}):null,
@@ -459,16 +461,21 @@ async function measureIntegrated(db,run,kind,hybridRecovery=false,batchDiscovery
    seen.add(job.owner);return {outcome:'accepted'};
   }
  });
- const queue=createMixedQueue({db:adapter,reservations,dispatch:worker,nowSeconds,enabled:true,maxOwners:size,parallelOwners:fullPage?6:2,cohortDiscovery:true,batchMutations:true,hybridRecovery,batchQueueReads,sendWake:async(m,o)=>{if(o.delaySeconds!==0)throw Error('delay');messages.push(m)}});
+ const queues=lanes.map((messages,i)=>createMixedQueue({db:adapter,reservations,dispatch:partitions===1?worker:{processWave:owners=>{if(owners.some(o=>partitionOf(o)!==i))throw Error('meter partition');return worker.processWave(owners)}},nowSeconds,enabled:true,maxOwners:size,parallelOwners:fullPage?6:2,cohortDiscovery:true,batchMutations:true,hybridRecovery,batchQueueReads,partition:partitions===1?null:i,sendWake:async(m,o)=>{if(o.delaySeconds!==0)throw Error('delay');messages.push(m)}}));
  const start={...totals},calls0=callCounts(),wallStart=Date.now();
- if(await queue.start(draw)!=='continued'||messages.length!==1)throw Error('integrated start');
+ for(let i=0;i<queues.length;i++)if(await queues[i].start(draw)!=='continued'||lanes[i].length!==1)throw Error('integrated start');
  const wake=delta(start,totals),cycleStart={...totals},cycleWallStart=Date.now();
  const wakeWallMs=cycleWallStart-wallStart;
- const result=await queue.consume(messages.shift());
- if(result.state!=='drained'||result.sent!==size||result.attempted!==size||seen.size!==size||messages.length!==0)throw Error('integrated drain');
+ let sent=0,attempted=0;
+ for(let i=0;i<queues.length;i++){
+  const result=await queues[i].consume(lanes[i].shift());
+  if(result.state!=='drained'||lanes[i].length!==0)throw Error('integrated drain');
+  sent+=result.sent;attempted+=result.attempted;
+ }
+ if(sent!==size||attempted!==size||seen.size!==size)throw Error('integrated count');
  const cycle=delta(cycleStart,totals),idleStart={...totals},idleWallStart=Date.now();
  const cycleWallMs=idleWallStart-cycleWallStart;
- if(await queue.start(draw)!=='idle')throw Error('integrated idle');
+ for(const queue of queues)if(await queue.start(draw)!=='idle')throw Error('integrated idle');
  const idle=delta(idleStart,totals),delivery=delta(start,totals),calls=delta(calls0,callCounts()),elapsedMs=Date.now()-wallStart;
  const profile=batchQueueReads?{
   clock:'Date.now wall time, not CPU',
@@ -481,8 +488,8 @@ async function measureIntegrated(db,run,kind,hybridRecovery=false,batchDiscovery
  const ordinary=await q("SELECT count(*) n FROM lab_owner_draw WHERE owner IN(SELECT value FROM json_each(?)) AND state='sent' AND cipher IS NULL",JSON.stringify(owners)).first();
  const passes=await q("SELECT count(*) n FROM lab_pass WHERE owner IN(SELECT value FROM json_each(?)) AND state='sent' AND cipher IS NULL",JSON.stringify(owners)).first();
  const jobs=await q("SELECT count(*) n FROM lab_mixed_jobs WHERE owner IN(SELECT value FROM json_each(?))",JSON.stringify(owners)).first();
- if(ordinary.n!==size*groups.length||passes.n!==passOwners.length||jobs.n!==0||wake.rowsWritten!==0||idle.rowsWritten!==0||calls.batches!==(fullPage?6:2)+(batchDiscovery?(fullPage?3:1):0)+(batchQueueReads?4:0)||totals.queries>(fullPage?199:49))throw Error('integrated verify');
- return {kind,hybridRecovery,batchDiscovery,batchQueueReads,owners:size,tickets:size*5,notifications:seen.size,ordinaryGroupsPerOwner:groups.length,passOwners:passOwners.length,passesPerOwner:fullPage?null:hasPass?1:0,publication,registration,wake,cycle,idle,delivery,calls,elapsedMs,profile,verification:delta(verifyStart,totals),total:{...totals},guardQueries:1,note:'CI-only, two users or one complete 18-owner page. Integrated real D1 SQL, opaque fixture checker and simulated acceptance. No real crypto, push, CPU or registration auth. Includes cohort index and optional hybrid global expiry index, excludes additional maintenance index. Publication, registration and verification reported separately.'};
+ if(ordinary.n!==size*groups.length||passes.n!==passOwners.length||jobs.n!==0||wake.rowsWritten!==0||idle.rowsWritten!==0||(partitions===1&&calls.batches!==(fullPage?6:2)+(batchDiscovery?(fullPage?3:1):0)+(batchQueueReads?4:0))||totals.queries>(partitions===4?299:fullPage?199:49))throw Error('integrated verify');
+ return {kind,hybridRecovery,batchDiscovery,batchQueueReads,partitions,owners:size,tickets:size*5,notifications:seen.size,ordinaryGroupsPerOwner:groups.length,passOwners:passOwners.length,passesPerOwner:fullPage?null:hasPass?1:0,publication,registration,wake,cycle,idle,delivery,calls,elapsedMs,profile,verification:delta(verifyStart,totals),total:{...totals},guardQueries:1,note:'CI-only, two users or one complete 18-owner page. Integrated real D1 SQL, opaque fixture checker and simulated acceptance. No real crypto, push, CPU or registration auth. Includes cohort index and optional hybrid global expiry index, excludes additional maintenance index. Publication, registration and verification reported separately.'};
 }
 
 // CI-only comparison of the ordinary-only fast path with the mixed
@@ -524,6 +531,24 @@ async function measurePilotPage(db,run,batchDiscovery=false,batchQueueReads=fals
  return {...measurement,setup,note:measurement.note+' Additive pilot keeps both expiry indexes. Setup and gate excluded from delivery.'};
 }
 
+// CI-only local D1 experiment. Compare the same 18-owner composition
+// before adding the four indexes, after adding them, and with partitioned
+// discovery. Execute partitions serially for attribution, not speed.
+async function measurePartitionCost(db,run,mode){
+ if(!['baseline','indexed','partitioned'].includes(mode))throw Error('partition mode');
+ const names=['lab_partition_due','lab_partition_pass','lab_partition_mixed_expiry','lab_partition_direct_expiry'];
+ const status=async()=>await db.prepare("SELECT count(*) n FROM sqlite_master WHERE name IN(SELECT value FROM json_each(?))").bind(JSON.stringify(names)).first();
+ let setup=null;
+ if(mode==='indexed'){
+  if((await status()).n!==0)throw Error('partition indexes already present');
+  const results=await db.batch(partitionSchema.trim().split(';').filter(s=>s.trim()).map(s=>db.prepare(s)));
+  if(results.length!==4||results.some(r=>!r.success))throw Error('partition schema');
+  setup={queries:4,rowsRead:results.reduce((n,r)=>n+(r.meta?.rows_read??0),0),rowsWritten:results.reduce((n,r)=>n+(r.meta?.rows_written??0),0)};
+ }
+ if((await status()).n!==(mode==='baseline'?0:4))throw Error('partition layout');
+ const m=await measureIntegrated(db,run,'page',true,true,true,{partitions:mode==='partitioned'?4:1,partitionExperiment:true});
+ return {...m,mode,indexSetup:setup,note:'CI local D1; fixed 18 owners, 4 passes distributed across four partitions, additive indexes. Sequential execution of partitions for cost attribution; no real push, crypto, concurrency or remote billing. Index creation reported separately.'};
+}
 export default {async fetch(request,env){
  const url=new URL(request.url);
  if(request.method!=='POST'||url.pathname!=='/measure')return json({error:'not_found'},404);
@@ -537,7 +562,7 @@ export default {async fetch(request,env){
   const gate=await env.LAB_DB.prepare("UPDATE lab_meter_guard SET calls=calls+1 WHERE id=1 AND environment='synthetic-meter-v1' AND calls<20 RETURNING calls").all();
   if(!gate.success||gate.results.length!==1)return json({error:'guard_or_cap'},409);
   if(queueSize)return json({run:gate.results[0].calls,measurement:await enqueueCpuProbe(env,gate.results[0].calls,queueSize,{integrated:integratedQueue})},202);
-  return json({run:gate.results[0].calls,measurement:await (url.searchParams.get('scenario')==='cpu-reuse-six'?measureCpuFixture(crypto,cpuFixture,6,{fast:true,reuseDates:true}):url.searchParams.get('scenario')==='cpu-fast-six'?measureCpuFixture(crypto,cpuFixture,6,{fast:true}):url.searchParams.get('scenario')==='cpu-baseline'?measureCpuDiagnostic(crypto,cpuFixture,'baseline'):url.searchParams.get('scenario')==='cpu-decrypt'?measureCpuDiagnostic(crypto,cpuFixture,'decrypt'):url.searchParams.get('scenario')==='cpu-six'?measureCpuFixture(crypto,cpuFixture,6):url.searchParams.get('scenario')==='cpu-eighteen'?measureCpuFixture(crypto,cpuFixture,18):url.searchParams.get('scenario')==='pilot-queue-page'?measurePilotPage(env.LAB_DB,gate.results[0].calls,true,true):url.searchParams.get('scenario')==='pilot-read-page'?measurePilotPage(env.LAB_DB,gate.results[0].calls,true):url.searchParams.get('scenario')==='pilot-page'?measurePilotPage(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')?.startsWith('hybrid-')?measureIntegrated(env.LAB_DB,gate.results[0].calls,url.searchParams.get('scenario').slice(7),true):url.searchParams.get('scenario')==='ordinary-coexist'?measureOrdinaryCoexist(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')?.startsWith('integrated-')?measureIntegrated(env.LAB_DB,gate.results[0].calls,url.searchParams.get('scenario').slice(11)):url.searchParams.get('scenario')==='batch-safety'?measureBatchSafety(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='phase-batches'?measurePhaseBatches(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='round-trips'?measureRoundTrips(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='cohort-ready'?measureCohort(env.LAB_DB,gate.results[0].calls,true):url.searchParams.get('scenario')==='cohort'?measureCohort(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='pass-discovery'?measurePassDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='discovery'?measureDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='incremental'?measureIncremental(env.LAB_DB):url.searchParams.get('scenario')==='multi'?measureMulti(env.LAB_DB):measure(env.LAB_DB))});
+  return json({run:gate.results[0].calls,measurement:await (url.searchParams.get('scenario')?.startsWith('partition-cost-')?measurePartitionCost(env.LAB_DB,gate.results[0].calls,url.searchParams.get('scenario').slice(15)):url.searchParams.get('scenario')==='cpu-reuse-six'?measureCpuFixture(crypto,cpuFixture,6,{fast:true,reuseDates:true}):url.searchParams.get('scenario')==='cpu-fast-six'?measureCpuFixture(crypto,cpuFixture,6,{fast:true}):url.searchParams.get('scenario')==='cpu-baseline'?measureCpuDiagnostic(crypto,cpuFixture,'baseline'):url.searchParams.get('scenario')==='cpu-decrypt'?measureCpuDiagnostic(crypto,cpuFixture,'decrypt'):url.searchParams.get('scenario')==='cpu-six'?measureCpuFixture(crypto,cpuFixture,6):url.searchParams.get('scenario')==='cpu-eighteen'?measureCpuFixture(crypto,cpuFixture,18):url.searchParams.get('scenario')==='pilot-queue-page'?measurePilotPage(env.LAB_DB,gate.results[0].calls,true,true):url.searchParams.get('scenario')==='pilot-read-page'?measurePilotPage(env.LAB_DB,gate.results[0].calls,true):url.searchParams.get('scenario')==='pilot-page'?measurePilotPage(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')?.startsWith('hybrid-')?measureIntegrated(env.LAB_DB,gate.results[0].calls,url.searchParams.get('scenario').slice(7),true):url.searchParams.get('scenario')==='ordinary-coexist'?measureOrdinaryCoexist(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')?.startsWith('integrated-')?measureIntegrated(env.LAB_DB,gate.results[0].calls,url.searchParams.get('scenario').slice(11)):url.searchParams.get('scenario')==='batch-safety'?measureBatchSafety(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='phase-batches'?measurePhaseBatches(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='round-trips'?measureRoundTrips(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='cohort-ready'?measureCohort(env.LAB_DB,gate.results[0].calls,true):url.searchParams.get('scenario')==='cohort'?measureCohort(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='pass-discovery'?measurePassDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='discovery'?measureDiscovery(env.LAB_DB,gate.results[0].calls):url.searchParams.get('scenario')==='incremental'?measureIncremental(env.LAB_DB):url.searchParams.get('scenario')==='multi'?measureMulti(env.LAB_DB):measure(env.LAB_DB))});
  }catch{return json({error:'measurement_failed'},500)}
 },async queue(batch,env){return consumeCpuProbe(batch,env)}};
 export {measure,measureMulti,measureIncremental,measureDiscovery,measurePassDiscovery};
