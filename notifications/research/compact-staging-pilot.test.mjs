@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
-import {guardSchema,hybridSchema,quotaSchema,consume,queueName} from './compact-staging-pilot.mjs';
+import {consume,queueName} from './compact-staging-pilot.mjs';
 import worker from './compact-staging-pilot-worker.mjs';
 const db=new DatabaseSync(':memory:');
-db.exec(readFileSync(new URL('./meter-migrations/0001_synthetic_meter.sql',import.meta.url),'utf8'));
-db.exec(hybridSchema.join('\n')+quotaSchema+guardSchema+";INSERT INTO compact_pilot_guard VALUES(1,'compact-pilot-v1','empty',NULL);");
+db.exec(readFileSync(new URL('./pilot-migrations/0001_compact_pilot.sql',import.meta.url),'utf8'));
 const adapter={prepare(sql){const stmt=db.prepare(sql),bind=(...args)=>({execute:()=>({success:true,results:stmt.all(...args)}),all:async()=>({success:true,results:stmt.all(...args)}),first:async()=>stmt.get(...args)??null});return {...bind(),bind}},async batch(stmts){db.exec('BEGIN');try{const r=stmts.map(s=>s.execute());db.exec('COMMIT');return r}catch(e){db.exec('ROLLBACK');throw e}}};
 const pair=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
 const peer=await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveBits']);
