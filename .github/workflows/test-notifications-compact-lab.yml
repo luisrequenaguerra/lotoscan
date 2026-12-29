@@ -114,6 +114,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
+      - name: Daily quota reservation safety
+        run: node notifications/research/compact-quota-gate.test.mjs
       - name: Partition safety and recovery
         run: node notifications/research/compact-mixed-queue.test.mjs --cohort --parallel --batch --hybrid --read-batch --queue-read-batch --partition-safety
       - name: Compare one and four disjoint consumers
