@@ -10,6 +10,9 @@ import {makeAttestation,deploymentEvidence} from './publication-attestation.mjs'
 import {createNotificationCleanup} from './notification-cleanup.mjs';
 import {createProductionDeliveryWake,queueName} from './production-delivery-wake.mjs';
 import {createDeliveryPump} from './delivery-pump.mjs';
+import {createCompactCutoverPlan} from './compact-cutover-plan.mjs';
+import {createCompactShadow} from './compact-cutover-shadow.mjs';
+import {createCompactPendingAuthority} from './compact-pending-authority.mjs';
 const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');
 for(const f of readdirSync(new URL('migrations/',import.meta.url)).sort())if(f.endsWith('.sql'))db.exec(readFileSync(new URL('migrations/'+f,import.meta.url),'utf8'));
 const batchPilot=process.argv.includes('--batch-pilot'),budgetPilot=process.argv.includes('--budget-pilot');
@@ -65,6 +68,30 @@ if(batchPilot){
   db.prepare('INSERT INTO draw_routes VALUES(?,?,?,?)').run('BONO:date:'+day,id,t,revision);
  }
 }
+const compactPilot=process.argv.includes('--compact-pilot');
+if(compactPilot){
+ assert.equal(batchPilot,true);
+ for(const name of ['0001_shadow_cutover.sql','0004_compact_authority.sql'])db.exec(readFileSync(new URL('./compact-migrations/'+name,import.meta.url),'utf8'));
+ env.NOTIFICATIONS_COMPACT_BRIDGE_ENABLED='1';
+ env.COMPACT_RECEIPT_ENCRYPTION_KEY='6'.repeat(64);
+ const compactCipher=createCrypto(webcrypto,new Map([['compact1',Uint8Array.from(env.COMPACT_RECEIPT_ENCRYPTION_KEY.match(/../g),s=>parseInt(s,16))]]),'compact1');
+ const nowSeconds=()=>now,randomToken=()=>Buffer.from(webcrypto.getRandomValues(new Uint8Array(16))).toString('hex');
+ const compactPlan=createCompactCutoverPlan({db:adapter,sourceCipher:cipher,compactCipher,nowSeconds});
+ const shadow=createCompactShadow({db:adapter,plan:compactPlan,nowSeconds,randomToken});
+ const authority=createCompactPendingAuthority({db:adapter,sourceCipher:cipher,compactCipher,nowSeconds});
+ const before=db.prepare('SELECT ticket_id,revision,expires_at FROM pending_tickets WHERE installation_id=? ORDER BY ticket_id').all(owner);
+ const transfer=async revision=>{assert.equal((await shadow.stage(owner,revision)).state,'ready');assert.equal(await authority.take(owner),'compact');assert.equal(db.prepare('SELECT count(*) n FROM pending_tickets WHERE installation_id=?').get(owner).n,0);assert.equal(db.prepare('SELECT count(*) n FROM draw_routes WHERE installation_id=?').get(owner).n,0);assert.equal(db.prepare("SELECT count(*) n FROM ticket_heads WHERE installation_id=? AND state='pending'").get(owner).n,5)};
+ await transfer(1);
+ assert.equal(db.prepare('SELECT count(*) n FROM compact_pending_authority').get().n,1);
+ assert.equal(db.prepare('SELECT count(*) n FROM pending_tickets WHERE installation_id=?').get(other).n,2);
+ assert.throws(()=>db.prepare("UPDATE ticket_heads SET revision=revision+1 WHERE installation_id=? AND ticket_id=?").run(owner,ticket),/restore compact receipt first/);
+ assert.equal(await authority.restore({owner}),'restored');
+ assert.deepEqual(db.prepare('SELECT ticket_id,revision,expires_at FROM pending_tickets WHERE installation_id=? ORDER BY ticket_id').all(owner),before);
+ assert.equal(db.prepare('SELECT count(*) n FROM compact_pending_authority').get().n,0);
+ await transfer(2);
+ assert.equal(db.prepare('SELECT count(*) n FROM notices').get().n,0);
+ assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
+}
 const event={key:'BONO:'+day,kind:'new',draft:{v:1,release:next,code:'BONO',date:day,drawId:original.draw.id_sorteo,digest:digests.normal,round:null,season:null,supplementDigest:null}};
 const att=plan(release,next,[event]);
 assert.equal((await request(att)).status,202);
@@ -87,6 +114,7 @@ if(budgetPilot){
  env.NOTIFICATIONS_TICK_DAILY_READS='200';
 }
 const progress=await (await request({v:1,op:'tick'})).json();assert.equal(progress.ok,true);assert.equal(progress.result.failed,0);assert.equal(progress.checkpoint,next);
+if(compactPilot){assert.equal(db.prepare('SELECT count(*) n FROM compact_pending_authority').get().n,0);assert.equal(db.prepare('SELECT count(*) n FROM notice_recheck_receipts').get().n,7);assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);console.log('COMPACT_AUTHORITY: 5 individual receipts and routes removed, compact sole pending authority, rollback preserves revisions and expiry, attested publication restores to single outbox, other owner unchanged')}
 if(budgetPilot){const row=db.prepare('SELECT reserved_writes,reserved_reads FROM notification_tick_budget').get();assert.equal(row.reserved_writes,15);assert.equal(row.reserved_reads,150);console.log('PRODUCTION_TICK_BUDGET: denial preserves pending publication, explicit capacity increase resumes the same job');}
 assert.equal(db.prepare('SELECT count(*) n FROM notices').get().n,batchPilot?7:1);
 assert.equal(db.prepare('SELECT count(*) n FROM pending_tickets').get().n,0);
