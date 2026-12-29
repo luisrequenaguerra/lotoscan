@@ -9,3 +9,5 @@ grep -Fx 'migrations_dir = "pilot-migrations"' wrangler.toml
 # Apply only pending migrations. No DROP, reset or production access.
 npx --yes wrangler@4.173.1 d1 migrations apply PILOT_DB --remote --config wrangler.toml
 npx --yes wrangler@4.173.1 deploy --config wrangler.toml
+
+# Operator confirmed migration deploy command in Workers Builds.
