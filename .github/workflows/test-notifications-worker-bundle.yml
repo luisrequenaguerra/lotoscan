@@ -26,6 +26,8 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '24'
+      - name: Founder entitlement preservation
+        run: node notifications/server/notification-founders.test.mjs
       - name: Validate closed production template and empty database
         run: node notifications/server/verify-deploy.mjs --local-rehearsal
       - name: Install pinned local bundler
