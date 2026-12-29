@@ -7,6 +7,7 @@ import {createAttestedIntake} from './publication-attested-intake.mjs';
 import {createAttestedArtifactVerifier} from './publication-attested-artifacts.mjs';
 import {makeDeliveryRuntime} from './delivery-runtime.mjs';
 import {publicationClear} from './delivery-fence.mjs';
+import {createProductionTickBudget} from './production-tick-budget.mjs';
 import {createNotificationCleanup} from './notification-cleanup.mjs';
 import {makePublicationRuntime,assertProductionPublication,publicationKeys} from './publication-runtime.mjs';
 const exact=(x,k)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join(',')===k;
@@ -42,6 +43,14 @@ function createProductionPublicationHttp({apiOrigin,webcrypto=crypto,fetcher=(ur
    };
    if(exact(body,'op,v')&&body.v===1&&body.op==='status')return response(200,{ok:true,...await planning()});
    if(exact(body,'op,v')&&body.v===1&&body.op==='tick'){
+    // Reserve BEFORE claiming work or sending. No cursor advancement or
+    // delivery retry is introduced on denial. Existing scheduler can resume
+    // pending work on a later tick; normal expiry semantics still apply.
+    const budget=createProductionTickBudget({env,nowSeconds});
+    if(budget){
+     const quota=await budget.reserve();
+     if(quota.state!=='reserved')return response(200,{ok:true,...await planning(),result:{pages:0,failed:1,stale:0,finished:0},delivery:null,quota:quota.state});
+    }
     const result=await (await makePublicationRuntime(env,webcrypto,fetcher,nowSeconds)).tick(1);
     // Preserve the existing one-page budget when publication does work.
     // In a delivery-only cycle, drain up to four groups using the same cron.
