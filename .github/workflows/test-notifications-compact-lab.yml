@@ -103,3 +103,24 @@ jobs:
           node-version: '22.16.0'
       - name: Hybrid 10000 owners and 50000 receipts, simulated transport only
         run: node notifications/research/compact-mixed-throughput.test.mjs 6 80 10000 --page=18 --batch --hybrid --mixed-percent=20
+  partition-lab:
+    if: github.head_ref == 'investigacion/registro-compacto-notificaciones'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Partition safety and recovery
+        run: node notifications/research/compact-mixed-queue.test.mjs --cohort --parallel --batch --hybrid --read-batch --queue-read-batch --partition-safety
+      - name: Compare one and four disjoint consumers
+        run: |
+          set -euo pipefail
+          for delay in 0 30; do
+            for partitions in 1 4; do
+              node notifications/research/compact-mixed-throughput.test.mjs 6 80 144 --page=18 --batch --hybrid --mixed-percent=20 --queue-read-batch --partitions="$partitions" --d1-delay="$delay"
+            done
+          done
