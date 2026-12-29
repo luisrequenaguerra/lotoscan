@@ -47,7 +47,7 @@ function createCompactCutoverPlan({db,sourceCipher,compactCipher,nowSeconds}){
     const value={v:1,route,members},context=ctx(owner,route,revision);
     const envelope=await compactCipher.seal(value,context);
     if(JSON.stringify(await compactCipher.open(envelope,context))!==JSON.stringify(value))throw Error('compact roundtrip');
-    compact.push({route,revision,envelope,count:members.length,expiresAt:Math.min(...members.map(m=>m.expiresAt))});
+    compact.push({route,revision,envelope,count:members.length,expiresAt:Math.min(...members.map(m=>m.expiresAt)),members:members.map(({ticketId,revision,expiresAt})=>({ticketId,revision,expiresAt}))});
    }catch{legacy.push(...group.map(r=>r.ticket_id))}
   }
   const after=nowSeconds();
