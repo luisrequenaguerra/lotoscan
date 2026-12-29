@@ -10,7 +10,7 @@ import {makeAttestation,deploymentEvidence} from './publication-attestation.mjs'
 import {createNotificationCleanup} from './notification-cleanup.mjs';
 const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');
 for(const f of readdirSync(new URL('migrations/',import.meta.url)).sort())if(f.endsWith('.sql'))db.exec(readFileSync(new URL('migrations/'+f,import.meta.url),'utf8'));
-const batchPilot=process.argv.includes('--batch-pilot');
+const batchPilot=process.argv.includes('--batch-pilot'),budgetPilot=process.argv.includes('--budget-pilot');
 let reads=0,noticeBatches=[];
 const adapter={prepare(sql){reads++;const stmt=(...args)=>({sql,args,first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({success:true,results:db.prepare(sql).all(...args)})});return {...stmt(),bind:stmt}},batch:async statements=>{if(statements.some(s=>s.sql.startsWith('INSERT INTO notices(')))noticeBatches.push(statements.map(s=>s.args[2]));db.exec('BEGIN');try{const out=statements.map(s=>({success:true,results:db.prepare(s.sql).all(...s.args)}));db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};
 const now=1800000000,base='a'.repeat(40),release='b'.repeat(40),next='c'.repeat(40),day='2026-12-12',repo='luisrequenaguerra/lotoscan',api='https://notifications.example.test';
@@ -67,7 +67,25 @@ const event={key:'BONO:'+day,kind:'new',draft:{v:1,release:next,code:'BONO',date
 const att=plan(release,next,[event]);
 assert.equal((await request(att)).status,202);
 const replayReads=artifactReads;assert.equal((await request(att)).status,200);assert.equal(artifactReads,replayReads);
+if(budgetPilot){
+ db.exec(readFileSync(new URL('./compact-migrations/0002_tick_budget.sql',import.meta.url),'utf8'));
+ Object.assign(env,{NOTIFICATIONS_TICK_BUDGET_ENABLED:'1',NOTIFICATIONS_TICK_DAILY_WRITES:'10',NOTIFICATIONS_TICK_DAILY_READS:'100',NOTIFICATIONS_TICK_ESTIMATED_WRITES:'5',NOTIFICATIONS_TICK_ESTIMATED_READS:'50'});
+ const day=new Date(now*1000).toISOString().slice(0,10);
+ db.prepare('INSERT INTO notification_tick_budget VALUES(?,?,?)').run(day,10,100);
+ const before=db.prepare('SELECT * FROM publication_jobs').all();
+ const denied=await (await request({v:1,op:'tick'})).json();
+ assert.equal(denied.quota,'deferred');assert.equal(denied.result.failed,1);assert.equal(denied.active,next);
+ assert.deepEqual(db.prepare('SELECT * FROM publication_jobs').all(),before);
+ assert.equal(db.prepare('SELECT count(*) n FROM notices').get().n,0);
+ assert.equal(db.prepare('SELECT count(*) n FROM pending_tickets').get().n,batchPilot?7:1);
+ assert.deepEqual({...db.prepare('SELECT * FROM notification_tick_budget').get()},{day,reserved_writes:10,reserved_reads:100});
+ // Explicitly increasing the synthetic allocation allows the existing job
+ // to resume, without cursor reset or creating a second publication.
+ env.NOTIFICATIONS_TICK_DAILY_WRITES='20';
+ env.NOTIFICATIONS_TICK_DAILY_READS='200';
+}
 const progress=await (await request({v:1,op:'tick'})).json();assert.equal(progress.ok,true);assert.equal(progress.result.failed,0);assert.equal(progress.checkpoint,next);
+if(budgetPilot){const row=db.prepare('SELECT reserved_writes,reserved_reads FROM notification_tick_budget').get();assert.equal(row.reserved_writes,15);assert.equal(row.reserved_reads,150);console.log('PRODUCTION_TICK_BUDGET: denial preserves pending publication, explicit capacity increase resumes the same job');}
 assert.equal(db.prepare('SELECT count(*) n FROM notices').get().n,batchPilot?7:1);
 assert.equal(db.prepare('SELECT count(*) n FROM pending_tickets').get().n,0);
 if(batchPilot){assert.equal(noticeBatches.length,1);assert.deepEqual(noticeBatches[0],Array(5).fill(owner));assert.equal(db.prepare('SELECT count(*) n FROM notices WHERE installation_id=?').get(other).n,2);assert.equal(db.prepare('SELECT count(*) n FROM notice_recheck_receipts').get().n,7);assert.equal(db.prepare("SELECT count(*) n FROM ticket_heads WHERE state='closed'").get().n,7)}else assert.equal(noticeBatches.length,0);
