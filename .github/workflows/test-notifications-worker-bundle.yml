@@ -35,6 +35,7 @@ jobs:
           node notifications/server/publication-runtime.test.mjs
           node notifications/server/publication-runtime.test.mjs --batch-pilot
           node notifications/server/publication-runtime.test.mjs --batch-pilot --budget-pilot
+          node notifications/server/production-tick-budget.test.mjs
       - name: Validate closed production template and empty database
         run: node notifications/server/verify-deploy.mjs --local-rehearsal
       - name: Install pinned local bundler
