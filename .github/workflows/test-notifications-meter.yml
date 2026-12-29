@@ -232,5 +232,13 @@ jobs:
             sleep 1
           done
           node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const line=fs.readFileSync(process.argv[1],"utf8").split("\n").find(x=>x.startsWith("{\"marker\":\"INTEGRATED_QUEUE_PROBE_COMPLETED\",\"run\":14,"));assert.ok(line,"completion marker");const m=JSON.parse(line);assert.equal(m.owners,18);assert.equal(m.tickets,90);assert.equal(m.won,90);assert.equal(m.notifications,18);assert.equal(m.passes,4);assert.equal(m.delivery.rowsWritten,112);assert.ok(m.total.queries<=199);console.log("D1_LOCAL_INTEGRATED_QUEUE "+JSON.stringify(m));' "$RUNNER_TEMP/meter.log"
+          # Compare additive index overhead separately from partition query costs.
+          n=14
+          for kind in baseline indexed partitioned; do
+            n=$((n+1))
+            curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" "http://127.0.0.1:8793/measure?scenario=partition-cost-$kind" > "$RUNNER_TEMP/meter-partition-$kind.json"
+            node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement,kind=process.argv[3];assert.equal(r.run,Number(process.argv[2]));assert.equal(m.mode,kind);assert.equal(m.partitions,kind==="partitioned"?4:1);assert.equal(m.owners,18);assert.equal(m.notifications,18);assert.equal(m.tickets,90);assert.equal(m.passOwners,4);assert.equal(m.wake.rowsWritten,0);assert.equal(m.idle.rowsWritten,0);assert.ok(m.delivery.rowsWritten>=112);assert.ok(m.registration.rowsWritten>=116);console.log("D1_LOCAL_PARTITION_COST "+JSON.stringify(r));' "$RUNNER_TEMP/meter-partition-$kind.json" "$n" "$kind"
+          done
+          node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const [a,b,c]=process.argv.slice(1).map(p=>JSON.parse(fs.readFileSync(p)).measurement);assert.equal(a.delivery.rowsWritten,112);assert.equal(a.registration.rowsWritten,116);assert.equal(b.registration.rowsWritten,c.registration.rowsWritten);assert.equal(b.delivery.rowsWritten,c.delivery.rowsWritten);console.log("D1_PARTITION_INDEX_DELTA "+JSON.stringify({registrationWrites:b.registration.rowsWritten-a.registration.rowsWritten,deliveryWrites:b.delivery.rowsWritten-a.delivery.rowsWritten,partitionReadDelta:c.delivery.rowsRead-b.delivery.rowsRead,partitionCallDelta:c.calls.calls-b.calls.calls}));' "$RUNNER_TEMP/meter-partition-baseline.json" "$RUNNER_TEMP/meter-partition-indexed.json" "$RUNNER_TEMP/meter-partition-partitioned.json"
           rm "$cfg"
           git diff --exit-code
