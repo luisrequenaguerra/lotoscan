@@ -1,0 +1,137 @@
+{
+  "anyo": "2026",
+  "apuestas": "3464879",
+  "cdc": "13331",
+  "combinacion": " 13 - 26 - 35 - 36 - 37 - 06 - 10",
+  "dia_semana": "martes",
+  "escrutinio": [
+    {
+      "ganadores": "0",
+      "ganadores_eu": "0",
+      "multiplicador": null,
+      "premio": "0",
+      "tipo": "1ª       5      +      2"
+    },
+    {
+      "ganadores": "1",
+      "ganadores_eu": "2",
+      "multiplicador": null,
+      "premio": "266405,9",
+      "tipo": "2ª       5      +      1"
+    },
+    {
+      "ganadores": "1",
+      "ganadores_eu": "2",
+      "multiplicador": null,
+      "premio": "62263,45",
+      "tipo": "3ª       5      +      0"
+    },
+    {
+      "ganadores": "4",
+      "ganadores_eu": "22",
+      "multiplicador": null,
+      "premio": "1763,05",
+      "tipo": "4ª       4      +      2"
+    },
+    {
+      "ganadores": "88",
+      "ganadores_eu": "472",
+      "multiplicador": null,
+      "premio": "151,38",
+      "tipo": "5ª       4      +      1"
+    },
+    {
+      "ganadores": "217",
+      "ganadores_eu": "1089",
+      "multiplicador": null,
+      "premio": "69,36",
+      "tipo": "6ª       3      +      2"
+    },
+    {
+      "ganadores": "219",
+      "ganadores_eu": "1095",
+      "multiplicador": null,
+      "premio": "48,47",
+      "tipo": "7ª       4      +      0"
+    },
+    {
+      "ganadores": "2998",
+      "ganadores_eu": "16286",
+      "multiplicador": null,
+      "premio": "16,3",
+      "tipo": "8ª       2      +      2"
+    },
+    {
+      "ganadores": "4185",
+      "ganadores_eu": "22066",
+      "multiplicador": null,
+      "premio": "13,41",
+      "tipo": "9ª       3      +      1"
+    },
+    {
+      "ganadores": "9868",
+      "ganadores_eu": "51358",
+      "multiplicador": null,
+      "premio": "10,73",
+      "tipo": "10ª       3      +      0"
+    },
+    {
+      "ganadores": "16693",
+      "ganadores_eu": "89580",
+      "multiplicador": null,
+      "premio": "7,45",
+      "tipo": "11ª       1      +      2"
+    },
+    {
+      "ganadores": "63677",
+      "ganadores_eu": "334913",
+      "multiplicador": null,
+      "premio": "6,28",
+      "tipo": "12ª       2      +      1"
+    },
+    {
+      "ganadores": "153701",
+      "ganadores_eu": "798207",
+      "multiplicador": null,
+      "premio": "4,24",
+      "tipo": "13ª       2      +      0"
+    }
+  ],
+  "escrutinio_lluvia": null,
+  "escrutinio_millon": [
+    {
+      "ganadores": 1,
+      "orden_escrutinio": "1",
+      "premio": "1000000",
+      "tipo": "El Millón"
+    }
+  ],
+  "fecha_sorteo": "2026-12-29 21:20:00",
+  "fondo_bote": "0",
+  "game_id": "EMIL",
+  "id_sorteo": "1333102104",
+  "lluvia": null,
+  "millon": {
+    "activo": "1",
+    "combinacion": "JMM16468",
+    "contenidosRelacionados": {
+      "documentos": [],
+      "enlaces": [],
+      "imagenes": [],
+      "noticias": [],
+      "paginasLibres": [],
+      "preguntasFrecuentes": [],
+      "puntosDeVenta": []
+    },
+    "gameid": "LAMI",
+    "importe": 1000000,
+    "relsorteoid_asociado": "1333111104"
+  },
+  "mw_categoria_final": null,
+  "mw_categoria_inicial": null,
+  "mw_multiplicador": null,
+  "premio_bote": "17000000",
+  "premios": "3811366",
+  "recaudacion": "7622733",
+  "recaudacion_europea": "40828491"
+}

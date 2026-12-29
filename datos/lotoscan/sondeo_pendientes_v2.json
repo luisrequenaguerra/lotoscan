@@ -621,9 +621,10 @@
     {
       "evidence": [
         "fixed_calendar",
-        "observed_response"
+        "observed_response",
+        "historical_identity"
       ],
-      "status": "publication_pending",
+      "status": "published_complete",
       "last_attempt": "2026-12-29T22:00:51.110379+01:00",
       "http_attempts": 1,
       "observed_id": "1333101363",
@@ -1080,9 +1081,10 @@
     {
       "evidence": [
         "fixed_calendar",
-        "observed_response"
+        "observed_response",
+        "historical_identity"
       ],
-      "status": "publication_pending",
+      "status": "published_complete",
       "last_attempt": "2026-12-29T22:00:59.110608+01:00",
       "http_attempts": 1,
       "observed_id": "1333102104",
