@@ -28,6 +28,8 @@ jobs:
           node-version: '24'
       - name: Compact cutover compatibility inspection
         run: node notifications/server/compact-cutover-inspection.test.mjs
+      - name: Compact cutover plan from production registry
+        run: node notifications/server/compact-cutover-plan.test.mjs
       - name: Validate closed production template and empty database
         run: node notifications/server/verify-deploy.mjs --local-rehearsal
       - name: Install pinned local bundler
