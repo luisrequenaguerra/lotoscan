@@ -17,6 +17,7 @@ import {createMixedDispatch} from './compact-mixed-dispatch.mjs';
 import {schema as queueSchema,hybridRecoverySchema,createMixedQueue} from './compact-mixed-queue.mjs';
 import {schema as cohortSchema} from './compact-pass-cohort.mjs';
 import {partitionOf,partitionSchema} from './compact-queue-partitions.mjs';
+import {schema as quotaSchema,createQuotaGate} from './compact-quota-gate.mjs';
 const cohortDiscovery=process.argv.includes('--cohort');
 const parallelOwners=process.argv.includes('--parallel')?2:1;
 const batchMutations=process.argv.includes('--batch');
@@ -296,5 +297,38 @@ if(process.argv.includes('--partition-safety')){
  assert.equal(db.prepare('SELECT count(*) n FROM lab_mixed_jobs').get().n,0);
  assert.ok((await Promise.all(partitions.map(q=>q.start(bono)))).every(s=>s==='idle'));
  console.log('PARTITION_SAFETY: wrong wake ignored, direct/mixed leases isolated, ordinary/pass-only delivery exactly once');
+}
+if(process.argv.includes('--partition-safety')){
+ db.exec(quotaSchema);
+ const owner=id(104);
+ db.prepare('INSERT INTO lab_installations VALUES(?,?,?,1,?,1)').run(owner,'a'.repeat(64),'endpoint-'+owner,clock+86400);
+ await putOrdinary(owner);
+ const gate=createQuotaGate({db:adapter,nowSeconds:()=>clock,budget:{writes:100,reads:1000,queueOps:30}});
+ const messages=[],startCost={writes:1,reads:10,queueOps:3},consumeCost={writes:100,reads:1000,queueOps:3};
+ let uncertain=false;
+ const q=createMixedQueue({db:adapter,reservations:mixed,dispatch:worker,nowSeconds:()=>clock,enabled:true,maxOwners:2,parallelOwners:2,cohortDiscovery:true,batchMutations:true,hybridRecovery:true,batchQueueReads:true,partition:0,quota:{reserve:cost=>uncertain?Promise.resolve({state:'unknown'}):gate.reserve(cost),startCost,consumeCost},sendWake:async(m)=>messages.push(m)});
+ assert.equal(await q.start(bono),'continued');
+ assert.equal(messages.length,1);
+ const message=messages.shift(),before=received.length;
+ assert.deepEqual(await q.consume(message),{state:'quota_deferred',attempted:0,sent:0});
+ assert.equal(db.prepare('SELECT state FROM lab_owner_draw WHERE owner=?').get(owner).state,'pending');
+ assert.equal(messages.length,0);assert.equal(received.length,before);
+ uncertain=true;
+ assert.equal(await q.start(bono),'quota_unknown');
+ assert.equal((await q.consume(message)).state,'quota_unknown');
+ assert.equal(messages.length,0);assert.equal(received.length,before);
+ // External resumer explicitly starts again under a fresh UTC budget.
+ // Use a smaller bounded consume allocation to leave room for start.
+ clock=(Math.floor(clock/86400)+1)*86400;
+ uncertain=false;
+ const resumed=createMixedQueue({db:adapter,reservations:mixed,dispatch:worker,nowSeconds:()=>clock,enabled:true,maxOwners:2,parallelOwners:2,cohortDiscovery:true,batchMutations:true,hybridRecovery:true,batchQueueReads:true,partition:0,quota:{reserve:gate.reserve,startCost,consumeCost:{writes:90,reads:900,queueOps:3}},sendWake:async(m)=>messages.push(m)});
+ // Refresh only the synthetic installation expiry; no receipt mutation.
+ db.prepare('UPDATE lab_installations SET expires_at=? WHERE id=?').run(clock+86400,owner);
+ assert.equal(await resumed.start(bono),'continued');
+ assert.equal((await resumed.consume(messages.shift())).sent,1);
+ assert.equal(received.filter(x=>x.owner===owner).length,1);
+ assert.equal(db.prepare('SELECT state FROM lab_owner_draw WHERE owner=?').get(owner).state,'sent');
+ assert.equal(messages.length,0);
+ console.log('QUOTA_QUEUE: quota denial and uncertainty preserve pending work; explicit next-day resumption sends once');
 }
 db.close();
