@@ -6,7 +6,7 @@ import {createPersonalSender} from './personal-sender.mjs';
 // Internal bounded pump. No scheduled or HTTP entrypoint.
 function createDeliveryPump({db,send,nowSeconds,randomToken,canSend=()=>true,parallel=1}){
  if(!Number.isInteger(parallel)||parallel<1||parallel>4)throw Error('delivery parallel budget');
- const group=createDeliveryStore(db),dispatch=createDispatchPolicy({store:createDispatchStore(db),send,nowSeconds,randomToken,canSend,parallel});
+ const group=createDeliveryStore(db),dispatch=createDispatchPolicy({store:createDispatchStore(db),send,nowSeconds,randomToken,canSend});
  async function tick(){
   const now=nowSeconds();
   if(!canSend(now))return {grouped:false,outcome:'idle',quiet:true};
@@ -54,6 +54,6 @@ function createDeliveryPump({db,send,nowSeconds,randomToken,canSend=()=>true,par
  return Object.freeze({tick,drain});
 }
 function createPersonalDeliveryPump({db,openSubscription,pushDeps,nowSeconds,randomToken,canSend,parallel}){
- return createDeliveryPump({db,send:createPersonalSender({openSubscription,pushDeps}),nowSeconds,randomToken,canSend});
+ return createDeliveryPump({db,send:createPersonalSender({openSubscription,pushDeps}),nowSeconds,randomToken,canSend,parallel});
 }
 export {createDeliveryPump,createPersonalDeliveryPump};
