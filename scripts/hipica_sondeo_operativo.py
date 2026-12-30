@@ -1,11 +1,32 @@
 """Permanent horse lane: independent schedules, shared V2 transport and ledger."""
 import datetime as dt
 from hipica_calendario_coordinado import local,program_schedule,propose,GAMES
-from hipica_calendario_operativo import meetings,metadata,read
+from hipica_calendario_operativo import meetings,metadata,read,CONFIG
 from pathlib import Path
 from hipica_horario_sorteo import lototurf_first_check
 from planificador_lnac_respaldo import budget_capacity
 from planificador_sondeo_v2 import migrate
+
+def venue_early_check(root,row,now):
+    """Reviewed venue timing only; never evidence of prizes or a new meeting.
+    Up to two bounded early checks, not an independent provider poller.
+    """
+    day=row["fecha"]
+    cfg=read(Path(root)/CONFIG,{}).get(day,{})
+    hint=cfg.get("venue_schedule")
+    if hint is None:return None
+    try:
+        if row["sede"]!="madrid" or cfg.get("kind")!="jce" or cfg.get("id")!=1 or cfg.get("venue")!="Hipódromo de La Zarzuela":return None
+        if hint["date"]!=day or hint["source"]!="https://www.hipodromodelazarzuela.es/noticias-destacadas/hipodromo-zarzuela-presenta-programas-carreras-family-day-navidad":return None
+        d=dt.date.fromisoformat(day);checked=dt.date.fromisoformat(hint["checked"])
+        if not dt.date.fromisoformat(hint["published"])<=checked<=local(now).date() or not 0<=(d-checked).days<=7:return None
+        times=[dt.time.fromisoformat(x) for x in hint["times"]]
+        if len(times)!=5 or times!=sorted(set(times)) or any(t.tzinfo or t.second or t.microsecond for t in times):return None
+        early=dt.datetime.combine(d,times[-1],local(now).tzinfo)+dt.timedelta(hours=1)
+        if early.date()!=d or not dt.time(12)<=early.time()<dt.time(20):return None
+        return early.isoformat()
+    except (ValueError,TypeError,KeyError,AttributeError,OverflowError):
+        return None
 
 def schedules(root,row,now):
     day=row["fecha"];d=dt.date.fromisoformat(day)
@@ -13,6 +34,9 @@ def schedules(root,row,now):
     # Calendar dates authorize a bounded fallback, not an invented official ID.
     q=program_schedule(meta,day,row["sede"]) if meta else {"date":day,"first_check":dt.datetime.combine(d,dt.time(20),local(now).tzinfo).isoformat()}
     l=dict(q,first_check=lototurf_first_check(day).isoformat())
+    if not meta:
+        early=venue_early_check(root,row,now)
+        if early:q["venue_early_check"]=early
     return {"QUPL":q,"LOTU":l}
 
 def due(root,now,completed,attempts,blocked):

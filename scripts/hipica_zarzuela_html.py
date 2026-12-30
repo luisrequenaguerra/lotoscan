@@ -84,12 +84,13 @@ def race(html,day,physical,url,roster):
     tables=[rows for _,rows in doc.tables if rows and [norm(x) for x in rows[0][:7]]==HEADER]
     if len(tables)!=1:raise ValueError("missing or ambiguous result table")
     rows=tables[0][1:]
-    # 97 explicitly means withdrawn. Do not equate any other status with
-    # withdrawal; special finishes/committee changes require separate review.
-    if any(norm(r[0]) in {"93","94","95","96","98","99"} for r in rows):
+    # 97 = withdrawn; 95 = stopped after starting, never a withdrawal.
+    # Other exceptional finishing statuses still require separate review.
+    if any(norm(r[0]) in {"93","94","96","98","99"} for r in rows):
         raise ValueError("exceptional finishing status requires review")
     if "97 - retirado" not in text:raise ValueError("withdrawal legend missing")
-    result=result_rows(rows,0,5,{"97"},set())
+    if any(norm(r[0])=="95" for r in rows) and "95 - parado" not in text:raise ValueError("nonfinish legend missing")
+    result=result_rows(rows,0,5,{"97"},{"95"})
     if sorted(result["participants"]+result["withdrawn"])!=sorted(roster):
         raise ValueError("independent program roster mismatch")
     return result

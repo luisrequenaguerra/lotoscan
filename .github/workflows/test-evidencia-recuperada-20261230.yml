@@ -1,0 +1,54 @@
+name: Hípica - validar evidencia real recuperada sin red
+on:
+  push:
+    branches: ['fix/publicar-evidencia-verificada-20261230']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          sudo unshare --net -- env PYTHONPATH=scripts python3 -B - <<'PY'
+          import json,subprocess
+          from pathlib import Path
+          from hipica_fuentes_hibridas import verify
+          day="2026-12-30"
+          a=json.loads(Path("resultados/hipica-complementaria.json").read_text())
+          previous=json.loads(subprocess.check_output(["git","show","5749281671a6c804ad839a005d0dd79f829fd437:resultados/hipica-complementaria.json"]))
+          record=a.pop(day)
+          assert a==previous
+          games=json.loads(Path("resultados/selae-interfaz.json").read_text())["games"]
+          programs={int(i):v for i,v in record["programs"].items()}
+          results={int(i):v for i,v in record["final"].items()}
+          assert verify(day,programs,results,games,{})["jornada"]==80
+          assert results[3]["unclassified"]==[2] and results[3]["withdrawn"]==[]
+          assert results[4]["withdrawn"]==[8,10]
+          print("PASS real evidence and unchanged historical records")
+          PY
+          git show cebc9b456211c9b9c07190934cfecf461c45dd6c:integration/prize-engine.js > "$RUNNER_TEMP/pinned-engine.cjs"
+          sudo unshare --net -- env PINNED_ENGINE="$RUNNER_TEMP/pinned-engine.cjs" "$(command -v node)" <<'JS'
+          const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
+          const day="2026-12-30",games=JSON.parse(fs.readFileSync("resultados/selae-interfaz.json")).games,doc=JSON.parse(fs.readFileSync("resultados/hipica-complementaria.json"))[day];
+          for(const path of ["index.html","integracion-app/index.html","preview-reconocimiento/index.html","integration/prize-engine.js"]){
+            const src=fs.readFileSync(path,"utf8"),start=src.indexOf("function hipicaRaceSource("),end=src.indexOf("\n}",src.indexOf("function mergeHipicaArchive("))+2;
+            assert(start>=0&&end>start);
+            const c={HIPICA_DOCUMENTS:{},LotoScanRules:{dateOf:d=>/^\d{4}-\d{2}-\d{2}$/.test(d)}};
+            vm.createContext(c);vm.runInContext(src.slice(start,end),c);
+            assert.equal(c.mergeHipicaArchive({[day]:doc},games),1,path);
+            assert.equal(c.hipicaRaceRecord(day,3).final.unclassified[0],2,path);
+            assert.equal(c.hipicaRaceRecord(day,4).final.withdrawn.join(","),"8,10",path);
+          }
+          for(const path of ["./integration/prize-engine.js",process.env.PINNED_ENGINE]){
+            const e=require(path).createPrizeEngine();
+            assert.equal(e.horseEvidenceReady("QUPL",day,games.QUPL[day],doc),true,path);
+          }
+          console.log("PASS all browser consumers and pinned notification engine");
+          JS
+          node scripts/test_hipica_sin_espera.js
+          git diff --exit-code

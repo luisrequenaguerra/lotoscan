@@ -6708,6 +6708,135 @@
           "endpoint": "fechav3",
           "provider": "SELAE"
         }
+      },
+      "2026-12-30": {
+        "draw": {
+          "date": "2026-12-30",
+          "game_id": "BONO",
+          "id_sorteo": "1333201364",
+          "jornada": null,
+          "temporada": null
+        },
+        "issues": [],
+        "prizes": [
+          {
+            "amount_eur": "842597.92",
+            "category_code": 1,
+            "category_label": "1ª  (6 Aciertos) ",
+            "product": "BONO",
+            "raw": {
+              "categoria": 1,
+              "ganadores": "2",
+              "premio": "842597,92",
+              "tipo": "1ª  (6 Aciertos) "
+            },
+            "raw_amount": "842597,92",
+            "winners": "2",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "92188.85",
+            "category_code": 2,
+            "category_label": "2ª  (5 Aciertos + C) ",
+            "product": "BONO",
+            "raw": {
+              "categoria": 2,
+              "ganadores": "2",
+              "premio": "92188,85",
+              "tipo": "2ª  (5 Aciertos + C) "
+            },
+            "raw_amount": "92188,85",
+            "winners": "2",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "743.46",
+            "category_code": 3,
+            "category_label": "3ª  (5 Aciertos) ",
+            "product": "BONO",
+            "raw": {
+              "categoria": 3,
+              "ganadores": "124",
+              "premio": "743,46",
+              "tipo": "3ª  (5 Aciertos) "
+            },
+            "raw_amount": "743,46",
+            "winners": "124",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "21.21",
+            "category_code": 4,
+            "category_label": "4ª  (4 Aciertos) ",
+            "product": "BONO",
+            "raw": {
+              "categoria": 4,
+              "ganadores": "6520",
+              "premio": "21,21",
+              "tipo": "4ª  (4 Aciertos) "
+            },
+            "raw_amount": "21,21",
+            "winners": "6520",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "4",
+            "category_code": 5,
+            "category_label": "5ª  (3 Aciertos) ",
+            "product": "BONO",
+            "raw": {
+              "categoria": 5,
+              "ganadores": "111357",
+              "premio": "4",
+              "tipo": "5ª  (3 Aciertos) "
+            },
+            "raw_amount": "4",
+            "winners": "111357",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "0.5",
+            "category_code": 6,
+            "category_label": "Reintegro",
+            "product": "BONO",
+            "raw": {
+              "categoria": 6,
+              "ganadores": "606162",
+              "premio": "0,5",
+              "tipo": "Reintegro"
+            },
+            "raw_amount": "0,5",
+            "winners": "606162",
+            "winners_europe": null
+          }
+        ],
+        "result": {
+          "complementary": 16,
+          "dream": null,
+          "elige8": null,
+          "joker": null,
+          "key_number": null,
+          "millon": null,
+          "numbers": [
+            2,
+            8,
+            15,
+            20,
+            28,
+            48
+          ],
+          "pleno_15": null,
+          "quiniela_signs": [],
+          "quinigol_scores": [],
+          "races": [],
+          "raw_combination": "02 - 08 - 15 - 20 - 28 - 48 C(16) R(0)",
+          "reintegro": 0,
+          "stars": []
+        },
+        "source": {
+          "endpoint": "fechav3",
+          "provider": "SELAE"
+        }
       }
     },
     "EDMS": {
@@ -24761,6 +24890,167 @@
           "endpoint": "fechav3",
           "provider": "SELAE"
         }
+      },
+      "2026-12-30": {
+        "draw": {
+          "date": "2026-12-30",
+          "game_id": "LOTU",
+          "id_sorteo": "1333203080",
+          "jornada": null,
+          "temporada": null
+        },
+        "issues": [
+          "lototurf_C_R_semantics_pending_validation"
+        ],
+        "prizes": [
+          {
+            "amount_eur": "0",
+            "category_code": 1,
+            "category_label": "1ª  (6 Números + Caballo Ganador) ",
+            "product": "LOTU",
+            "raw": {
+              "categoria": 1,
+              "ganadores": "0",
+              "premio": "0",
+              "tipo": "1ª  (6 Números + Caballo Ganador) "
+            },
+            "raw_amount": "0",
+            "winners": "0",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "0",
+            "category_code": 2,
+            "category_label": "2ª  (6 Números) ",
+            "product": "LOTU",
+            "raw": {
+              "categoria": 2,
+              "ganadores": "0",
+              "premio": "0",
+              "tipo": "2ª  (6 Números) "
+            },
+            "raw_amount": "0",
+            "winners": "0",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "0",
+            "category_code": 3,
+            "category_label": "3ª  (5 Números + Caballo Ganador) ",
+            "product": "LOTU",
+            "raw": {
+              "categoria": 3,
+              "ganadores": "0",
+              "premio": "0",
+              "tipo": "3ª  (5 Números + Caballo Ganador) "
+            },
+            "raw_amount": "0",
+            "winners": "0",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "254.61",
+            "category_code": 4,
+            "category_label": "4ª  (5 Números) ",
+            "product": "LOTU",
+            "raw": {
+              "categoria": 4,
+              "ganadores": "19",
+              "premio": "254,61",
+              "tipo": "4ª  (5 Números) "
+            },
+            "raw_amount": "254,61",
+            "winners": "19",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "57.59",
+            "category_code": 5,
+            "category_label": "5ª  (4 Números + Caballo Ganador) ",
+            "product": "LOTU",
+            "raw": {
+              "categoria": 5,
+              "ganadores": "24",
+              "premio": "57,59",
+              "tipo": "5ª  (4 Números + Caballo Ganador) "
+            },
+            "raw_amount": "57,59",
+            "winners": "24",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "6.54",
+            "category_code": 6,
+            "category_label": "6ª  (4 Números) ",
+            "product": "LOTU",
+            "raw": {
+              "categoria": 6,
+              "ganadores": "423",
+              "premio": "6,54",
+              "tipo": "6ª  (4 Números) "
+            },
+            "raw_amount": "6,54",
+            "winners": "423",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "9.5",
+            "category_code": 7,
+            "category_label": "7ª  (3 Números + Caballo Ganador) ",
+            "product": "LOTU",
+            "raw": {
+              "categoria": 7,
+              "ganadores": "291",
+              "premio": "9,5",
+              "tipo": "7ª  (3 Números + Caballo Ganador) "
+            },
+            "raw_amount": "9,5",
+            "winners": "291",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "1",
+            "category_code": 8,
+            "category_label": "Reintegro",
+            "product": "LOTU",
+            "raw": {
+              "categoria": 8,
+              "ganadores": "8034",
+              "premio": "1",
+              "tipo": "Reintegro"
+            },
+            "raw_amount": "1",
+            "winners": "8034",
+            "winners_europe": null
+          }
+        ],
+        "result": {
+          "complementary": 6,
+          "dream": null,
+          "elige8": null,
+          "joker": null,
+          "key_number": null,
+          "millon": null,
+          "numbers": [
+            2,
+            8,
+            16,
+            26,
+            28,
+            31
+          ],
+          "pleno_15": null,
+          "quiniela_signs": [],
+          "quinigol_scores": [],
+          "races": [],
+          "raw_combination": "2 - 8 - 16 - 26 - 28 - 31 C(6) R(5)",
+          "reintegro": 5,
+          "stars": []
+        },
+        "source": {
+          "endpoint": "fechav3",
+          "provider": "SELAE"
+        }
       }
     },
     "QGOL": {
@@ -28025,6 +28315,120 @@
             7
           ],
           "raw_combination": "2 - 4 - 2 - 5 - 7 C(1)",
+          "reintegro": null,
+          "second_fifth_race": 1,
+          "stars": []
+        },
+        "source": {
+          "endpoint": "fechav3",
+          "provider": "SELAE"
+        }
+      },
+      "2026-12-30": {
+        "draw": {
+          "date": "2026-12-30",
+          "game_id": "QUPL",
+          "id_sorteo": "1333208080",
+          "jornada": null,
+          "temporada": null
+        },
+        "issues": [],
+        "prizes": [
+          {
+            "amount_eur": "0",
+            "category_code": 1,
+            "category_label": "Especial (1 solo resguardo de 1ª Cat) ",
+            "product": "QUPL",
+            "raw": {
+              "categoria": 1,
+              "ganadores": "0",
+              "premio": "0",
+              "tipo": "Especial (1 solo resguardo de 1ª Cat) "
+            },
+            "raw_amount": "0",
+            "winners": "0",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "0",
+            "category_code": 2,
+            "category_label": "1ª (5 Caballos Gan+2º de 5ªCarrera) ",
+            "product": "QUPL",
+            "raw": {
+              "categoria": 2,
+              "ganadores": "0",
+              "premio": "0",
+              "tipo": "1ª (5 Caballos Gan+2º de 5ªCarrera) "
+            },
+            "raw_amount": "0",
+            "winners": "0",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "0",
+            "category_code": 3,
+            "category_label": "2ª (5 Caballos Ganadores) ",
+            "product": "QUPL",
+            "raw": {
+              "categoria": 3,
+              "ganadores": "0",
+              "premio": "0",
+              "tipo": "2ª (5 Caballos Ganadores) "
+            },
+            "raw_amount": "0",
+            "winners": "0",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "260",
+            "category_code": 4,
+            "category_label": "3ª (4 Caballos Gan+2º de 5ªCarrera) ",
+            "product": "QUPL",
+            "raw": {
+              "categoria": 4,
+              "ganadores": "4",
+              "premio": "260",
+              "tipo": "3ª (4 Caballos Gan+2º de 5ªCarrera) "
+            },
+            "raw_amount": "260",
+            "winners": "4",
+            "winners_europe": null
+          },
+          {
+            "amount_eur": "0",
+            "category_code": 5,
+            "category_label": "4ª (4 Caballos Ganadores) ",
+            "product": "QUPL",
+            "raw": {
+              "categoria": 5,
+              "ganadores": "0",
+              "premio": "0",
+              "tipo": "4ª (4 Caballos Ganadores) "
+            },
+            "raw_amount": "0",
+            "winners": "0",
+            "winners_europe": null
+          }
+        ],
+        "result": {
+          "complementary": null,
+          "dream": null,
+          "elige8": null,
+          "joker": null,
+          "key_number": null,
+          "millon": null,
+          "numbers": [],
+          "pleno_15": null,
+          "quiniela_signs": [],
+          "quinigol_scores": [],
+          "races": [
+            5,
+            7,
+            7,
+            6,
+            4
+          ],
+          "raw_combination": "5 - 7 - 7 - 6 - 4 C(1)",
           "reintegro": null,
           "second_fifth_race": 1,
           "stars": []

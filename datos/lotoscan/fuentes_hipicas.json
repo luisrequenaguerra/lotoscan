@@ -215,5 +215,154 @@
     "heading": "La Zarzuela",
     "venue": "Hipódromo de La Zarzuela",
     "calendar_source": "https://www.hipodromodelazarzuela.es/carreras/jornada/20261129"
+  },
+  "2026-12-30": {
+    "kind": "jce",
+    "id": 1,
+    "heading": "La Zarzuela",
+    "venue": "Hipódromo de La Zarzuela",
+    "calendar_source": "https://www.hipodromodelazarzuela.es/carreras/jornada/20261230",
+    "annual_source": "https://www.loteriasyapuestas.es/f/loterias/documentos/Apuestas_H%C3%ADpicas/calendarios/CALENDARIO_HIPICA_2026.pdf",
+    "annual_round": 80,
+    "venue_schedule": {
+      "date": "2026-12-30",
+      "source": "https://www.hipodromodelazarzuela.es/noticias-destacadas/hipodromo-zarzuela-presenta-programas-carreras-family-day-navidad",
+      "published": "2026-11-04",
+      "checked": "2026-12-30",
+      "times": [
+        "13:10",
+        "13:45",
+        "14:20",
+        "14:55",
+        "15:30"
+      ]
+    },
+    "programs": {
+      "1": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "2": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "3": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "4": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "5": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    "sources": [
+      {
+        "kind": "program",
+        "url": "https://www.loteriasyapuestas.es/f/loterias/documentos/Qu%C3%ADntuple%20Plus/Programas%20de%20carreras/Temporada%202026/PROGRAMA_DE_CARRERAS_APUESTA_H%C3%8DPICA_30_12_26.pdf",
+        "races": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      }
+    ],
+    "reviewed_program": {
+      "date": "2026-12-30",
+      "source": "https://www.loteriasyapuestas.es/f/loterias/documentos/Qu%C3%ADntuple%20Plus/Programas%20de%20carreras/Temporada%202026/PROGRAMA_DE_CARRERAS_APUESTA_H%C3%8DPICA_30_12_26.pdf",
+      "provider": "JCE",
+      "venue_id": 1,
+      "races": [
+        {
+          "ordinal": 1,
+          "title": "Premio Flor de Pascua",
+          "distance": 1900,
+          "time": "13:10"
+        },
+        {
+          "ordinal": 2,
+          "title": "Premio Copa Volvo - Última Etapa (Amazonas y Gentlemen) (Hándicap de Valor + 33)",
+          "distance": 1900,
+          "time": "13:45"
+        },
+        {
+          "ordinal": 3,
+          "title": "Premio El Abeto de Navidad",
+          "distance": 1200,
+          "time": "14:20"
+        },
+        {
+          "ordinal": 4,
+          "title": "Premio Las Uvas de Nochevieja (Hándicap Dividido 2ª parte)",
+          "distance": 1200,
+          "time": "14:55"
+        },
+        {
+          "ordinal": 5,
+          "title": "Premio Feliz Año Nuevo 2027 (Hándicap Dividido 1ª parte)",
+          "distance": 1200,
+          "time": "15:30"
+        }
+      ],
+      "reviewed_on": "2026-12-30"
+    }
+  },
+  "2027-01-03": {
+    "kind": "jce",
+    "id": 1,
+    "heading": "La Zarzuela",
+    "venue": "Hipódromo de La Zarzuela",
+    "calendar_source": "https://www.hipodromodelazarzuela.es/carreras/jornada/20270103",
+    "venue_schedule": {
+      "date": "2027-01-03",
+      "source": "https://www.hipodromodelazarzuela.es/noticias-destacadas/hipodromo-zarzuela-presenta-programas-carreras-family-day-navidad",
+      "published": "2026-11-04",
+      "checked": "2026-12-30",
+      "times": [
+        "13:10",
+        "13:45",
+        "14:20",
+        "14:55",
+        "15:30"
+      ]
+    }
   }
 }

@@ -19,6 +19,7 @@ from hipica_fuentes_hibridas import jce_candidate,fbt_mapping,fbt_candidate
 from hipica_calendario_html import fbt_catalog,resolve_day
 from evidencia_gha_pdf import Links,event_url,discover,collect_gha,fetch as gha_fetch
 from hipica_asignacion_galope import jce_program,bind_galope
+from hipica_programa_horarios import official_program_source
 from hipica_zarzuela_html import meeting as madrid_meeting,race as madrid_race,HOST as MADRID
 from hipica_fuentes_hibridas import verify
 
@@ -103,6 +104,36 @@ def madrid(meta,day,jce_html,games,archive,today,t):
     out=verify(day,programs,results,games,archive)
     return assemble(meta,day,out,sources,urls,today)
 
+def madrid_reviewed(day,cfg,games,archive,today,t):
+    # A dated, manually reviewed SELAE program is an independent roster,
+    # not a guessed mapping or an inference from the winning combination.
+    ref=cfg["reviewed_program"]
+    if (cfg.get("id"),cfg.get("venue"),cfg.get("kind"),ref.get("date"),ref.get("provider"),ref.get("venue_id"))!=(1,"Hipódromo de La Zarzuela","jce",day,"JCE",1):
+        raise ValueError("reviewed Madrid identity mismatch")
+    official_program_source(ref["source"],day)
+    if ref.get("reviewed_on")!=day or cfg.get("sources")!=[{"kind":"program","url":ref["source"],"races":[1,2,3,4,5]}]:
+        raise ValueError("reviewed program provenance missing")
+    if set(cfg["programs"])!={"1","2","3","4","5"}:raise ValueError("reviewed roster incomplete")
+    programs={int(i):v for i,v in cfg["programs"].items()}
+    for v in programs.values():
+        if not v or v!=sorted(set(v)) or any(type(n) is not int or not 1<=n<=20 for n in v):raise ValueError("invalid reviewed roster")
+    index=MADRID+"/carreras/jornada/"+day.replace("-","")
+    if cfg.get("calendar_source")!=index:raise ValueError("reviewed meeting URL mismatch")
+    html,_=t.html(index)
+    rows=madrid_meeting(html,day)
+    mapping=bind_galope(ref,rows)
+    if any(rows[mapping[r["ordinal"]]]["time"]!=r["time"] for r in ref["races"]):
+        raise ValueError("reviewed race time conflict")
+    results={};urls={};sources=list(cfg["sources"])
+    for i in sorted(wanted_races(games,day)):
+        row=rows[mapping[i]];url=row["url"];raw,h=t.html(url)
+        results[i]=madrid_race(raw,day,row,url,programs[i])
+        urls[i]=url;sources.append({"kind":"race_result","url":url,"sha256":h,"races":[i]})
+    out=verify(day,programs,results,games,archive)
+    return {"date":day,"season":int(day[:4]),"jornada":out["jornada"],"venue":cfg["venue"],
+            "programs":programs,"sources":sources,"withdrawals":[],
+            "final":{i:dict(r,status="final",method="race",source=urls[i],confirmed=today) for i,r in out["final"].items()}}
+
 def fbt(meta,day,games,archive,today,t):
     calendar=FBT+"calendarioCarreras.php?anyo="+day[:4]
     html,ch=t.html(calendar)
@@ -170,7 +201,11 @@ def collect_date(root,row,now,games,archive,cfg,t):
             return jce(meta,day,games,archive,today,t)
     if meta:
         return jce(meta,day,games,archive,today,t) if meta["provider"]=="JCE" else fbt(meta,day,games,archive,today,t)
-    if cfg:return collect(day,cfg,games,today,fetcher=t.html)
+    if cfg:
+        try:return collect(day,cfg,games,today,fetcher=t.html)
+        except ValueError as exc:
+            if row["sede"]!="madrid" or not cfg.get("reviewed_program") or str(exc)!="five program and final result tables required":raise
+            return madrid_reviewed(day,cfg,games,archive,today,t)
     raise ValueError("awaiting validated official program")
 
 def run(root,now,persist,transport_factory=Transport):
