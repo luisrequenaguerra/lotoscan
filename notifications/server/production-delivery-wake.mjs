@@ -1,7 +1,8 @@
 // Optional real queue adapter for the existing production outbox.
 // One durable chain; no receipt or installation identifiers in messages.
 // Keep disabled until the separate rehearsal migrations and bindings are verified.
-import {publicationClear} from './delivery-fence.mjs';
+import {publicationClear,productionGuard} from './delivery-fence.mjs';
+import {makePublicationRuntime} from './publication-runtime.mjs';
 import {createProductionTickBudget} from './production-tick-budget.mjs';
 import {makeDeliveryRuntime} from './delivery-runtime.mjs';
 const queueName='lotoscan-notifications-delivery',type='lotoscan-delivery-wake-v1';
@@ -14,12 +15,14 @@ async function nextDeliveryAt(db,now){
  if(!Number.isSafeInteger(r?.due)||r.due<0)throw Error('due');
  return r.due;
 }
-function createProductionDeliveryWake({env,nowSeconds=()=>Math.floor(Date.now()/1000),randomToken=()=>crypto.randomUUID().replaceAll('-',''),makeRuntime=makeDeliveryRuntime}){
+function createProductionDeliveryWake({env,nowSeconds=()=>Math.floor(Date.now()/1000),randomToken=()=>crypto.randomUUID().replaceAll('-',''),makeRuntime=makeDeliveryRuntime,makePublisher=makePublicationRuntime}){
  if(env?.LOTOSCAN_ENV!=='notifications-production-v1'||env.NOTIFICATIONS_DELIVERY_WAKE_ENABLED!=='1'||env.NOTIFICATIONS_DELIVERY_ENABLED!=='1'||env.NOTIFICATIONS_PUBLICATION_ENABLED!=='1')return null;
  const db=env.NOTIFICATIONS_DB,queue=env.NOTIFICATIONS_DELIVERY_QUEUE;
- const raw=env.NOTIFICATIONS_WAKE_DAILY_OPS,cap=typeof raw==='string'&&/^[1-9][0-9]{0,4}$/.test(raw)?Number(raw):0;
+ const fast=env.NOTIFICATIONS_PUBLICATION_WAKE_ENABLED==='1';
+ const paid=env.NOTIFICATIONS_CAPACITY_PROFILE==='paid';
+ const raw=env.NOTIFICATIONS_WAKE_DAILY_OPS,cap=typeof raw==='string'&&/^[1-9][0-9]{0,6}$/.test(raw)?Number(raw):0;
  const budget=createProductionTickBudget({env,nowSeconds});
- if(!db||typeof queue?.send!=='function'||cap<3||cap>10000||!budget)throw Error('wake configuration');
+ if(!db||typeof queue?.send!=='function'||cap<3||cap>(paid?1000000:10000)||!budget)throw Error('wake configuration');
  const clock=()=>{const t=nowSeconds();if(!Number.isSafeInteger(t)||t<120||t>253402298000)throw Error('clock');return t};
  const token=()=>{const s=randomToken();if(!hex(s))throw Error('nonce');return s};
  async function all(sql,...args){
@@ -31,12 +34,23 @@ function createProductionDeliveryWake({env,nowSeconds=()=>Math.floor(Date.now()/
   return rows.length===1&&Number.isSafeInteger(rows[0].reserved_ops)&&rows[0].reserved_ops>=3&&rows[0].reserved_ops<=cap;
  }
  async function discard(s){await all("DELETE FROM notification_delivery_wake WHERE slot=1 AND token=? RETURNING slot",s)}
+ async function nextWork(t){
+  if(fast){
+   const row=await db.prepare("SELECT CASE WHEN "+productionGuard+" AND EXISTS(SELECT 1 FROM publication_batches WHERE state='active' AND superseded_by IS NULL) THEN coalesce((SELECT min(CASE WHEN j.state='leased' THEN j.lease_until ELSE j.available_at END) FROM publication_jobs j JOIN publication_batches b ON b.release=j.release WHERE b.state='active' AND b.superseded_by IS NULL AND j.state<>'done'),?) ELSE NULL END AS due").bind(t).first();
+   if(row?.due!==null){
+    if(!Number.isSafeInteger(row?.due)||row.due<0)throw Error('publication due');
+    return {kind:'publication',at:row.due};
+   }
+  }
+  const due=await nextDeliveryAt(db,t);
+  return due===null?null:{kind:'delivery',at:due};
+ }
  async function schedule(started,due,previous=null){
   const t=clock(),delay=Math.max(0,due-t);
   if(delay>maxDelay||t+delay-started>duration)return 'fallback';
   const s=token(),at=t+delay;
   const rows=previous===null?
-   await all("INSERT INTO notification_delivery_wake VALUES(1,?,?,?,?,'queued') ON CONFLICT(slot) DO UPDATE SET token=excluded.token,started_at=excluded.started_at,due_at=excluded.due_at,lease_until=excluded.lease_until,state='queued' WHERE lease_until<=? RETURNING token",s,started,at,at+lease,t):
+   await all("INSERT INTO notification_delivery_wake VALUES(1,?,?,?,?,'queued') ON CONFLICT(slot) DO UPDATE SET token=excluded.token,started_at=excluded.started_at,due_at=excluded.due_at,lease_until=excluded.lease_until,state='queued' WHERE lease_until<=? OR (?=1 AND state='queued' AND due_at>excluded.due_at) RETURNING token",s,started,at,at+lease,t,fast?1:0):
    await all("UPDATE notification_delivery_wake SET token=?,due_at=?,lease_until=?,state='queued' WHERE slot=1 AND token=? AND state='running' AND lease_until>? RETURNING token",s,at,at+lease,previous,t);
   if(rows.length!==1||rows[0].token!==s)return 'busy';
   if(!await reserveOps(t)){await discard(s);return 'deferred'}
@@ -47,10 +61,12 @@ function createProductionDeliveryWake({env,nowSeconds=()=>Math.floor(Date.now()/
  }
  async function start(){
   const t=clock();
-  const active=await db.prepare("SELECT 1 AS busy FROM notification_delivery_wake WHERE slot=1 AND lease_until>?").bind(t).first();
-  if(active)return 'busy';
-  const due=await nextDeliveryAt(db,t);
-  return due===null?'idle':schedule(t,due);
+  const active=await db.prepare("SELECT state,due_at FROM notification_delivery_wake WHERE slot=1 AND lease_until>?").bind(t).first();
+  if(active&&(!fast||active.state==='running'))return 'busy';
+  const work=await nextWork(t);
+  if(work===null)return 'idle';
+  if(active&&active.due_at<=Math.max(t,work.at))return 'busy';
+  return schedule(t,work.at);
  }
  async function consume(batch){
   if(batch?.queue!==queueName||!Array.isArray(batch.messages)||batch.messages.length>10)throw Error('wake queue');
@@ -63,15 +79,18 @@ function createProductionDeliveryWake({env,nowSeconds=()=>Math.floor(Date.now()/
     if(rows.length!==1){m.ack();continue}
     const started=rows[0].started_at;
     if((await budget.reserve()).state!=='reserved'){await discard(s);outcome='deferred';m.ack();continue}
-    const due=await nextDeliveryAt(db,t);
-    if(due===null){await discard(s);outcome='idle';m.ack();continue}
-    if(due<=t){
+    const work=await nextWork(t);
+    if(work===null){await discard(s);outcome='idle';m.ack();continue}
+    if(work.at<=t&&work.kind==='publication'){
+     const result=await (await makePublisher(env)).tick(1);
+     if(!result||!['pages','failed','stale','finished'].every(k=>Number.isSafeInteger(result[k])&&result[k]>=0&&result[k]<=1)||!(result.pages||result.failed||result.stale||result.finished)){await discard(s);outcome='fallback';m.ack();continue}
+    }else if(work.at<=t){
      const result=await (await makeRuntime(env)).drain();
      if(!result||!Array.isArray(result.outcomes)||result.outcomes.includes('unconfirmed')||result.attempted===0){await discard(s);outcome='fallback';m.ack();continue}
     }
-    const next=await nextDeliveryAt(db,clock());
+    const next=await nextWork(clock());
     if(next===null){await discard(s);outcome='drained'}
-    else{outcome=await schedule(started,next,s);if(outcome!=='scheduled')await discard(s)}
+    else{outcome=await schedule(started,next.at,s);if(outcome!=='scheduled')await discard(s)}
    }catch{outcome='fallback'} // never replay an uncertain send or enqueue
    m.ack();
   }

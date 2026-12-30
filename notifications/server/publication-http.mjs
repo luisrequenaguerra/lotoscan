@@ -85,6 +85,13 @@ function createProductionPublicationHttp({apiOrigin,webcrypto=crypto,fetcher=(ur
    if(!Array.isArray(body.plan?.events)||body.plan.events.length>8)return err(409,'publication_event_budget');
    const verifier=createAttestedArtifactVerifier({webcrypto,fetcher,nowSeconds});
    const result=await createAttestedIntake({store,verify,verifyArtifacts:verifier.verifyArtifacts,nowSeconds}).handle({timestamp,signature,bytes});
+   // Kick the durable worker immediately after attested intake, rather than
+   // waiting for the next recovery cron. A replay may recover a lost kick.
+   if((result.status===200||result.status===202)&&env.NOTIFICATIONS_PUBLICATION_WAKE_ENABLED==='1'&&env.NOTIFICATIONS_DELIVERY_WAKE_ENABLED==='1'){
+    let wake;
+    try{const runtime=createProductionDeliveryWake({env,nowSeconds});wake=runtime?await runtime.start():'disabled'}catch{wake='fallback'}
+    return response(result.status,{...result.body,wake});
+   }
    return response(result.status,result.body);
   }catch{return err(503,'publication_unavailable')}
  };

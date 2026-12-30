@@ -42,6 +42,9 @@ async function makePublicationRuntime(env,webcrypto=crypto,fetcher=(url,init)=>g
  // Rehearsal bridge only: the existing notice/recheck triggers are retained.
  // Do not enable on live D1 before edit/status and expiry integration.
  const compact=createCompactBridgeRuntime({env,sourceCipher:cipher,webcrypto,nowSeconds});
+ const rawGroups=env.NOTIFICATIONS_COMPACT_GROUPS_PER_TICK??'1';
+ if(compact&&(typeof rawGroups!=='string'||!/^[1-6]$/.test(rawGroups)))throw Error('compact group budget');
+ const groupBudget=compact?Number(rawGroups):1;
  // Explicit allowlisted pilot, off by default. A single authoritative notice outbox.
  const pilot=env.NOTIFICATIONS_RECONCILIATION_BATCH_PILOT_INSTALLATION;
  const batchEnabled=env.NOTIFICATIONS_RECONCILIATION_BATCH_ENABLED==='1'&&typeof pilot==='string'&&/^[a-f0-9]{32}$/.test(pilot);
@@ -59,14 +62,22 @@ async function makePublicationRuntime(env,webcrypto=crypto,fetcher=(url,init)=>g
     // Drain matching compact groups first, one per leased tick, before
     // advancing the legacy cursor. Otherwise restoration of an earlier
     // owner during a later page could leave its receipt behind the cursor.
-    const result=env.NOTIFICATIONS_COMPACT_DIRECT_ENABLED==='1'?
-     await compact.settleDirect({publication,job,makeChecker}):
-     {state:await compact.restore({keys:publication.keys,job}),queued:0};
-    if(await compact.hasMatching(publication.keys)){
-     return {stats:{examined:result.queued,pending:0,queued:result.queued,skipped:0,errors:0},nextCursor:cursor,compactContinuation:true};
+    let queued=0,remaining=false;
+    const began=nowSeconds();
+    for(let i=0;i<groupBudget;i++){
+     if(i>0&&nowSeconds()-began>=20)break;
+     const result=env.NOTIFICATIONS_COMPACT_DIRECT_ENABLED==='1'?
+      await compact.settleDirect({publication,job,makeChecker}):
+      {state:await compact.restore({keys:publication.keys,job}),queued:0};
+     queued+=result.queued;
+     remaining=await compact.hasMatching(publication.keys);
+     if(!remaining)break;
+    }
+    if(remaining){
+     return {stats:{examined:queued,pending:0,queued,skipped:0,errors:0},nextCursor:cursor,compactContinuation:true};
     }
     const page=await legacy.page(publication,cursor);
-    page.stats.examined+=result.queued;page.stats.queued+=result.queued;
+    page.stats.examined+=queued;page.stats.queued+=queued;
     return page;
    }};
   }
