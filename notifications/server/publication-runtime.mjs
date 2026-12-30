@@ -12,6 +12,7 @@ import {createReconciliationStore,createReconciler} from './reconcile.mjs';
 import {createPublicationOrchestrator} from './publication-orchestrator.mjs';
 import {productionGuard} from './delivery-fence.mjs';
 import {createCompactBridgeRuntime} from './compact-bridge-runtime.mjs';
+import {latencyTrace} from './delivery-latency.mjs';
 const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');
 const raw=s=>Uint8Array.from(s.match(/../g),v=>parseInt(v,16));
 function publicationKeys(env){
@@ -48,7 +49,7 @@ async function makePublicationRuntime(env,webcrypto=crypto,fetcher=(url,init)=>g
  // Explicit allowlisted pilot, off by default. A single authoritative notice outbox.
  const pilot=env.NOTIFICATIONS_RECONCILIATION_BATCH_PILOT_INSTALLATION;
  const batchEnabled=env.NOTIFICATIONS_RECONCILIATION_BATCH_ENABLED==='1'&&typeof pilot==='string'&&/^[a-f0-9]{32}$/.test(pilot);
- const orchestrator=createPublicationOrchestrator({queue,nowSeconds,randomToken:()=>hex(webcrypto.getRandomValues(new Uint8Array(16))),
+ const orchestrator=createPublicationOrchestrator({queue,nowSeconds,trace:latencyTrace(env),randomToken:()=>hex(webcrypto.getRandomValues(new Uint8Array(16))),
   authenticateDraft:async(draft,job)=>{
    const reader=await createAttestedRuntimeReader({db,job,fetcher,nowSeconds});
    const gate=createPublicationGate({...ops,publicationKeys:route.publicationKeys,nowSeconds,readPublishedArtifact:reader.readPublishedArtifact});

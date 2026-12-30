@@ -1,13 +1,15 @@
 import {publicationClear} from './delivery-fence.mjs';
-function createDeliveryStore(db){
+import {assertGrouping} from './delivery-latency.mjs';
+function createDeliveryStore(db,{grouping=120}={}){
+ assertGrouping(grouping);
  const validId=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(s);
  const validTime=t=>Number.isSafeInteger(t)&&t>=120&&t<=Number.MAX_SAFE_INTEGER-86400;
  async function claim(installationId,deliveryId,now){
   if(!validId(installationId)||!validId(deliveryId)||!validTime(now))throw Error('invalid delivery claim');
   // Select earliest eligible notice only after the grouping window. INSERT and
   // trigger assigning the exact membership are one atomic SQLite statement.
-  const sql="INSERT INTO notification_deliveries(id,installation_id,created_at,cutoff) SELECT ?,n.installation_id,?,n.ready_at+120 FROM notices n JOIN installations i ON i.id=n.installation_id JOIN ticket_heads h ON h.installation_id=n.installation_id AND h.ticket_id=n.ticket_id AND h.revision=n.revision WHERE "+publicationClear+" AND n.installation_id=? AND i.platform='web' AND n.status='queued' AND n.delivery_id IS NULL AND n.ready_at<=? AND n.expires_at>? AND i.expires_at>? AND h.state='closed' ORDER BY n.ready_at,n.ticket_id,n.revision LIMIT 1 ON CONFLICT DO NOTHING RETURNING id";
-  const result=await db.prepare(sql).bind(deliveryId,now,installationId,now-120,now,now).all();
+  const sql="INSERT INTO notification_deliveries(id,installation_id,created_at,cutoff) SELECT ?,n.installation_id,?,n.ready_at+? FROM notices n JOIN installations i ON i.id=n.installation_id JOIN ticket_heads h ON h.installation_id=n.installation_id AND h.ticket_id=n.ticket_id AND h.revision=n.revision WHERE "+publicationClear+" AND n.installation_id=? AND i.platform='web' AND n.status='queued' AND n.delivery_id IS NULL AND n.ready_at<=? AND n.expires_at>? AND i.expires_at>? AND h.state='closed' ORDER BY n.ready_at,n.ticket_id,n.revision LIMIT 1 ON CONFLICT DO NOTHING RETURNING id";
+  const result=await db.prepare(sql).bind(deliveryId,now,grouping,installationId,now-grouping,now,now).all();
   if(result.success!==true||!Array.isArray(result.results)||result.results.length>1)throw Error('claim failed');
   if(result.results.length===0)return null;
   if(result.results[0].id!==deliveryId)throw Error('claim identity mismatch');

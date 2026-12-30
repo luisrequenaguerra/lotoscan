@@ -6,12 +6,14 @@ import {makePublicationRuntime} from './publication-runtime.mjs';
 import {createProductionTickBudget} from './production-tick-budget.mjs';
 import {makeDeliveryRuntime} from './delivery-runtime.mjs';
 import {isDeliveryQuiet} from './delivery-quiet-hours.mjs';
+import {groupingSeconds,assertGrouping,latencyTrace} from './delivery-latency.mjs';
 const queueName='lotoscan-notifications-delivery',type='lotoscan-delivery-wake-v1';
 const hex=s=>typeof s==='string'&&/^[a-f0-9]{32}$/.test(s);
 const valid=m=>m&&Object.keys(m).sort().join(',')==='token,type'&&m.type===type&&hex(m.token);
 const duration=1800,maxDelay=600,lease=120;
-async function nextDeliveryAt(db,now){
- const r=await db.prepare("SELECT CASE WHEN "+publicationClear+" THEN (SELECT min(due) FROM (SELECT d.available_at AS due FROM notification_deliveries d JOIN installations i ON i.id=d.installation_id WHERE d.state='prepared' AND d.attempts<4 AND i.platform='web' AND i.expires_at>? UNION ALL SELECT d.dispatch_until FROM notification_deliveries d WHERE d.state='dispatching' AND d.dispatch_until IS NOT NULL UNION ALL SELECT n.ready_at+120 FROM notices n JOIN installations i ON i.id=n.installation_id JOIN ticket_heads h ON h.installation_id=n.installation_id AND h.ticket_id=n.ticket_id AND h.revision=n.revision WHERE n.status='queued' AND n.delivery_id IS NULL AND n.expires_at>max(?,n.ready_at+120) AND i.expires_at>max(?,n.ready_at+120) AND i.platform='web' AND h.state='closed' AND NOT EXISTS(SELECT 1 FROM notification_deliveries d WHERE d.installation_id=n.installation_id AND d.state IN ('prepared','dispatching')))) ELSE NULL END AS due").bind(now,now,now).first();
+async function nextDeliveryAt(db,now,grouping=120){
+ assertGrouping(grouping);
+ const r=await db.prepare("SELECT CASE WHEN "+publicationClear+" THEN (SELECT min(due) FROM (SELECT d.available_at AS due FROM notification_deliveries d JOIN installations i ON i.id=d.installation_id WHERE d.state='prepared' AND d.attempts<4 AND i.platform='web' AND i.expires_at>? UNION ALL SELECT d.dispatch_until FROM notification_deliveries d WHERE d.state='dispatching' AND d.dispatch_until IS NOT NULL UNION ALL SELECT n.ready_at+? FROM notices n JOIN installations i ON i.id=n.installation_id JOIN ticket_heads h ON h.installation_id=n.installation_id AND h.ticket_id=n.ticket_id AND h.revision=n.revision WHERE n.status='queued' AND n.delivery_id IS NULL AND n.expires_at>max(?,n.ready_at+?) AND i.expires_at>max(?,n.ready_at+?) AND i.platform='web' AND h.state='closed' AND NOT EXISTS(SELECT 1 FROM notification_deliveries d WHERE d.installation_id=n.installation_id AND d.state IN ('prepared','dispatching')))) ELSE NULL END AS due").bind(now,grouping,now,grouping,now,grouping).first();
  if(r?.due===null)return null;
  if(!Number.isSafeInteger(r?.due)||r.due<0)throw Error('due');
  return r.due;
@@ -20,6 +22,7 @@ function createProductionDeliveryWake({env,nowSeconds=()=>Math.floor(Date.now()/
  if(env?.LOTOSCAN_ENV!=='notifications-production-v1'||env.NOTIFICATIONS_DELIVERY_WAKE_ENABLED!=='1'||env.NOTIFICATIONS_DELIVERY_ENABLED!=='1'||env.NOTIFICATIONS_PUBLICATION_ENABLED!=='1')return null;
  const db=env.NOTIFICATIONS_DB,queue=env.NOTIFICATIONS_DELIVERY_QUEUE;
  const fast=env.NOTIFICATIONS_PUBLICATION_WAKE_ENABLED==='1';
+ const grouping=groupingSeconds(env),trace=latencyTrace(env);
  const paid=env.NOTIFICATIONS_CAPACITY_PROFILE==='paid';
  const raw=env.NOTIFICATIONS_WAKE_DAILY_OPS,cap=typeof raw==='string'&&/^[1-9][0-9]{0,6}$/.test(raw)?Number(raw):0;
  const budget=createProductionTickBudget({env,nowSeconds});
@@ -46,7 +49,7 @@ function createProductionDeliveryWake({env,nowSeconds=()=>Math.floor(Date.now()/
   // No repeated wake messages overnight. The existing recovery scheduler
   // resumes eligible notices after 08:00; active publications still run.
   if(isDeliveryQuiet(env,t))return null;
-  const due=await nextDeliveryAt(db,t);
+  const due=await nextDeliveryAt(db,t,grouping);
   return due===null?null:{kind:'delivery',at:due};
  }
  async function schedule(started,due,previous=null){
@@ -60,7 +63,9 @@ function createProductionDeliveryWake({env,nowSeconds=()=>Math.floor(Date.now()/
   if(!await reserveOps(t)){await discard(s);return 'deferred'}
   // Never resend an uncertain queue handoff. The lease expires and the
   // existing recovery scheduler remains active, with the same outbox.
+  const enqueued=Date.now();
   await queue.send({type,token:s},{delaySeconds:delay});
+  trace('queue_enqueued',enqueued,{delaySeconds:delay});
   return 'scheduled';
  }
  async function start(){
@@ -84,12 +89,17 @@ function createProductionDeliveryWake({env,nowSeconds=()=>Math.floor(Date.now()/
     const started=rows[0].started_at;
     if((await budget.reserve()).state!=='reserved'){await discard(s);outcome='deferred';m.ack();continue}
     const work=await nextWork(t);
+    if(work!==null)trace('queue_start',Date.now(),{kind:work.kind,dueLagSeconds:Math.max(0,t-work.at)});
     if(work===null){await discard(s);outcome='idle';m.ack();continue}
     if(work.at<=t&&work.kind==='publication'){
+     const started=Date.now();
      const result=await (await makePublisher(env)).tick(1);
+     trace('queue_publication_tick',started,result??{});
      if(!result||!['pages','failed','stale','finished'].every(k=>Number.isSafeInteger(result[k])&&result[k]>=0&&result[k]<=1)||!(result.pages||result.failed||result.stale||result.finished)){await discard(s);outcome='fallback';m.ack();continue}
     }else if(work.at<=t){
+     const started=Date.now();
      const result=await (await makeRuntime(env)).drain();
+     trace('queue_delivery_wave',started,{attempted:result?.attempted??0,sent:result?.sent??0,outcomes:result?.outcomes??[]});
      if(!result||!Array.isArray(result.outcomes)||result.outcomes.includes('unconfirmed')||result.attempted===0){await discard(s);outcome='fallback';m.ack();continue}
     }
     const next=await nextWork(clock());

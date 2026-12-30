@@ -7,6 +7,7 @@ import {createAttestedIntake} from './publication-attested-intake.mjs';
 import {createAttestedArtifactVerifier} from './publication-attested-artifacts.mjs';
 import {makeDeliveryRuntime} from './delivery-runtime.mjs';
 import {isDeliveryQuiet} from './delivery-quiet-hours.mjs';
+import {groupingSeconds,latencyTrace} from './delivery-latency.mjs';
 import {publicationClear} from './delivery-fence.mjs';
 import {createProductionTickBudget} from './production-tick-budget.mjs';
 import {createProductionDeliveryWake} from './production-delivery-wake.mjs';
@@ -31,14 +32,14 @@ function createProductionPublicationHttp({apiOrigin,webcrypto=crypto,fetcher=(ur
    // All database and artifact reads occur AFTER authentication.
    await assertProductionPublication(env);
    let body;try{body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}catch{return err(400,'invalid_request')}
-   const store=createAttestationStore(env.NOTIFICATIONS_DB);
+   const store=createAttestationStore(env.NOTIFICATIONS_DB),trace=latencyTrace(env);
    const planning=async()=>{
     const s=await store.planningStatus();
     let deliveryDue=false;
     if(env.NOTIFICATIONS_DELIVERY_ENABLED==='1'&&s.active===null&&s.checkpoint!==null&&!isDeliveryQuiet(env,nowSeconds())){
      const t=nowSeconds();
      // Only authenticated publisher receives this boolean, no ticket/device IDs.
-     const r=await env.NOTIFICATIONS_DB.prepare("SELECT CASE WHEN "+publicationClear+" AND (EXISTS(SELECT 1 FROM notification_deliveries WHERE state='prepared' AND available_at<=? AND attempts<4) OR EXISTS(SELECT 1 FROM notification_deliveries WHERE state='dispatching' AND dispatch_until<=?) OR EXISTS(SELECT 1 FROM notices n JOIN installations i ON i.id=n.installation_id JOIN ticket_heads h ON h.installation_id=n.installation_id AND h.ticket_id=n.ticket_id AND h.revision=n.revision WHERE n.status='queued' AND n.delivery_id IS NULL AND n.ready_at<=? AND n.expires_at>? AND i.expires_at>? AND i.platform='web' AND h.state='closed' AND NOT EXISTS(SELECT 1 FROM notification_deliveries d WHERE d.installation_id=n.installation_id AND d.state IN ('prepared','dispatching')))) THEN 1 ELSE 0 END AS due").bind(t,t,t-120,t,t).first();
+     const r=await env.NOTIFICATIONS_DB.prepare("SELECT CASE WHEN "+publicationClear+" AND (EXISTS(SELECT 1 FROM notification_deliveries WHERE state='prepared' AND available_at<=? AND attempts<4) OR EXISTS(SELECT 1 FROM notification_deliveries WHERE state='dispatching' AND dispatch_until<=?) OR EXISTS(SELECT 1 FROM notices n JOIN installations i ON i.id=n.installation_id JOIN ticket_heads h ON h.installation_id=n.installation_id AND h.ticket_id=n.ticket_id AND h.revision=n.revision WHERE n.status='queued' AND n.delivery_id IS NULL AND n.ready_at<=? AND n.expires_at>? AND i.expires_at>? AND i.platform='web' AND h.state='closed' AND NOT EXISTS(SELECT 1 FROM notification_deliveries d WHERE d.installation_id=n.installation_id AND d.state IN ('prepared','dispatching')))) THEN 1 ELSE 0 END AS due").bind(t,t,t-groupingSeconds(env),t,t).first();
      deliveryDue=r?.due===1;
     }
     return {...s,protocol:'lotoscan-production-publication-v1',deliveryDue};
@@ -53,7 +54,9 @@ function createProductionPublicationHttp({apiOrigin,webcrypto=crypto,fetcher=(ur
      const quota=await budget.reserve();
      if(quota.state!=='reserved')return response(200,{ok:true,...await planning(),result:{pages:0,failed:1,stale:0,finished:0},delivery:null,quota:quota.state});
     }
+    const tickStarted=Date.now();
     const result=await (await makePublicationRuntime(env,webcrypto,fetcher,nowSeconds)).tick(1);
+    trace('recovery_tick',tickStarted,result);
     // Preserve the existing one-page budget when publication does work.
     // In a delivery-only cycle, drain up to four groups using the same cron.
     // Publication is processed first; the delivery store independently fences
@@ -84,8 +87,10 @@ function createProductionPublicationHttp({apiOrigin,webcrypto=crypto,fetcher=(ur
    }
    if(body?.v!==2||body.op!=='submit')return err(403,'publication_only');
    if(!Array.isArray(body.plan?.events)||body.plan.events.length>8)return err(409,'publication_event_budget');
+   const intakeStarted=Date.now();
    const verifier=createAttestedArtifactVerifier({webcrypto,fetcher,nowSeconds});
    const result=await createAttestedIntake({store,verify,verifyArtifacts:verifier.verifyArtifacts,nowSeconds}).handle({timestamp,signature,bytes});
+   trace('signed_intake',intakeStarted,{release:typeof body.plan?.to==='string'&&/^[a-f0-9]{40}$/.test(body.plan.to)?body.plan.to:null,status:result.status,events:body.plan.events.length});
    // Kick the durable worker immediately after attested intake, rather than
    // waiting for the next recovery cron. A replay may recover a lost kick.
    if((result.status===200||result.status===202)&&env.NOTIFICATIONS_PUBLICATION_WAKE_ENABLED==='1'&&env.NOTIFICATIONS_DELIVERY_WAKE_ENABLED==='1'){
