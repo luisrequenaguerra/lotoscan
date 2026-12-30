@@ -1,3 +1,4 @@
+import {createCompactBridgeRuntime} from './compact-bridge-runtime.mjs';
 // Production-only, bounded expiration cleanup. Never renew a device or read
 // receipt plaintext. Heads remain until installation expiry for replay safety.
 function createNotificationCleanup({nowSeconds,report=()=>{}}){
@@ -8,6 +9,10 @@ function createNotificationCleanup({nowSeconds,report=()=>{}}){
    if(!Number.isSafeInteger(now)||now<0)throw Error('clock');
    const guard=await db.prepare("SELECT environment FROM notification_production_guard WHERE id=1").first();
    if(guard?.environment!=='lotoscan-notifications-production-v1')throw Error('guard');
+   const compact=createCompactBridgeRuntime({env,nowSeconds});
+   // Restore groups containing expired members so the original bounded
+   // cleanup can close each expired revision without discarding live siblings.
+   if(compact)await compact.restore({expired:true});
    const q=(sql,...args)=>db.prepare(sql).bind(...args);
    const out=await db.batch([
     q("DELETE FROM installations WHERE id IN (SELECT id FROM installations WHERE expires_at<=? ORDER BY expires_at,id LIMIT 10) RETURNING id",now),
