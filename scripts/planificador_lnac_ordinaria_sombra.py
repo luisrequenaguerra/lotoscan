@@ -12,12 +12,20 @@ MADRID = ZoneInfo("Europe/Madrid")
 STEP = 300
 HORIZON = 26 * 3600
 
+def early_new_year_slot(at):
+    t=at.astimezone(MADRID)
+    return t.date()==dt.date(2026,12,31) and (t.hour,t.minute) in ((20,30),(21,0),(21,30)) and not (t.second or t.microsecond)
+
+def early_new_year_identity(at,row):
+    return not early_new_year_slot(at) or (row.get("id")=="1333309105" and row.get("kind")=="ordinario" and row.get("date")=="2026-12-31" and row.get("source_time")=="2026-12-31T19:00:00.000Z" and row.get("attempt_reference")==row.get("source_time"))
+
 def target(at):
     if at.utcoffset() is None:
         raise ValueError("timezone required")
     t = at.astimezone(MADRID)
     if t.second or t.microsecond:
         return None
+    if early_new_year_slot(t):return t.date()
     w, h, m = t.weekday(), t.hour, t.minute
     if w == 3 and h in (22, 23) and m in (0, 30):
         return t.date()
@@ -100,7 +108,8 @@ def export(root, now):
                      date=day.isoformat(), decision=decisions[day])
         if decisions[day] == "candidate":
             row = next(r for r in registry["draws"].values() if r["date"] == day.isoformat())
-            entry["key"] = intent(entry["date"], str(row["id"]), entry["at"])
+            if early_new_year_identity(at,row):entry["key"] = intent(entry["date"], str(row["id"]), entry["at"])
+            else:entry["decision"]="early_reference_changed"
         slots.append(entry)
     return dict(mode="shadow_only", scope="lnac_ordinaria", real_http=0,
                 dispatch=False, slots=slots)

@@ -67,6 +67,7 @@ jobs:
           pdftotext -v
       - name: Acquire protected program after rechecking Cloudflare slot
         env:
+          HORSE_PROGRAM_INDEX_CAPTURE: ${{ runner.temp }}/horse-program-index.html
           HORSE_PROGRAM_CF_SLOT: ${{ inputs.cloudflare_slot || '' }}
         run: |
           git config user.name 'github-actions[bot]'
@@ -81,6 +82,15 @@ jobs:
           else:
               print('HORSE_PROGRAM_ENTRY stale or invalid Cloudflare slot; no HTTP')
           PY
+      - name: Retain already downloaded public index for parser diagnosis
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: horse-program-public-index
+          path: ${{ runner.temp }}/horse-program-index.html
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Refresh committed V2 snapshot after program acquisition
         if: ${{ !cancelled() }}
         continue-on-error: true

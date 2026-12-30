@@ -5,6 +5,7 @@ Christmas. No draw requests, no result publication, no Cloudflare changes.
 """
 import datetime as dt
 import json
+import os
 import time
 from pathlib import Path
 from urllib.request import Request,build_opener
@@ -66,6 +67,10 @@ class Transport:
                     limit=8_000_000 if mime=="application/pdf" else 2_000_000
                     raw=res.read(limit+1)
                     if len(raw)>limit:raise ValueError("oversized program response")
+                    if url==INDEX and os.environ.get('HORSE_PROGRAM_INDEX_CAPTURE'):
+                        # Public response already paid for; temporary CI artifact only.
+                        try:Path(os.environ['HORSE_PROGRAM_INDEX_CAPTURE']).write_bytes(raw)
+                        except OSError:print('HORSE_PROGRAM_CAPTURE unavailable',flush=True)
                     return status,raw,dict(res.headers.items())
             except HTTPError as exc:
                 status=exc.code;retry=exc.headers.get("Retry-After")

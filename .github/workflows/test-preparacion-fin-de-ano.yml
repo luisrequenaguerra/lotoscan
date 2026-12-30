@@ -1,0 +1,19 @@
+name: Preparacion fin de año - LNAC e hípica sin red
+on:
+  push:
+    branches: ['fix/lnac-fin-de-ano-y-diagnostico-hipico']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          for test in test_preparacion_fin_de_ano.py test_planificador_lnac_ordinaria_sombra.py test_validar_orden_lnac_ordinaria_cloudflare.py test_lnac_ordinaria_entrada.py test_hipica_programa_compartido.py test_publicar_programa_hipico_piloto.py test_ventana_programa_hipico.py; do
+            sudo unshare --net -- python3 -B -m unittest discover -s scripts -p "$test" -v
+          done
+          git diff --exit-code

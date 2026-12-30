@@ -50,6 +50,8 @@ def store(d,source):
 
 def target_date(now):
     local=now.astimezone(ZoneInfo('Europe/Madrid'))
+    from planificador_lnac_ordinaria_sombra import early_new_year_slot
+    if early_new_year_slot(local):return local.date()
     w,h,m=local.weekday(),local.hour,local.minute
     if w==3 and h in (22,23) and m in (0,30):return local.date()
     if w==4 and h in (0,2) and m==0:return local.date()-timedelta(days=1)
@@ -82,6 +84,9 @@ def main():
         elapsed=datetime.now(ZoneInfo('UTC'))-planned
         if not timedelta(0)<=elapsed<timedelta(minutes=20):
             print('Cloudflare slot expired; no requests');return
+        from planificador_lnac_ordinaria_sombra import early_new_year_slot
+        if early_new_year_slot(planned) and a.expected_id!='1333309105':
+            print('Cloudflare early slot identity changed; no requests');return
         day=target_date(planned)
         if day is None:
             print('Invalid Cloudflare slot; no requests');return
