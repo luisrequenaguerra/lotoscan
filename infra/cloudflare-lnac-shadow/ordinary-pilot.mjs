@@ -14,6 +14,9 @@ export function ordinarySlot(now){
  if(!/^[+-]\d{2}:\d{2}$/.test(offset))return null;
  let mins=[];
  if(p.weekday==="Thu"&&(h===22||h===23))mins=[0,30];
+ const earlyDate=p.year==="2026"&&p.month==="12"&&p.day==="31";
+ if(earlyDate&&h===20)mins=[30];
+ if(earlyDate&&h===21)mins=[0,30];
  if(p.weekday==="Fri"&&(h===0||h===2))mins=[0];
  if(p.weekday==="Sat"&&(h===14||h===15))mins=[0,30];
  if(p.weekday==="Sat"&&(h===16||h===18))mins=[0];
@@ -82,6 +85,8 @@ export async function inspectOrdinary(fetcher,token,now){
   if(rows.length===1&&["extraordinario","navidad"].includes(rows[0].kind))return {state:"other_game_cycle"};
   if(rows.length!==1||rows[0].kind!=="ordinario"||!/^\d{10}$/.test(String(rows[0].id))||rows[0].status==="publicado")return {state:"review_identity"};
   const id=String(rows[0].id);
+  if(day==="2026-12-31"&&slot.slice(11,16)<"22:00"&&slot.slice(0,10)===day&&
+     (id!=="1333309105"||rows[0].source_time!=="2026-12-31T19:00:00.000Z"||rows[0].attempt_reference!==rows[0].source_time))return {state:"early_reference_changed"};
   const budget=budgetDecision(await read("datos/lotoscan/control_http/estado.json"),now);
   if(budget!=="candidate")return {state:budget};
   const runs=await get(WORKFLOW+"/runs?branch=main&per_page=100");
