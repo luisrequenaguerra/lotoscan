@@ -15,11 +15,11 @@ const validId=s=>typeof s==='string'&&/^[a-f0-9]{32}$/.test(s);
 const validToken=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
 const validTicket=s=>typeof s==='string'&&/^(?:[A-Za-z0-9_-]{1,128}|receipt:[A-Za-z0-9_-]{1,120})$/.test(s);
 const validRevision=n=>Number.isSafeInteger(n)&&n>=1;
-function createProductionTicketService({db,auth,cipher,reader,nowSeconds=()=>Math.floor(Date.now()/1000)}){
+function createProductionTicketService({db,auth,cipher,reader,compact=null,nowSeconds=()=>Math.floor(Date.now()/1000)}){
  if(typeof reader?.load!=='function'||typeof reader?.loadMany!=='function')throw Error('trusted production snapshot reader required');
  // This registry is used exclusively for owner-authenticated tombstones.
  const deletion=createTicketRegistry({db,auth,cipher,project:()=>null,ticketKeys:()=>[],isPending:()=>false,nowSeconds});
- async function preflight(req){
+ async function preflight(req,{restore=false}={}){
   if(!validId(req.installationId)||!validToken(req.token)||!validTicket(req.ticketId)||!validRevision(req.revision))return 'unauthorized';
   const now=nowSeconds();
   if(!Number.isSafeInteger(now)||now<0)throw Error('registration clock');
@@ -31,6 +31,7 @@ function createProductionTicketService({db,auth,cipher,reader,nowSeconds=()=>Mat
   // A replay never fetches artifacts or mutates a newer revision. It is not
   // an acknowledgement of protection; client must distinguish stale/conflict.
   if(row.head_revision!==null&&row.head_revision>=req.revision)return 'stale';
+  if(restore&&compact)await compact.restore({owner:req.installationId,credentialHash:row.credential_hash});
   return 'ready';
  }
  function request(input,includeRecord){
@@ -48,7 +49,7 @@ function createProductionTicketService({db,auth,cipher,reader,nowSeconds=()=>Mat
  }
  async function sync(input){
   const req=request(input,true);if(!req)return 'unauthorized';
-  const pre=await preflight(req);if(pre!=='ready')return pre;
+  const pre=await preflight(req,{restore:true});if(pre!=='ready')return pre;
   let loaded;
   try{loaded=await reader.load(req.record)}catch{
    // Explicit committed local edit: a failed snapshot must not leave the
@@ -66,7 +67,7 @@ function createProductionTicketService({db,auth,cipher,reader,nowSeconds=()=>Mat
  }
  async function remove(input){
   const req=request(input,false);if(!req)return 'unauthorized';
-  const pre=await preflight(req);if(pre!=='ready')return pre;
+  const pre=await preflight(req,{restore:true});if(pre!=='ready')return pre;
   return deletion.remove(req);
  }
  // Bound both the number of receipts and aggregate route count.
@@ -94,6 +95,11 @@ function createProductionTicketService({db,auth,cipher,reader,nowSeconds=()=>Mat
   }
   if(states.includes('unauthorized'))return reqs.map(()=> 'unauthorized');
   if(!eligible.length)return states;
+  // Authenticate the whole batch before restoring any compact group.
+  if(compact){
+   const state=await preflight(reqs[eligible[0]],{restore:true});
+   if(state!=='ready')return reqs.map(()=>state);
+  }
   let loaded;
   try{loaded=await reader.loadMany(eligible.map(i=>reqs[i].record))}catch{
    for(const i of eligible)states[i]=await invalidate(reqs[i],'retry_snapshot');
@@ -122,12 +128,19 @@ function createProductionTicketService({db,auth,cipher,reader,nowSeconds=()=>Mat
   if(row.head_revision===null||row.head_revision<req.revision)return {state:'not_recorded'};
   if(row.head_revision>req.revision)return {state:'superseded'};
   if(row.head_state==='deleted'||row.head_state==='closed')return {state:row.head_state,revision:req.revision};
-  if(row.head_state!=='pending'||!row.receipt_cipher||!Number.isSafeInteger(row.pending_expiry))return {state:'unavailable'};
-  let record;
-  try{record=await cipher.open(row.receipt_cipher,{installationId:req.installationId,ticketId:req.ticketId,revision:req.revision,purpose:'receipt'})}catch{return {state:'unavailable'}}
+  if(row.head_state!=='pending')return {state:'unavailable'};
+  let record,pendingExpiry=row.pending_expiry;
+  try{
+   if(row.receipt_cipher&&Number.isSafeInteger(pendingExpiry))record=await cipher.open(row.receipt_cipher,{installationId:req.installationId,ticketId:req.ticketId,revision:req.revision,purpose:'receipt'});
+   else if(compact){
+    const member=await compact.readMember(req.installationId,req.ticketId,req.revision);
+    if(!member||!Number.isSafeInteger(member.expiresAt))return {state:'unavailable'};
+    record=member.record;pendingExpiry=member.expiresAt;
+   }else return {state:'unavailable'};
+  }catch{return {state:'unavailable'}}
   const through=requiredCoverage(record?.drawDates,nowSeconds());
   if(through===null)return {state:'unavailable'};
-  const expiresAt=Math.min(row.expires_at,row.pending_expiry);
+  const expiresAt=Math.min(row.expires_at,pendingExpiry);
   return {state:expiresAt>=through?'pending':'coverage_insufficient',revision:req.revision,expiresAt,requiredThrough:through};
  }
  return Object.freeze({sync,remove,syncMany,status});
