@@ -215,5 +215,47 @@
     "heading": "La Zarzuela",
     "venue": "Hipódromo de La Zarzuela",
     "calendar_source": "https://www.hipodromodelazarzuela.es/carreras/jornada/20261129"
+  },
+  "2026-12-30": {
+    "kind": "jce",
+    "id": 1,
+    "heading": "La Zarzuela",
+    "venue": "Hipódromo de La Zarzuela",
+    "calendar_source": "https://www.hipodromodelazarzuela.es/carreras/jornada/20261230",
+    "annual_source": "https://www.loteriasyapuestas.es/f/loterias/documentos/Apuestas_H%C3%ADpicas/calendarios/CALENDARIO_HIPICA_2026.pdf",
+    "annual_round": 80,
+    "venue_schedule": {
+      "date": "2026-12-30",
+      "source": "https://www.hipodromodelazarzuela.es/noticias-destacadas/hipodromo-zarzuela-presenta-programas-carreras-family-day-navidad",
+      "published": "2026-11-04",
+      "checked": "2026-12-30",
+      "times": [
+        "13:10",
+        "13:45",
+        "14:20",
+        "14:55",
+        "15:30"
+      ]
+    }
+  },
+  "2027-01-03": {
+    "kind": "jce",
+    "id": 1,
+    "heading": "La Zarzuela",
+    "venue": "Hipódromo de La Zarzuela",
+    "calendar_source": "https://www.hipodromodelazarzuela.es/carreras/jornada/20270103",
+    "venue_schedule": {
+      "date": "2027-01-03",
+      "source": "https://www.hipodromodelazarzuela.es/noticias-destacadas/hipodromo-zarzuela-presenta-programas-carreras-family-day-navidad",
+      "published": "2026-11-04",
+      "checked": "2026-12-30",
+      "times": [
+        "13:10",
+        "13:45",
+        "14:20",
+        "14:55",
+        "15:30"
+      ]
+    }
   }
 }
