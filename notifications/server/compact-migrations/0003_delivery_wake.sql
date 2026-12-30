@@ -1,8 +1,8 @@
 -- Isolated integration rehearsal. Not applied to the production D1.
 -- A wake contains no user data. The existing notice outbox remains authoritative.
 CREATE TABLE notification_delivery_wake (
- slot INTEGER PRIMARY KEY CHECK(slot=1),
- token TEXT NOT NULL CHECK(length(token)=32),
+ slot INTEGER PRIMARY KEY CHECK(slot BETWEEN 1 AND 5),
+ token TEXT NOT NULL UNIQUE CHECK(length(token)=32),
  started_at INTEGER NOT NULL,
  due_at INTEGER NOT NULL,
  lease_until INTEGER NOT NULL,

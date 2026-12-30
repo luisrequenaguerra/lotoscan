@@ -4,9 +4,12 @@ import {createVapid} from './web-push.mjs';
 import {createPersonalDeliveryPump} from './delivery-pump.mjs';
 import {isDeliveryQuiet} from './delivery-quiet-hours.mjs';
 import {groupingSeconds,latencyTrace} from './delivery-latency.mjs';
+import {deliveryPartitions,assertPartition} from './delivery-partitions.mjs';
 const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');
 // No route or scheduler configured. Separate durable key from lab and receipts.
-async function makeDeliveryRuntime(env,webcrypto=crypto,fetcher=(url,init)=>globalThis.fetch(url,init),nowSeconds=()=>Math.floor(Date.now()/1000)){
+async function makeDeliveryRuntime(env,webcrypto=crypto,fetcher=(url,init)=>globalThis.fetch(url,init),nowSeconds=()=>Math.floor(Date.now()/1000),partition=null){
+ assertPartition(partition);
+ if(partition!==null&&deliveryPartitions(env)!==4)throw Error('partition disabled');
  if(env?.LOTOSCAN_ENV!=='notifications-production-v1'||env.NOTIFICATIONS_DELIVERY_ENABLED!=='1'||!env.NOTIFICATIONS_DB)throw Error('delivery disabled');
  const keys=[env.ENDPOINT_ENCRYPTION_KEY,env.RECEIPT_ENCRYPTION_KEY,env.PUBLICATION_SIGNING_KEY,env.PUBLICATION_INTAKE_KEY,env.ENDPOINT_FINGERPRINT_KEY];
  if(new Set(keys).size!==keys.length||keys.some(k=>typeof k!=='string'||!/^[a-f0-9]{64}$/.test(k)))throw Error('separate delivery keys required');
@@ -25,7 +28,7 @@ async function makeDeliveryRuntime(env,webcrypto=crypto,fetcher=(url,init)=>glob
  };
  const parallelRaw=env.NOTIFICATIONS_DELIVERY_PARALLEL??'1';
  if(typeof parallelRaw!=='string'||!/^[1-4]$/.test(parallelRaw)||parallelRaw!=='1'&&env.NOTIFICATIONS_CAPACITY_PROFILE!=='paid')throw Error('paid delivery parallel configuration');
- const pump=createPersonalDeliveryPump({db,openSubscription:(value,id)=>cipher.open(value,{installationId:id,purpose:'endpoint'}),pushDeps:{targetInstallation:env.NOTIFICATIONS_TARGETED_PILOT_INSTALLATION,isTargetCompatible,webcrypto,validateSubscription:validator.validate,vapid,nowSeconds,fetcher:(url,init)=>fetcher(url,{...init,signal:AbortSignal.timeout(10000)})},nowSeconds,randomToken:()=>hex(webcrypto.getRandomValues(new Uint8Array(16))),canSend:t=>!isDeliveryQuiet(env,t),parallel:Number(parallelRaw),grouping:groupingSeconds(env),trace:latencyTrace(env)});
+ const pump=createPersonalDeliveryPump({db,openSubscription:(value,id)=>cipher.open(value,{installationId:id,purpose:'endpoint'}),pushDeps:{targetInstallation:env.NOTIFICATIONS_TARGETED_PILOT_INSTALLATION,isTargetCompatible,webcrypto,validateSubscription:validator.validate,vapid,nowSeconds,fetcher:(url,init)=>fetcher(url,{...init,signal:AbortSignal.timeout(10000)})},nowSeconds,randomToken:()=>hex(webcrypto.getRandomValues(new Uint8Array(16))),canSend:t=>!isDeliveryQuiet(env,t),parallel:Number(parallelRaw),grouping:groupingSeconds(env),trace:latencyTrace(env),partition});
  return Object.freeze({publicKey:vapid.publicKey,tick:pump.tick,drain:pump.drain});
 }
 export {makeDeliveryRuntime};
