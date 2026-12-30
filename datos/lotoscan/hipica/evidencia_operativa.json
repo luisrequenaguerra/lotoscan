@@ -3,8 +3,6 @@
     "status": "validated"
   },
   "2026-12-30": {
-    "reason": "five program and final result tables required",
-    "retry_at": "2026-12-30T18:55:47.309634+01:00",
-    "status": "pending"
+    "status": "validated"
   }
 }
