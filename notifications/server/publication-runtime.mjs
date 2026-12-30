@@ -56,8 +56,14 @@ async function makePublicationRuntime(env,webcrypto=crypto,fetcher=(url,init)=>g
    const legacy=createReconciler({store:createReconciliationStore(db,null,job),openReceipt:cipher.open,makeChecker,nowSeconds,batchSize:batchEnabled?6:1,batchInstallation:batchEnabled?pilot:null});
    if(!compact)return legacy;
    return {page:async(publication,cursor)=>{
-    await compact.restore({keys:publication.keys,job});
-    return legacy.page(publication,cursor);
+    if(env.NOTIFICATIONS_COMPACT_DIRECT_ENABLED!=='1'){
+     await compact.restore({keys:publication.keys,job});
+     return legacy.page(publication,cursor);
+    }
+    const result=await compact.settleDirect({publication,job,makeChecker});
+    const page=await legacy.page(publication,cursor);
+    page.stats.examined+=result.queued;page.stats.queued+=result.queued;
+    return page;
    }};
   }
  });
