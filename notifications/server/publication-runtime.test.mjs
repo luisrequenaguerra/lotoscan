@@ -19,7 +19,8 @@ for(const f of readdirSync(new URL('migrations/',import.meta.url)).sort())if(f.e
 const batchPilot=process.argv.includes('--batch-pilot'),budgetPilot=process.argv.includes('--budget-pilot');
 let reads=0,noticeBatches=[];
 const adapter={prepare(sql){reads++;const stmt=(...args)=>({sql,args,first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({success:true,results:db.prepare(sql).all(...args)})});return {...stmt(),bind:stmt}},batch:async statements=>{if(statements.some(s=>s.sql.startsWith('INSERT INTO notices(')))noticeBatches.push(statements.map(s=>s.args[2]));db.exec('BEGIN');try{const out=statements.map(s=>({success:true,results:db.prepare(s.sql).all(...s.args)}));db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};
-const now=1800000000,base='a'.repeat(40),release='b'.repeat(40),next='c'.repeat(40),day='2026-12-12',repo='luisrequenaguerra/lotoscan',api='https://notifications.example.test';
+const quietPilot=process.argv.includes('--quiet-pilot');
+const now=quietPilot?Date.parse('2026-12-30T22:59:00Z')/1000:1800000000,base='a'.repeat(40),release='b'.repeat(40),next='c'.repeat(40),day='2026-12-12',repo='luisrequenaguerra/lotoscan',api='https://notifications.example.test';
 const env={LOTOSCAN_ENV:'notifications-production-v1',NOTIFICATIONS_PUBLICATION_ENABLED:'1',NOTIFICATIONS_DB:adapter,ENDPOINT_ENCRYPTION_KEY:'1'.repeat(64),RECEIPT_ENCRYPTION_KEY:'2'.repeat(64),ENDPOINT_FINGERPRINT_KEY:'3'.repeat(64),PUBLICATION_SIGNING_KEY:'4'.repeat(64),PUBLICATION_INTAKE_KEY:'5'.repeat(64)};
 const normal='resultados/selae-interfaz.json',hip='resultados/hipica-complementaria.json',national='resultados/lnac/manifest.json',codes=['BONO','LAPR','EMIL','EDMS','ELGR','LAQU','QGOL','LOTU','QUPL'];
 const original=historicalFixture.games.BONO[day];
@@ -29,9 +30,10 @@ const hash=async b=>Buffer.from(await webcrypto.subtle.digest('SHA-256',b)).toSt
 const digests={normal:await hash(bytes[normal]),hipica:await hash(bytes[hip]),national:await hash(bytes[national])};
 let artifactReads=0,bad=false;
 const fetcher=async(url,init)=>{artifactReads++;assert.equal(init.method,'GET');assert.equal(init.redirect,'manual');const raw='https://raw.githubusercontent.com/'+repo+'/',live='https://luisrequenaguerra.github.io/lotoscan/';assert.ok(url.startsWith(raw)||url.startsWith(live));const p=url.startsWith(raw)?url.slice(raw.length+41):url.slice(live.length);assert.ok(bytes[p]);return new Response(bad&&url.startsWith(live)?'{}':bytes[p],{status:200})};
-const handle=createProductionPublicationHttp({apiOrigin:api,webcrypto,fetcher,nowSeconds:()=>now});
+let requestClock=now;
+const handle=createProductionPublicationHttp({apiOrigin:api,webcrypto,fetcher,nowSeconds:()=>requestClock});
 const signer=await intakeCrypto(webcrypto,env.PUBLICATION_INTAKE_KEY);
-const request=async(body,{signature,headers={},config=env}={})=>{const b=new TextEncoder().encode(JSON.stringify(body)),t=String(now);return handle(new Request(api+'/internal/publication-v1',{method:'POST',headers:{'Content-Type':'application/json','x-lotoscan-timestamp':t,'x-lotoscan-signature':signature??await signer.sign(t,b),...headers},body:b}),config)};
+const request=async(body,{signature,headers={},config=env}={})=>{const b=new TextEncoder().encode(JSON.stringify(body)),t=String(requestClock);return handle(new Request(api+'/internal/publication-v1',{method:'POST',headers:{'Content-Type':'application/json','x-lotoscan-timestamp':t,'x-lotoscan-signature':signature??await signer.sign(t,b),...headers},body:b}),config)};
 assert.equal((await request({v:1,op:'status'},{signature:'0'.repeat(64)})).status,401);assert.equal(reads,0);assert.equal(artifactReads,0);
 assert.equal((await request({v:1,op:'status'},{headers:{Origin:api}})).status,405);assert.equal(reads,0);
 assert.equal((await request({v:1,op:'status'},{config:{...env,NOTIFICATIONS_PUBLICATION_ENABLED:'0'}})).status,404);
@@ -135,6 +137,7 @@ if(fastWake){
  assert.throws(()=>make({...env,NOTIFICATIONS_CAPACITY_PROFILE:'free'}),/configuration/);
  fastRuntime=make(env);
 }
+if(quietPilot)db.prepare('UPDATE installations SET expires_at=?').run(now+86400);
 const event={key:'BONO:'+day,kind:'new',draft:{v:1,release:next,code:'BONO',date:day,drawId:original.draw.id_sorteo,digest:digests.normal,round:null,season:null,supplementDigest:null}};
 const att=plan(release,next,[event]);
 const submitted=await request(att);assert.equal(submitted.status,202);
@@ -235,6 +238,35 @@ if(process.argv.includes('--wake-pilot')){
  assert.equal(db.prepare('SELECT reserved_ops FROM notification_wake_budget').get().reserved_ops,6);
  assert.equal(await resumed.start(),'idle');assert.equal(messages.length,2);
  console.log('PRODUCTION_DELIVERY_WAKE: same attested outbox, unique wake chain, grouping delay, quota deferral, resumed once, two owners, no duplicate pushes');
+}
+if(quietPilot){
+ const {isDeliveryQuiet}=await import('./delivery-quiet-hours.mjs');
+ assert.equal(batchPilot,true);
+ for(const name of ['0002_tick_budget.sql','0003_delivery_wake.sql'])db.exec(readFileSync(new URL('./compact-migrations/'+name,import.meta.url),'utf8'));
+ let clock=now,serial=0;
+ const messages=[],sent=[];
+ const config={...env,NOTIFICATIONS_DELIVERY_ENABLED:'1',NOTIFICATIONS_DELIVERY_WAKE_ENABLED:'1',NOTIFICATIONS_DELIVERY_QUIET_HOURS:'1',NOTIFICATIONS_CAPACITY_PROFILE:'paid',NOTIFICATIONS_TICK_BUDGET_ENABLED:'1',NOTIFICATIONS_TICK_DAILY_WRITES:'1000',NOTIFICATIONS_TICK_DAILY_READS:'10000',NOTIFICATIONS_TICK_ESTIMATED_WRITES:'10',NOTIFICATIONS_TICK_ESTIMATED_READS:'100',NOTIFICATIONS_WAKE_DAILY_OPS:'20000',NOTIFICATIONS_DELIVERY_QUEUE:{send:async(body,options)=>messages.push({body,options})}};
+ const nowSeconds=()=>clock,randomToken=()=>String(++serial).padStart(32,'0');
+ const pump=createDeliveryPump({db:adapter,nowSeconds,randomToken,canSend:t=>!isDeliveryQuiet(config,t),send:async(job,beforeSend)=>{assert.equal(await beforeSend(),true);sent.push([job.installationId,job.count]);return {outcome:'accepted',status:201}}});
+ const wake=createProductionDeliveryWake({env:config,nowSeconds,randomToken,makeRuntime:async()=>pump});
+ assert.equal(await wake.start(),'scheduled');assert.equal(messages[0].options.delaySeconds,120);
+ clock+=120;requestClock=clock; // 00:01 Europe/Madrid
+ assert.equal(isDeliveryQuiet(config,clock),true);
+ assert.equal(await wake.consume(fastBatch(messages[0].body)),'idle');
+ assert.equal((await pump.tick()).quiet,true);
+ assert.equal((await (await request({v:1,op:'status'},{config})).json()).deliveryDue,false);
+ assert.equal(sent.length,0);
+ assert.equal(db.prepare("SELECT count(*) n FROM notices WHERE status='queued'").get().n,7);
+ assert.equal(await wake.start(),'idle');assert.equal(messages.length,1);
+ clock=Date.parse('2026-12-31T07:00:00Z')/1000;requestClock=clock;
+ assert.equal((await (await request({v:1,op:'status'},{config})).json()).deliveryDue,true);
+ assert.equal(await wake.start(),'scheduled');assert.equal(messages[1].options.delaySeconds,0);
+ assert.equal(await wake.consume(fastBatch(messages[1].body)),'drained');
+ assert.deepEqual(sent.sort((a,b)=>a[0].localeCompare(b[0])),[[owner,5],[other,2]]);
+ assert.equal(await wake.consume(fastBatch(messages[1].body)),'idle');
+ assert.equal(db.prepare("SELECT count(*) n FROM notices WHERE status='sent'").get().n,7);
+ assert.equal(db.prepare('SELECT count(*) n FROM notification_delivery_wake').get().n,0);
+ console.log('QUIET_DELIVERY: publication completed, midnight queue wake paused, valid notices retained, morning status eligible and unique grouped sends');
 }
 if(fastWake){
  fastClock+=120;

@@ -1,5 +1,6 @@
-function createDispatchPolicy({store,send,nowSeconds,randomToken}){
+function createDispatchPolicy({store,send,nowSeconds,randomToken,canSend=()=>true}){
  async function tick(){
+  if(!canSend(nowSeconds()))return 'idle';
   const job=await store.reserve(randomToken(),nowSeconds());
   if(!job)return 'idle';
   // Authorization is conditional on current consent and exact membership.
@@ -8,7 +9,10 @@ function createDispatchPolicy({store,send,nowSeconds,randomToken}){
   let used=false,result;
   const beforeSend=async()=>{
    if(used||typeof store.beforeSend!=='function')return false;
-   used=true;return store.beforeSend(job,authorized,nowSeconds());
+   used=true;
+   if(!canSend(nowSeconds()))return false;
+   const allowed=await store.beforeSend(job,authorized,nowSeconds());
+   return allowed===true&&canSend(nowSeconds());
   };
   try{result=await send(authorized,beforeSend)}catch{result={outcome:'unknown'}}
   const outcome=result?.outcome;

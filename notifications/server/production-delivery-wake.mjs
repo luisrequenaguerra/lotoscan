@@ -5,6 +5,7 @@ import {publicationClear,productionGuard} from './delivery-fence.mjs';
 import {makePublicationRuntime} from './publication-runtime.mjs';
 import {createProductionTickBudget} from './production-tick-budget.mjs';
 import {makeDeliveryRuntime} from './delivery-runtime.mjs';
+import {isDeliveryQuiet} from './delivery-quiet-hours.mjs';
 const queueName='lotoscan-notifications-delivery',type='lotoscan-delivery-wake-v1';
 const hex=s=>typeof s==='string'&&/^[a-f0-9]{32}$/.test(s);
 const valid=m=>m&&Object.keys(m).sort().join(',')==='token,type'&&m.type===type&&hex(m.token);
@@ -42,6 +43,9 @@ function createProductionDeliveryWake({env,nowSeconds=()=>Math.floor(Date.now()/
     return {kind:'publication',at:row.due};
    }
   }
+  // No repeated wake messages overnight. The existing recovery scheduler
+  // resumes eligible notices after 08:00; active publications still run.
+  if(isDeliveryQuiet(env,t))return null;
   const due=await nextDeliveryAt(db,t);
   return due===null?null:{kind:'delivery',at:due};
  }

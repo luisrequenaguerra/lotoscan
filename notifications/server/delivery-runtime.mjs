@@ -2,6 +2,7 @@ import {createCrypto} from './crypto.mjs';
 import {createSubscriptionValidator} from './subscription-validator.mjs';
 import {createVapid} from './web-push.mjs';
 import {createPersonalDeliveryPump} from './delivery-pump.mjs';
+import {isDeliveryQuiet} from './delivery-quiet-hours.mjs';
 const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');
 // No route or scheduler configured. Separate durable key from lab and receipts.
 async function makeDeliveryRuntime(env,webcrypto=crypto,fetcher=(url,init)=>globalThis.fetch(url,init),nowSeconds=()=>Math.floor(Date.now()/1000)){
@@ -21,7 +22,7 @@ async function makeDeliveryRuntime(env,webcrypto=crypto,fetcher=(url,init)=>glob
   const r=await db.prepare("SELECT 1 AS ready FROM notification_capabilities c JOIN installations i ON i.id=c.installation_id AND i.endpoint_fingerprint=c.endpoint_fingerprint WHERE c.installation_id=? AND c.targeted_version=2 AND i.platform='web' AND i.endpoint_cipher=? AND i.expires_at>?").bind(job.installationId,job.endpointCipher,nowSeconds()).first();
   return r?.ready===1;
  };
- const pump=createPersonalDeliveryPump({db,openSubscription:(value,id)=>cipher.open(value,{installationId:id,purpose:'endpoint'}),pushDeps:{targetInstallation:env.NOTIFICATIONS_TARGETED_PILOT_INSTALLATION,isTargetCompatible,webcrypto,validateSubscription:validator.validate,vapid,nowSeconds,fetcher:(url,init)=>fetcher(url,{...init,signal:AbortSignal.timeout(10000)})},nowSeconds,randomToken:()=>hex(webcrypto.getRandomValues(new Uint8Array(16)))});
+ const pump=createPersonalDeliveryPump({db,openSubscription:(value,id)=>cipher.open(value,{installationId:id,purpose:'endpoint'}),pushDeps:{targetInstallation:env.NOTIFICATIONS_TARGETED_PILOT_INSTALLATION,isTargetCompatible,webcrypto,validateSubscription:validator.validate,vapid,nowSeconds,fetcher:(url,init)=>fetcher(url,{...init,signal:AbortSignal.timeout(10000)})},nowSeconds,randomToken:()=>hex(webcrypto.getRandomValues(new Uint8Array(16))),canSend:t=>!isDeliveryQuiet(env,t)});
  return Object.freeze({publicKey:vapid.publicKey,tick:pump.tick,drain:pump.drain});
 }
 export {makeDeliveryRuntime};

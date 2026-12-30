@@ -36,6 +36,8 @@ jobs:
           node notifications/server/publication-runtime.test.mjs --batch-pilot
           node notifications/server/publication-runtime.test.mjs --batch-pilot --budget-pilot
           node notifications/server/production-tick-budget.test.mjs
+          node notifications/server/delivery-quiet-hours.test.mjs
+          node notifications/server/publication-runtime.test.mjs --batch-pilot --quiet-pilot
           node notifications/server/publication-runtime.test.mjs --batch-pilot --wake-pilot
           node notifications/server/publication-runtime.test.mjs --batch-pilot --compact-pilot --wake-pilot
           node notifications/server/publication-runtime.test.mjs --batch-pilot --compact-pilot --direct-pilot
