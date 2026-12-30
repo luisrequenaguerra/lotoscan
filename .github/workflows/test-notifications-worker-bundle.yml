@@ -42,6 +42,10 @@ jobs:
           node notifications/server/publication-runtime.test.mjs --batch-pilot --compact-pilot --direct-pilot --wake-pilot
           node notifications/server/publication-runtime.test.mjs --batch-pilot --compact-pilot --direct-pilot --multi-compact --wake-pilot
           node notifications/server/publication-runtime.test.mjs --batch-pilot --compact-pilot --direct-pilot --multi-compact --fast-wake
+      - name: Integrated capacity rehearsal, 100 owners x 5 receipts, same outbox
+        run: |
+          node notifications/server/notification-capacity-rehearsal.test.mjs
+          node notifications/server/notification-capacity-rehearsal.test.mjs --compact
       - name: Validate closed production template and empty database
         run: node notifications/server/verify-deploy.mjs --local-rehearsal
       - name: Install pinned local bundler
