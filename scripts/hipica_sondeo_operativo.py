@@ -9,7 +9,7 @@ from planificador_sondeo_v2 import migrate
 
 def venue_early_check(root,row,now):
     """Reviewed venue timing only; never evidence of prizes or a new meeting.
-    One optional early check, not an independent provider poller.
+    Up to two bounded early checks, not an independent provider poller.
     """
     day=row["fecha"]
     cfg=read(Path(root)/CONFIG,{}).get(day,{})

@@ -1,7 +1,7 @@
 name: Hípica - recuperar jornada 80 y verificar horarios sin red
 on:
   push:
-    branches: ['fix/hipica-cierre-2026-horarios-zarzuela']
+    branches: ['fix/hipica-cierre-2026-horarios-zarzuela', 'fix/hipica-segundo-intento-anticipado']
 permissions:
   contents: read
 jobs:
