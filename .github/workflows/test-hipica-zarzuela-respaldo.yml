@@ -1,0 +1,37 @@
+name: Hípica - validar respaldo oficial de La Zarzuela
+on:
+  push:
+    branches: ['fix/hipica-zarzuela-respaldo-20261230']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          for test in test_hipica_zarzuela_respaldo.py test_hipica_zarzuela_html.py test_hipica_operativa.py test_evidencia_hipica.py test_hipica_fuentes_hibridas.py; do
+            sudo unshare --net -- python3 -B -m unittest discover -s scripts -p "$test" -v
+          done
+          node scripts/test_hipica_sin_espera.js
+          git diff --exit-code
+      - name: Live independent venue only, no SELAE and no writes
+        run: |
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          import json
+          from pathlib import Path
+          from publicar_evidencia_hipica_operativa import madrid_reviewed,Transport,CONFIG,HISTORY
+          d="2026-12-30"
+          root=Path(".")
+          cfg=json.loads((root/CONFIG).read_text())[d]
+          games=json.loads((root/HISTORY).read_text())["games"]
+          t=Transport()
+          record=madrid_reviewed(d,cfg,games,{},d,t)
+          print("LIVE_MADRID",json.dumps(record,ensure_ascii=False),flush=True)
+          print("LIVE_REQUESTS",len(t.urls),flush=True)
+          assert len(record["final"])==5 and len(t.urls)==6
+          PY
+          git diff --exit-code
