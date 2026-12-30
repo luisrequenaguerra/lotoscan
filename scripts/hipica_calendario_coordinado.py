@@ -85,12 +85,14 @@ def slots(schedule):
         for hour in (8,14,20) if offset==1 else (8,):
             at=datetime.combine(day+timedelta(days=offset),time(hour),TZ)
             if at>=first:times.add(at)
-    # Reviewed venue-only fallback adds one early opportunity without replacing
-    # the standard schedule or altering the separately timed Lototurf draw.
+    # Reviewed venue-only fallback adds at most two early opportunities, one
+    # hour apart, without replacing the standard schedule or Lototurf draw.
     if schedule.get("venue_early_check"):
         early=local(schedule["venue_early_check"])
         if early.date()!=day or early>=first:raise ValueError("invalid venue early check")
         times.add(early)
+        retry=early+timedelta(hours=1)
+        if retry<first:times.add(retry)
     return sorted(times)
 
 def propose(schedule,now,completed,attempts,capacity,blocked_until=None):
