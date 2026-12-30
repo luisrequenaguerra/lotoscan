@@ -14,13 +14,13 @@ function store(){
   if(q.startsWith("UPDATE"))rows.get(args[1]).state=args[0];
  }}};
 }
-function fetcher({published=false,runs=[],post=204,id="1333309105",kind="ordinario",missing=false,budget={last:0,until:0,reservations_v2:[]}}={}){
+function fetcher({published=false,runs=[],post=204,id="1333309105",kind="ordinario",missing=false,reference="2026-12-31T19:00:00.000Z",budget={last:0,until:0,reservations_v2:[]}}={}){
  const calls=[];
  const fn=async(url,opt)=>{
   calls.push({url,opt});
   if(url.endsWith("/git/ref/heads/main"))return response({object:{sha}});
   if(url.includes("/manifest.json?"))return response({draws:published?[{date:"2026-12-31",file:"result.json"}]:[]});
-  if(url.includes("/calendario.json?"))return response({draws:missing?{}:{[id]:{id,kind,date:"2026-12-31",status:"programado"}}});
+  if(url.includes("/calendario.json?"))return response({draws:missing?{}:{[id]:{id,kind,date:"2026-12-31",status:"programado",source_time:reference,attempt_reference:reference}}});
   if(url.includes("/estado.json?"))return response(budget);
   if(url.includes("/runs?"))return response({total_count:runs.length,workflow_runs:runs});
   if(url.endsWith("/dispatches")){if(post==="throw")throw Error("network");return response({},post);}
@@ -137,4 +137,16 @@ test("cron routes same draw to same durable gate, independent of next draw",asyn
   assert.equal(scheduleOrdinaryPilot({cron:"*/5 * * * *",scheduledTime:n},e,{waitUntil:p=>{pending=p;}},{clock:()=>n}),true);
   await pending;assert.equal(name,"ordinary-recurring-"+ordinarySlot(n).day);assert.equal(body.slot,pilotSlot(n));
  }
+});
+
+test("New Year's Eve early slots require the actual revised official calendar identity",async()=>{
+ for(const stamp of ["2026-12-31T19:30:00Z","2026-12-31T20:00:00Z","2026-12-31T20:30:00Z"]){
+  const n=Date.parse(stamp),s=pilotSlot(n);assert.ok(s);assert.equal(pilotSlot(n+900000),null);
+  const f=fetcher();assert.equal((await executeOrdinaryPilot(store(),env,{slot:s},()=>n,f.fn)).state,"accepted");
+  for(const opt of [{reference:"2026-12-31T21:00:00.000Z"},{id:"1333309199"}]){
+   const wrong=fetcher(opt);assert.equal((await executeOrdinaryPilot(store(),env,{slot:s},()=>n,wrong.fn)).state,"early_reference_changed");
+   assert.equal(wrong.calls.filter(c=>c.opt.method==="POST").length,0);
+  }
+ }
+ assert.equal(pilotSlot(Date.parse("2027-01-07T19:30:00Z")),null);
 });
