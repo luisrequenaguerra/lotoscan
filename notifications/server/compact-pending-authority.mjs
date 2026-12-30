@@ -66,6 +66,38 @@ function createCompactPendingAuthority({db,sourceCipher,compactCipher,nowSeconds
   if(current)throw Error('compact restoration deferred');
   return 'absent';
  }
- return Object.freeze({take,restore,readMember});
+ // Evaluate one bounded group against the already authenticated snapshot.
+ // Partial results or expired members fall back to the original registry.
+ // Correctable notices keep the original per-ticket encrypted provenance.
+ async function settleDirect({publication,job,makeChecker}){
+  if(!hex(job?.release,40)||!hex(job?.lease_token,32)||typeof job.draw_key!=='string'||!Number.isSafeInteger(job.attempts)||job.attempts<1||!Array.isArray(publication?.keys)||publication.keys.length<1||publication.keys.length>2||typeof makeChecker!=='function')throw Error('direct publication scope');
+  const row=await db.prepare("SELECT c.*,i.expires_at AS installation_expiry FROM compact_pending_authority c JOIN installations i ON i.id=c.installation_id WHERE c.slot=1 AND c.state='compact'").first();
+  if(!row||!publication.keys.includes(row.route))return {state:'absent',queued:0};
+  const value=await readGroup(row),t=clock();
+  const fallback=async()=>{await restore({keys:publication.keys,job});return {state:'fallback',queued:0}};
+  if(row.installation_expiry<=t||value.members.some(m=>!Number.isSafeInteger(m.expiresAt)||m.expiresAt<=t))return fallback();
+  const checked=makeChecker(publication.snapshot).check(value.members.map(m=>({...m.record,id:m.ticketId})));
+  if(!Array.isArray(checked)||checked.length!==value.members.length||checked.some((r,i)=>r?.id!==value.members[i].ticketId))throw Error('compact checker identity');
+  if(checked.some(r=>!['won','lost','matched_unpaid'].includes(r.state)))return fallback();
+  const payload=[];
+  for(const m of value.members)payload.push({ticketId:m.ticketId,revision:m.revision,expiresAt:m.expiresAt,cipher:await sourceCipher.seal(m.record,{installationId:row.installation_id,ticketId:m.ticketId,revision:m.revision,purpose:'receipt'})});
+  const body=JSON.stringify(payload),now=clock();
+  if(now<t||now>Number.MAX_SAFE_INTEGER-86400)throw Error('direct clock');
+  if(new TextEncoder().encode(body).length>60000||row.installation_expiry<=now||value.members.some(m=>m.expiresAt<=now))return fallback();
+  const result=await all(`INSERT INTO compact_direct_settlement(slot,token,installation_id,route,ready_at,expires_at,members)
+   SELECT c.slot,c.token,c.installation_id,c.route,?,?,? FROM compact_pending_authority c JOIN installations i ON i.id=c.installation_id
+   WHERE c.slot=1 AND c.token=? AND c.installation_id=? AND c.envelope=? AND c.state='compact' AND i.expires_at>?
+   AND ${productionGuard}
+   AND EXISTS(SELECT 1 FROM publication_jobs j JOIN publication_batches b ON b.release=j.release JOIN publication_attestations a ON a.release=b.release
+   WHERE j.release=? AND j.draw_key=? AND j.lease_token=? AND j.attempts=? AND j.lease_until>? AND j.state='leased' AND b.state='active' AND b.superseded_by IS NULL
+   AND a.base_release=b.base_release AND a.events_json=b.events_json AND a.blocked_json=b.blocked_json)
+   RETURNING slot`,now,now+86400,body,row.token,row.installation_id,row.envelope,now,job.release,job.draw_key,job.lease_token,job.attempts,now);
+  if(result.length===1)return {state:'queued',queued:value.members.length};
+  // Re-read on a lost race. A live group with a lost lease must not be skipped.
+  const current=await q("SELECT 1 AS present FROM compact_pending_authority WHERE slot=1 AND token=?",row.token).first();
+  if(current)throw Error('compact direct settlement deferred');
+  return {state:'absent',queued:0};
+ }
+ return Object.freeze({take,restore,readMember,settleDirect});
 }
 export {createCompactPendingAuthority};
