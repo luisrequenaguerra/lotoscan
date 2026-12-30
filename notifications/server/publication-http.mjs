@@ -90,7 +90,9 @@ function createProductionPublicationHttp({apiOrigin,webcrypto=crypto,fetcher=(ur
    const intakeStarted=Date.now();
    const verifier=createAttestedArtifactVerifier({webcrypto,fetcher,nowSeconds});
    const result=await createAttestedIntake({store,verify,verifyArtifacts:verifier.verifyArtifacts,nowSeconds}).handle({timestamp,signature,bytes});
-   trace('signed_intake',intakeStarted,{release:typeof body.plan?.to==='string'&&/^[a-f0-9]{40}$/.test(body.plan.to)?body.plan.to:null,status:result.status,events:body.plan.events.length});
+   const proved=result.status===200||result.status===202;
+   const completed=proved?Date.parse(body.proof?.completedAt):NaN;
+   trace('signed_intake',intakeStarted,{release:proved?body.plan.to:null,status:result.status,events:body.plan.events.length,publicCompletedAt:Number.isFinite(completed)?new Date(completed).toISOString():null,handoffLagMs:Number.isFinite(completed)?Math.max(0,intakeStarted-completed):null});
    // Kick the durable worker immediately after attested intake, rather than
    // waiting for the next recovery cron. A replay may recover a lost kick.
    if((result.status===200||result.status===202)&&env.NOTIFICATIONS_PUBLICATION_WAKE_ENABLED==='1'&&env.NOTIFICATIONS_DELIVERY_WAKE_ENABLED==='1'){
