@@ -3,7 +3,7 @@
 import {productionGuard,publicationClear} from './delivery-fence.mjs';
 const dateKey=/^[A-Z]{4}:date:\d{4}-\d{2}-\d{2}$/;
 const hex=(s,n)=>typeof s==='string'&&s.length===n&&/^[a-f0-9]+$/.test(s);
-function createCompactPendingAuthority({db,sourceCipher,compactCipher,nowSeconds}){
+function createCompactPendingAuthority({db,sourceCipher,compactCipher,nowSeconds,freshRegistration=false,randomToken=()=>crypto.randomUUID().replaceAll('-','')}){
  if(sourceCipher===compactCipher)throw Error('distinct compact cipher required');
  const clock=()=>{const t=nowSeconds();if(!Number.isSafeInteger(t)||t<1)throw Error('clock');return t};
  const q=(s,...a)=>db.prepare(s).bind(...a);
@@ -113,6 +113,37 @@ function createCompactPendingAuthority({db,sourceCipher,compactCipher,nowSeconds
   if(!Array.isArray(keys)||keys.length<1||keys.length>2)throw Error('compact route scope');
   return !!await q("SELECT 1 AS present FROM compact_pending_authority WHERE state='compact' AND route IN ("+keys.map(()=>'?').join(',')+") LIMIT 1",...keys).first();
  }
- return Object.freeze({take,restore,readMember,settleDirect,hasMatching});
+ // Only invoked after the original registry's authenticated eligibility
+ // and coverage checks. Fresh IDs append directly to a bounded group.
+ async function registerFresh({owner,ticketId,revision,record,route,credentialHash,expiry,snapshotRelease}){
+  if(!freshRegistration||!dateKey.test(route))return null;
+  if(!hex(owner,32)||!hex(credentialHash,64)||!hex(snapshotRelease,40)||!Number.isSafeInteger(revision)||revision<1||!Number.isSafeInteger(expiry)||expiry<1||typeof ticketId!=='string')throw Error('fresh compact identity');
+  const group=await q("SELECT * FROM compact_pending_authority WHERE installation_id=? AND route=? AND state='compact'",owner,route).first();
+  const members=group?(await readGroup(group)).members:[];
+  if(members.length>=10||members.some(m=>m.ticketId===ticketId))return null;
+  const groupRevision=group?group.revision+1:1;
+  if(!Number.isSafeInteger(groupRevision))return null;
+  const next=[...members,{ticketId,revision,expiresAt:expiry,record}],manifest=JSON.stringify(next.map(({ticketId,revision,expiresAt})=>({ticketId,revision,expiresAt})));
+  let envelope;
+  try{envelope=await compactCipher.seal({v:1,route,members:next},{installationId:owner,ticketId:'compact-cutover-v1-'+route.replaceAll(':','-'),revision:groupRevision,purpose:'receipt'})}catch{return null}
+  const token=randomToken(),now=clock();
+  if(!hex(token,32)||expiry<=now)return 'conflict';
+  // CAS on the old group token plus current credential and checkpoint.
+  // Concurrent append returns conflict rather than overwriting a sibling.
+  const result=await all(`INSERT INTO compact_registration_command(token,installation_id,route,old_token,revision,envelope,members,ticket_id,ticket_revision,receipt_expiry)
+   SELECT ?,i.id,?,?,?,?,?,?,?,? FROM installations i
+   WHERE i.id=? AND i.platform='web' AND i.credential_hash=? AND i.expires_at=? AND i.expires_at>?
+   AND ${publicationClear} AND EXISTS(SELECT 1 FROM publication_checkpoint WHERE id=1 AND release=?)
+   AND NOT EXISTS(SELECT 1 FROM ticket_heads h WHERE h.installation_id=i.id AND h.ticket_id=?)
+   AND (SELECT count(*) FROM ticket_heads h WHERE h.installation_id=i.id)<100
+   AND ((? IS NULL AND NOT EXISTS(SELECT 1 FROM compact_pending_authority c WHERE c.installation_id=i.id AND c.route=?))
+   OR EXISTS(SELECT 1 FROM compact_pending_authority c WHERE c.installation_id=i.id AND c.route=? AND c.token=? AND c.state='compact'))
+   RETURNING token`,token,route,group?.token??null,groupRevision,envelope,manifest,ticketId,revision,expiry,owner,credentialHash,expiry,now,snapshotRelease,ticketId,group?.token??null,route,route,group?.token??null);
+  if(result.length===1)return 'registered';
+  // Distinguish publication movement from an ordinary CAS conflict.
+  const current=await q("SELECT 1 AS valid WHERE "+publicationClear+" AND EXISTS(SELECT 1 FROM publication_checkpoint WHERE id=1 AND release=?)",snapshotRelease).first();
+  return current?'conflict':'retry_publication';
+ }
+ return Object.freeze({take,restore,readMember,settleDirect,hasMatching,freshRegistration,registerFresh});
 }
 export {createCompactPendingAuthority};

@@ -31,7 +31,7 @@ function createProductionTicketService({db,auth,cipher,reader,compact=null,nowSe
   // A replay never fetches artifacts or mutates a newer revision. It is not
   // an acknowledgement of protection; client must distinguish stale/conflict.
   if(row.head_revision!==null&&row.head_revision>=req.revision)return 'stale';
-  if(restore&&compact)await compact.restore({owner:req.installationId,credentialHash:row.credential_hash,ticketId:req.ticketId});
+  if(restore&&compact&&!(compact.freshRegistration&&row.head_revision===null))await compact.restore({owner:req.installationId,credentialHash:row.credential_hash,ticketId:req.ticketId});
   return 'ready';
  }
  function request(input,includeRecord){
@@ -61,7 +61,7 @@ function createProductionTicketService({db,auth,cipher,reader,compact=null,nowSe
  async function applyLoaded(req,loaded){
   if(loaded.state==='unsupported'||loaded.state==='retry_publication')return invalidate(req,loaded.state);
   if(loaded.state!=='ready')throw Error('registration snapshot state');
-  const registry=createEngineTicketRegistry({db,auth,cipher,trustedSnapshot:loaded.trustedSnapshot,snapshotRelease:loaded.snapshotRelease,nowSeconds});
+  const registry=createEngineTicketRegistry({db,auth,cipher,trustedSnapshot:loaded.trustedSnapshot,snapshotRelease:loaded.snapshotRelease,nowSeconds,compact});
   // Reauth + expiry + checkpoint are checked by the existing registry.
   return registry.sync({...req,record:loaded.projected});
  }
