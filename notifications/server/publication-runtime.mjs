@@ -11,7 +11,7 @@ import {createPublicationQueue} from './publication-queue.mjs';
 import {createReconciliationStore,createReconciler} from './reconcile.mjs';
 import {createPublicationOrchestrator} from './publication-orchestrator.mjs';
 import {productionGuard} from './delivery-fence.mjs';
-import {createCompactPendingAuthority} from './compact-pending-authority.mjs';
+import {createCompactBridgeRuntime} from './compact-bridge-runtime.mjs';
 const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');
 const raw=s=>Uint8Array.from(s.match(/../g),v=>parseInt(v,16));
 function publicationKeys(env){
@@ -41,12 +41,7 @@ async function makePublicationRuntime(env,webcrypto=crypto,fetcher=(url,init)=>g
  const route=createRouting(null),queue=createPublicationQueue(db),enc=new TextEncoder();
  // Rehearsal bridge only: the existing notice/recheck triggers are retained.
  // Do not enable on live D1 before edit/status and expiry integration.
- let compact=null;
- if(env.NOTIFICATIONS_COMPACT_BRIDGE_ENABLED==='1'){
-  const key=env.COMPACT_RECEIPT_ENCRYPTION_KEY;
-  if(typeof key!=='string'||!/^[a-f0-9]{64}$/.test(key)||keys.includes(key))throw Error('distinct compact key required');
-  compact=createCompactPendingAuthority({db,sourceCipher:cipher,compactCipher:createCrypto(webcrypto,new Map([['compact1',raw(key)]]),'compact1'),nowSeconds});
- }
+ const compact=createCompactBridgeRuntime({env,sourceCipher:cipher,webcrypto,nowSeconds});
  // Explicit allowlisted pilot, off by default. A single authoritative notice outbox.
  const pilot=env.NOTIFICATIONS_RECONCILIATION_BATCH_PILOT_INSTALLATION;
  const batchEnabled=env.NOTIFICATIONS_RECONCILIATION_BATCH_ENABLED==='1'&&typeof pilot==='string'&&/^[a-f0-9]{32}$/.test(pilot);
