@@ -107,6 +107,43 @@ db.prepare('UPDATE installations SET expires_at=? WHERE id=?').run(oldExpiry+864
 // A new registration restores the old group before applying its revision.
 assert.equal(await tickets.sync({...req('a-new',1),record}),'registered');assert.equal(present(),0);
 await transfer(13);
+// New authenticated registrations append directly, without restoring or
+// reconstructing pending rows for the selected installation.
+db.exec(readFileSync(new URL('./compact-migrations/0006_compact_registration.sql',import.meta.url),'utf8'));
+const c=await auth.issue(),admission='9'.repeat(64);
+db.prepare('INSERT INTO enrollment_admissions(invite_hash,expires_at) VALUES(?,?)').run(admission,clock+3600);
+db.prepare("INSERT INTO installations VALUES(?,?,'web',?,?,?,?)").run(c.id,c.credentialHash,'synthetic','8'.repeat(64),admission,clock+90*86400);
+const fresh=createCompactPendingAuthority({db:adapter,sourceCipher,compactCipher,nowSeconds,freshRegistration:true});
+const freshTickets=createProductionTicketService({db:adapter,auth,cipher:sourceCipher,reader,compact:fresh,nowSeconds});
+const freshReq=(ticketId,revision=1,token=c.token)=>({installationId:c.id,token,ticketId,revision,record});
+db.exec("CREATE TRIGGER test_fresh_no_pending BEFORE INSERT ON pending_tickets WHEN NEW.installation_id='"+c.id+"' BEGIN SELECT RAISE(ABORT,'fresh path reconstructed'); END");
+assert.equal(await freshTickets.sync(freshReq('fresh-0',1,b.token)),'unauthorized');
+assert.equal(await freshTickets.sync(freshReq('fresh-0')),'registered');
+assert.equal(await freshTickets.sync(freshReq('fresh-0')),'stale');
+const batch=await freshTickets.syncMany({installationId:c.id,token:c.token,items:Array.from({length:4},(_,i)=>({ticketId:'fresh-'+(i+1),revision:1,record}))});
+assert.deepEqual(batch,['registered','registered','registered','registered']);
+let group=db.prepare('SELECT * FROM compact_pending_authority WHERE installation_id=?').get(c.id);
+assert.equal(JSON.parse(group.members).length,5);
+assert.equal(group.revision,5);
+assert.equal(db.prepare('SELECT count(*) n FROM pending_tickets WHERE installation_id=?').get(c.id).n,0);
+assert.equal(db.prepare('SELECT count(*) n FROM draw_routes WHERE installation_id=?').get(c.id).n,0);
+assert.equal(db.prepare('SELECT count(*) n FROM ticket_heads WHERE installation_id=?').get(c.id).n,5);
+for(let i=0;i<5;i++)assert.equal((await freshTickets.status(freshReq('fresh-'+i))).state,'pending');
+const concurrent=await Promise.all([freshTickets.sync(freshReq('fresh-5')),freshTickets.sync(freshReq('fresh-6'))]);
+assert.ok(concurrent.every(x=>['registered','conflict'].includes(x)));
+for(let i=0;i<2;i++)if(concurrent[i]==='conflict')assert.equal(await freshTickets.sync(freshReq('fresh-'+(5+i))),'registered');
+group=db.prepare('SELECT * FROM compact_pending_authority WHERE installation_id=?').get(c.id);
+assert.equal(JSON.parse(group.members).length,7);
+assert.equal(group.revision,7);
+assert.equal(db.prepare('SELECT count(*) n FROM compact_registration_command').get().n,0);
+db.exec('DROP TRIGGER test_fresh_no_pending');
+assert.equal(await freshTickets.sync(freshReq('fresh-0',2)),'registered');
+assert.equal(db.prepare('SELECT count(*) n FROM compact_pending_authority WHERE installation_id=?').get(c.id).n,0);
+assert.equal(db.prepare('SELECT count(*) n FROM pending_tickets WHERE installation_id=?').get(c.id).n,7);
+assert.equal((await freshTickets.status(freshReq('fresh-0',2))).state,'pending');
+db.prepare('DELETE FROM installations WHERE id=?').run(c.id);
+assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
+console.log('COMPACT_FRESH: seven authenticated new receipts appended to one encrypted group, batch and contention, zero pending/routes reconstruction, existing edit fallback');
 clock=oldExpiry;
 const hex=b=>Buffer.from(b).toString('hex');
 const env={LOTOSCAN_ENV:'notifications-production-v1',NOTIFICATIONS_DB:adapter,NOTIFICATIONS_CLEANUP_ENABLED:'1',NOTIFICATIONS_COMPACT_BRIDGE_ENABLED:'1',RECEIPT_ENCRYPTION_KEY:hex(sourceKey),COMPACT_RECEIPT_ENCRYPTION_KEY:hex(compactKey),ENDPOINT_ENCRYPTION_KEY:'1'.repeat(64),ENDPOINT_FINGERPRINT_KEY:'2'.repeat(64),PUBLICATION_SIGNING_KEY:'3'.repeat(64),PUBLICATION_INTAKE_KEY:'4'.repeat(64)};
