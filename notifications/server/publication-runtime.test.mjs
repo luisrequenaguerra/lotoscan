@@ -68,11 +68,15 @@ if(batchPilot){
   db.prepare('INSERT INTO draw_routes VALUES(?,?,?,?)').run('BONO:date:'+day,id,t,revision);
  }
 }
-const compactPilot=process.argv.includes('--compact-pilot');
+const compactPilot=process.argv.includes('--compact-pilot'),directPilot=process.argv.includes('--direct-pilot');
 if(compactPilot){
  assert.equal(batchPilot,true);
  for(const name of ['0001_shadow_cutover.sql','0004_compact_authority.sql'])db.exec(readFileSync(new URL('./compact-migrations/'+name,import.meta.url),'utf8'));
  env.NOTIFICATIONS_COMPACT_BRIDGE_ENABLED='1';
+ if(directPilot){
+  db.exec(readFileSync(new URL('./compact-migrations/0005_compact_direct.sql',import.meta.url),'utf8'));
+  env.NOTIFICATIONS_COMPACT_DIRECT_ENABLED='1';
+ }
  env.COMPACT_RECEIPT_ENCRYPTION_KEY='6'.repeat(64);
  const compactCipher=createCrypto(webcrypto,new Map([['compact1',Uint8Array.from(env.COMPACT_RECEIPT_ENCRYPTION_KEY.match(/../g),s=>parseInt(s,16))]]),'compact1');
  const nowSeconds=()=>now,randomToken=()=>Buffer.from(webcrypto.getRandomValues(new Uint8Array(16))).toString('hex');
@@ -113,12 +117,23 @@ if(budgetPilot){
  env.NOTIFICATIONS_TICK_DAILY_WRITES='20';
  env.NOTIFICATIONS_TICK_DAILY_READS='200';
 }
-const progress=await (await request({v:1,op:'tick'})).json();assert.equal(progress.ok,true);assert.equal(progress.result.failed,0);assert.equal(progress.checkpoint,next);
+// Detect any attempted reconstruction of selected pending rows.
+if(directPilot)db.exec("CREATE TRIGGER test_no_compact_reconstruction BEFORE INSERT ON pending_tickets WHEN NEW.installation_id='"+owner+"' BEGIN SELECT RAISE(ABORT,'direct path reconstructed'); END");
+const progress=await (await request({v:1,op:'tick'})).json();
+if(directPilot){
+ assert.equal(db.prepare('SELECT count(*) n FROM compact_direct_settlement').get().n,0);
+ assert.equal(db.prepare('SELECT count(*) n FROM notice_draw_routes WHERE installation_id=?').get(owner).n,5);
+ const copies=db.prepare('SELECT * FROM notice_recheck_receipts WHERE installation_id=?').all(owner);
+ assert.equal(copies.length,5);
+ for(const row of copies)assert.deepEqual(await cipher.open(row.receipt_cipher,{installationId:owner,ticketId:row.ticket_id,revision:row.revision,purpose:'receipt'}),record);
+ db.exec('DROP TRIGGER test_no_compact_reconstruction');
+ console.log('COMPACT_DIRECT: five receipts checked without recreating pending rows; individual correction provenance preserved');
+}assert.equal(progress.ok,true);assert.equal(progress.result.failed,0);assert.equal(progress.checkpoint,next);
 if(compactPilot){assert.equal(db.prepare('SELECT count(*) n FROM compact_pending_authority').get().n,0);assert.equal(db.prepare('SELECT count(*) n FROM notice_recheck_receipts').get().n,7);assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);console.log('COMPACT_AUTHORITY: 5 individual receipts and routes removed, compact sole pending authority, rollback preserves revisions and expiry, attested publication restores to single outbox, other owner unchanged')}
 if(budgetPilot){const row=db.prepare('SELECT reserved_writes,reserved_reads FROM notification_tick_budget').get();assert.equal(row.reserved_writes,15);assert.equal(row.reserved_reads,150);console.log('PRODUCTION_TICK_BUDGET: denial preserves pending publication, explicit capacity increase resumes the same job');}
 assert.equal(db.prepare('SELECT count(*) n FROM notices').get().n,batchPilot?7:1);
 assert.equal(db.prepare('SELECT count(*) n FROM pending_tickets').get().n,0);
-if(batchPilot){assert.equal(noticeBatches.length,1);assert.deepEqual(noticeBatches[0],Array(5).fill(owner));assert.equal(db.prepare('SELECT count(*) n FROM notices WHERE installation_id=?').get(other).n,2);assert.equal(db.prepare('SELECT count(*) n FROM notice_recheck_receipts').get().n,7);assert.equal(db.prepare("SELECT count(*) n FROM ticket_heads WHERE state='closed'").get().n,7)}else assert.equal(noticeBatches.length,0);
+if(batchPilot){assert.equal(noticeBatches.length,directPilot?0:1);if(!directPilot)assert.deepEqual(noticeBatches[0],Array(5).fill(owner));assert.equal(db.prepare('SELECT count(*) n FROM notices WHERE installation_id=?').get(other).n,2);assert.equal(db.prepare('SELECT count(*) n FROM notice_recheck_receipts').get().n,7);assert.equal(db.prepare("SELECT count(*) n FROM ticket_heads WHERE state='closed'").get().n,7)}else assert.equal(noticeBatches.length,0);
 assert.equal((await request({v:1,op:'tick'})).status,200);assert.equal(db.prepare('SELECT count(*) n FROM notices').get().n,batchPilot?7:1);
 if(process.argv.includes('--wake-pilot')){
  assert.equal(batchPilot,true);assert.equal(budgetPilot,false);
@@ -157,6 +172,19 @@ if(process.argv.includes('--wake-pilot')){
  assert.equal(db.prepare('SELECT reserved_ops FROM notification_wake_budget').get().reserved_ops,6);
  assert.equal(await resumed.start(),'idle');assert.equal(messages.length,2);
  console.log('PRODUCTION_DELIVERY_WAKE: same attested outbox, unique wake chain, grouping delay, quota deferral, resumed once, two owners, no duplicate pushes');
+}
+if(directPilot&&!process.argv.includes('--wake-pilot')){
+ // Correct an unsent result using the existing authenticated publication
+ // path. Rechecking must restore the exact original per-ticket provenance.
+ const corrected='d'.repeat(40),updated={...event,kind:'updated',draft:{...event.draft,release:corrected}};
+ assert.equal((await request(plan(next,corrected,[updated]))).status,202);
+ assert.equal(db.prepare('SELECT count(*) n FROM notices').get().n,0);
+ assert.equal(db.prepare('SELECT count(*) n FROM pending_tickets').get().n,7);
+ const again=await (await request({v:1,op:'tick'})).json();
+ assert.equal(again.result.failed,0);assert.equal(again.checkpoint,corrected);
+ assert.equal(db.prepare('SELECT count(*) n FROM notices').get().n,7);
+ assert.equal(db.prepare('SELECT count(*) n FROM pending_tickets').get().n,0);
+ console.log('COMPACT_DIRECT_CORRECTION: unsent seven notices rechecked under new attested release');
 }
 const clean=createNotificationCleanup({nowSeconds:()=>now+90000});
 assert.equal(await clean.run(env),null);
