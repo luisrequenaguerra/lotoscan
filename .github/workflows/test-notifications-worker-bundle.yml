@@ -48,6 +48,7 @@ jobs:
         run: |
           node notifications/server/notification-capacity-rehearsal.test.mjs
           node notifications/server/notification-capacity-rehearsal.test.mjs --compact
+          node notifications/server/notification-capacity-rehearsal.test.mjs --compact --parallel
       - name: Validate closed production template and empty database
         run: node notifications/server/verify-deploy.mjs --local-rehearsal
       - name: Install pinned local bundler

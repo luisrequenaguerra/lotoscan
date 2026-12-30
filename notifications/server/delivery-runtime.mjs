@@ -22,7 +22,9 @@ async function makeDeliveryRuntime(env,webcrypto=crypto,fetcher=(url,init)=>glob
   const r=await db.prepare("SELECT 1 AS ready FROM notification_capabilities c JOIN installations i ON i.id=c.installation_id AND i.endpoint_fingerprint=c.endpoint_fingerprint WHERE c.installation_id=? AND c.targeted_version=2 AND i.platform='web' AND i.endpoint_cipher=? AND i.expires_at>?").bind(job.installationId,job.endpointCipher,nowSeconds()).first();
   return r?.ready===1;
  };
- const pump=createPersonalDeliveryPump({db,openSubscription:(value,id)=>cipher.open(value,{installationId:id,purpose:'endpoint'}),pushDeps:{targetInstallation:env.NOTIFICATIONS_TARGETED_PILOT_INSTALLATION,isTargetCompatible,webcrypto,validateSubscription:validator.validate,vapid,nowSeconds,fetcher:(url,init)=>fetcher(url,{...init,signal:AbortSignal.timeout(10000)})},nowSeconds,randomToken:()=>hex(webcrypto.getRandomValues(new Uint8Array(16))),canSend:t=>!isDeliveryQuiet(env,t)});
+ const parallelRaw=env.NOTIFICATIONS_DELIVERY_PARALLEL??'1';
+ if(typeof parallelRaw!=='string'||!/^[1-4]$/.test(parallelRaw)||parallelRaw!=='1'&&env.NOTIFICATIONS_CAPACITY_PROFILE!=='paid')throw Error('paid delivery parallel configuration');
+ const pump=createPersonalDeliveryPump({db,openSubscription:(value,id)=>cipher.open(value,{installationId:id,purpose:'endpoint'}),pushDeps:{targetInstallation:env.NOTIFICATIONS_TARGETED_PILOT_INSTALLATION,isTargetCompatible,webcrypto,validateSubscription:validator.validate,vapid,nowSeconds,fetcher:(url,init)=>fetcher(url,{...init,signal:AbortSignal.timeout(10000)})},nowSeconds,randomToken:()=>hex(webcrypto.getRandomValues(new Uint8Array(16))),canSend:t=>!isDeliveryQuiet(env,t),parallel:Number(parallelRaw)});
  return Object.freeze({publicKey:vapid.publicKey,tick:pump.tick,drain:pump.drain});
 }
 export {makeDeliveryRuntime};

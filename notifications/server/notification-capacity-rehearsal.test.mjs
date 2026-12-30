@@ -52,7 +52,7 @@ assert.equal((await (await request({v:1,op:'status'})).json()).checkpoint,releas
 // existing single-outbox implementation with the new direct compact path.
 // SQLite total_changes includes trigger row mutations, not D1 index writes
 // or billing metadata; this is a logical mutation count, not a quota meter.
-const compact=process.argv.includes('--compact'),owners=100,ticketsPerOwner=5;
+const compact=process.argv.includes('--compact'),parallel=process.argv.includes('--parallel')?4:1,owners=100,ticketsPerOwner=5;
 const mutations=()=>db.prepare('SELECT total_changes() AS n').get().n;
 const nowSeconds=()=>clock;
 let clock=now,serial=0;
@@ -61,6 +61,7 @@ const randomToken=()=>String(++serial).padStart(32,'0');
 for(const name of ['0002_tick_budget.sql','0003_delivery_wake.sql',...(compact?['0001_shadow_cutover.sql','0004_compact_authority.sql','0005_compact_direct.sql','0006_compact_registration.sql']:[])])
  db.exec(readFileSync(new URL('./compact-migrations/'+name,import.meta.url),'utf8'));
 Object.assign(env,{NOTIFICATIONS_DELIVERY_ENABLED:'1',NOTIFICATIONS_DELIVERY_WAKE_ENABLED:'1',NOTIFICATIONS_PUBLICATION_WAKE_ENABLED:'1',NOTIFICATIONS_CAPACITY_PROFILE:'free',NOTIFICATIONS_TICK_BUDGET_ENABLED:'1',NOTIFICATIONS_TICK_DAILY_WRITES:'80000',NOTIFICATIONS_TICK_DAILY_READS:'4000000',NOTIFICATIONS_TICK_ESTIMATED_WRITES:'500',NOTIFICATIONS_TICK_ESTIMATED_READS:'5000',NOTIFICATIONS_WAKE_DAILY_OPS:'8000',NOTIFICATIONS_DELIVERY_QUEUE:{send:async(body,options)=>messages.push({body,options})}});
+if(parallel>1)Object.assign(env,{NOTIFICATIONS_CAPACITY_PROFILE:'paid',NOTIFICATIONS_DELIVERY_PARALLEL:String(parallel),NOTIFICATIONS_WAKE_DAILY_OPS:'100000',NOTIFICATIONS_TICK_DAILY_WRITES:'1000000',NOTIFICATIONS_TICK_DAILY_READS:'10000000'});
 if(compact)Object.assign(env,{NOTIFICATIONS_COMPACT_BRIDGE_ENABLED:'1',NOTIFICATIONS_COMPACT_DIRECT_ENABLED:'1',NOTIFICATIONS_COMPACT_REGISTRATION_ENABLED:'1',NOTIFICATIONS_COMPACT_GROUPS_PER_TICK:'6',COMPACT_RECEIPT_ENCRYPTION_KEY:'6'.repeat(64)});
 const cipher=createCrypto(webcrypto,new Map([['receipt1',Uint8Array.from(env.RECEIPT_ENCRYPTION_KEY.match(/../g),s=>parseInt(s,16))]]),'receipt1');
 const authority=createCompactBridgeRuntime({env,sourceCipher:cipher,webcrypto,nowSeconds});
@@ -85,9 +86,13 @@ const registrationChanges=mutations()-registrationStart,registrationStatements=r
 assert.equal(db.prepare('SELECT count(*) n FROM ticket_heads').get().n,owners*ticketsPerOwner);
 assert.equal(db.prepare('SELECT count(*) n FROM pending_tickets').get().n,compact?0:owners*ticketsPerOwner);
 if(compact)assert.equal(db.prepare('SELECT count(*) n FROM compact_pending_authority').get().n,owners);
-const pump=createDeliveryPump({db:adapter,nowSeconds,randomToken,send:async(job,beforeSend)=>{
+let inFlight=0,peakInFlight=0;
+const pump=createDeliveryPump({db:adapter,nowSeconds,randomToken,parallel,send:async(job,beforeSend)=>{
  assert.equal(await beforeSend(),true);assert.ok(!sent.has(job.installationId));
- sent.set(job.installationId,job.count);return {outcome:'accepted',status:201};
+ sent.set(job.installationId,job.count);
+ inFlight++;peakInFlight=Math.max(peakInFlight,inFlight);
+ await new Promise(resolve=>setTimeout(resolve,1));
+ inFlight--;return {outcome:'accepted',status:201};
 }});
 const wake=createProductionDeliveryWake({env,nowSeconds,randomToken,makeRuntime:async()=>pump,makePublisher:cfg=>makePublicationRuntime(cfg,webcrypto,fetcher,nowSeconds)});
 const processingStart=mutations(),processingStatementsStart=reads;
@@ -104,6 +109,7 @@ while(messages.length){
  if(publicationChanges===null&&db.prepare('SELECT release FROM publication_checkpoint').get().release===next){publicationChanges=mutations()-processingStart;publicationMessages=count;}
 }
 assert.equal(sent.size,owners);
+assert.equal(peakInFlight,parallel);
 assert.ok([...sent.values()].every(n=>n===ticketsPerOwner));
 assert.equal(db.prepare("SELECT count(*) n FROM notices WHERE status='sent'").get().n,owners*ticketsPerOwner);
 assert.equal(db.prepare('SELECT count(*) n FROM pending_tickets').get().n,0);
@@ -114,6 +120,6 @@ assert.ok(publicationChanges!==null);
 const processingChanges=mutations()-processingStart,processingStatements=reads-processingStatementsStart;
 const queueOps=db.prepare('SELECT sum(reserved_ops) n FROM notification_wake_budget').get().n;
 assert.equal(queueOps,count*3);
-const report={mode:compact?'compact':'legacy',owners,tickets:owners*ticketsPerOwner,noticesSent:sent.size,enrollmentChanges,registrationChanges,publicationChanges,deliveryChanges:processingChanges-publicationChanges,processingChanges,registrationStatements,processingStatements,publicationMessages,queueMessages:count,estimatedQueueOps:queueOps,projected10kProcessingChanges:processingChanges*100,projected10kRegistrationAndProcessingChanges:(processingChanges+registrationChanges)*100,projected10kQueueOps:queueOps*100,metric:'SQLite logical row changes, no D1 index or billed read accounting, simulated transport and time'};
+const report={mode:compact?'compact':'legacy',parallel,peakInFlight,owners,tickets:owners*ticketsPerOwner,noticesSent:sent.size,enrollmentChanges,registrationChanges,publicationChanges,deliveryChanges:processingChanges-publicationChanges,processingChanges,registrationStatements,processingStatements,publicationMessages,queueMessages:count,estimatedQueueOps:queueOps,projected10kProcessingChanges:processingChanges*100,projected10kRegistrationAndProcessingChanges:(processingChanges+registrationChanges)*100,projected10kQueueOps:queueOps*100,metric:'SQLite logical row changes, no D1 index or billed read accounting, simulated transport and time'};
 console.log('INTEGRATED_CAPACITY '+JSON.stringify(report));
 db.close();
