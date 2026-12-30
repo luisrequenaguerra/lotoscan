@@ -2059,11 +2059,13 @@
     {
       "evidence": [
         "legacy",
-        "daily_fallback"
+        "daily_fallback",
+        "observed_response"
       ],
-      "status": "temporary_error",
+      "status": "publication_pending",
       "last_attempt": "2026-12-30T21:45:30.982903+01:00",
       "http_attempts": 1,
+      "observed_id": "1333203080",
       "game": "LOTU",
       "date": "2026-12-30"
     },
