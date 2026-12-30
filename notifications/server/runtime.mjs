@@ -7,6 +7,7 @@ import {createSubscriptionValidator} from './subscription-validator.mjs';
 import {createProductionEnrollment} from './enrollment.mjs';
 import {createProductionTicketService} from './ticket-service.mjs';
 import {createRegistrationSnapshotReader} from './registration-snapshot-reader.mjs';
+import {createCompactBridgeRuntime} from './compact-bridge-runtime.mjs';
 const names=['ENDPOINT_ENCRYPTION_KEY','RECEIPT_ENCRYPTION_KEY','ENDPOINT_FINGERPRINT_KEY','PUBLICATION_SIGNING_KEY','PUBLICATION_INTAKE_KEY'];
 const raw=s=>Uint8Array.from(s.match(/../g),v=>parseInt(v,16));
 async function makeProductionRuntime(env,webcrypto=crypto,fetcher=(url,init)=>globalThis.fetch(url,init),nowSeconds=()=>Math.floor(Date.now()/1000)){
@@ -24,11 +25,12 @@ async function makeProductionRuntime(env,webcrypto=crypto,fetcher=(url,init)=>gl
  const receiptCipher=createCrypto(webcrypto,new Map([['receipt1',raw(keys[1])]]),'receipt1');
  const validator=createSubscriptionValidator({importPublicKey:b=>webcrypto.subtle.importKey('raw',b,{name:'ECDH',namedCurve:'P-256'},false,[])});
  const reader=createRegistrationSnapshotReader({db,webcrypto,fetcher,nowSeconds});
+ const compact=createCompactBridgeRuntime({env,sourceCipher:receiptCipher,webcrypto,nowSeconds});
  const shared={db,auth,nowSeconds};
  return Object.freeze({
   enrollment:createProductionEnrollment({...shared,cipher:endpointCipher,validateSubscription:validator.validate,publicKey:vapid.publicKey,fingerprintKey:raw(keys[2]),webcrypto,enabled:env.NOTIFICATIONS_ENROLLMENT_ENABLED==='1',maxDevices:cap}),
   diagnostic:createTestPush({...shared,cipher:endpointCipher,validateSubscription:validator.validate,enabled:env.NOTIFICATIONS_TEST_ENABLED==='1'&&env.NOTIFICATIONS_DELIVERY_ENABLED==='1',pushDeps:{webcrypto,validateSubscription:validator.validate,vapid,nowSeconds,fetcher:(url,init)=>fetcher(url,{...init,signal:AbortSignal.timeout(10000)})}}),
-  tickets:createProductionTicketService({...shared,cipher:receiptCipher,reader})
+  tickets:createProductionTicketService({...shared,cipher:receiptCipher,reader,compact})
  });
 }
 export {makeProductionRuntime};
