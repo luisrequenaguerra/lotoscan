@@ -2751,6 +2751,17 @@
       "http_attempts": 2,
       "game": "QUPL",
       "date": "2026-12-29"
+    },
+    {
+      "evidence": [
+        "legacy",
+        "daily_fallback"
+      ],
+      "status": "temporary_error",
+      "last_attempt": "2026-12-30T16:30:30.428225+01:00",
+      "http_attempts": 1,
+      "game": "QUPL",
+      "date": "2026-12-30"
     }
   ]
 }
