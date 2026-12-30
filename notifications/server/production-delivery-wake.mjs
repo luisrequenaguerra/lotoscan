@@ -104,7 +104,7 @@ function createProductionDeliveryWake({env,nowSeconds=()=>Math.floor(Date.now()/
     const started=rows[0].started_at;
     if((await budget.reserve()).state!=='reserved'){await discard(s,slot);outcome='deferred';m.ack();continue}
     const work=await nextWork(t,slot);
-    if(work!==null)trace('queue_start',Date.now(),{kind:work.kind,dueLagSeconds:Math.max(0,t-work.at)});
+    if(work!==null)trace('queue_start',Date.now(),{kind:work.kind,lane:slot===1?null:slot-2,dueLagSeconds:Math.max(0,t-work.at)});
     if(work===null){await discard(s,slot);outcome=slot===1&&lanes===4?await fanout():'idle';m.ack();continue}
     if(work.at<=t&&work.kind==='publication'){
      const started=Date.now();
@@ -114,7 +114,7 @@ function createProductionDeliveryWake({env,nowSeconds=()=>Math.floor(Date.now()/
     }else if(work.at<=t){
      const started=Date.now();
      const result=await (await makeRuntime(env,slot===1?null:slot-2)).drain();
-     trace('queue_delivery_wave',started,{attempted:result?.attempted??0,sent:result?.sent??0,outcomes:result?.outcomes??[]});
+     trace('queue_delivery_wave',started,{lane:slot===1?null:slot-2,attempted:result?.attempted??0,sent:result?.sent??0,outcomes:result?.outcomes??[]});
      if(!result||!Array.isArray(result.outcomes)||result.outcomes.includes('unconfirmed')||result.attempted===0){await discard(s,slot);outcome='fallback';m.ack();continue}
     }
     const next=await nextWork(clock(),slot);
