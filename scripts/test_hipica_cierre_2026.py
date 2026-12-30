@@ -8,6 +8,8 @@ from hipica_calendario_operativo import calendar,CONFIG,PUBLIC
 from hipica_sondeo_operativo import schedules,plan_operativo,dispatch_allowed
 from hipica_calendario_coordinado import slots,TZ
 from exportar_plan_v2_sombra import export
+from produccion_sondeo_v2 import load_plan_inputs
+from planificador_sondeo_v2 import migrate
 from test_hipica_operativa import inputs
 from actualizar_resultados_130 import write_json
 ROOT=Path(__file__).resolve().parents[1]
@@ -50,7 +52,11 @@ class Closing(unittest.TestCase):
     def test_real_export_today(self):
         # Reconstruct the pre-race state independently of the evolving live ledger.
         day="2026-12-30"
-        with patch("exportar_plan_v2_sombra.load_plan_inputs",return_value=inputs()):
+        state=list(load_plan_inputs(ROOT))
+        state[0]={k:v for k,v in state[0].items() if k not in {('QUPL',day),('LOTU',day)}}
+        state[2]=state[2]-{('QUPL',day),('LOTU',day)}
+        state[-1]={"last":0,"until":0,"reservations_v2":[]}
+        with patch("exportar_plan_v2_sombra.load_plan_inputs",return_value=tuple(state)):
             p=export(ROOT,at(day,"14:29"),"a"*40)
         def first(game):
             return min(dt.datetime.fromtimestamp(i["start"],TZ) for i in p["horse_intervals"] if any(t["game"]==game and t["date"]==day for t in i["targets"]))
@@ -62,8 +68,15 @@ class Closing(unittest.TestCase):
 
     def test_export_after_first_attempt(self):
         day="2026-12-30"
-        rec={("QUPL",day):{"last_attempt":at(day,"16:30").replace(second=30).isoformat(),"evidence":["daily_fallback","observed_response"]}}
-        with patch("exportar_plan_v2_sombra.load_plan_inputs",return_value=inputs(records=rec)):
+        state=list(load_plan_inputs(ROOT))
+        k=("QUPL",day)
+        state[0]=dict(state[0])
+        row=migrate({"QUPL":[day]})[k]
+        row.update(last_attempt=at(day,"16:30").replace(second=30).isoformat(),status="incomplete",evidence=["daily_fallback","observed_response"],http_attempts=1)
+        state[0][k]=row
+        state[2]=state[2]-{k}
+        state[-1]={"last":0,"until":0,"reservations_v2":[]}
+        with patch("exportar_plan_v2_sombra.load_plan_inputs",return_value=tuple(state)):
             p=export(ROOT,at(day,"17:31"),"a"*40)
         targets=[i for i in p["horse_intervals"] if any(t["game"]=="QUPL" and t["date"]==day for t in i["targets"])]
         self.assertTrue(targets)
