@@ -1,0 +1,19 @@
+name: Hípica - recuperar jornada 80 y verificar horarios sin red
+on:
+  push:
+    branches: ['fix/hipica-cierre-2026-horarios-zarzuela']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          for test in test_hipica_cierre_2026.py test_hipica_operativa.py test_hipica_calendario_coordinado.py test_hipica_programa_compartido.py test_preparacion_fin_de_ano.py; do
+            sudo unshare --net -- python3 -B -m unittest discover -s scripts -p "$test" -v
+          done
+          git diff --exit-code

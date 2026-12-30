@@ -7,6 +7,11 @@
     },
     {
       "estado": "programada_anual",
+      "fecha": "2026-12-30",
+      "sede": "madrid"
+    },
+    {
+      "estado": "programada_anual",
       "fecha": "2027-01-03",
       "sede": "madrid"
     },
