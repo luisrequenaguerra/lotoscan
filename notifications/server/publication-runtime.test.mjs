@@ -68,7 +68,7 @@ if(batchPilot){
   db.prepare('INSERT INTO draw_routes VALUES(?,?,?,?)').run('BONO:date:'+day,id,t,revision);
  }
 }
-const compactPilot=process.argv.includes('--compact-pilot'),directPilot=process.argv.includes('--direct-pilot');
+const compactPilot=process.argv.includes('--compact-pilot'),directPilot=process.argv.includes('--direct-pilot'),multiCompact=process.argv.includes('--multi-compact');
 if(compactPilot){
  assert.equal(batchPilot,true);
  for(const name of ['0001_shadow_cutover.sql','0004_compact_authority.sql'])db.exec(readFileSync(new URL('./compact-migrations/'+name,import.meta.url),'utf8'));
@@ -93,6 +93,32 @@ if(compactPilot){
  assert.deepEqual(db.prepare('SELECT ticket_id,revision,expires_at FROM pending_tickets WHERE installation_id=? ORDER BY ticket_id').all(owner),before);
  assert.equal(db.prepare('SELECT count(*) n FROM compact_pending_authority').get().n,0);
  await transfer(2);
+ if(multiCompact){
+  assert.equal(directPilot,true);
+  // A second owner has the same draw; the first has another pending date.
+  // Both share the original production outbox, not another sender.
+  assert.equal((await shadow.stage(other,1)).state,'ready');
+  assert.equal(await authority.take(other),'compact');
+  const futureDay='2026-12-19',futureRoute='BONO:date:'+futureDay,futureTicket='future-receipt';
+  const futureRecord={...record,drawDates:[futureDay],receipt:{...record.receipt,drawDate:futureDay}};
+  const futureCipher=await cipher.seal(futureRecord,{installationId:owner,ticketId:futureTicket,revision:1,purpose:'receipt'});
+  db.prepare("INSERT INTO ticket_heads VALUES(?,?,1,'pending')").run(owner,futureTicket);
+  db.prepare("INSERT INTO pending_tickets VALUES(?,?,1,?,?)").run(owner,futureTicket,futureCipher,now+3600);
+  db.prepare("INSERT INTO draw_routes VALUES(?,?,?,1)").run(futureRoute,owner,futureTicket);
+  assert.equal((await shadow.stage(owner,3)).state,'ready');
+  assert.equal(await authority.take(owner,futureRoute),'compact');
+  assert.equal(db.prepare('SELECT count(*) n FROM compact_pending_authority').get().n,3);
+  assert.equal(db.prepare('SELECT count(*) n FROM pending_tickets').get().n,0);
+  assert.deepEqual((await authority.readMember(owner,futureTicket,1)).record,futureRecord);
+  assert.deepEqual((await authority.readMember(other,'batch-0',1)).record,record);
+  assert.equal(await authority.readMember(other,futureTicket,1),null);
+  // Selective rollback: restore only the explicitly selected group.
+  assert.equal(await authority.restore({owner,ticketId:futureTicket}),'restored');
+  assert.equal(db.prepare('SELECT count(*) n FROM compact_pending_authority').get().n,2);
+  assert.equal(db.prepare('SELECT count(*) n FROM pending_tickets').get().n,1);
+  assert.equal((await shadow.stage(owner,4)).state,'ready');
+  assert.equal(await authority.take(owner,futureRoute),'compact');
+ }
  assert.equal(db.prepare('SELECT count(*) n FROM notices').get().n,0);
  assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
 }
@@ -118,7 +144,15 @@ if(budgetPilot){
  env.NOTIFICATIONS_TICK_DAILY_READS='200';
 }
 // Detect any attempted reconstruction of selected pending rows.
-if(directPilot)db.exec("CREATE TRIGGER test_no_compact_reconstruction BEFORE INSERT ON pending_tickets WHEN NEW.installation_id='"+owner+"' BEGIN SELECT RAISE(ABORT,'direct path reconstructed'); END");
+if(directPilot)db.exec("CREATE TRIGGER test_no_compact_reconstruction BEFORE INSERT ON pending_tickets WHEN NEW.installation_id='"+owner+"'"+(multiCompact?" OR NEW.installation_id='"+other+"'":"")+" BEGIN SELECT RAISE(ABORT,'direct path reconstructed'); END");
+if(multiCompact){
+ const partial=await (await request({v:1,op:'tick'})).json();
+ assert.equal(partial.result.failed,0);assert.equal(partial.active,next);assert.equal(partial.checkpoint,release);
+ const job=db.prepare('SELECT state,cursor_json FROM publication_jobs WHERE release=?').get(next);
+ assert.equal(job.state,'queued');assert.equal(job.cursor_json,null);
+ assert.equal(db.prepare('SELECT count(*) n FROM notices').get().n,5);
+ assert.equal(db.prepare('SELECT count(*) n FROM compact_pending_authority').get().n,2);
+}
 const progress=await (await request({v:1,op:'tick'})).json();
 if(directPilot){
  assert.equal(db.prepare('SELECT count(*) n FROM compact_direct_settlement').get().n,0);
@@ -129,7 +163,7 @@ if(directPilot){
  db.exec('DROP TRIGGER test_no_compact_reconstruction');
  console.log('COMPACT_DIRECT: five receipts checked without recreating pending rows; individual correction provenance preserved');
 }assert.equal(progress.ok,true);assert.equal(progress.result.failed,0);assert.equal(progress.checkpoint,next);
-if(compactPilot){assert.equal(db.prepare('SELECT count(*) n FROM compact_pending_authority').get().n,0);assert.equal(db.prepare('SELECT count(*) n FROM notice_recheck_receipts').get().n,7);assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);console.log('COMPACT_AUTHORITY: 5 individual receipts and routes removed, compact sole pending authority, rollback preserves revisions and expiry, attested publication restores to single outbox, other owner unchanged')}
+if(compactPilot){assert.equal(db.prepare('SELECT count(*) n FROM compact_pending_authority').get().n,multiCompact?1:0);assert.equal(db.prepare('SELECT count(*) n FROM notice_recheck_receipts').get().n,7);assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);console.log('COMPACT_AUTHORITY: 5 individual receipts and routes removed, compact sole pending authority, rollback preserves revisions and expiry, attested publication restores to single outbox, other owner unchanged')}
 if(budgetPilot){const row=db.prepare('SELECT reserved_writes,reserved_reads FROM notification_tick_budget').get();assert.equal(row.reserved_writes,15);assert.equal(row.reserved_reads,150);console.log('PRODUCTION_TICK_BUDGET: denial preserves pending publication, explicit capacity increase resumes the same job');}
 assert.equal(db.prepare('SELECT count(*) n FROM notices').get().n,batchPilot?7:1);
 assert.equal(db.prepare('SELECT count(*) n FROM pending_tickets').get().n,0);
@@ -185,6 +219,12 @@ if(directPilot&&!process.argv.includes('--wake-pilot')){
  assert.equal(db.prepare('SELECT count(*) n FROM notices').get().n,7);
  assert.equal(db.prepare('SELECT count(*) n FROM pending_tickets').get().n,0);
  console.log('COMPACT_DIRECT_CORRECTION: unsent seven notices rechecked under new attested release');
+}
+if(multiCompact){
+ const remaining=db.prepare('SELECT installation_id,route FROM compact_pending_authority').get();
+ assert.equal(remaining.installation_id,owner);assert.equal(remaining.route,'BONO:date:2026-12-19');
+ assert.equal(db.prepare("SELECT state FROM ticket_heads WHERE installation_id=? AND ticket_id='future-receipt'").get(owner).state,'pending');
+ console.log('COMPACT_MULTI: two owners, three compact groups, bounded leased continuation, unrelated draw retained, selective rollback and unique outbox');
 }
 const clean=createNotificationCleanup({nowSeconds:()=>now+90000});
 assert.equal(await clean.run(env),null);
