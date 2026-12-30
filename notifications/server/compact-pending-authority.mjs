@@ -22,18 +22,31 @@ function createCompactPendingAuthority({db,sourceCipher,compactCipher,nowSeconds
    AND ${publicationClear} ON CONFLICT(slot) DO NOTHING RETURNING slot`,owner,t,t);
   return rows.length===1?'compact':'legacy';
  }
- async function restore({owner=null,keys=null,job=null}={}){
-  if(owner!==null&&!hex(owner,32))throw Error('owner');
-  const publication=job!==null;
-  if(publication&&(!hex(job.release,40)||!hex(job.lease_token,32)||typeof job.draw_key!=='string'||!Number.isSafeInteger(job.attempts)||job.attempts<1||!Array.isArray(keys)||keys.length<1||keys.length>2))throw Error('publication lease');
-  if(!publication&&keys!==null)throw Error('restore scope');
-  const row=await db.prepare("SELECT * FROM compact_pending_authority WHERE slot=1 AND state='compact'").first();
-  if(!row||owner!==null&&row.installation_id!==owner||publication&&!keys.includes(row.route))return 'absent';
+ async function readGroup(row){
   if(!dateKey.test(row.route)||!hex(row.installation_id,32)||!hex(row.token,32)||!Number.isSafeInteger(row.revision)||row.revision<1)throw Error('compact identity');
   const value=await compactCipher.open(row.envelope,{installationId:row.installation_id,ticketId:'compact-cutover-v1-'+row.route.replaceAll(':','-'),revision:row.revision,purpose:'receipt'});
   if(value?.v!==1||value.route!==row.route||!Array.isArray(value.members)||value.members.length<1||value.members.length>10)throw Error('compact envelope');
   const manifest=value.members.map(({ticketId,revision,expiresAt})=>({ticketId,revision,expiresAt}));
   if(JSON.stringify(manifest)!==row.members||new Set(manifest.map(m=>m.ticketId)).size!==manifest.length)throw Error('compact manifest');
+  return value;
+ }
+ // Only after ticket service authenticates owner. No representation changes.
+ async function readMember(owner,ticketId,revision){
+  if(!hex(owner,32)||!Number.isSafeInteger(revision)||revision<1)throw Error('compact identity');
+  const row=await q("SELECT * FROM compact_pending_authority WHERE slot=1 AND state='compact' AND installation_id=? AND "+productionGuard,owner).first();
+  if(!row)return null;
+  const value=await readGroup(row);
+  return value.members.find(m=>m.ticketId===ticketId&&m.revision===revision)??null;
+ }
+ async function restore({owner=null,keys=null,job=null,credentialHash=null,expired=false}={}){
+  if(owner!==null&&!hex(owner,32))throw Error('owner');
+  const publication=job!==null;
+  if(publication&&(!hex(job.release,40)||!hex(job.lease_token,32)||typeof job.draw_key!=='string'||!Number.isSafeInteger(job.attempts)||job.attempts<1||!Array.isArray(keys)||keys.length<1||keys.length>2))throw Error('publication lease');
+  if(!publication&&keys!==null||credentialHash!==null&&(!hex(credentialHash,64)||owner===null||publication||expired)||expired&&(owner!==null||publication))throw Error('restore scope');
+  const row=await db.prepare("SELECT * FROM compact_pending_authority WHERE slot=1 AND state='compact'").first();
+  if(!row||owner!==null&&row.installation_id!==owner||publication&&!keys.includes(row.route))return 'absent';
+  const value=await readGroup(row);
+  if(expired&&!value.members.some(m=>m.expiresAt<=clock()))return 'absent';
   const payload=[];
   for(const m of value.members){
    if(!Number.isSafeInteger(m.expiresAt)||m.expiresAt<1||!Number.isSafeInteger(m.revision)||m.revision<1)throw Error('compact member');
@@ -43,8 +56,8 @@ function createCompactPendingAuthority({db,sourceCipher,compactCipher,nowSeconds
   const body=JSON.stringify(payload);
   if(new TextEncoder().encode(body).length>60000)throw Error('restore payload bound');
   const t=clock();
-  const fence=publication?productionGuard+" AND EXISTS(SELECT 1 FROM publication_jobs j JOIN publication_batches b ON b.release=j.release JOIN publication_attestations a ON a.release=b.release WHERE j.release=? AND j.draw_key=? AND j.lease_token=? AND j.attempts=? AND j.lease_until>? AND j.state='leased' AND b.state='active' AND b.superseded_by IS NULL AND a.base_release=b.base_release AND a.events_json=b.events_json AND a.blocked_json=b.blocked_json)":publicationClear;
-  const args=publication?[job.release,job.draw_key,job.lease_token,job.attempts,t]:[];
+  const fence=publication?productionGuard+" AND EXISTS(SELECT 1 FROM publication_jobs j JOIN publication_batches b ON b.release=j.release JOIN publication_attestations a ON a.release=b.release WHERE j.release=? AND j.draw_key=? AND j.lease_token=? AND j.attempts=? AND j.lease_until>? AND j.state='leased' AND b.state='active' AND b.superseded_by IS NULL AND a.base_release=b.base_release AND a.events_json=b.events_json AND a.blocked_json=b.blocked_json)":credentialHash!==null?productionGuard+" AND EXISTS(SELECT 1 FROM installations i WHERE i.id=compact_pending_authority.installation_id AND i.credential_hash=? AND i.expires_at>?)":expired?productionGuard+" AND EXISTS(SELECT 1 FROM json_each(compact_pending_authority.members) m WHERE json_extract(m.value,'$.expiresAt')<=?)":publicationClear;
+  const args=publication?[job.release,job.draw_key,job.lease_token,job.attempts,t]:credentialHash!==null?[credentialHash,t]:expired?[t]:[];
   const result=await all("UPDATE compact_pending_authority SET state='restoring',restore_payload=? WHERE slot=1 AND installation_id=? AND token=? AND state='compact' AND envelope=? AND "+fence+" RETURNING slot",body,row.installation_id,row.token,row.envelope,...args);
   if(result.length===1)return 'restored';
   // A concurrent restoration or revocation is harmless. Otherwise retry
@@ -53,6 +66,6 @@ function createCompactPendingAuthority({db,sourceCipher,compactCipher,nowSeconds
   if(current)throw Error('compact restoration deferred');
   return 'absent';
  }
- return Object.freeze({take,restore});
+ return Object.freeze({take,restore,readMember});
 }
 export {createCompactPendingAuthority};
