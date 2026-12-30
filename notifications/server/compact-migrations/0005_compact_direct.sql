@@ -2,7 +2,7 @@
 -- Retain existing outbox, individual revision tombstones and encrypted
 -- correction provenance. No reconstruction of pending rows or routes.
 CREATE TABLE compact_direct_settlement(
- slot INTEGER PRIMARY KEY CHECK(slot=1),
+ slot INTEGER PRIMARY KEY,
  token TEXT NOT NULL,
  installation_id TEXT NOT NULL REFERENCES installations(id) ON DELETE CASCADE,
  route TEXT NOT NULL,

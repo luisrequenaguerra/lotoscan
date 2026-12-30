@@ -31,7 +31,7 @@ function createProductionTicketService({db,auth,cipher,reader,compact=null,nowSe
   // A replay never fetches artifacts or mutates a newer revision. It is not
   // an acknowledgement of protection; client must distinguish stale/conflict.
   if(row.head_revision!==null&&row.head_revision>=req.revision)return 'stale';
-  if(restore&&compact)await compact.restore({owner:req.installationId,credentialHash:row.credential_hash});
+  if(restore&&compact)await compact.restore({owner:req.installationId,credentialHash:row.credential_hash,ticketId:req.ticketId});
   return 'ready';
  }
  function request(input,includeRecord){
@@ -97,8 +97,10 @@ function createProductionTicketService({db,auth,cipher,reader,compact=null,nowSe
   if(!eligible.length)return states;
   // Authenticate the whole batch before restoring any compact group.
   if(compact){
-   const state=await preflight(reqs[eligible[0]],{restore:true});
-   if(state!=='ready')return reqs.map(()=>state);
+   for(const i of eligible){
+    const state=await preflight(reqs[i],{restore:true});
+    if(state!=='ready')return reqs.map(()=>state);
+   }
   }
   let loaded;
   try{loaded=await reader.loadMany(eligible.map(i=>reqs[i].record))}catch{

@@ -42,6 +42,12 @@ function createPublicationQueue(db){
  const match=" WHERE release=? AND draw_key=? AND state='leased' AND lease_token=? AND attempts=? AND lease_until>? AND EXISTS(SELECT 1 FROM publication_batches b WHERE b.release=publication_jobs.release AND b.state='active' AND b.superseded_by IS NULL) RETURNING draw_key";
  async function progress(job,page,now){
   const args=leaseArgs(job,now);if(!cursorOk(page?.nextCursor)||page?.stats?.errors!==0)throw Error('page not safely completed');
+  if(page.compactContinuation===true){
+   // Internal authenticated reconciliation only. Keep the durable cursor
+   // unchanged; each compact tick removes or restores at most one group.
+   if(!cursorOk(job.cursor)||json(page.nextCursor)!==json(job.cursor))throw Error('compact continuation cursor');
+   return !!await one("UPDATE publication_jobs SET state='queued',available_at=?,attempts=0,lease_token=NULL,lease_until=NULL,last_error=NULL"+match,now,...args);
+  }
   if(page.nextCursor!==null){const c=page.nextCursor,old=job.cursor;if(!cursorOk(old)||old&&!(c.installation_id>old.installation_id||c.installation_id===old.installation_id&&(c.ticket_id>old.ticket_id||c.ticket_id===old.ticket_id&&c.revision>old.revision)))throw Error('cursor did not advance');}
   return !!await one("UPDATE publication_jobs SET state=?,available_at=?,attempts=0,lease_token=NULL,lease_until=NULL,cursor_json=?,last_error=NULL"+match,page.nextCursor===null?'done':'queued',now,page.nextCursor===null?null:json(page.nextCursor),...args);
  }

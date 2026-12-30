@@ -1,18 +1,21 @@
 -- Local cutover rehearsal ONLY. Do not apply remotely until edit/status,
 -- expiry and full publication runtime integration are ready.
--- One complete compatible single-date group. No second notification outbox.
+-- Multiple independent single-date groups; one shadow transfer at a time.
+-- No second notification outbox.
 CREATE TABLE compact_pending_authority(
- slot INTEGER PRIMARY KEY CHECK(slot=1),
+ slot INTEGER PRIMARY KEY,
  installation_id TEXT NOT NULL REFERENCES installations(id) ON DELETE CASCADE,
- token TEXT NOT NULL CHECK(length(token)=32),
+ token TEXT NOT NULL UNIQUE CHECK(length(token)=32),
  route TEXT NOT NULL,
  revision INTEGER NOT NULL CHECK(revision>0),
  envelope TEXT NOT NULL,
  members TEXT NOT NULL CHECK(json_valid(members) AND json_type(members)='array' AND json_array_length(members) BETWEEN 1 AND 10),
  state TEXT NOT NULL CHECK(state IN('compact','restoring')),
  restore_payload TEXT,
+ UNIQUE(installation_id,route),
  CHECK((state='compact' AND restore_payload IS NULL) OR (state='restoring' AND json_valid(restore_payload) AND json_type(restore_payload)='array'))
 );
+CREATE INDEX compact_pending_route ON compact_pending_authority(route,installation_id,slot);
 
 -- Do not close the existing head when its pending representation moves.
 DROP TRIGGER pending_closes_head;
@@ -28,11 +31,10 @@ BEGIN
  -- Transfer is all-or-nothing. The shadow's nonce is invalidated on any
  -- relevant source mutation. Verify every identity, revision and expiry again.
  SELECT CASE WHEN NEW.state<>'compact' OR NOT EXISTS(
- SELECT 1 FROM compact_cutover_shadow s WHERE s.slot=1 AND s.state='ready' AND s.token=NEW.token AND s.installation_id=NEW.installation_id
- AND json_array_length(s.payload)=1 AND json_extract(s.payload,'$[0].route')=NEW.route
- AND json_extract(s.payload,'$[0].revision')=NEW.revision AND json_extract(s.payload,'$[0].envelope')=NEW.envelope
- AND json_extract(s.payload,'$[0].members')=NEW.members)
- OR json_array_length(NEW.members)<>(SELECT count(*) FROM pending_tickets WHERE installation_id=NEW.installation_id)
+ SELECT 1 FROM compact_cutover_shadow s,json_each(s.payload) g WHERE s.slot=1 AND s.state='ready' AND s.token=NEW.token AND s.installation_id=NEW.installation_id
+ AND json_extract(g.value,'$.route')=NEW.route
+ AND json_extract(g.value,'$.revision')=NEW.revision AND json_extract(g.value,'$.envelope')=NEW.envelope
+ AND json_extract(g.value,'$.members')=NEW.members)
  OR EXISTS(SELECT 1 FROM notices WHERE installation_id=NEW.installation_id AND status='queued')
  OR EXISTS(SELECT 1 FROM notification_deliveries WHERE installation_id=NEW.installation_id AND state IN('prepared','dispatching'))
  OR EXISTS(SELECT 1 FROM json_each(NEW.members) m WHERE NOT EXISTS(
@@ -42,7 +44,8 @@ BEGIN
  AND (SELECT count(*) FROM draw_routes r WHERE r.installation_id=p.installation_id AND r.ticket_id=p.ticket_id AND r.revision=p.revision)=1
  AND EXISTS(SELECT 1 FROM draw_routes r WHERE r.installation_id=p.installation_id AND r.ticket_id=p.ticket_id AND r.revision=p.revision AND r.draw_key=NEW.route)))
  THEN RAISE(ABORT,'compact transfer mismatch') END;
- DELETE FROM pending_tickets WHERE installation_id=NEW.installation_id;
+ DELETE FROM pending_tickets WHERE installation_id=NEW.installation_id
+ AND (ticket_id,revision) IN (SELECT json_extract(value,'$.ticketId'),json_extract(value,'$.revision') FROM json_each(NEW.members));
  SELECT CASE WHEN changes()<>json_array_length(NEW.members) THEN RAISE(ABORT,'compact transfer count') END;
  DELETE FROM compact_cutover_shadow WHERE installation_id=NEW.installation_id;
 END;

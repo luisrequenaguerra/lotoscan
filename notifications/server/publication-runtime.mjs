@@ -56,11 +56,15 @@ async function makePublicationRuntime(env,webcrypto=crypto,fetcher=(url,init)=>g
    const legacy=createReconciler({store:createReconciliationStore(db,null,job),openReceipt:cipher.open,makeChecker,nowSeconds,batchSize:batchEnabled?6:1,batchInstallation:batchEnabled?pilot:null});
    if(!compact)return legacy;
    return {page:async(publication,cursor)=>{
-    if(env.NOTIFICATIONS_COMPACT_DIRECT_ENABLED!=='1'){
-     await compact.restore({keys:publication.keys,job});
-     return legacy.page(publication,cursor);
+    // Drain matching compact groups first, one per leased tick, before
+    // advancing the legacy cursor. Otherwise restoration of an earlier
+    // owner during a later page could leave its receipt behind the cursor.
+    const result=env.NOTIFICATIONS_COMPACT_DIRECT_ENABLED==='1'?
+     await compact.settleDirect({publication,job,makeChecker}):
+     {state:await compact.restore({keys:publication.keys,job}),queued:0};
+    if(await compact.hasMatching(publication.keys)){
+     return {stats:{examined:result.queued,pending:0,queued:result.queued,skipped:0,errors:0},nextCursor:cursor,compactContinuation:true};
     }
-    const result=await compact.settleDirect({publication,job,makeChecker});
     const page=await legacy.page(publication,cursor);
     page.stats.examined+=result.queued;page.stats.queued+=result.queued;
     return page;
