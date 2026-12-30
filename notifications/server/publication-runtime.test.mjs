@@ -4,6 +4,7 @@ import {readFileSync,readdirSync} from 'node:fs';
 import {webcrypto} from 'node:crypto';
 import {historicalFixture} from './pipeline-fixture.mjs';
 import {createProductionPublicationHttp} from './publication-http.mjs';
+import {makePublicationRuntime} from './publication-runtime.mjs';
 import {intakeCrypto} from './publication-intake-crypto.mjs';
 import {createCrypto} from './crypto.mjs';
 import {makeAttestation,deploymentEvidence} from './publication-attestation.mjs';
@@ -122,10 +123,24 @@ if(compactPilot){
  assert.equal(db.prepare('SELECT count(*) n FROM notices').get().n,0);
  assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
 }
+const fastWake=process.argv.includes('--fast-wake');
+let fastClock=now,fastMessages=[],fastSent=[],fastSerial=0,fastRuntime;
+if(fastWake){
+ assert.equal(multiCompact,true);assert.equal(directPilot,true);
+ for(const name of ['0002_tick_budget.sql','0003_delivery_wake.sql'])db.exec(readFileSync(new URL('./compact-migrations/'+name,import.meta.url),'utf8'));
+ Object.assign(env,{NOTIFICATIONS_DELIVERY_ENABLED:'1',NOTIFICATIONS_DELIVERY_WAKE_ENABLED:'1',NOTIFICATIONS_PUBLICATION_WAKE_ENABLED:'1',NOTIFICATIONS_CAPACITY_PROFILE:'paid',NOTIFICATIONS_TICK_BUDGET_ENABLED:'1',NOTIFICATIONS_TICK_DAILY_WRITES:'1000',NOTIFICATIONS_TICK_DAILY_READS:'10000',NOTIFICATIONS_TICK_ESTIMATED_WRITES:'10',NOTIFICATIONS_TICK_ESTIMATED_READS:'100',NOTIFICATIONS_WAKE_DAILY_OPS:'20000',NOTIFICATIONS_DELIVERY_QUEUE:{send:async(body,options)=>fastMessages.push({body,options})}});
+ const nowSeconds=()=>fastClock,randomToken=()=>String(++fastSerial).padStart(32,'0');
+ const pump=createDeliveryPump({db:adapter,nowSeconds,randomToken,send:async(job,beforeSend)=>{assert.equal(await beforeSend(),true);fastSent.push([job.installationId,job.count]);return {outcome:'accepted',status:201}}});
+ const make=cfg=>createProductionDeliveryWake({env:cfg,nowSeconds,randomToken,makeRuntime:async()=>pump,makePublisher:cfg=>makePublicationRuntime(cfg,webcrypto,fetcher,nowSeconds)});
+ assert.throws(()=>make({...env,NOTIFICATIONS_CAPACITY_PROFILE:'free'}),/configuration/);
+ fastRuntime=make(env);
+}
 const event={key:'BONO:'+day,kind:'new',draft:{v:1,release:next,code:'BONO',date:day,drawId:original.draw.id_sorteo,digest:digests.normal,round:null,season:null,supplementDigest:null}};
 const att=plan(release,next,[event]);
-assert.equal((await request(att)).status,202);
+const submitted=await request(att);assert.equal(submitted.status,202);
+if(fastWake){assert.equal((await submitted.json()).wake,'scheduled');assert.equal(fastMessages.length,1);assert.equal(fastMessages[0].options.delaySeconds,0)}
 const replayReads=artifactReads;assert.equal((await request(att)).status,200);assert.equal(artifactReads,replayReads);
+if(fastWake)assert.equal(fastMessages.length,1);
 if(budgetPilot){
  db.exec(readFileSync(new URL('./compact-migrations/0002_tick_budget.sql',import.meta.url),'utf8'));
  Object.assign(env,{NOTIFICATIONS_TICK_BUDGET_ENABLED:'1',NOTIFICATIONS_TICK_DAILY_WRITES:'10',NOTIFICATIONS_TICK_DAILY_READS:'100',NOTIFICATIONS_TICK_ESTIMATED_WRITES:'5',NOTIFICATIONS_TICK_ESTIMATED_READS:'50'});
@@ -145,7 +160,21 @@ if(budgetPilot){
 }
 // Detect any attempted reconstruction of selected pending rows.
 if(directPilot)db.exec("CREATE TRIGGER test_no_compact_reconstruction BEFORE INSERT ON pending_tickets WHEN NEW.installation_id='"+owner+"'"+(multiCompact?" OR NEW.installation_id='"+other+"'":"")+" BEGIN SELECT RAISE(ABORT,'direct path reconstructed'); END");
-if(multiCompact){
+const fastBatch=body=>{let acked=0;return {queue:queueName,messages:[{body,ack:()=>acked++}],acked:()=>acked}};
+if(fastWake){
+ const first=fastBatch(fastMessages[0].body);
+ assert.equal(await fastRuntime.consume(first),'scheduled');assert.equal(first.acked(),1);
+ assert.equal(fastMessages.length,2);assert.equal(fastMessages[1].options.delaySeconds,0);
+ assert.equal(db.prepare('SELECT count(*) n FROM notices').get().n,5);
+ assert.equal(fastSent.length,0);
+ const old=fastBatch(fastMessages[0].body);assert.equal(await fastRuntime.consume(old),'idle');
+ const second=fastBatch(fastMessages[1].body);
+ assert.equal(await fastRuntime.consume(second),'scheduled');assert.equal(second.acked(),1);
+ assert.equal(fastMessages.length,3);assert.equal(fastMessages[2].options.delaySeconds,120);
+ assert.equal(db.prepare('SELECT release FROM publication_checkpoint').get().release,next);
+ assert.equal(db.prepare('SELECT count(*) n FROM notices').get().n,7);
+ assert.equal(fastSent.length,0);
+}else if(multiCompact){
  const partial=await (await request({v:1,op:'tick'})).json();
  assert.equal(partial.result.failed,0);assert.equal(partial.active,next);assert.equal(partial.checkpoint,release);
  const job=db.prepare('SELECT state,cursor_json FROM publication_jobs WHERE release=?').get(next);
@@ -207,7 +236,19 @@ if(process.argv.includes('--wake-pilot')){
  assert.equal(await resumed.start(),'idle');assert.equal(messages.length,2);
  console.log('PRODUCTION_DELIVERY_WAKE: same attested outbox, unique wake chain, grouping delay, quota deferral, resumed once, two owners, no duplicate pushes');
 }
-if(directPilot&&!process.argv.includes('--wake-pilot')){
+if(fastWake){
+ fastClock+=120;
+ const final=fastBatch(fastMessages[2].body),dup=fastBatch(fastMessages[2].body);
+ const outcomes=await Promise.all([fastRuntime.consume(final),fastRuntime.consume(dup)]);
+ assert.deepEqual(outcomes.sort(),['drained','idle']);
+ assert.equal(final.acked(),1);assert.equal(dup.acked(),1);
+ assert.deepEqual(fastSent.sort((a,b)=>a[0].localeCompare(b[0])),[[owner,5],[other,2]]);
+ assert.equal(db.prepare("SELECT count(*) n FROM notices WHERE status='sent'").get().n,7);
+ assert.equal(db.prepare('SELECT count(*) n FROM notification_delivery_wake').get().n,0);
+ assert.equal(db.prepare('SELECT reserved_ops FROM notification_wake_budget').get().reserved_ops,9);
+ console.log('FAST_PUBLICATION_WAKE: signed intake starts immediate queue, automatic second reconciliation, attested checkpoint, 120s grouping, two unique deliveries, no scheduler tick needed for progression; paid capacity opt-in');
+}
+if(directPilot&&!fastWake&&!process.argv.includes('--wake-pilot')){
  // Correct an unsent result using the existing authenticated publication
  // path. Rechecking must restore the exact original per-ticket provenance.
  const corrected='d'.repeat(40),updated={...event,kind:'updated',draft:{...event.draft,release:corrected}};
