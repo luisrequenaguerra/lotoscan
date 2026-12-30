@@ -5,6 +5,8 @@ Never require JCE publication to plan SELAE checks, and never replace the
 currently certified evidence collector with an unvalidated HTML candidate.
 """
 import datetime as dt
+import hashlib
+import re
 from html.parser import HTMLParser
 from urllib.parse import urljoin,urlsplit,quote,unquote
 from hipica_programa_horarios import official_program_source,parse_pdf
@@ -29,6 +31,28 @@ def discover(html,days):
             links[day].add(u._replace(path=quote(unquote(u.path),safe="/")).geturl())
     if any(len(v)>1 for v in links.values()):raise ValueError("ambiguous official program")
     return {d:next(iter(v)) for d,v in links.items() if v}
+
+def index_diagnostic(raw,days,links):
+    """Bounded diagnostics from the already downloaded public index.
+    Do not approve unrecognized URLs or print query strings/credentials.
+    """
+    html=raw.decode("utf-8")
+    anchors=Anchors(html).links
+    result={}
+    for day in days:
+        d=dt.date.fromisoformat(day)
+        tokens=(d.strftime("%d_%m_%y"),d.strftime("%d_%m_%Y"),d.strftime("%d-%m-%Y"),d.strftime("%d-%m-%y"),d.strftime("%Y%m%d"),day,d.strftime("%d/%m/%Y"))
+        candidates=set()
+        for href in anchors:
+            try:u=urlsplit(urljoin(INDEX,href))
+            except ValueError:continue
+            if u.scheme!="https" or u.netloc!="www.loteriasyapuestas.es":continue
+            path=unquote(u.path)
+            if any(re.search(r"(?<!\d)"+re.escape(x)+r"(?!\d)",path) for x in tokens):
+                candidates.add(path[:350])
+        result[day]={"recognized":day in links,"dated_paths":sorted(candidates)[:12],"dated_path_count":len(candidates),
+                     "date_in_html":any(x in html for x in tokens)}
+    return {"sha256":hashlib.sha256(raw).hexdigest(),"bytes":len(raw),"anchors":len(anchors),"dates":result}
 
 def validators(entry):
     headers={}
@@ -94,7 +118,7 @@ def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3):
                 retry=min(retry,dt.datetime.combine(d,dt.time(8,15),now.tzinfo))
         out[day]={**old,"failures":n,"retry_at":retry.isoformat()}
         events.append({"date":day,"status":"pending","reason":str(reason)[:200]})
-    links={}
+    links={};diagnostic=None
     # Refresh the day-of-meeting program first; discovery can use the next cycle.
     if due and due[0][2]=="refresh":
         due=[x for x in due if x[2]=="refresh"]
@@ -102,7 +126,9 @@ def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3):
         try:
             status,raw,_=request(INDEX,"text/html",{})
             if status!=200 or not isinstance(raw,bytes) or len(raw)>2_000_000:raise ValueError("invalid program index")
-            links=discover(raw.decode("utf-8"),[d for d,_,a in due if a=="discover"])
+            days=[d for d,_,a in due if a=="discover"]
+            links=discover(raw.decode("utf-8"),days)
+            diagnostic=index_diagnostic(raw,days,links)
         except (OSError,ValueError) as exc:
             for day,_,a in due:
                 if a=="discover":failure(day,exc)
@@ -134,7 +160,7 @@ def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3):
             failure(day,exc)
             # Do not continue on a potentially blocked or uncertain provider.
             break
-    return out,{"events":events,"requests":requests,"draw_requests":0,"dispatch":False}
+    return out,{"events":events,"requests":requests,"draw_requests":0,"dispatch":False,**({"index_diagnostic":diagnostic} if diagnostic is not None else {})}
 
 def usable_programs(calendar,cache,now):
     now=local(now);out={}

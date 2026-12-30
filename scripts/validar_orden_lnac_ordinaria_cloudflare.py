@@ -5,7 +5,7 @@ A positive decision is not a reservation of the shared transport budget.
 import datetime as dt
 import re
 from pathlib import Path
-from planificador_lnac_ordinaria_sombra import MADRID, target, read, inspect, intent
+from planificador_lnac_ordinaria_sombra import MADRID, target, read, inspect, intent, early_new_year_identity
 from planificador_lnac_respaldo import budget_status
 
 SHA = re.compile(r"[a-f0-9]{40}")
@@ -38,6 +38,7 @@ def validate(root, now, current, source, slot, day, key):
         if decision != "candidate":
             return False, decision
         row = next(r for r in registry["draws"].values() if r["date"] == day)
+        if not early_new_year_identity(at,row):return False,"early_reference_changed"
         if key != intent(day, str(row["id"]), slot):
             return False, "intent_changed"
         if budget_status(root / "datos/lotoscan/control_http/estado.json", now.timestamp()) != "available":
