@@ -648,9 +648,9 @@
       "evidence": [
         "fixed_calendar"
       ],
-      "status": "pending",
-      "last_attempt": null,
-      "http_attempts": 0,
+      "status": "temporary_error",
+      "last_attempt": "2026-12-31T21:50:32.032859+01:00",
+      "http_attempts": 1,
       "game": "BONO",
       "date": "2026-12-31"
     },
