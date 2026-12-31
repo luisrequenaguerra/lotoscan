@@ -1,0 +1,30 @@
+# Only an empty, dedicated compact pilot D1; never existing production or lab.
+name = "lotoscan-compact-pilot"
+main = "fast-publication-pilot-worker.mjs"
+compatibility_date = "2026-12-19"
+workers_dev = true
+preview_urls = false
+keep_vars = true
+
+[observability]
+enabled = true
+
+# Runtime flags and secrets are set manually in Cloudflare. Missing flags fail closed.
+
+[[d1_databases]]
+binding = "PILOT_DB"
+database_name = "lotoscan-compact-pilot-db"
+database_id = "cb904d74-4832-4439-b32b-5506a0dfd385"
+migrations_dir = "pilot-migrations"
+
+[[queues.producers]]
+binding = "PILOT_QUEUE"
+queue = "lotoscan-compact-pilot"
+
+[[queues.consumers]]
+queue = "lotoscan-compact-pilot"
+max_batch_size = 1
+max_batch_timeout = 1
+max_retries = 0
+
+# First closed deployment after operator confirmed the dedicated Git branch.
