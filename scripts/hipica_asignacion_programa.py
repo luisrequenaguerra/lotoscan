@@ -4,7 +4,7 @@ No network, no inference from winners, no publication. Source acquisition is sep
 import datetime as dt
 import re
 import unicodedata
-from urllib.parse import urlsplit,unquote
+from hipica_programa_horarios import official_program_source
 
 def title_key(s):
     if not isinstance(s,str) or not s.strip() or len(s)>250:raise ValueError("invalid race title")
@@ -17,15 +17,6 @@ def race_key(row):
     if not isinstance(t,str) or not re.fullmatch(r"\d{2}:\d{2}",t):raise ValueError("invalid race time")
     dt.time.fromisoformat(t)
     return (title_key(row.get("title")),t)
-
-def official_program_source(url,date):
-    """Recognize a dated official program URL, not a proof of downloaded content."""
-    u=urlsplit(url)
-    d=dt.date.fromisoformat(date)
-    path=unquote(u.path)
-    expected=f"/f/loterias/documentos/Quíntuple Plus/Programas de carreras/Temporada {d.year}/PROGRAMA_DE_CARRERAS_APUESTA_HÍPICA_{d.strftime('%d_%m_%y')}.pdf"
-    if u.scheme!="https" or u.netloc!="www.loteriasyapuestas.es" or u.query or u.fragment or path!=expected:
-        raise ValueError("unrecognized official program URL")
 
 def bind_program(reference,meeting):
     date=reference["date"]
