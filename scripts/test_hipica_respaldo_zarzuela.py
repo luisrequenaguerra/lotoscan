@@ -15,8 +15,9 @@ DAY="2027-01-03"
 CAL={"version":1,"jornadas":[{"fecha":DAY,"sede":"madrid","estado":"programada_anual"}]}
 TIMES=["13:10","13:45","14:20","14:55","15:30"]
 NAMES=["Diurno","Rey Melchor","Rey Gaspar","Rey Baltasar","Family Days 2027"]
-HTML=("<h1>Domingo, 3 de Enero de 2027</h1><table><tr><th>Premio</th><th>Dist.</th><th>Hora</th><th>Carrera</th></tr>"+
-      "".join(f"<tr><td>PREMIO {name}</td><td>1700</td><td>Hora: {t}</td><td>Carrera: {i}</td></tr>" for i,(name,t) in enumerate(zip(NAMES,TIMES),1))+"</table>").encode()
+# IDs below are synthetic test values, not real provider identifiers.
+HTML=("<h1>Domingo, 3 de Enero de 2027</h1><table><tr><th>Premio</th><th>Dist.</th><th>Tipo</th><th>Cat.</th><th>Premio</th><th>Hora</th><th>Carrera</th></tr>"+
+      "".join(f'<tr><td><a href="/carreras/carrera/{90000+i}/20270103">PREMIO {name}</a></td><td>Dist.:1.700</td><td>L</td><td>D</td><td>4000</td><td>Hora: {t}</td><td>Carrera: {i}</td></tr>' for i,(name,t) in enumerate(zip(NAMES,TIMES),1))+"</table>").encode()
 def at(day,h="10:00"):
     return dt.datetime.combine(dt.date.fromisoformat(day),dt.time.fromisoformat(h),TZ)
 
