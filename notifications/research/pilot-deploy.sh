@@ -11,3 +11,5 @@ npx --yes wrangler@4.173.1 d1 migrations apply PILOT_DB --remote --config wrangl
 npx --yes wrangler@4.173.1 deploy --config wrangler.toml
 
 # Operator confirmed migration deploy command in Workers Builds.
+
+# 31/12: operador confirma la rama del Worker piloto; activar compilación cerrada.
