@@ -1,7 +1,8 @@
 """Permanent horse lane: independent schedules, shared V2 transport and ledger."""
 import datetime as dt
 from hipica_calendario_coordinado import local,program_schedule,propose,GAMES
-from hipica_calendario_operativo import meetings,metadata,read,CONFIG
+from hipica_calendario_operativo import meetings,metadata,read,CONFIG,CACHE
+from hipica_programa_zarzuela import validate_schedule
 from pathlib import Path
 from hipica_horario_sorteo import lototurf_first_check
 from planificador_lnac_respaldo import budget_capacity
@@ -13,6 +14,17 @@ def venue_early_check(root,row,now):
     """
     day=row["fecha"]
     cfg=read(Path(root)/CONFIG,{}).get(day,{})
+    # Prefer the dated venue observation over the manually reviewed seasonal notice.
+    if row["sede"]=="madrid":
+        candidate=read(Path(root)/CACHE,{}).get(day,{}).get("venue_schedule")
+        if candidate:
+            try:
+                times=validate_schedule(candidate,day,local(now).date())
+                d=dt.date.fromisoformat(day)
+                early=dt.datetime.combine(d,times[-1],local(now).tzinfo)+dt.timedelta(hours=1)
+                if early.date()==d and dt.time(12)<=early.time()<dt.time(20):return early.isoformat()
+            except (ValueError,TypeError,KeyError,AttributeError,OverflowError):
+                pass
     hint=cfg.get("venue_schedule")
     if hint is None:return None
     try:
