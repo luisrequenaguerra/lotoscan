@@ -45,6 +45,7 @@ def index_diagnostic(raw,days,links,index=INDEX):
     for day in days:
         d=dt.date.fromisoformat(day)
         tokens=(d.strftime("%d_%m_%y"),d.strftime("%d_%m_%Y"),d.strftime("%d-%m-%Y"),d.strftime("%d-%m-%y"),d.strftime("%Y%m%d"),day,d.strftime("%d/%m/%Y"))
+        tokens+=tuple(f"{dd}_{mm}_{yy}" for dd in {str(d.day),f"{d.day:02d}"} for mm in {str(d.month),f"{d.month:02d}"} for yy in (d.strftime("%y"),str(d.year)))
         candidates=set()
         for href in anchors:
             try:u=urlsplit(urljoin(index,href))
