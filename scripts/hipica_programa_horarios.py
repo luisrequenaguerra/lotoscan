@@ -20,8 +20,15 @@ def official_program_source(url,date):
     u=urlsplit(url)
     d=dt.date.fromisoformat(date)
     path=unquote(u.path)
-    expected=f"/f/loterias/documentos/Quíntuple Plus/Programas de carreras/Temporada {d.year}/PROGRAMA_DE_CARRERAS_APUESTA_HÍPICA_{d.strftime('%d_%m_%y')}.pdf"
-    if u.scheme!="https" or u.netloc!="www.loteriasyapuestas.es" or u.query or u.fragment or path!=expected:
+    folder=f"/f/loterias/documentos/Quíntuple Plus/Programas de carreras/Temporada {d.year}/"
+    # Both naming conventions were observed on SELAE itself. The 2027 index
+    # advertised PROGRAMA_DE_CARRERAS__APUESTA_HÍPICA_3_1_27.pdf.
+    # Only the separator and leading zeroes may vary; all date parts are exact.
+    day={str(d.day),f"{d.day:02d}"}
+    month={str(d.month),f"{d.month:02d}"}
+    expected={folder+f"PROGRAMA_DE_CARRERAS{sep}APUESTA_HÍPICA_{dd}_{mm}_{d.year%100:02d}.pdf"
+              for sep in ("_","__") for dd in day for mm in month}
+    if u.scheme!="https" or u.netloc!="www.loteriasyapuestas.es" or u.query or u.fragment or path not in expected:
         raise ValueError("unrecognized official program URL")
 
 

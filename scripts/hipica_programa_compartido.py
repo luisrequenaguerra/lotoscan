@@ -11,8 +11,11 @@ from html.parser import HTMLParser
 from urllib.parse import urljoin,urlsplit,quote,unquote
 from hipica_programa_horarios import official_program_source,parse_pdf
 from hipica_calendario_coordinado import program_schedule,local,GAMES
+from hipica_programa_zarzuela import source_url,parse_schedule
 
 INDEX="https://www.loteriasyapuestas.es/es/quintuple-plus/programa-favoritos-y-retirados"
+
+INDEX_LOTU="https://www.loteriasyapuestas.es/es/lototurf/programa-favoritos-y-retirados"
 
 class Anchors(HTMLParser):
     def __init__(self,html):
@@ -20,10 +23,10 @@ class Anchors(HTMLParser):
     def handle_starttag(self,tag,attrs):
         if tag=="a":self.links.append(dict(attrs).get("href",""))
 
-def discover(html,days):
+def discover(html,days,index=INDEX):
     links={d:set() for d in days}
     for href in Anchors(html).links:
-        url=urljoin(INDEX,href)
+        url=urljoin(index,href)
         for day in days:
             try:official_program_source(url,day)
             except ValueError:continue
@@ -32,7 +35,7 @@ def discover(html,days):
     if any(len(v)>1 for v in links.values()):raise ValueError("ambiguous official program")
     return {d:next(iter(v)) for d,v in links.items() if v}
 
-def index_diagnostic(raw,days,links):
+def index_diagnostic(raw,days,links,index=INDEX):
     """Bounded diagnostics from the already downloaded public index.
     Do not approve unrecognized URLs or print query strings/credentials.
     """
@@ -42,9 +45,10 @@ def index_diagnostic(raw,days,links):
     for day in days:
         d=dt.date.fromisoformat(day)
         tokens=(d.strftime("%d_%m_%y"),d.strftime("%d_%m_%Y"),d.strftime("%d-%m-%Y"),d.strftime("%d-%m-%y"),d.strftime("%Y%m%d"),day,d.strftime("%d/%m/%Y"))
+        tokens+=tuple(f"{dd}_{mm}_{yy}" for dd in {str(d.day),f"{d.day:02d}"} for mm in {str(d.month),f"{d.month:02d}"} for yy in (d.strftime("%y"),str(d.year)))
         candidates=set()
         for href in anchors:
-            try:u=urlsplit(urljoin(INDEX,href))
+            try:u=urlsplit(urljoin(index,href))
             except ValueError:continue
             if u.scheme!="https" or u.netloc!="www.loteriasyapuestas.es":continue
             path=unquote(u.path)
@@ -84,7 +88,7 @@ def action(day,venue,entry,now,completed):
         return "refresh" if checked.date()!=d else "cached"
     return "refresh" if checked.date()!=now.date() else "cached"
 
-def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3):
+def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3,secondary_sources=False):
     """Return candidate cache and report. fetch(url, mime, headers) -> status,raw,headers.
     No live transport here: the caller must reserve the real shared budget first.
     One index per cycle, at most three total requests, no result queries.
@@ -118,17 +122,20 @@ def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3):
                 retry=min(retry,dt.datetime.combine(d,dt.time(8,15),now.tzinfo))
         out[day]={**old,"failures":n,"retry_at":retry.isoformat()}
         events.append({"date":day,"status":"pending","reason":str(reason)[:200]})
-    links={};diagnostic=None
+    links={};diagnostic=None;index=INDEX
     # Refresh the day-of-meeting program first; discovery can use the next cycle.
     if due and due[0][2]=="refresh":
         due=[x for x in due if x[2]=="refresh"]
     if any(a=="discover" for _,_,a in due) and max_requests>=2:
         try:
-            status,raw,_=request(INDEX,"text/html",{})
-            if status!=200 or not isinstance(raw,bytes) or len(raw)>2_000_000:raise ValueError("invalid program index")
             days=[d for d,_,a in due if a=="discover"]
-            links=discover(raw.decode("utf-8"),days)
-            diagnostic=index_diagnostic(raw,days,links)
+            if secondary_sources and any(out.get(d,{}).get("next_index","quintuple")=="lototurf" for d in days):
+                index=INDEX_LOTU
+            status,raw,_=request(index,"text/html",{})
+            if status!=200 or not isinstance(raw,bytes) or len(raw)>2_000_000:raise ValueError("invalid program index")
+            links=discover(raw.decode("utf-8"),days,index)
+            diagnostic=index_diagnostic(raw,days,links,index)
+            if secondary_sources:diagnostic["source"]=index
         except (OSError,ValueError) as exc:
             for day,_,a in due:
                 if a=="discover":failure(day,exc)
@@ -139,7 +146,22 @@ def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3):
         if a=="discover":
             if max_requests<2:continue
             if day not in links:
-                failure(day,"dated program not yet advertised");continue
+                failure(day,"dated program not yet advertised")
+                if secondary_sources:
+                    out[day]["next_index"]="lototurf" if index==INDEX else "quintuple"
+                    # Use only an otherwise unused request, and only for Madrid.
+                    # Never displace a discovered SELAE PDF for another meeting.
+                    if venue=="madrid" and not links and requests<max_requests and out[day].get("venue_schedule",{}).get("checked")!=now.date().isoformat():
+                        try:
+                            source=source_url(day)
+                            status,raw,_=request(source,"text/html",{})
+                            if status!=200:raise ValueError("unexpected venue status")
+                            out[day]["venue_schedule"]=parse_schedule(raw,day,source,now.date().isoformat())
+                            events.append({"date":day,"status":"venue_schedule_only"})
+                        except (OSError,ValueError,TypeError,KeyError) as exc:
+                            events.append({"date":day,"status":"venue_schedule_pending","reason":str(exc)[:200]})
+                            break
+                continue
             url=links[day];headers={}
         else:
             url=old["metadata"]["source"];headers=validators(old)

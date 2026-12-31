@@ -1,0 +1,56 @@
+name: Diagnosticar indice hipico archivado
+on:
+  push:
+    branches:
+      - fix/hipica-respaldo-zarzuela-indices-2027
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: horse-program-public-index
+          run-id: 52921949232
+          github-token: ${{ github.token }}
+          path: capture
+      - name: Examinar referencias del 3 de enero sin consultar SELAE
+        run: |
+          PYTHONPATH=scripts python3 - <<'PY'
+          import hashlib, re
+          from pathlib import Path
+          from html.parser import HTMLParser
+          from urllib.parse import unquote, urlsplit, urljoin
+          raw=Path("capture/horse-program-index.html").read_bytes()
+          assert hashlib.sha256(raw).hexdigest()=="8a8a705b6964ba83c3f0987fd343ec69ec94f89a0e87ea794e9d084e14f62422"
+          html=raw.decode("utf-8")
+          date=re.compile(r"03[/_\-.]01[/_\-.](?:2027|27)|20270103|2027-01-03",re.I)
+          class Scan(HTMLParser):
+              def __init__(self):
+                  super().__init__(convert_charrefs=True); self.links=set();self.matches=[];self.feed(html)
+              def handle_starttag(self,tag,attrs):
+                  for k,v in attrs:
+                      if not v:continue
+                      u=urlsplit(urljoin("https://www.loteriasyapuestas.es/",v))
+                      p=unquote(u.path)
+                      if k in ("href","src","data-href","data-url","data-src") and u.hostname=="www.loteriasyapuestas.es" and ".pdf" in p.lower():
+                          self.links.add(p[:350])
+                      if date.search(unquote(v)):
+                          self.matches.append((tag,k, bool(".pdf" in v.lower())))
+              def handle_data(self,data):
+                  if date.search(data):
+                      self.matches.append(("text","date",False))
+          s=Scan()
+          print("PDF paths on morning index:",sorted(s.links))
+          print("Date occurrences (tag, attribute, contains PDF):",s.matches[:40])
+          print("Raw date count:",len(date.findall(html)))
+          from hipica_programa_compartido import discover
+          links=discover(html,["2027-01-03"])
+          print("Recognized official link:",links)
+          assert links["2027-01-03"].endswith("PROGRAMA_DE_CARRERAS__APUESTA_H%C3%8DPICA_3_1_27.pdf")
+          PY
