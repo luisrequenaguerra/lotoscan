@@ -54,17 +54,20 @@ assert.equal((await (await request({v:1,op:'status'})).json()).checkpoint,releas
 // SQLite total_changes includes trigger row mutations, not D1 index writes
 // or billing metadata; this is a logical mutation count, not a quota meter.
 const compact=process.argv.includes('--compact'),parallel=process.argv.includes('--parallel')?4:1,lanes=process.argv.includes('--lanes')?4:1,owners=100,ticketsPerOwner=5;
+const fastRelease=process.argv.includes('--fast-release'),rollback=process.argv.includes('--rollback');
+if(fastRelease){assert.equal(compact,false);assert.equal(lanes,4);assert.equal(parallel,4)}
+if(rollback)assert.equal(fastRelease,true);
 const mutations=()=>db.prepare('SELECT total_changes() AS n').get().n;
 const nowSeconds=()=>clock;
 let clock=now,serial=0;
 const auth=createInstallationAuth(webcrypto),messages=[],sent=new Map();
 const randomToken=()=>String(++serial).padStart(32,'0');
-for(const name of ['0002_tick_budget.sql','0003_delivery_wake.sql',...(compact?['0001_shadow_cutover.sql','0004_compact_authority.sql','0005_compact_direct.sql','0006_compact_registration.sql']:[])])
+if(!fastRelease)for(const name of ['0002_tick_budget.sql','0003_delivery_wake.sql',...(compact?['0001_shadow_cutover.sql','0004_compact_authority.sql','0005_compact_direct.sql','0006_compact_registration.sql']:[])])
  db.exec(readFileSync(new URL('./compact-migrations/'+name,import.meta.url),'utf8'));
 Object.assign(env,{NOTIFICATIONS_DELIVERY_ENABLED:'1',NOTIFICATIONS_DELIVERY_WAKE_ENABLED:'1',NOTIFICATIONS_PUBLICATION_WAKE_ENABLED:'1',NOTIFICATIONS_CAPACITY_PROFILE:'free',NOTIFICATIONS_TICK_BUDGET_ENABLED:'1',NOTIFICATIONS_TICK_DAILY_WRITES:'80000',NOTIFICATIONS_TICK_DAILY_READS:'4000000',NOTIFICATIONS_TICK_ESTIMATED_WRITES:'500',NOTIFICATIONS_TICK_ESTIMATED_READS:'5000',NOTIFICATIONS_WAKE_DAILY_OPS:'8000',NOTIFICATIONS_DELIVERY_QUEUE:{send:async(body,options)=>messages.push({body,options,at:clock+options.delaySeconds})}});
 if(parallel>1)Object.assign(env,{NOTIFICATIONS_CAPACITY_PROFILE:'paid',NOTIFICATIONS_DELIVERY_PARALLEL:String(parallel),NOTIFICATIONS_WAKE_DAILY_OPS:'100000',NOTIFICATIONS_TICK_DAILY_WRITES:'1000000',NOTIFICATIONS_TICK_DAILY_READS:'10000000'});
 if(lanes===4){
- assert.equal(parallel,4);assert.equal(compact,true);
+ assert.equal(parallel,4);assert.ok(compact||fastRelease);
  Object.assign(env,{NOTIFICATIONS_DELIVERY_PARTITIONS:'4',NOTIFICATIONS_GROUPING_SECONDS:'15'});
  assert.equal(deliveryPartitions(env),4);
  assert.throws(()=>deliveryPartitions({...env,NOTIFICATIONS_CAPACITY_PROFILE:'free'}),/configuration/);
@@ -93,8 +96,18 @@ const registrationChanges=mutations()-registrationStart,registrationStatements=r
 assert.equal(db.prepare('SELECT count(*) n FROM ticket_heads').get().n,owners*ticketsPerOwner);
 assert.equal(db.prepare('SELECT count(*) n FROM pending_tickets').get().n,compact?0:owners*ticketsPerOwner);
 if(compact)assert.equal(db.prepare('SELECT count(*) n FROM compact_pending_authority').get().n,owners);
+if(fastRelease){
+ const before={};
+ for(const table of ['installations','ticket_heads','pending_tickets','draw_routes','notices','publication_checkpoint','publication_attestations'])before[table]=db.prepare('SELECT * FROM '+table+' ORDER BY 1,2').all();
+ const start=mutations();
+ db.exec(readFileSync(new URL('./fast-release/0015_fast_delivery.sql',import.meta.url),'utf8'));
+ assert.equal(mutations(),start,'additive migration must not change existing rows');
+ for(const [table,rows] of Object.entries(before))assert.deepEqual(db.prepare('SELECT * FROM '+table+' ORDER BY 1,2').all(),rows);
+ assert.equal(db.prepare("SELECT count(*) n FROM sqlite_master WHERE name='compact_pending_authority'").get().n,0);
+ assert.equal(createProductionDeliveryWake({env:{...env,NOTIFICATIONS_DELIVERY_WAKE_ENABLED:'0'},nowSeconds}),null);
+}
 let inFlight=0,peakInFlight=0;const observedLanes=new Set();
-const pumpFor=partition=>createDeliveryPump({db:adapter,nowSeconds,randomToken,parallel,grouping:lanes===4?15:120,partition,send:async(job,beforeSend)=>{
+const pumpFor=(partition,old=false)=>createDeliveryPump({db:adapter,nowSeconds,randomToken,parallel:old?1:parallel,grouping:old?120:lanes===4?15:120,partition,send:async(job,beforeSend)=>{
  if(partition!==null){assert.equal(partitionOf(job.installationId),partition);observedLanes.add(partition)}
  assert.equal(await beforeSend(),true);assert.ok(!sent.has(job.installationId));
  sent.set(job.installationId,job.count);
@@ -106,16 +119,36 @@ const wake=createProductionDeliveryWake({env,nowSeconds,randomToken,makeRuntime:
 const processingStart=mutations(),processingStatementsStart=reads;
 const event={key:'BONO:'+day,kind:'new',draft:{v:1,release:next,code:'BONO',date:day,drawId:original.draw.id_sorteo,digest:digests.normal,round:null,season:null,supplementDigest:null}};
 const submitted=await request(plan(release,next,[event]));assert.equal(submitted.status,202);assert.equal((await submitted.json()).wake,'scheduled');
-let count=0,publicationChanges=null,publicationMessages=null,duplicated=false;
+let count=0,publicationChanges=null,publicationMessages=null,duplicated=false,lost=null,recovered=false;
 const consume=async(body)=>{
  let acks=0;
  const outcome=await wake.consume({queue:queueName,messages:[{body,ack:()=>acks++}]});
  assert.equal(acks,1);return outcome;
 };
-while(messages.length){
+while(messages.length||lost&&!recovered){
+ if(!messages.length){
+  const slot=db.prepare('SELECT lease_until FROM notification_delivery_wake WHERE slot=?').get(lost.slot);
+  assert.ok(slot);assert.ok(sent.size>0&&sent.size<owners);
+  clock=Math.max(clock,slot.lease_until+1);recovered=true;
+  if(rollback){
+   const disabled={...env,NOTIFICATIONS_DELIVERY_WAKE_ENABLED:'0',NOTIFICATIONS_PUBLICATION_WAKE_ENABLED:'0',NOTIFICATIONS_GROUPING_SECONDS:'120',NOTIFICATIONS_DELIVERY_PARTITIONS:'1',NOTIFICATIONS_DELIVERY_PARALLEL:'1',NOTIFICATIONS_TICK_BUDGET_ENABLED:'0'};
+   assert.equal(createProductionDeliveryWake({env:disabled,nowSeconds}),null);
+   const old=pumpFor(null,true);
+   for(let i=0;i<owners;i++){const result=await old.drain();if(result.attempted===0)break;}
+   assert.equal(sent.size,owners);
+   // A stale wake can be removed after its lease expires; no receipt,
+   // notice or dispatch data is touched. Old code ignores this table.
+   db.prepare('DELETE FROM notification_delivery_wake WHERE lease_until<=?').run(clock);
+   break;
+  }
+  assert.equal(await wake.start(),'scheduled');
+  assert.equal(await consume(lost),'idle');
+ }
  assert.ok(count<200,'queue chain bound');
  messages.sort((a,b)=>a.at-b.at);clock=Math.max(clock,messages[0].at);
  const due=messages.splice(0,lanes===4?messages.filter(m=>m.at<=clock).length:1);
+ if(fastRelease&&!lost){const i=due.findIndex(m=>m.body.slot===5);if(i>=0){lost=due.splice(i,1)[0].body;count++}}
+ if(!due.length)continue;
  if(lanes===4&&!duplicated&&due.some(m=>m.body.slot!==undefined)){
   const body=due.find(m=>m.body.slot!==undefined).body;
   // A token bound to another slot cannot claim work; replay the real
@@ -134,7 +167,8 @@ while(messages.length){
 }
 
 assert.equal(sent.size,owners);
-if(lanes===4){assert.ok(duplicated);assert.equal(observedLanes.size,4);assert.ok(peakInFlight>parallel&&peakInFlight<=parallel*lanes,peakInFlight)}else assert.equal(peakInFlight,parallel);
+if(fastRelease){assert.ok(lost);assert.ok(recovered)}
+if(lanes===4){assert.ok(duplicated);assert.equal(observedLanes.size,rollback?3:4);assert.ok(peakInFlight>parallel&&peakInFlight<=parallel*lanes,peakInFlight)}else assert.equal(peakInFlight,parallel);
 assert.ok([...sent.values()].every(n=>n===ticketsPerOwner));
 assert.equal(db.prepare("SELECT count(*) n FROM notices WHERE status='sent'").get().n,owners*ticketsPerOwner);
 assert.equal(db.prepare('SELECT count(*) n FROM pending_tickets').get().n,0);
@@ -145,6 +179,6 @@ assert.ok(publicationChanges!==null);
 const processingChanges=mutations()-processingStart,processingStatements=reads-processingStatementsStart;
 const queueOps=db.prepare('SELECT sum(reserved_ops) n FROM notification_wake_budget').get().n;
 assert.equal(queueOps,count*3);
-const report={mode:compact?'compact':'legacy',parallel,lanes,peakInFlight,owners,tickets:owners*ticketsPerOwner,noticesSent:sent.size,enrollmentChanges,registrationChanges,publicationChanges,deliveryChanges:processingChanges-publicationChanges,processingChanges,registrationStatements,processingStatements,publicationMessages,queueMessages:count,estimatedQueueOps:queueOps,projected10kProcessingChanges:processingChanges*100,projected10kRegistrationAndProcessingChanges:(processingChanges+registrationChanges)*100,projected10kQueueOps:queueOps*100,metric:'SQLite logical row changes, no D1 index or billed read accounting, simulated transport and time'};
+const report={mode:compact?'compact':fastRelease?'fast-release':'legacy',rollback,lostLaneRecovered:recovered,parallel,lanes,peakInFlight,owners,tickets:owners*ticketsPerOwner,noticesSent:sent.size,enrollmentChanges,registrationChanges,publicationChanges,deliveryChanges:processingChanges-publicationChanges,processingChanges,registrationStatements,processingStatements,publicationMessages,queueMessages:count,estimatedQueueOps:queueOps,projected10kProcessingChanges:processingChanges*100,projected10kRegistrationAndProcessingChanges:(processingChanges+registrationChanges)*100,projected10kQueueOps:queueOps*100,metric:'SQLite logical row changes, no D1 index or billed read accounting, simulated transport and time'};
 console.log('INTEGRATED_CAPACITY '+JSON.stringify(report));
 db.close();
