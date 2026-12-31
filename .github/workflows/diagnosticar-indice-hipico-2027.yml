@@ -10,6 +10,9 @@ jobs:
   inspect:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: horse-program-public-index
@@ -18,7 +21,7 @@ jobs:
           path: capture
       - name: Examinar referencias del 3 de enero sin consultar SELAE
         run: |
-          python3 - <<'PY'
+          PYTHONPATH=scripts python3 - <<'PY'
           import hashlib, re
           from pathlib import Path
           from html.parser import HTMLParser
@@ -46,4 +49,8 @@ jobs:
           print("PDF paths on morning index:",sorted(s.links))
           print("Date occurrences (tag, attribute, contains PDF):",s.matches[:40])
           print("Raw date count:",len(date.findall(html)))
+          from hipica_programa_compartido import discover
+          links=discover(html,["2027-01-03"])
+          print("Recognized official link:",links)
+          assert links["2027-01-03"].endswith("PROGRAMA_DE_CARRERAS__APUESTA_H%C3%8DPICA_3_1_27.pdf")
           PY
