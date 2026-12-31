@@ -9,11 +9,12 @@ jobs:
   offline:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
         with:
-          python-version: '3.12'
-      - name: Validar sin consultas a proveedores
+          persist-credentials: false
+      - name: Validar componentes afectados sin red
         run: |
-          PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_hipica*.py' -v
-          PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_publicar_programa_hipico*.py' -v
+          for test in test_hipica_respaldo_zarzuela.py test_hipica_programa_compartido.py test_publicar_programa_hipico_piloto.py test_hipica_zarzuela_html.py test_hipica_operativa.py test_hipica_cierre_2026.py test_hipica_calendario_coordinado.py test_preparacion_fin_de_ano.py test_ventana_programa_hipico.py; do
+            sudo unshare --net -- python3 -B -m unittest discover -s scripts -p "$test" -v
+          done
+          git diff --exit-code
