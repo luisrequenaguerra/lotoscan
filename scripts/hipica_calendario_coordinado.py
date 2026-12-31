@@ -8,6 +8,7 @@ from datetime import date, datetime, time, timedelta
 from urllib.parse import urlsplit, unquote
 from zoneinfo import ZoneInfo
 import re
+from hipica_programa_horarios import official_program_source
 
 TZ = ZoneInfo("Europe/Madrid")
 GAMES = ("LOTU", "QUPL")
@@ -37,10 +38,7 @@ def annual_rows(doc):
 def program_schedule(meta,day,venue=None):
     """Validate metadata from the existing program extractor, not arbitrary URLs."""
     d=date.fromisoformat(day)
-    u=urlsplit(meta["source"])
-    expected=f"/f/loterias/documentos/Quíntuple Plus/Programas de carreras/Temporada {d.year}/PROGRAMA_DE_CARRERAS_APUESTA_HÍPICA_{d.strftime('%d_%m_%y')}.pdf"
-    if (u.scheme,u.netloc,unquote(u.path),u.query,u.fragment)!=("https","www.loteriasyapuestas.es",expected,"",""):
-        raise ValueError("invalid official program URL")
+    official_program_source(meta["source"],day)
     if meta.get("date")!=day or meta.get("parser_version")!=1 or meta.get("publishable") is not False or meta.get("status")!="program_metadata_candidate" or not re.fullmatch(r"[a-f0-9]{64}",meta.get("sha256","")):
         raise ValueError("invalid program identity")
     actual=VENUES.get((meta.get("provider"),meta.get("venue_id")))
