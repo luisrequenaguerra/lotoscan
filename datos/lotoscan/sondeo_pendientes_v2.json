@@ -2458,7 +2458,7 @@
       "evidence": [
         "daily_fallback"
       ],
-      "status": "temporary_error",
+      "status": "incomplete",
       "last_attempt": "2026-12-31T20:00:28.968341+01:00",
       "http_attempts": 1,
       "game": "QGOL",
