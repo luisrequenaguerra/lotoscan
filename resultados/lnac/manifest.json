@@ -2,6 +2,10 @@
   "version": 1,
   "draws": [
     {
+      "date": "2026-12-31",
+      "file": "./resultados/lnac/1333309105.json"
+    },
+    {
       "date": "2026-12-24",
       "file": "./resultados/lnac/1332609103.json"
     },
