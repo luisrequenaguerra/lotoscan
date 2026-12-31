@@ -841,11 +841,13 @@
     },
     {
       "evidence": [
-        "fixed_calendar"
+        "fixed_calendar",
+        "observed_response"
       ],
-      "status": "temporary_error",
+      "status": "publication_pending",
       "last_attempt": "2026-12-31T22:05:29.589202+01:00",
       "http_attempts": 1,
+      "observed_id": "1333314105",
       "game": "EDMS",
       "date": "2026-12-31"
     },
