@@ -5,7 +5,10 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from hipica_programa_compartido import INDEX,INDEX_LOTU,cycle,usable_programs
+from hipica_programa_compartido import INDEX,INDEX_LOTU,cycle,usable_programs,discover,index_diagnostic
+from hipica_programa_horarios import official_program_source,parse_text
+from hipica_asignacion_programa import official_program_source as assignment_source
+from hipica_calendario_coordinado import program_schedule
 from hipica_programa_zarzuela import source_url,parse_schedule
 from hipica_calendario_operativo import CACHE
 from hipica_sondeo_operativo import schedules
@@ -22,6 +25,30 @@ def at(day,h="10:00"):
     return dt.datetime.combine(dt.date.fromisoformat(day),dt.time.fromisoformat(h),TZ)
 
 class BackupTests(unittest.TestCase):
+    def test_observed_selae_filename_end_to_end(self):
+        # Exact filename from the archived SELAE index of 31 December 2026.
+        url="https://www.loteriasyapuestas.es/f/loterias/documentos/Qu%C3%ADntuple%20Plus/Programas%20de%20carreras/Temporada%202027/PROGRAMA_DE_CARRERAS__APUESTA_H%C3%8DPICA_3_1_27.pdf"
+        raw=f'<a href="{url}" title="Programa 03/01/2027">Programa</a>'.encode()
+        official_program_source(url,DAY)
+        assignment_source(url,DAY)
+        self.assertEqual(discover(raw.decode(),[DAY]),{DAY:url})
+        self.assertEqual(index_diagnostic(raw,[DAY],{})["dates"][DAY]["dated_path_count"],1)
+        for bad in (url.replace("3_1_27.pdf","4_1_27.pdf"),url.replace("Temporada%202027","Temporada%202026"),url.replace("www.loteriasyapuestas.es","example.com"),url+"?x=1",url.replace("CARRERAS__","CARRERAS___")):
+            with self.assertRaises(ValueError):official_program_source(bad,DAY)
+        calls=[]
+        text="PROGRAMA DE CARRERAS\n3 de enero de 2027\nHipódromo de La Zarzuela\n"+"\n".join(
+            f"{i}ª CARRERA {name}\n8.500 € a repartir. Distancia: 1700 metros. Hora: {t} h.\nTexto" for i,(name,t) in enumerate(zip(NAMES,TIMES),1))+"\nSUBDIRECCIÓN DE COMUNICACIÓN\n"
+        def fetch(u,mime,headers):
+            calls.append(u)
+            return 200,raw if u==INDEX else b"%PDF-fixture",{}
+        def parser(raw,day,source):
+            self.assertEqual(source,url)
+            return dict(parse_text(text,day,source),sha256="a"*64,parser_version=1)
+        cache,report=cycle(CAL,{},at(DAY,"08:15"),set(),fetch,parser,max_requests=2,secondary_sources=True)
+        self.assertEqual(calls,[INDEX,url])
+        self.assertEqual(report["events"],[{"date":DAY,"status":"validated"}])
+        self.assertEqual(program_schedule(usable_programs(CAL,cache,at(DAY))[DAY],DAY)["first_check"],at(DAY,"16:30").isoformat())
+
     def test_extract_and_reject_bad_identity(self):
         meta=parse_schedule(HTML,DAY,source_url(DAY),"2026-12-31")
         self.assertEqual(meta["times"],TIMES)
