@@ -48,5 +48,9 @@ jobs:
           test -s "$RUNNER_TEMP/notification-worker-bundle/worker-entrypoint.js"
           "$wrangler" deploy --dry-run --outdir "$RUNNER_TEMP/notification-fast-bundle" --config notifications/server/wrangler.fast-local.toml
           test -s "$RUNNER_TEMP/notification-fast-bundle/worker-entrypoint.js"
+          node notifications/server/verify-fast-config.mjs --local-rehearsal
+          "$wrangler" deploy --dry-run --outdir "$RUNNER_TEMP/notification-fast-candidate" --config notifications/server/.wrangler-fast-candidate-local.toml
+          test -s "$RUNNER_TEMP/notification-fast-candidate/worker-entrypoint.js"
+          rm notifications/server/.wrangler-fast-candidate-local.toml
           rm "$config"
           git diff --exit-code
