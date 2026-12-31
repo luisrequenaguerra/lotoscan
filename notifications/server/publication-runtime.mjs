@@ -11,6 +11,7 @@ import {createPublicationQueue} from './publication-queue.mjs';
 import {createReconciliationStore,createReconciler} from './reconcile.mjs';
 import {createPublicationOrchestrator} from './publication-orchestrator.mjs';
 import {productionGuard} from './delivery-fence.mjs';
+import {latencyTrace} from './delivery-latency.mjs';
 const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');
 const raw=s=>Uint8Array.from(s.match(/../g),v=>parseInt(v,16));
 function publicationKeys(env){
@@ -38,7 +39,7 @@ async function makePublicationRuntime(env,webcrypto=crypto,fetcher=(url,init)=>g
  const signer=await webcrypto.subtle.importKey('raw',key,{name:'HMAC',hash:'SHA-256'},false,['sign']);
  const cipher=createCrypto(webcrypto,new Map([['receipt1',raw(keys[1])]]),'receipt1');
  const route=createRouting(null),queue=createPublicationQueue(db),enc=new TextEncoder();
- const orchestrator=createPublicationOrchestrator({queue,nowSeconds,randomToken:()=>hex(webcrypto.getRandomValues(new Uint8Array(16))),
+ const orchestrator=createPublicationOrchestrator({queue,nowSeconds,trace:latencyTrace(env),randomToken:()=>hex(webcrypto.getRandomValues(new Uint8Array(16))),
   authenticateDraft:async(draft,job)=>{
    const reader=await createAttestedRuntimeReader({db,job,fetcher,nowSeconds});
    const gate=createPublicationGate({...ops,publicationKeys:route.publicationKeys,nowSeconds,readPublishedArtifact:reader.readPublishedArtifact});

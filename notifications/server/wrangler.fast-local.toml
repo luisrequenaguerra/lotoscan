@@ -1,0 +1,44 @@
+# Production template only: deliberately NOT a deployable live configuration.
+# Create a NEW D1 and replace the placeholder only after checking its identity.
+name = "lotoscan-notifications-fast-rehearsal"
+main = "worker-entrypoint.mjs"
+compatibility_date = "2026-12-19"
+workers_dev = false
+preview_urls = false
+
+[observability]
+enabled = false
+
+[vars]
+LOTOSCAN_ENV = "notifications-production-v1"
+NOTIFICATIONS_API_ORIGIN = "https://lotoscan-notifications-production.luis-requena-guerra.workers.dev"
+NOTIFICATIONS_MAX_DEVICES = "10"
+NOTIFICATIONS_VAPID_SUBJECT = "https://luisrequenaguerra.github.io/lotoscan/"
+NOTIFICATIONS_API_ENABLED = "0"
+NOTIFICATIONS_ENROLLMENT_ENABLED = "0"
+NOTIFICATIONS_TICKETS_ENABLED = "0"
+NOTIFICATIONS_PUBLICATION_ENABLED = "0"
+NOTIFICATIONS_DELIVERY_ENABLED = "0"
+NOTIFICATIONS_CLEANUP_ENABLED = "0"
+NOTIFICATIONS_SCHEDULER_ENABLED = "0"
+
+[[d1_databases]]
+binding = "NOTIFICATIONS_DB"
+database_name = "lotoscan-notifications-fast-rehearsal-db"
+database_id = "00000000-0000-4000-8000-000000000001"
+migrations_dir = "migrations"
+
+# LOCAL DRY-RUN ONLY. Never deploy this configuration remotely.
+[limits]
+cpu_ms = 30000
+
+[[queues.producers]]
+binding = "NOTIFICATIONS_DELIVERY_QUEUE"
+queue = "lotoscan-notifications-delivery"
+
+[[queues.consumers]]
+queue = "lotoscan-notifications-delivery"
+max_batch_size = 1
+max_batch_timeout = 1
+max_concurrency = 4
+max_retries = 3
