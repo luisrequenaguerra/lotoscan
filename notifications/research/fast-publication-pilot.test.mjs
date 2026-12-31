@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync,readdirSync} from 'node:fs';
+import {createFastPilot,actualQueue} from './fast-publication-pilot.mjs';
+import worker from './fast-publication-pilot-worker.mjs';
+const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');
+for(const f of readdirSync(new URL('./pilot-migrations/',import.meta.url)).sort())if(f.endsWith('.sql'))db.exec(readFileSync(new URL('./pilot-migrations/'+f,import.meta.url),'utf8'));
+const adapter={prepare(sql){const stmt=(...args)=>({sql,args,first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({success:true,results:db.prepare(sql).all(...args)})});return {...stmt(),bind:stmt}},batch:async statements=>{db.exec('BEGIN');try{const out=statements.map(s=>({success:true,results:db.prepare(s.sql).all(...s.args)}));db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};
+const vapid=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
+const peer=await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveBits']);
+const sub={endpoint:'https://test.push.apple.com/synthetic',expirationTime:null,keys:{auth:Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64url'),p256dh:Buffer.from(await crypto.subtle.exportKey('raw',peer.publicKey)).toString('base64url')}};
+let ms=1800000000000,attempts=0;
+const messages=[];
+const env={FAST_PILOT_ENABLED:'1',PILOT_ENABLED:'0',PILOT_ENV:'compact-pilot-v1',PILOT_DB:adapter,PILOT_QUEUE:{send:async(body,options)=>messages.push({body,at:ms+options.delaySeconds*1000})},PILOT_TOKEN:'a'.repeat(64),PILOT_ENDPOINT_KEY:'b'.repeat(64),PILOT_VAPID_JWK:JSON.stringify(await crypto.subtle.exportKey('jwk',vapid.privateKey)),PILOT_VAPID_SUBJECT:'https://luisrequenaguerra.github.io/lotoscan/'};
+const pilot=createFastPilot({nowMs:()=>ms,fetcher:async(url,init)=>{attempts++;assert.equal(url,sub.endpoint);assert.equal(init.method,'POST');assert.equal(init.headers.TTL,'300');return new Response(null,{status:201})}});
+const response=await worker.fetch(new Request('https://pilot.example/status',{method:'POST',headers:{Origin:'https://pilot.example',Authorization:'Bearer wrong'}}),env);
+assert.equal(response.status,401);
+assert.equal((await worker.fetch(new Request('https://pilot.example/'),env)).status,200);
+assert.match(await (await worker.fetch(new Request('https://pilot.example/sw.js'),env)).text(),/Date\.now/);
+await assert.rejects(pilot.enroll({...env,FAST_PILOT_ENABLED:'0'},sub),/disabled/);
+await assert.rejects(pilot.enroll({...env,PILOT_ENABLED:'1'},sub),/disabled/);
+assert.equal((await pilot.enroll(env,sub)).state,'enrolled');
+assert.equal(db.prepare('SELECT count(*) n FROM compact_pending_authority').get().n,4);
+assert.equal(db.prepare('SELECT count(*) n FROM pending_tickets').get().n,0);
+assert.equal((await pilot.launch(env)).state,'armed');
+await assert.rejects(pilot.launch(env),/not enrolled/);
+const consume=async(body)=>{let acks=0;await pilot.consume({queue:actualQueue,messages:[{body,ack:()=>acks++}]},env);assert.equal(acks,1)};
+let cycles=0;
+while(messages.length){
+ assert.ok(cycles++<30,'bounded queue chain');
+ messages.sort((a,b)=>a.at-b.at);ms=Math.max(ms,messages[0].at);
+ const due=messages.splice(0,messages.filter(m=>m.at<=ms).length);
+ await Promise.all(due.map(m=>consume(m.body)));
+ await consume(due[0].body); // replay never sends again
+}
+const s=await pilot.status(env);
+assert.equal(s.state,'done',JSON.stringify(s));assert.equal(s.attempts,1);assert.equal(attempts,1);
+assert.equal(s.simulated,3);assert.equal(s.injected429,1);
+assert.equal(s.acceptanceLatencyMs,15000);assert.ok(s.completedMs-s.publishedMs>=75000);
+assert.equal(db.prepare("SELECT count(*) n FROM notices WHERE status='sent'").get().n,20);
+assert.equal(db.prepare("SELECT count(*) n FROM installations WHERE endpoint_cipher NOT IN ('','synthetic')").get().n,0);
+assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
+console.log('FAST_PILOT_LOCAL '+JSON.stringify({...s,publicKey:undefined,transport:'mock',clock:'simulated',database:'SQLite'}));
+db.close();
