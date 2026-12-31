@@ -17,11 +17,6 @@
       "attempt": "2026-12-31",
       "hints": [
         {
-          "date": "2026-12-27",
-          "jornada": 32,
-          "temporada": "2026-2027"
-        },
-        {
           "date": "2027-01-03",
           "jornada": 33,
           "temporada": "2026-2027"
@@ -45,10 +40,15 @@
           "date": "2027-01-17",
           "jornada": 37,
           "temporada": "2026-2027"
+        },
+        {
+          "date": "2027-01-20",
+          "jornada": 38,
+          "temporada": "2026-2027"
         }
       ],
       "season": "2026-2027",
-      "success": "2026-12-24"
+      "success": "2026-12-31"
     },
     "QGOL": {
       "attempt": "2026-12-30",
