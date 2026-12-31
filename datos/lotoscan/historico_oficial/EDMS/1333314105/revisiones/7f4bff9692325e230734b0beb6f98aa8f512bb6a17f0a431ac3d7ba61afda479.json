@@ -1,0 +1,52 @@
+{
+  "anyo": "2026",
+  "apuestas": null,
+  "cdc": "13333",
+  "combinacion": "06 - 11 - 12 - 24 - 33 - 34 C(3)",
+  "dia_semana": "jueves",
+  "escrutinio": [
+    {
+      "ganadores": "0",
+      "ganadores_eu": "0",
+      "premio": "0",
+      "tipo": "1ª       6      +      1"
+    },
+    {
+      "ganadores": "0",
+      "ganadores_eu": "0",
+      "premio": "0",
+      "tipo": "2ª       6      +      0"
+    },
+    {
+      "ganadores": "26",
+      "ganadores_eu": "114",
+      "premio": "542,75",
+      "tipo": "3ª       5      +     0/1"
+    },
+    {
+      "ganadores": "1227",
+      "ganadores_eu": "4927",
+      "premio": "35,2",
+      "tipo": "4ª       4      +     0/1"
+    },
+    {
+      "ganadores": "18254",
+      "ganadores_eu": "74117",
+      "premio": "4,91",
+      "tipo": "5ª       3      +     0/1"
+    },
+    {
+      "ganadores": "108075",
+      "ganadores_eu": "438568",
+      "premio": "2,5",
+      "tipo": "6ª       2      +     0/1"
+    }
+  ],
+  "fecha_sorteo": "2026-12-31 21:06:00",
+  "fondo_bote": null,
+  "game_id": "EDMS",
+  "id_sorteo": "1333314105",
+  "premio_bote": "0",
+  "premios": null,
+  "recaudacion": null
+}
