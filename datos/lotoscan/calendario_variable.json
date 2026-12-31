@@ -607,7 +607,8 @@
     },
     {
       "apto_para_restringir_sondeo": false,
-      "confirmado_en": "2026-12-30T08:15:27.679861+01:00",
+      "confirmado_en": "2026-12-31T08:15:28.988507+01:00",
+      "consulta_desde": "2027-01-03T23:30:00+01:00",
       "equipos": [
         {
           "local": "Rayo Vallecano",
@@ -634,19 +635,21 @@
           "visitante": "Deportivo"
         }
       ],
-      "estado": "por_confirmar",
+      "estado": "horarios_confirmados",
       "fecha_sorteo": "2027-01-03",
       "fin": "2027-01-03",
       "fuente": "fechav3",
       "fuente_confirmacion": "fechav3",
       "game_id": "QGOL",
-      "horarios_informados": 0,
+      "horarios_informados": 6,
       "id_sorteo": "1333607001",
-      "inicio": "2027-01-03",
+      "inicio": "2027-01-02",
       "jornada": 35,
       "partidos": 6,
-      "sha256_fuente": "1b6b8ea965e4f52e846f2a016ea550e16b410e5c99a94ee8a968fcc81d511725",
-      "temporada": "2026-2027"
+      "sha256_fuente": "701f2141727caaa2be71177ace1776ed8ddd09f5fd43c28730a18040156e901c",
+      "temporada": "2026-2027",
+      "ultimo_inicio": "2027-01-03T21:00:00+01:00",
+      "ultimo_inicio_informado": "2027-01-03T21:00:00+01:00"
     },
     {
       "apto_para_restringir_sondeo": false,
