@@ -129,7 +129,7 @@ def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3,sec
     if any(a=="discover" for _,_,a in due) and max_requests>=2:
         try:
             days=[d for d,_,a in due if a=="discover"]
-            if secondary_sources and any(out.get(d,{}).get("next_index","lototurf" if out.get(d,{}).get("failures",0)>=3 else "quintuple")=="lototurf" for d in days):
+            if secondary_sources and any(out.get(d,{}).get("next_index","quintuple")=="lototurf" for d in days):
                 index=INDEX_LOTU
             status,raw,_=request(index,"text/html",{})
             if status!=200 or not isinstance(raw,bytes) or len(raw)>2_000_000:raise ValueError("invalid program index")
