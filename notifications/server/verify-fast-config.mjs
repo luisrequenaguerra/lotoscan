@@ -1,0 +1,24 @@
+// Static checks only. Never contacts Cloudflare or deploys.
+import assert from 'node:assert/strict';
+import {readFileSync,writeFileSync} from 'node:fs';
+const read=p=>readFileSync(new URL(p,import.meta.url),'utf8');
+const settings=s=>s.split('\n').filter(l=>l.trim()&&!l.trim().startsWith('#')).join('\n');
+const live=read('wrangler.toml'),candidate=read('wrangler.fast-production.toml');
+const queue=read('wrangler.fast-local.toml').split('[limits]')[1];
+assert.ok(queue);
+const exact=live.replace('[observability]\nenabled = false\n','[observability]\nenabled = true\nhead_sampling_rate = 1\n\n[observability.logs]\nenabled = true\ninvocation_logs = false\n')+'\n[limits]'+queue;
+assert.equal(settings(candidate),settings(exact),'unexpected difference from live config');
+assert.match(candidate,/^keep_vars = true$/m);
+assert.doesNotMatch(candidate,/^\s*\[vars\]|^\s*(routes?|crons?|services|triggers|account_id|api_token)\s*=/m);
+assert.equal((candidate.match(/^database_id\s*=/gm)||[]).length,1);
+assert.match(candidate,/^database_id = "eb95dd43-08ce-45c5-a5fa-940b9102ed31"$/m);
+assert.equal((candidate.match(/^queue = "lotoscan-notifications-delivery"$/gm)||[]).length,2);
+assert.doesNotMatch(candidate,/compact-pilot|notifications-lab|delivery_delay/);
+assert.equal(process.argv[2],'--local-rehearsal');
+const free=read('wrangler.fast-free.toml');
+assert.equal(settings(free),settings(candidate.replace('[limits]\ncpu_ms = 30000\n\n','').replace('max_concurrency = 4','max_concurrency = 1')));
+assert.doesNotMatch(free,/^\s*cpu_ms\s*=/m);
+const sanitize=cfg=>cfg.replace('name = "lotoscan-notifications-production"','name = "lotoscan-notifications-fast-rehearsal"').replace('database_name = "lotoscan-notifications-production-db"','database_name = "lotoscan-notifications-fast-rehearsal-db"').replace('database_id = "eb95dd43-08ce-45c5-a5fa-940b9102ed31"','database_id = "00000000-0000-4000-8000-000000000001"').replace('workers_dev = true','workers_dev = false');
+writeFileSync(new URL('.wrangler-fast-candidate-local.toml',import.meta.url),sanitize(candidate),{flag:'wx'});
+writeFileSync(new URL('.wrangler-fast-free-local.toml',import.meta.url),sanitize(free),{flag:'wx'});
+console.log('FAST_CONFIG: exact live identity, secrets preserved, one dedicated queue, no extra cron, 30s CPU candidate, custom logs only. Local sanitized compilation.');
