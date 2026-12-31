@@ -24,13 +24,15 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: '24'
       - name: Fast delivery release on populated legacy registry, lane loss and rollback
         run: |
-          node notifications/server/horse-production-20261227.test.mjs
+          git show c67a4f13d711314e51b77a59362913cf4120dafc:integration/prize-engine.js > "$RUNNER_TEMP/old-horse-engine.cjs"
+          sudo unshare --net -- env OLD_HORSE_ENGINE="$RUNNER_TEMP/old-horse-engine.cjs" "$(command -v node)" notifications/server/horse-production-20261227.test.mjs
           node notifications/server/delivery.test.mjs
           node notifications/server/web-push-retention.test.mjs
           node notifications/server/delivery-latency.test.mjs
