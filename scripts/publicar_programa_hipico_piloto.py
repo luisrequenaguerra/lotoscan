@@ -16,7 +16,8 @@ from produccion_sondeo_v2 import STATE,fresh,persist_control,load_plan_inputs
 from presupuesto_sondeo_v2 import SharedBudget
 from planificador_lnac_respaldo import budget_capacity
 from transporte_sondeo_v2 import retry_seconds
-from hipica_programa_compartido import cycle,action,INDEX,usable_programs
+from hipica_programa_compartido import cycle,action,INDEX,INDEX_LOTU,usable_programs
+from hipica_programa_zarzuela import source_url
 from hipica_programa_horarios import official_program_source,parse_pdf
 from hipica_calendario_coordinado import local
 from hipica_calendario_operativo import calendar,meetings,START
@@ -37,8 +38,10 @@ class Transport:
         now=local(dt.datetime.fromtimestamp(self.clock(),dt.timezone.utc))
         days=[r["fecha"] for r in meetings(self.root,now,lookback=2,advance=5)] if self.permanent else ([DAY] if enabled(now) else [])
         if not days:raise OSError("no upcoming horse meeting")
-        if url==INDEX:
+        if url==INDEX or self.permanent and url==INDEX_LOTU:
             if mime!="text/html" or headers:raise ValueError("unexpected index request")
+        elif self.permanent and url in {source_url(r["fecha"]) for r in meetings(self.root,now,lookback=2,advance=5) if r["sede"]=="madrid"}:
+            if mime!="text/html" or headers:raise ValueError("unexpected venue request")
         else:
             matches=[]
             for day in days:
@@ -67,7 +70,7 @@ class Transport:
                     limit=8_000_000 if mime=="application/pdf" else 2_000_000
                     raw=res.read(limit+1)
                     if len(raw)>limit:raise ValueError("oversized program response")
-                    if url==INDEX and os.environ.get('HORSE_PROGRAM_INDEX_CAPTURE'):
+                    if url in (INDEX,INDEX_LOTU) and os.environ.get('HORSE_PROGRAM_INDEX_CAPTURE'):
                         # Public response already paid for; temporary CI artifact only.
                         try:Path(os.environ['HORSE_PROGRAM_INDEX_CAPTURE']).write_bytes(raw)
                         except OSError:print('HORSE_PROGRAM_CAPTURE unavailable',flush=True)
@@ -117,7 +120,7 @@ def run_permanent(root,now,fetch,check=fresh,persist=persist_control,parser=pars
         if set(archive.get(day,{}).get("final",{}))!={"1","2","3","4","5"}:
             completed.discard(("QUPL",day))
     cache=json.loads((root/CACHE).read_text()) if (root/CACHE).exists() else {}
-    new,report=cycle(cal,cache,now,completed,fetch,parser,max_requests=2)
+    new,report=cycle(cal,cache,now,completed,fetch,parser,max_requests=2,secondary_sources=True)
     if new!=cache:
         write_json(root/CACHE,new)
         persist(root,"LotoScan: maintain horse program cache",(CACHE,))
