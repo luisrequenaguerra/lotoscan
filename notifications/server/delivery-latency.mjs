@@ -1,8 +1,8 @@
 // One grouping setting for discovery, durable claim and wake scheduling.
- // Default preserves deployed behavior. Shorter window requires explicit Paid profile.
+ // Default preserves deployed behavior. Shorter window requires an explicit capacity profile.
 function groupingSeconds(env={}){
  const raw=env.NOTIFICATIONS_GROUPING_SECONDS??'120';
- if(typeof raw!=='string'||!/^[1-9][0-9]{0,2}$/.test(raw)||Number(raw)<5||Number(raw)>120||raw!=='120'&&env.NOTIFICATIONS_CAPACITY_PROFILE!=='paid')throw Error('delivery grouping configuration');
+ if(typeof raw!=='string'||!/^[1-9][0-9]{0,2}$/.test(raw)||Number(raw)<5||Number(raw)>120||raw!=='120'&&!['free','paid'].includes(env.NOTIFICATIONS_CAPACITY_PROFILE))throw Error('delivery grouping configuration');
  return Number(raw);
 }
 function assertGrouping(value){

@@ -32,6 +32,7 @@ jobs:
           node notifications/server/delivery-quiet-hours.test.mjs
           node notifications/server/fast-delivery-release.test.mjs
           node notifications/server/fast-delivery-release.test.mjs --rollback
+          node notifications/server/fast-delivery-release.test.mjs --free
       - name: Validate closed production template and empty database
         run: node notifications/server/verify-deploy.mjs --local-rehearsal
       - name: Install pinned local bundler
@@ -51,6 +52,8 @@ jobs:
           node notifications/server/verify-fast-config.mjs --local-rehearsal
           "$wrangler" deploy --dry-run --outdir "$RUNNER_TEMP/notification-fast-candidate" --config notifications/server/.wrangler-fast-candidate-local.toml
           test -s "$RUNNER_TEMP/notification-fast-candidate/worker-entrypoint.js"
-          rm notifications/server/.wrangler-fast-candidate-local.toml
+          "$wrangler" deploy --dry-run --outdir "$RUNNER_TEMP/notification-fast-free" --config notifications/server/.wrangler-fast-free-local.toml
+          test -s "$RUNNER_TEMP/notification-fast-free/worker-entrypoint.js"
+          rm notifications/server/.wrangler-fast-free-local.toml notifications/server/.wrangler-fast-candidate-local.toml
           rm "$config"
           git diff --exit-code

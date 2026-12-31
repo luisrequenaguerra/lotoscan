@@ -28,7 +28,7 @@ async function makeDeliveryRuntime(env,webcrypto=crypto,fetcher=(url,init)=>glob
  };
  const parallelRaw=env.NOTIFICATIONS_DELIVERY_PARALLEL??'1';
  if(typeof parallelRaw!=='string'||!/^[1-4]$/.test(parallelRaw)||parallelRaw!=='1'&&env.NOTIFICATIONS_CAPACITY_PROFILE!=='paid')throw Error('paid delivery parallel configuration');
- const pump=createPersonalDeliveryPump({db,openSubscription:(value,id)=>cipher.open(value,{installationId:id,purpose:'endpoint'}),pushDeps:{targetInstallation:env.NOTIFICATIONS_TARGETED_PILOT_INSTALLATION,isTargetCompatible,webcrypto,validateSubscription:validator.validate,vapid,nowSeconds,fetcher:(url,init)=>fetcher(url,{...init,signal:AbortSignal.timeout(10000)})},nowSeconds,randomToken:()=>hex(webcrypto.getRandomValues(new Uint8Array(16))),canSend:t=>!isDeliveryQuiet(env,t),parallel:Number(parallelRaw),grouping:groupingSeconds(env),trace:latencyTrace(env),partition});
+ const pump=createPersonalDeliveryPump({db,openSubscription:(value,id)=>cipher.open(value,{installationId:id,purpose:'endpoint'}),pushDeps:{targetInstallation:env.NOTIFICATIONS_TARGETED_PILOT_INSTALLATION,isTargetCompatible,webcrypto,validateSubscription:validator.validate,vapid,nowSeconds,fetcher:(url,init)=>fetcher(url,{...init,signal:AbortSignal.timeout(10000)})},nowSeconds,randomToken:()=>hex(webcrypto.getRandomValues(new Uint8Array(16))),canSend:t=>!isDeliveryQuiet(env,t),parallel:Number(parallelRaw),grouping:groupingSeconds(env),trace:latencyTrace(env),partition,serialLimit:env.NOTIFICATIONS_CAPACITY_PROFILE==='free'?1:4});
  return Object.freeze({publicKey:vapid.publicKey,tick:pump.tick,drain:pump.drain});
 }
 export {makeDeliveryRuntime};

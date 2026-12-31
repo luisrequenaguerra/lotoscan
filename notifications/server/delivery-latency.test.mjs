@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {groupingSeconds,latencyTrace} from './delivery-latency.mjs';
 assert.equal(groupingSeconds(),120);
 assert.equal(groupingSeconds({NOTIFICATIONS_CAPACITY_PROFILE:'paid',NOTIFICATIONS_GROUPING_SECONDS:'15'}),15);
+assert.equal(groupingSeconds({NOTIFICATIONS_CAPACITY_PROFILE:'free',NOTIFICATIONS_GROUPING_SECONDS:'15'}),15);
 assert.throws(()=>groupingSeconds({NOTIFICATIONS_GROUPING_SECONDS:'15'}),/configuration/);
 for(const value of ['0','4','121','x',15])assert.throws(()=>groupingSeconds({NOTIFICATIONS_CAPACITY_PROFILE:'paid',NOTIFICATIONS_GROUPING_SECONDS:value}),/configuration/);
 const logs=[],nowMs=()=>1000;

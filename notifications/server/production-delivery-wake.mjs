@@ -28,7 +28,7 @@ function createProductionDeliveryWake({env,nowSeconds=()=>Math.floor(Date.now()/
  const paid=env.NOTIFICATIONS_CAPACITY_PROFILE==='paid';
  const raw=env.NOTIFICATIONS_WAKE_DAILY_OPS,cap=typeof raw==='string'&&/^[1-9][0-9]{0,6}$/.test(raw)?Number(raw):0;
  const budget=createProductionTickBudget({env,nowSeconds});
- if(!db||typeof queue?.send!=='function'||cap<3||cap>(paid?1000000:10000)||!budget)throw Error('wake configuration');
+ if(!db||typeof queue?.send!=='function'||cap<3||cap>(paid?1000000:7000)||!budget)throw Error('wake configuration');
  const clock=()=>{const t=nowSeconds();if(!Number.isSafeInteger(t)||t<120||t>253402298000)throw Error('clock');return t};
  const token=()=>{const s=randomToken();if(!hex(s))throw Error('nonce');return s};
  async function all(sql,...args){

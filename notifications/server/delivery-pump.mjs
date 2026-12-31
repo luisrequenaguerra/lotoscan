@@ -6,7 +6,8 @@ import {createPersonalSender} from './personal-sender.mjs';
 import {assertGrouping} from './delivery-latency.mjs';
 import {partitionPredicate} from './delivery-partitions.mjs';
 // Internal bounded pump. No scheduled or HTTP entrypoint.
-function createDeliveryPump({db,send,nowSeconds,randomToken,canSend=()=>true,parallel=1,grouping=120,trace=()=>{},partition=null}){
+function createDeliveryPump({db,send,nowSeconds,randomToken,canSend=()=>true,parallel=1,grouping=120,trace=()=>{},partition=null,serialLimit=4}){
+ if(!Number.isInteger(serialLimit)||serialLimit<1||serialLimit>4)throw Error('delivery serial budget');
  assertGrouping(grouping);
  const lane=partitionPredicate('n.installation_id',partition);
  if(!Number.isInteger(parallel)||parallel<1||parallel>4)throw Error('delivery parallel budget');
@@ -47,7 +48,7 @@ function createDeliveryPump({db,send,nowSeconds,randomToken,canSend=()=>true,par
    }
    return {attempted:outcomes.filter(x=>x!=='idle').length,sent:outcomes.filter(x=>x==='sent').length,outcomes};
   }
-  for(let i=0;i<4;i++){
+  for(let i=0;i<serialLimit;i++){
    if(i>0&&nowSeconds()-start>=20)break;
    const result=await tick();
    outcomes.push(result.outcome);
@@ -57,7 +58,7 @@ function createDeliveryPump({db,send,nowSeconds,randomToken,canSend=()=>true,par
  }
  return Object.freeze({tick,drain});
 }
-function createPersonalDeliveryPump({db,openSubscription,pushDeps,nowSeconds,randomToken,canSend,parallel,grouping,trace,partition}){
- return createDeliveryPump({db,send:createPersonalSender({openSubscription,pushDeps}),nowSeconds,randomToken,canSend,parallel,grouping,trace,partition});
+function createPersonalDeliveryPump({db,openSubscription,pushDeps,nowSeconds,randomToken,canSend,parallel,grouping,trace,partition,serialLimit}){
+ return createDeliveryPump({db,send:createPersonalSender({openSubscription,pushDeps}),nowSeconds,randomToken,canSend,parallel,grouping,trace,partition,serialLimit});
 }
 export {createDeliveryPump,createPersonalDeliveryPump};

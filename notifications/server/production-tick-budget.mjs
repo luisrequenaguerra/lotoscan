@@ -8,7 +8,7 @@ function createProductionTickBudget({env,nowSeconds}){
  const w=number(env.NOTIFICATIONS_TICK_DAILY_WRITES,1,100000000),r=number(env.NOTIFICATIONS_TICK_DAILY_READS,1,100000000);
  const cw=number(env.NOTIFICATIONS_TICK_ESTIMATED_WRITES,1,100000000),cr=number(env.NOTIFICATIONS_TICK_ESTIMATED_READS,1,100000000);
  // Upper bounds are input sanity checks, NOT provider quotas.
- if([w,r,cw,cr].includes(null)||cw>w||cr>r||!env.NOTIFICATIONS_DB)throw Error('tick budget configuration');
+ if([w,r,cw,cr].includes(null)||cw>w||cr>r||!env.NOTIFICATIONS_DB||env.NOTIFICATIONS_CAPACITY_PROFILE==='free'&&(w>70000||r>3500000))throw Error('tick budget configuration');
  async function reserve(){
   const t=nowSeconds();
   if(!Number.isSafeInteger(t)||t<1||t>253402300799)throw Error('tick budget clock');

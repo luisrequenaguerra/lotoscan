@@ -46,7 +46,7 @@ async function makePublicationRuntime(env,webcrypto=crypto,fetcher=(url,init)=>g
    const event={...draft,issuedAt:nowSeconds()},signature=hex(new Uint8Array(await webcrypto.subtle.sign('HMAC',signer,enc.encode(gate.signedText(event)))));
    return gate.accept(event,signature);
   },
-  makeReconciler:job=>createReconciler({store:createReconciliationStore(db,null,job),openReceipt:cipher.open,makeChecker,nowSeconds})
+  makeReconciler:job=>createReconciler({store:createReconciliationStore(db,null,job),openReceipt:cipher.open,makeChecker,nowSeconds,limit:env.NOTIFICATIONS_CAPACITY_PROFILE==='free'?5:25})
  });
  return Object.freeze({tick:orchestrator.tick});
 }
