@@ -21,6 +21,11 @@ jobs:
           node-version: '24'
       - name: Verify isolated pilot, signed intake, one mocked real recipient and 429 recovery
         run: node notifications/research/fast-publication-pilot.test.mjs
+      - name: Apply exact pilot migrations to disposable local D1, no remote access
+        run: |
+          cd notifications/research
+          npx --yes wrangler@4.173.1 d1 migrations apply PILOT_DB --local --persist-to "$RUNNER_TEMP/latency-d1" --config wrangler.toml
+          npx --yes wrangler@4.173.1 d1 execute PILOT_DB --local --persist-to "$RUNNER_TEMP/latency-d1" --config wrangler.toml --command "SELECT state FROM fast_pilot_guard WHERE id=1;"
       - name: Bundle only, no deployment
         run: |
           cd notifications/research
