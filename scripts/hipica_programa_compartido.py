@@ -140,15 +140,17 @@ def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3,sec
         events.append({"date":day,"status":"pending","reason":str(reason)[:700],**({"failure_kind":kind} if kind=="content" else {})})
     def venue_backup(day,venue):
         if not secondary_sources or venue!="madrid" or requests>=max_requests or out[day].get("venue_schedule",{}).get("checked")==now.date().isoformat():
-            return
+            return True
         try:
             source=source_url(day)
             status,raw,_=request(source,"text/html",{})
             if status!=200:raise ValueError("unexpected venue status")
             out[day]["venue_schedule"]=parse_schedule(raw,day,source,now.date().isoformat())
             events.append({"date":day,"status":"venue_schedule_only"})
+            return True
         except (OSError,ValueError,TypeError,KeyError) as exc:
             events.append({"date":day,"status":"venue_schedule_pending","reason":str(exc)[:200]})
+            return False
     links={};diagnostic=None;index=INDEX
     # Refresh the day-of-meeting program first; discovery can use the next cycle.
     if due and due[0][2]=="refresh":
@@ -178,7 +180,7 @@ def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3,sec
                     out[day]["next_index"]="lototurf" if index==INDEX else "quintuple"
                     # Use only an otherwise unused request, and only for Madrid.
                     # Never displace a discovered SELAE PDF for another meeting.
-                    if not links:venue_backup(day,venue)
+                    if not links and not venue_backup(day,venue):break
                 continue
             url=links[day];headers={}
         elif a=="retry_pdf":
