@@ -15,6 +15,7 @@ from hipica_programa_zarzuela import source_url,parse_schedule
 from hipica_programa_san_sebastian import SOURCE as SS_SOURCE,parse_schedule as ss_schedule
 from hipica_programa_gha import discover_program as gha_program,parse_schedule as gha_schedule
 from hipica_programa_fbt import calendar_url as fbt_calendar_url,discover as fbt_discover,parse_schedule as fbt_schedule
+from hipica_programa_andalucia import discover as andalucia_discover,parse_schedule as andalucia_schedule
 
 INDEX="https://www.loteriasyapuestas.es/es/quintuple-plus/programa-favoritos-y-retirados"
 
@@ -95,7 +96,7 @@ def action(day,venue,entry,now,completed):
         return "refresh" if checked.date()!=d else "cached"
     return "refresh" if checked.date()!=now.date() else "cached"
 
-def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3,secondary_sources=False,gha_sources=None):
+def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3,secondary_sources=False,gha_sources=None,andalucia_sources=None):
     """Return candidate cache and report. fetch(url, mime, headers) -> status,raw,headers.
     No live transport here: the caller must reserve the real shared budget first.
     One index per cycle, at most three total requests, no result queries.
@@ -143,6 +144,9 @@ def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3,sec
         out[day].pop("fbt_eligible",None)
         if secondary_sources and any(r["fecha"]==day and r["sede"]=="trote_balear" for r in calendar["jornadas"]) and (kind=="content" or reason=="dated program not yet advertised"):
             out[day]["fbt_eligible"]=True
+        out[day].pop("andalucia_eligible",None)
+        if secondary_sources and day in (andalucia_sources or {}) and (kind=="content" or reason=="dated program not yet advertised"):
+            out[day]["andalucia_eligible"]=True
         if kind=="content" and retry_url:
             out[day]["content_retry_url"]=retry_url
         events.append({"date":day,"status":"pending","reason":str(reason)[:700],**({"failure_kind":kind} if kind=="content" else {})})
@@ -203,6 +207,26 @@ def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3,sec
                 events.append({"date":day,"status":"venue_schedule_only","source":"FBT"})
             except (OSError,ValueError,TypeError,KeyError) as exc:
                 events.append({"date":day,"status":"venue_schedule_pending","source":"FBT","reason":str(exc)[:240]})
+            return out,{"events":events,"requests":requests,"draw_requests":0,"dispatch":False}
+    # Use one existing eligible two-request cycle, not an extra poll.
+    if secondary_sources and max_requests>=2 and due and due[0][2]!="refresh":
+        day,venue,a=due[0]
+        old=out.get(day,{})
+        config=(andalucia_sources or {}).get(day)
+        if (venue in ("pineda","sanlucar") and config and old.get("andalucia_eligible") is True
+            and not old.get("metadata") and dt.date.fromisoformat(day)>=now.date()
+            and old.get("andalucia_checked")!=now.date().isoformat()):
+            out[day]={**old,"andalucia_checked":now.date().isoformat()}
+            try:
+                status,html,_=request(config["index"],"text/html",{})
+                if status!=200:raise ValueError("unexpected venue index status")
+                url=andalucia_discover(html,day,venue,config)
+                status,raw,_=request(url,"application/pdf",{})
+                if status!=200:raise ValueError("unexpected venue programme status")
+                out[day]["venue_schedule"]=andalucia_schedule(raw,day,venue,url,html,config,now.date().isoformat())
+                events.append({"date":day,"status":"venue_schedule_only","source":venue})
+            except (OSError,ValueError,TypeError,KeyError) as exc:
+                events.append({"date":day,"status":"venue_schedule_pending","source":venue,"reason":str(exc)[:240]})
             return out,{"events":events,"requests":requests,"draw_requests":0,"dispatch":False}
     links={};diagnostic=None;index=INDEX
     # Refresh the day-of-meeting program first; discovery can use the next cycle.

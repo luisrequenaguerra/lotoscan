@@ -24,6 +24,7 @@ from hipica_calendario_coordinado import local
 from hipica_calendario_operativo import calendar,meetings,START,CONFIG,read
 from hipica_programa_gha import configured_event,discover_program as gha_program
 from hipica_programa_fbt import calendar_url as fbt_calendar_url,discover as fbt_discover
+from hipica_programa_andalucia import source_config as andalucia_config,discover as andalucia_discover
 
 CACHE=Path("datos/lotoscan/hipica/programas_piloto.json")
 DAY="2026-12-27"
@@ -36,7 +37,7 @@ class Transport:
     def __init__(self,root,clock=time.time,sleep=time.sleep,opener=None,check=fresh,persist=persist_control,permanent=False):
         self.root=Path(root);self.clock=clock;self.sleep=sleep
         self.opener=opener or build_opener(NoRedirect()).open
-        self.check=check;self.persist=persist;self.events=[];self.permanent=permanent;self.gha_programs={};self.fbt_meetings={}
+        self.check=check;self.persist=persist;self.events=[];self.permanent=permanent;self.gha_programs={};self.fbt_meetings={};self.andalucia_programs={}
     def __call__(self,url,mime,headers):
         now=local(dt.datetime.fromtimestamp(self.clock(),dt.timezone.utc))
         days=[r["fecha"] for r in meetings(self.root,now,lookback=2,advance=5)] if self.permanent else ([DAY] if enabled(now) else [])
@@ -50,8 +51,21 @@ class Transport:
                 if event:gha_events.setdefault(event,[]).append(day)
         fbt_days=[r["fecha"] for r in meetings(self.root,now,lookback=0,advance=5) if r["sede"]=="trote_balear"] if self.permanent else []
         fbt_cal_days=[day for day in fbt_days if url==fbt_calendar_url(day)]
-        gha_day=None;gha_pdf=False
-        if self.permanent and fbt_cal_days:
+        andalucia_indexes={}
+        if self.permanent:
+            cfg=read(self.root/CONFIG,{})
+            for row in meetings(self.root,now,lookback=0,advance=5):
+                day,venue=row["fecha"],row["sede"]
+                config=andalucia_config(day,venue,cfg.get(day,{}))
+                if config:andalucia_indexes.setdefault(config["index"],[]).append((day,venue,config))
+        gha_day=None;gha_pdf=False;andalucia_pdf=False
+        if self.permanent and url in andalucia_indexes:
+            if mime!="text/html" or headers or len(andalucia_indexes[url])!=1:raise ValueError("unexpected Andalucia index request")
+        elif self.permanent and url in self.andalucia_programs:
+            matches=[self.andalucia_programs[url]]
+            if mime!="application/pdf" or headers or matches[0] not in days:raise ValueError("unexpected Andalucia programme request")
+            andalucia_pdf=True
+        elif self.permanent and fbt_cal_days:
             if mime!="text/html" or headers:raise ValueError("unexpected FBT calendar request")
         elif self.permanent and url in self.fbt_meetings:
             if mime!="text/html" or headers or self.fbt_meetings[url] not in fbt_days:raise ValueError("unexpected FBT meeting request")
@@ -97,7 +111,12 @@ class Transport:
                     limit=8_000_000 if mime=="application/pdf" and not gha_pdf else 2_000_000
                     raw=res.read(limit+1)
                     if len(raw)>limit:raise ValueError("oversized program response")
-                    if gha_pdf and not raw.startswith(b"%PDF-"):raise ValueError("invalid GHA programme response")
+                    if (gha_pdf or andalucia_pdf) and not raw.startswith(b"%PDF-"):raise ValueError("invalid venue programme response")
+                    if url in andalucia_indexes:
+                        self.andalucia_programs.clear()
+                        day,venue,config=andalucia_indexes[url][0]
+                        try:self.andalucia_programs[andalucia_discover(raw,day,venue,config)]=day
+                        except ValueError:pass
                     if fbt_cal_days:
                         self.fbt_meetings.clear()
                         for day in fbt_cal_days:
@@ -119,7 +138,7 @@ class Transport:
                         try:
                             capture=Path(os.environ["HORSE_PROGRAM_PDF_CAPTURE_DIR"])
                             capture.mkdir(parents=True,exist_ok=True)
-                            (capture/(("gha-program-" if gha_pdf else "program-")+matches[0]+".pdf")).write_bytes(raw)
+                            (capture/(("gha-program-" if gha_pdf else "andalucia-program-" if andalucia_pdf else "program-")+matches[0]+".pdf")).write_bytes(raw)
                         except OSError:print("HORSE_PROGRAM_PDF_CAPTURE unavailable",flush=True)
                     return status,raw,dict(res.headers.items())
             except HTTPError as exc:
@@ -170,7 +189,8 @@ def run_permanent(root,now,fetch,check=fresh,persist=persist_control,parser=pars
     cfg=read(root/CONFIG,{})
     gha_sources={r["fecha"]:event for r in rows if r["sede"]=="dos_hermanas"
                  and (event:=configured_event(cfg.get(r["fecha"],{})))}
-    new,report=cycle(cal,cache,now,completed,fetch,parser,max_requests=2,secondary_sources=True,gha_sources=gha_sources)
+    andalucia_sources={r["fecha"]:source for r in rows if (source:=andalucia_config(r["fecha"],r["sede"],cfg.get(r["fecha"],{})))}
+    new,report=cycle(cal,cache,now,completed,fetch,parser,max_requests=2,secondary_sources=True,gha_sources=gha_sources,andalucia_sources=andalucia_sources)
     if new!=cache:
         write_json(root/CACHE,new)
         persist(root,"LotoScan: maintain horse program cache",(CACHE,))
