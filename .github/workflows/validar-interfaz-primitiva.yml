@@ -1,5 +1,6 @@
 name: Validar interfaz Primitiva
 on:
+  workflow_dispatch:
   push:
     paths:
       - 'index.html'
@@ -48,9 +49,32 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      # Source changes and the generated publication are separate commits.
+      # Test the candidate export in this checkout only; on artifact-only
+      # changes the checked-in JSON must still match the exporter exactly.
+      - name: Prepare candidate only when export inputs changed
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -e
+          # Compare the entire feature branch, even on a newly created branch
+          # or a later test-only commit. Manual dispatch always checks the
+          # versioned artifact without regenerating it.
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" != refs/heads/main ]]; then
+            BASE="$(git merge-base HEAD refs/remotes/origin/main)"
+          fi
+          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch && "$BASE" =~ ^[0-9a-f]{40}$ && "$BASE" != 0000000000000000000000000000000000000000 ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            git diff --name-only "$BASE" HEAD -- scripts/exportar_resultados_interfaz.py scripts/normalizar_resultados_selae.py datos/lotoscan/historico_oficial/ > "$RUNNER_TEMP/export-input-changes"
+            if [[ -s "$RUNNER_TEMP/export-input-changes" ]] && git diff --quiet "$BASE" HEAD -- resultados/selae-interfaz.json; then
+              echo "Testing generated candidate from changed inputs (no publication)"
+              python scripts/exportar_resultados_interfaz.py
+            fi
+          fi
       - run: node tests/test_interfaz_primitiva.js
       - run: node tests/test_interfaz_gordo_eurodreams.js
       - run: node tests/test_interfaz_hipica.js
