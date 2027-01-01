@@ -109,9 +109,17 @@ def parse_pdf(raw,date,source):
     if not isinstance(raw,bytes) or not raw.startswith(b"%PDF-") or len(raw)>8_000_000:
         raise ValueError("invalid or oversized PDF")
     official_program_source(source,date)
-    p=subprocess.run(["pdftotext","-layout","-","-"],input=raw,capture_output=True,timeout=20,check=False)
+    try:
+        p=subprocess.run(["pdftotext","-layout","-","-"],input=raw,capture_output=True,timeout=20,check=False)
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError("PDF text extraction timed out") from exc
     if p.returncode:raise ValueError("PDF text extraction failed")
     text=p.stdout.decode("utf-8",errors="strict")
+    # Some official documents contain only the press footer as text; the
+    # programme itself is rasterized. Never infer race data from that footer.
+    normalized=clean(text)
+    if len(normalized)<500 and "programa de carreras" not in normalized and "subdireccion de comunicacion" in normalized:
+        raise ValueError("PDF contains press footer only; race programme has no extractable text")
     result=parse_text(text,date,source)
     result.update(sha256=hashlib.sha256(raw).hexdigest(),parser_version=1)
     return result
@@ -119,9 +127,9 @@ def parse_pdf(raw,date,source):
 def parse_text(text,date,source):
     # Both original parsers validate the exact date, venue, footer and five
     # chronological races. Accept exactly one recognized format.
-    candidates=[]
+    candidates=[];errors=[]
     for parser in (parse_program_text,parse_galope_text):
         try:candidates.append(parser(text,date,source))
-        except ValueError:pass
-    if len(candidates)!=1:raise ValueError("unknown or ambiguous official program format")
+        except ValueError as exc:errors.append(parser.__name__+": "+str(exc)[:300])
+    if len(candidates)!=1:raise ValueError("unknown or ambiguous official program format; "+"; ".join(errors))
     return candidates[0]

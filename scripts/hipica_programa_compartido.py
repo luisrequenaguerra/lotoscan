@@ -79,7 +79,11 @@ def action(day,venue,entry,now,completed):
         checked=local(entry["checked_at"])
         if checked>now:raise ValueError("future observation")
     if entry.get("retry_at") and now<local(entry["retry_at"]):return "backoff"
-    if not meta:return "discover"
+    if not meta:
+        if entry.get("content_retry_url"):
+            official_program_source(entry["content_retry_url"],day)
+            return "retry_pdf"
+        return "discover"
     if d<now.date():return "cached" if not entry.get("retry_at") else "refresh"
     # Daily while upcoming, but on the morning of the meeting refresh once.
     # After racing, do not fetch just to run a result check.
@@ -100,7 +104,7 @@ def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3,sec
     for row in sorted(calendar["jornadas"],key=lambda r:r["fecha"]):
         day=row["fecha"];venue=row["sede"]
         a=action(day,venue,out.get(day),now,completed)
-        if a in ("discover","refresh"):due.append((day,venue,a))
+        if a in ("discover","refresh","retry_pdf"):due.append((day,venue,a))
     def request(url,mime,headers):
         nonlocal requests
         if requests>=max_requests:raise RuntimeError("budget exhausted")
@@ -108,7 +112,7 @@ def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3,sec
         status,raw,response_headers=fetch(url,mime,headers)
         if status not in (200,304):raise OSError("HTTP "+str(status))
         return status,raw,response_headers
-    def failure(day,reason):
+    def failure(day,reason,kind="transport",retry_url=None):
         old=out.get(day,{})
         n=old.get("failures",0)+1
         retry=now+dt.timedelta(hours=min(24,6*2**min(n-1,2)))
@@ -124,8 +128,29 @@ def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3,sec
                 # execution second. Real HTTP failures keep their full delay.
                 morning=dt.datetime.combine(now.date()+dt.timedelta(days=1),dt.time(8,15),now.tzinfo)
                 retry=min(retry,morning)
+        if kind=="content":
+            # A received PDF that cannot be parsed is not a provider block.
+            # Keep at least 90 minutes before a retry; the shared HTTP control
+            # remains authoritative for actual transport restrictions.
+            retry=now+dt.timedelta(minutes=90)
         out[day]={**old,"failures":n,"retry_at":retry.isoformat()}
-        events.append({"date":day,"status":"pending","reason":str(reason)[:200]})
+        out[day].pop("content_retry_url",None)
+        if kind=="content" and retry_url:
+            out[day]["content_retry_url"]=retry_url
+        events.append({"date":day,"status":"pending","reason":str(reason)[:700],**({"failure_kind":kind} if kind=="content" else {})})
+    def venue_backup(day,venue):
+        if not secondary_sources or venue!="madrid" or requests>=max_requests or out[day].get("venue_schedule",{}).get("checked")==now.date().isoformat():
+            return True
+        try:
+            source=source_url(day)
+            status,raw,_=request(source,"text/html",{})
+            if status!=200:raise ValueError("unexpected venue status")
+            out[day]["venue_schedule"]=parse_schedule(raw,day,source,now.date().isoformat())
+            events.append({"date":day,"status":"venue_schedule_only"})
+            return True
+        except (OSError,ValueError,TypeError,KeyError) as exc:
+            events.append({"date":day,"status":"venue_schedule_pending","reason":str(exc)[:200]})
+            return False
     links={};diagnostic=None;index=INDEX
     # Refresh the day-of-meeting program first; discovery can use the next cycle.
     if due and due[0][2]=="refresh":
@@ -155,23 +180,18 @@ def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3,sec
                     out[day]["next_index"]="lototurf" if index==INDEX else "quintuple"
                     # Use only an otherwise unused request, and only for Madrid.
                     # Never displace a discovered SELAE PDF for another meeting.
-                    if venue=="madrid" and not links and requests<max_requests and out[day].get("venue_schedule",{}).get("checked")!=now.date().isoformat():
-                        try:
-                            source=source_url(day)
-                            status,raw,_=request(source,"text/html",{})
-                            if status!=200:raise ValueError("unexpected venue status")
-                            out[day]["venue_schedule"]=parse_schedule(raw,day,source,now.date().isoformat())
-                            events.append({"date":day,"status":"venue_schedule_only"})
-                        except (OSError,ValueError,TypeError,KeyError) as exc:
-                            events.append({"date":day,"status":"venue_schedule_pending","reason":str(exc)[:200]})
-                            break
+                    if not links and not venue_backup(day,venue):break
                 continue
             url=links[day];headers={}
+        elif a=="retry_pdf":
+            url=old["content_retry_url"];headers={}
         else:
             url=old["metadata"]["source"];headers=validators(old)
+        received=False
         try:
             official_program_source(url,day)
             status,raw,h=request(url,"application/pdf",headers)
+            received=True
             if status==304:
                 if not headers or not old.get("metadata"):raise ValueError("304 without validated cache")
                 meta=old["metadata"]
@@ -183,8 +203,10 @@ def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3,sec
                       "last_modified":h.get("Last-Modified",old.get("last_modified") if status==304 else None)}
             events.append({"date":day,"status":"not_modified" if status==304 else "validated"})
         except (OSError,ValueError,TypeError,KeyError) as exc:
-            failure(day,exc)
-            # Do not continue on a potentially blocked or uncertain provider.
+            failure(day,exc,kind="content" if received else "transport",retry_url=url if received else None)
+            # Only a successfully returned PDF may leave room for independent
+            # venue-only scheduling evidence. No fallback after transport failure.
+            if received and (not links or set(links)=={day}):venue_backup(day,venue)
             break
     return out,{"events":events,"requests":requests,"draw_requests":0,"dispatch":False,**({"index_diagnostic":diagnostic} if diagnostic is not None else {})}
 

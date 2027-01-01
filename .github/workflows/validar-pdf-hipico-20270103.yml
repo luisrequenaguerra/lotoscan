@@ -1,0 +1,84 @@
+name: Validar PDF hipico real 2027
+on:
+  push:
+    branches: ['fix/hipica-pdf-diagnostico-2027']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: programa-hipico-publico-20270103
+          run-id: 53126580904
+          github-token: ${{ github.token }}
+          path: capture
+      - uses: actions/download-artifact@v4
+        with:
+          name: zarzuela-publico-20270103
+          run-id: 53126943045
+          github-token: ${{ github.token }}
+          path: capture
+      - name: Ensure extractor
+        run: command -v pdftotext || (sudo apt-get -o Acquire::Retries=2 update -qq && sudo apt-get -o Acquire::Retries=2 install -y --no-install-recommends poppler-utils)
+      - name: Verify actual PDF and venue HTML without network
+        run: |
+          sudo unshare --net -- python3 -B - <<'PY'
+          import sys,hashlib,json
+          from pathlib import Path
+          sys.path.insert(0,"scripts")
+          from hipica_programa_horarios import parse_pdf
+          from hipica_programa_zarzuela import source_url,parse_schedule
+          from hipica_programa_compartido import cycle,INDEX
+          from hipica_sondeo_operativo import schedules
+          from hipica_calendario_coordinado import local,slots
+          from publicar_programa_hipico_piloto import CACHE
+          root=Path('.')
+          day="2027-01-03"
+          cache=json.loads((root/CACHE).read_text())
+          url=cache[day]["content_retry_url"]
+          pdf=Path("capture/programa-20270103.pdf").read_bytes()
+          html=Path("capture/zarzuela-20270103.html").read_bytes()
+          assert hashlib.sha256(pdf).hexdigest()=="18bf1bd7224e7c94a85e36c93b1d84608904fe61fc959273084fc7d691c90681"
+          assert hashlib.sha256(html).hexdigest()=="053e8cc89087db92bdcecc8ced4101eaece027cd550942f1b23b915b05e62d1d"
+          try:parse_pdf(pdf,day,url)
+          except ValueError as exc:
+              assert "no extractable text" in str(exc),str(exc)
+              print("REAL_PDF_SAFE_REJECTION",str(exc))
+          else:raise AssertionError("image-only programme cannot be certified from text")
+          candidate=parse_schedule(html,day,source_url(day),"2027-01-01")
+          assert candidate==cache[day]["venue_schedule"]
+          assert candidate["times"]==["13:10","13:45","14:20","14:55","15:30"]
+          print("REAL_VENUE_SCHEDULE",json.dumps(candidate,ensure_ascii=False))
+          row={"fecha":day,"sede":"madrid","estado":"programada_anual"}
+          cal={"version":1,"jornadas":[row]}
+          calls=[]
+          def fetch(u,mime,headers):
+              calls.append(u)
+              return 200,(pdf if u==url else html if u==source_url(day) else f'<a href="{url}">programa</a>'.encode()),{}
+          simulated,report=cycle(cal,{},local("2027-01-01T11:15:00+01:00"),set(),fetch,max_requests=2,secondary_sources=True)
+          assert calls==[INDEX,url] and report["events"][0]["failure_kind"]=="content"
+          assert simulated[day]["retry_at"]=="2027-01-01T12:45:00+01:00"
+          calls.clear()
+          simulated,report=cycle(cal,simulated,local("2027-01-01T14:15:00+01:00"),set(),fetch,max_requests=2,secondary_sources=True)
+          assert calls==[url,source_url(day)] and simulated[day]["venue_schedule"]==candidate
+          assert "metadata" not in simulated[day] and report["draw_requests"]==0 and not report["dispatch"]
+          plan=schedules(root,row,local("2027-01-03T08:15:00+01:00"))
+          assert plan["QUPL"]["venue_early_check"]=="2027-01-03T16:30:00+01:00"
+          assert local("2027-01-03T17:30:00+01:00") in slots(plan["QUPL"])
+          assert plan["LOTU"]["first_check"]=="2027-01-03T21:45:00+01:00"
+          print("REAL_DOCUMENT_REGRESSION_OK",plan)
+          PY
+      - name: Offline regression suite
+        run: |
+          set -e
+          for test in test_hipica_programa_compartido.py test_hipica_respaldo_zarzuela.py test_publicar_programa_hipico_piloto.py test_ventana_programa_hipico.py test_hipica_cierre_2026.py test_hipica_operativa.py test_hipica_calendario_coordinado.py test_hipica_zarzuela_html.py; do
+            sudo unshare --net -- python3 -B -m unittest discover -s scripts -p "$test" -v
+          done
+          git diff --exit-code
