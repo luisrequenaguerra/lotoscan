@@ -1,0 +1,61 @@
+name: Diagnostico horarios FBT reales
+on:
+  push:
+    branches: ['investigacion/hipica-horarios-fbt']
+    paths: ['.github/workflows/diagnostico-horarios-fbt.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Capture public federation calendar and two advertised meetings
+        env:
+          CAPTURE: ${{ runner.temp }}/fbt-capture
+        run: |
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          import hashlib,os,time
+          from pathlib import Path
+          from urllib.request import Request,build_opener
+          from actualizar_evidencia_hipica import NoRedirect
+          from hipica_calendario_html import FBT,fbt_catalog,resolve_day,meeting_races
+          root=Path(os.environ["CAPTURE"]);root.mkdir()
+          calls=[]
+          def capture(url,name):
+              if calls:time.sleep(8)
+              calls.append(url)
+              with build_opener(NoRedirect()).open(Request(url,headers={"Accept":"text/html","User-Agent":"LotoScan official programme verifier/1.0"}),timeout=20) as res:
+                  assert res.status==200 and res.geturl()==url and res.headers.get_content_type()=="text/html"
+                  raw=res.read(2_000_001)
+                  charset=res.headers.get_content_charset() or "utf-8"
+              assert len(raw)<=2_000_000
+              (root/(name+".html")).write_bytes(raw)
+              print("CAPTURE",name,hashlib.sha256(raw).hexdigest(),len(raw),charset,flush=True)
+              return raw.decode(charset)
+          cal=capture(FBT+"/calendarioCarreras.php?anyo=2026","calendar-2026")
+          catalog=fbt_catalog(cal,2026)
+          for day,venue in [("2026-11-12",1),("2026-11-01",2)]:
+              found=resolve_day(catalog,day,venue)
+              print("DAY",day,found,flush=True)
+              if found["status"]!="candidate_only":continue
+              mid=found["meeting"]["meeting_id"]
+              html=capture(FBT+"/jornada.php?idPrograma="+str(mid),day)
+              try:print("RACES",day,meeting_races(html,day,venue,mid),flush=True)
+              except ValueError as exc:print("RACE_PARSE_REJECT",day,str(exc),flush=True)
+          cal27=capture(FBT+"/calendarioCarreras.php?anyo=2027","calendar-2027")
+          try:
+              c=fbt_catalog(cal27,2027)
+              for day in ("2027-02-16","2027-03-09","2027-04-29","2027-05-04","2027-11-10","2027-11-30"):
+                  print("FUTURE",day,[x for k in ("events","unresolved") for x in c[k] if x["date"]==day],flush=True)
+          except ValueError as exc:print("FUTURE_PENDING",str(exc),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: fbt-public-calendar
+          path: ${{ runner.temp }}/fbt-capture
+          retention-days: 7
