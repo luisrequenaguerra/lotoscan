@@ -1,0 +1,19 @@
+name: Notificaciones - validar observador de resultados
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'notifications/server/publication-source-observer*'
+      - '.github/workflows/notifications-source-publication-probe.yml'
+      - '.github/workflows/test-notifications-source-publication.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: node notifications/server/publication-source-observer.test.mjs
