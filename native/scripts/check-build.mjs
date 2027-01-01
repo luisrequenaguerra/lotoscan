@@ -29,7 +29,7 @@ assert.deepEqual((await readdir(out)).sort(),['arcade','icons','index.html','int
 assert.deepEqual(await readFile(join(out,'arcade/index.html')),await readFile(join(root,'arcade/index.html')));
 assert.doesNotMatch(await readFile(join(root,'index.html'),'utf8'),/data-lotoscan-native="true"/);
 assert.match(html,/id="nativeLaunch" aria-hidden="true"/);
-assert.match(html,/period=10000/);
+assert.match(html,/period=10000,minimum=3000,maximum=4000,fade=280/);
 assert.match(shell,/dispatchEvent\(new Event\('lotoscan-native-ready'\)\)/);
 assert.doesNotMatch(await readFile(join(root,'index.html'),'utf8'),/id="nativeLaunch"/);
 console.log('OK native bundle: local decoders, production engines unchanged, remote public data, approved launch, PWA isolated');

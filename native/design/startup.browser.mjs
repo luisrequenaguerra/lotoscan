@@ -27,6 +27,22 @@ try{
   // Browser-only stand-in for the actual native bridge. Native builds never
   // contain this adapter. Simulate durable files across reloads.
   await page.addInitScript(()=>{
+   // Observe actual rendered SVG changes and timing, even if navigation
+   // has already completed when Playwright starts inspecting the page.
+   const probe=window.launchProbe={first:null,changes:0,distinct:0,fade:null,removed:null,ready:null};
+   let previous=null;
+   window.addEventListener('lotoscan-native-ready',()=>{probe.ready=performance.now();});
+   new MutationObserver(records=>{
+    for(const record of records){
+     if(record.type==='attributes'&&record.target.id==='nativeLaunchBars'){
+      const d=record.target.getAttribute('d');
+      if(d!==previous){probe.distinct++;previous=d;}
+      probe.changes++;if(probe.first===null)probe.first=performance.now();
+     }
+     if(record.type==='attributes'&&record.target.id==='nativeLaunch'&&record.target.classList.contains('finished')&&probe.fade===null)probe.fade=performance.now();
+     if(record.type==='childList'&&Array.from(record.removedNodes).some(n=>n.id==='nativeLaunch'))probe.removed=performance.now();
+    }
+   }).observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['d','class']});
    window.Capacitor={isNativePlatform:()=>true,isPluginAvailable:n=>n==='Filesystem',Plugins:{Filesystem:{
     async readFile({path,directory}){if(directory!=='LIBRARY_NO_CLOUD')throw Error('directory');const data=sessionStorage.getItem('mock-native:'+path);if(data===null)throw {code:'OS-PLUG-FILE-0008'};return {data};},
     async writeFile({path,directory,data}){if(directory!=='LIBRARY_NO_CLOUD')throw Error('directory');if(sessionStorage.getItem('mock-native-fail')==='yes')throw Error('test failure');sessionStorage.setItem('mock-native:'+path,data);}
@@ -37,7 +53,18 @@ try{
   await page.route('**/*',r=>r.request().url().startsWith(base+'/')?r.continue():r.abort());
   await page.goto(base+'/');
   await page.locator('#appHome').waitFor({state:'visible'});
-  await page.locator('#nativeLaunch').waitFor({state:'detached',timeout:3000});
+  await page.locator('#nativeLaunch').waitFor({state:'detached',timeout:6500});
+  const launch=await page.evaluate(()=>window.launchProbe);
+  assert.ok(launch.ready!==null&&launch.removed!==null,'startup ready and overlay removed');
+  if(reducedMotion==='no-preference'){
+   assert.ok(launch.distinct>=10,'visible rotation must change SVG geometry repeatedly: '+JSON.stringify(launch));
+   assert.ok(launch.fade-launch.first>=2900,'show animation for about three seconds before fading: '+JSON.stringify(launch));
+   assert.ok(launch.removed-launch.first<4800,'bounded animation: '+JSON.stringify(launch));
+  }else{
+   assert.equal(launch.changes,0,'reduced motion stays still');
+   assert.ok(launch.removed-launch.ready<1000,'no artificial wait with reduced motion');
+  }
+  console.log('OK launch timing '+reducedMotion+': '+JSON.stringify(launch));
   const reference=await browser.newPage({viewport:{width:414,height:896},deviceScaleFactor:2,reducedMotion,serviceWorkers:'block'});
   try{
    await reference.route('**/*',r=>r.request().url().startsWith(base+'/reference/')?r.continue():r.abort());
@@ -58,7 +85,7 @@ try{
    await page.waitForFunction(()=>sessionStorage.getItem('mock-native:lotoscan-wallet-a.json')!==null);
    await page.waitForFunction(()=>document.querySelector('#allTickets')?.textContent.includes('Bonoloto'));
    await page.reload();
-   await page.locator('#nativeLaunch').waitFor({state:'detached',timeout:3000});
+   await page.locator('#nativeLaunch').waitFor({state:'detached',timeout:6500});
    await page.locator('#appNav button[data-screen="appWallet"]').click();
    await page.waitForFunction(()=>document.querySelector('#allTickets')?.textContent.includes('Bonoloto'));
    assert.equal(await page.evaluate(()=>localStorage.getItem('lotoscan_integration_wallet_v1')),null);

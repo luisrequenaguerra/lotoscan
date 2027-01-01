@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {geometry,pathsAt,svgMark,decorateStartup,signalReady,colors,periodMs} from './startup.mjs';
+import {geometry,pathsAt,svgMark,decorateStartup,signalReady,colors,periodMs,minimumMs,maximumMs,fadeMs} from './startup.mjs';
 const png=await readFile(new URL('../../icons/icon-512.png',import.meta.url));
 test('approved icon geometry: nine front and nine back slats',()=>{
  const g=geometry(png);
@@ -20,9 +20,14 @@ test('approved icon geometry: nine front and nine back slats',()=>{
 });
 test('native-only overlay includes fail-safe, motion preference and synchronous readiness signal',()=>{
  const html=decorateStartup('<html><head></head><body><main>Home</main></body></html>',png);
- assert.match(html,/pointer-events:none/);
+ assert.equal(minimumMs,3000);assert.equal(maximumMs,4000);assert.equal(fadeMs,280);
+ assert.match(html,/pointer-events:auto/);
+ assert.match(html,/#nativeLaunch\.finished\{opacity:0;pointer-events:none\}/);
  assert.match(html,/prefers-reduced-motion/);
- assert.match(html,/setTimeout\(close,900\)/);
+ assert.match(html,/minimum=3000,maximum=4000,fade=280/);
+ assert.match(html,/deadline=setTimeout\(close,motion.matches\?900:maximum\)/);
+ assert.match(html,/ready&&\(minimumReached\|\|motion.matches\)/);
+ assert.match(html,/nativeLaunchFailsafe 1ms 4400ms/);
  assert.match(html,/period=10000/);
  assert.match(html,/id="nativeLaunchBars"/);
  // Every injected style selector must be scoped to the launch overlay.
