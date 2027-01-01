@@ -74,6 +74,14 @@ class Transport:
                         # Public response already paid for; temporary CI artifact only.
                         try:Path(os.environ['HORSE_PROGRAM_INDEX_CAPTURE']).write_bytes(raw)
                         except OSError:print('HORSE_PROGRAM_CAPTURE unavailable',flush=True)
+                    if mime=="application/pdf" and raw.startswith(b"%PDF-") and os.environ.get("HORSE_PROGRAM_PDF_CAPTURE_DIR"):
+                        # Archive only the already acquired, exact dated public
+                        # document; no second HTTP call for diagnosis.
+                        try:
+                            capture=Path(os.environ["HORSE_PROGRAM_PDF_CAPTURE_DIR"])
+                            capture.mkdir(parents=True,exist_ok=True)
+                            (capture/("program-"+matches[0]+".pdf")).write_bytes(raw)
+                        except OSError:print("HORSE_PROGRAM_PDF_CAPTURE unavailable",flush=True)
                     return status,raw,dict(res.headers.items())
             except HTTPError as exc:
                 status=exc.code;retry=exc.headers.get("Retry-After")
