@@ -20,6 +20,21 @@ def tagged(raw,tag):
     return int(match.group(1)) if match else None
 def integers(raw):
     return [int(x) for x in re.findall(r"\d+",re.sub(r"\b[CR]\s*\(\s*\d+\s*\)","",raw))]
+def lototurf_combination(raw):
+    """SELAE LOTU: C = winning horse (normally race 4), R = refund.
+    See official result 30/12/2026 and SELAE's Lototurf help page.
+    Preserve the legacy 'complementary' field for the existing prize engine.
+    Require exactly the representation accepted by settlement consumers.
+    """
+    if not isinstance(raw,str):raise ValueError("invalid Lototurf combination")
+    match=re.fullmatch(r"\s*(\d{1,2}(?:\s*-\s*\d{1,2}){5})\s+C\((\d{1,2})\)\s+R\((\d)\)\s*",raw,flags=re.ASCII)
+    if not match:raise ValueError("invalid Lototurf C/R format")
+    nums=[int(x) for x in match[1].split("-")]
+    horse,refund=int(match[2]),int(match[3])
+    if len(set(nums))!=6 or any(not 1<=n<=31 for n in nums) or not 1<=horse<=12:
+        raise ValueError("invalid Lototurf numbers or horse")
+    return nums,horse,refund
+
 def table(item,name,product):
     out=[]
     for row in item.get(name,[]) if isinstance(item.get(name),list) else []:
@@ -43,12 +58,16 @@ def parse(item):
             nums=integers(raw)
             if len(nums)==7: result["numbers"],result["stars"]=nums[:5],nums[5:]
             else: issues.append("euromillones_expected_5_numbers_2_stars")
-        elif game in ("LAPR","BONO","LOTU"):
+        elif game=="LOTU":
+            try:
+                result["numbers"],result["complementary"],result["reintegro"]=lototurf_combination(raw)
+            except ValueError:
+                issues.append("lototurf_invalid_combination")
+        elif game in ("LAPR","BONO"):
             result["numbers"]=integers(raw)
             result["complementary"]=tagged(raw,"C")
             result["reintegro"]=tagged(raw,"R")
             if len(result["numbers"])!=6: issues.append("expected_6_numbers")
-            if game=="LOTU": issues.append("lototurf_C_R_semantics_pending_validation")
         elif game=="ELGR":
             result["numbers"]=integers(raw)
             result["key_number"]=tagged(raw,"R")
