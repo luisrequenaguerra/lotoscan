@@ -30,3 +30,60 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           LOTOSCAN_PRODUCTION_PUBLISHER_EVENT: probe
         run: node notifications/server/publication-source-observer-cli.mjs
+  reconcile-source:
+    # Separate explicit rollout value. Never enabled by probe or by Pages mode 1.
+    if: >-
+      github.repository == 'luisrequenaguerra/lotoscan' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_run' &&
+      vars.LOTOSCAN_PRODUCTION_PUBLISHER == '1' &&
+      vars.LOTOSCAN_PRODUCTION_PUBLISHER_EVENT == 'source' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.repository.full_name == 'luisrequenaguerra/lotoscan' &&
+      github.event.workflow_run.head_repository.full_name == 'luisrequenaguerra/lotoscan'
+    concurrency:
+      group: notifications-production-publication
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # Immutable observer already validated on main. Never use triggering code.
+          ref: bf22674d61f841614357fb1d1e7e5b0818c0dac6
+          path: observer
+          persist-credentials: false
+      - name: Confirm relevant changes and successful Pages publication
+        id: evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LOTOSCAN_PRODUCTION_PUBLISHER_EVENT: probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          result="$(node observer/notifications/server/publication-source-observer-cli.mjs)"
+          printf '%s\n' "$result"
+          # Only a positive bounded observation may open the production step.
+          # The signed publisher will independently verify current published bytes.
+          printf '%s' "$result" | node -e 'const r=JSON.parse(require("fs").readFileSync(0,"utf8"));const ok=r.marker==="SOURCE_PUBLICATION_PROBE"&&r.state==="candidate"&&/^[a-f0-9]{40}$/.test(r.release)&&Number.isSafeInteger(r.pagesRunId)&&r.pagesRunId>0&&Number.isSafeInteger(r.sourceRunId)&&r.sourceRunId>0&&Number.isFinite(Date.parse(r.pagesCompletedAt));console.log("allow="+(ok?"true":"false"))' >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        if: steps.evidence.outputs.allow == 'true'
+        with:
+          # Same immutable publisher as periodic recovery, same signed protocol.
+          ref: cebc9b456211c9b9c07190934cfecf461c45dd6c
+          path: publisher
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        if: steps.evidence.outputs.allow == 'true'
+        with:
+          node-version: '22.16.0'
+      - name: Reconcile newest attested public release
+        if: steps.evidence.outputs.allow == 'true'
+        working-directory: publisher
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LOTOSCAN_PRODUCTION_PUBLISHER: '1'
+          PRODUCTION_PUBLICATION_INTAKE_KEY: ${{ secrets.PRODUCTION_PUBLICATION_INTAKE_KEY }}
+        run: node notifications/server/publisher-general-cli.mjs

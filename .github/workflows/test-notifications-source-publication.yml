@@ -17,3 +17,4 @@ jobs:
         with:
           persist-credentials: false
       - run: node notifications/server/publication-source-observer.test.mjs
+      - run: python3 notifications/server/publication-source-observer-contract.test.py
