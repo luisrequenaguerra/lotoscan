@@ -15,7 +15,9 @@ jobs:
       - name: Pruebas sin red
         run: |
           set -e
-          for test in test_hipica_programa_compartido.py test_hipica_respaldo_zarzuela.py test_publicar_programa_hipico_piloto.py test_ventana_programa_hipico.py test_preparacion_fin_de_ano.py test_hipica_cierre_2026.py test_hipica_operativa.py test_hipica_calendario_coordinado.py; do
+          for test in test_hipica_programa_compartido.py test_hipica_respaldo_zarzuela.py test_publicar_programa_hipico_piloto.py test_ventana_programa_hipico.py test_hipica_cierre_2026.py test_hipica_operativa.py test_hipica_calendario_coordinado.py; do
             sudo unshare --net -- python3 -B -m unittest discover -s scripts -p "$test" -v
           done
+          # The other year-end test assumes LNAC 31/12 has not yet been published.
+          (cd scripts && sudo unshare --net -- python3 -B -m unittest test_preparacion_fin_de_ano.Preparation.test_horse_index_diagnostic_no_extra_request -v)
           git diff --exit-code
