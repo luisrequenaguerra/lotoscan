@@ -1,21 +1,56 @@
 # Production handoff using the same existing Cloudflare dispatch endpoint.
-# No GitHub cron, workflow_run, SELAE queries, Wrangler deployment or staging credentials.
+# Optional completion event; probe without production credentials before activation.
+# No new cron, SELAE queries, Wrangler deployment or staging credentials.
 name: Notificaciones - publicador desde Cloudflare
 on:
   workflow_dispatch:
+  workflow_run:
+    workflows: ['pages build and deployment']
+    types: [completed]
+    branches: [main]
 permissions:
   contents: read
   actions: read
-concurrency:
-  group: notifications-production-publication
-  cancel-in-progress: false
 jobs:
+  # The observer never touches production, consumes secrets or checks out event code.
+  observe-pages:
+    if: >-
+      github.repository == 'luisrequenaguerra/lotoscan' &&
+      vars.LOTOSCAN_PRODUCTION_PUBLISHER_EVENT == 'probe' &&
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.name == 'pages build and deployment' &&
+      github.event.workflow_run.path == 'dynamic/pages/pages-build-deployment' &&
+      github.event.workflow_run.event == 'dynamic' &&
+      github.event.workflow_run.status == 'completed' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.repository.full_name == 'luisrequenaguerra/lotoscan' &&
+      github.event.workflow_run.head_repository.full_name == 'luisrequenaguerra/lotoscan'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Record actual Pages completion signal without sending
+        run: |
+          node -e 'const e=JSON.parse(require("fs").readFileSync(process.env.GITHUB_EVENT_PATH,"utf8"));const r=e.workflow_run;const t=Date.parse(r.updated_at);if(!/^[a-f0-9]{40}$/.test(r.head_sha)||!Number.isSafeInteger(r.id)||!Number.isFinite(t))process.exit(1);console.log(JSON.stringify({marker:"PAGES_PUBLICATION_PROBE",runId:r.id,release:r.head_sha,completedAt:r.updated_at,at:new Date().toISOString(),delayMs:Math.max(0,Date.now()-t)}))'
   reconcile:
     if: >-
       github.repository == 'luisrequenaguerra/lotoscan' &&
       github.ref == 'refs/heads/main' &&
-      github.event_name == 'workflow_dispatch' &&
-      vars.LOTOSCAN_PRODUCTION_PUBLISHER == '1'
+      vars.LOTOSCAN_PRODUCTION_PUBLISHER == '1' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (vars.LOTOSCAN_PRODUCTION_PUBLISHER_EVENT == '1' &&
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.name == 'pages build and deployment' &&
+      github.event.workflow_run.path == 'dynamic/pages/pages-build-deployment' &&
+      github.event.workflow_run.event == 'dynamic' &&
+      github.event.workflow_run.status == 'completed' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.repository.full_name == 'luisrequenaguerra/lotoscan' &&
+      github.event.workflow_run.head_repository.full_name == 'luisrequenaguerra/lotoscan'))
+    concurrency:
+      group: notifications-production-publication
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -28,6 +63,10 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '22.16.0'
+      - name: Record completion-to-runner latency
+        if: github.event_name == 'workflow_run'
+        run: |
+          node -e 'const r=JSON.parse(require("fs").readFileSync(process.env.GITHUB_EVENT_PATH,"utf8")).workflow_run;const t=Date.parse(r.updated_at);if(!/^[a-f0-9]{40}$/.test(r.head_sha)||!Number.isSafeInteger(r.id)||!Number.isFinite(t))process.exit(1);console.log(JSON.stringify({marker:"NOTIFICATIONS_LATENCY",phase:"publisher_start",release:r.head_sha,runId:r.id,completedAt:r.updated_at,at:new Date().toISOString(),elapsedMs:Math.max(0,Date.now()-t)}))'
       - name: Reconcile the newest attested public release in production
         env:
           GH_TOKEN: ${{ github.token }}
