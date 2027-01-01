@@ -1,8 +1,13 @@
 # Production handoff using the same existing Cloudflare dispatch endpoint.
-# No GitHub cron, workflow_run, SELAE queries, Wrangler deployment or staging credentials.
+# Optional event-driven handoff after verified Pages deployment; off until approved.
+# No new cron, SELAE queries, Wrangler deployment or staging credentials.
 name: Notificaciones - publicador desde Cloudflare
 on:
   workflow_dispatch:
+  workflow_run:
+    workflows: ['pages build and deployment']
+    types: [completed]
+    branches: [main]
 permissions:
   contents: read
   actions: read
@@ -14,8 +19,16 @@ jobs:
     if: >-
       github.repository == 'luisrequenaguerra/lotoscan' &&
       github.ref == 'refs/heads/main' &&
-      github.event_name == 'workflow_dispatch' &&
-      vars.LOTOSCAN_PRODUCTION_PUBLISHER == '1'
+      vars.LOTOSCAN_PRODUCTION_PUBLISHER == '1' &&
+      (github.event_name == 'workflow_dispatch' ||
+        (github.event_name == 'workflow_run' &&
+         vars.LOTOSCAN_PRODUCTION_PUBLISHER_EVENT == '1' &&
+         github.event.workflow_run.conclusion == 'success' &&
+         github.event.workflow_run.event == 'dynamic' &&
+         github.event.workflow_run.path == 'dynamic/pages/pages-build-deployment' &&
+         github.event.workflow_run.head_branch == 'main' &&
+         github.event.workflow_run.repository.full_name == 'luisrequenaguerra/lotoscan' &&
+         github.event.workflow_run.head_repository.full_name == 'luisrequenaguerra/lotoscan'))
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -28,6 +41,13 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '22.16.0'
+      - name: Record public deployment handoff latency
+        if: github.event_name == 'workflow_run'
+        env:
+          PUBLIC_RELEASE: ${{ github.event.workflow_run.head_sha }}
+          PUBLIC_COMPLETED_AT: ${{ github.event.workflow_run.updated_at }}
+        run: |
+          node -e 'const release=process.env.PUBLIC_RELEASE, completedAt=process.env.PUBLIC_COMPLETED_AT, now=Date.now(); if (!/^[a-f0-9]{40}$/.test(release) || !Number.isFinite(Date.parse(completedAt))) process.exit(1); console.log(JSON.stringify({marker:"NOTIFICATIONS_LATENCY",phase:"publisher_start",release,completedAt,at:new Date(now).toISOString(),elapsedMs:Math.max(0,now-Date.parse(completedAt))}))'
       - name: Reconcile the newest attested public release in production
         env:
           GH_TOKEN: ${{ github.token }}

@@ -26,6 +26,34 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '24'
+      - name: Compact cutover compatibility inspection
+        run: node notifications/server/compact-cutover-inspection.test.mjs
+      - name: Compact cutover plan from production registry
+        run: node notifications/server/compact-cutover-plan.test.mjs
+      - name: Opt-in production reconciliation batch and single outbox
+        run: |
+          node notifications/server/publication-runtime.test.mjs
+          node notifications/server/publication-runtime.test.mjs --batch-pilot
+          node notifications/server/publication-runtime.test.mjs --batch-pilot --budget-pilot
+          node notifications/server/production-tick-budget.test.mjs
+          node notifications/server/delivery-quiet-hours.test.mjs
+          node notifications/server/delivery-latency.test.mjs
+          node notifications/server/publication-runtime.test.mjs --batch-pilot --quiet-pilot
+          node notifications/server/publication-runtime.test.mjs --batch-pilot --wake-pilot
+          node notifications/server/publication-runtime.test.mjs --batch-pilot --compact-pilot --wake-pilot
+          node notifications/server/publication-runtime.test.mjs --batch-pilot --compact-pilot --direct-pilot
+          node notifications/server/publication-runtime.test.mjs --batch-pilot --compact-pilot --direct-pilot --wake-pilot
+          node notifications/server/publication-runtime.test.mjs --batch-pilot --compact-pilot --direct-pilot --multi-compact --wake-pilot
+          node notifications/server/publication-runtime.test.mjs --batch-pilot --compact-pilot --direct-pilot --multi-compact --fast-wake
+          node notifications/server/publication-runtime.test.mjs --batch-pilot --compact-pilot --direct-pilot --multi-compact --fast-wake --short-wake
+      - name: Integrated capacity rehearsal, 100 owners x 5 receipts, same outbox
+        run: |
+          node notifications/server/notification-capacity-rehearsal.test.mjs
+          node notifications/server/notification-capacity-rehearsal.test.mjs --compact
+          node notifications/server/notification-capacity-rehearsal.test.mjs --compact --parallel
+          node notifications/server/notification-capacity-rehearsal.test.mjs --compact --parallel --lanes
+          node notifications/server/notification-capacity-rehearsal.test.mjs --parallel --lanes --fast-release
+          node notifications/server/notification-capacity-rehearsal.test.mjs --parallel --lanes --fast-release --rollback
       - name: Validate closed production template and empty database
         run: node notifications/server/verify-deploy.mjs --local-rehearsal
       - name: Install pinned local bundler

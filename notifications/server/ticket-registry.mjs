@@ -1,6 +1,6 @@
 // Internal production service. No public route; caller must use a trusted snapshot
 // for projection/routing/eligibility and arrange reconciliation of late writes.
-function createTicketRegistry({db,auth,cipher,project,ticketKeys,isPending,nowSeconds,snapshotRelease=null,requiredCoverage=null}){
+function createTicketRegistry({db,auth,cipher,project,ticketKeys,isPending,nowSeconds,snapshotRelease=null,requiredCoverage=null,compact=null}){
  const q=(sql,...args)=>db.prepare(sql).bind(...args);
  if(snapshotRelease!==null&&(typeof snapshotRelease!=='string'||!/^[a-f0-9]{40}$/.test(snapshotRelease)))throw Error('invalid snapshot release');
  const guard=" AND EXISTS(SELECT 1 FROM notification_production_guard WHERE id=1 AND environment='lotoscan-notifications-production-v1')";
@@ -30,6 +30,10 @@ function createTicketRegistry({db,auth,cipher,project,ticketKeys,isPending,nowSe
   if(requiredCoverage!==null&&(!Number.isSafeInteger(through)||through>row.expires_at))return 'coverage_insufficient';
   const head=await q("SELECT revision FROM ticket_heads WHERE installation_id=? AND ticket_id=?",id,ticketId).first();
   if(head&&head.revision>=revision)return 'stale';
+  if(!head&&compact?.freshRegistration&&keys.length===1){
+   const direct=await compact.registerFresh({owner:id,ticketId,revision,record:projected,route:keys[0],credentialHash:row.credential_hash,expiry:row.expires_at,snapshotRelease});
+   if(direct!==null)return direct;
+  }
   const sealed=await cipher.seal(projected,{installationId:id,ticketId,revision,purpose:'receipt'});
   const now=clock(),expiry=row.expires_at;
   if(expiry<=now)return 'unauthorized';

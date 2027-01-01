@@ -1,0 +1,30 @@
+# Prioridad: publicación → notificación personal
+
+Decisión 30/12/2026: objetivo habitual inferior a 60 s desde publicación accesible y validada de resultados completos hasta recepción (móvil conectado, permisos activos, fuera del descanso, carga y proveedores normales). Medir además desde el commit, sin ocultar el retraso de despliegue. Workers Paid es la infraestructura elegida; no significa que se haya contratado ya. Mantener el servicio de fundadores y pago con la misma calidad.
+
+## Incidencia real Lototurf (hora peninsular CET, UTC+1)
+
+- 21:19:00 hora registrada por SELAE y 21:45:31 primera consulta V2: datos aportados por Luis.
+- 21:45:36 commit 68a8353a7177f3a92fd3f370dbcb1c9d5100f79e (fecha del commit verificada en GitHub).
+- 21:45:38 arranca Pages #52836608959; finaliza 21:46:39 (63 s desde commit).
+- 21:50:21 comienza publicador #52837373142, 3 min 42 s tras Pages; log 21:50:50.563: estado done, checkpoint exacto 68a8353..., events=1, ticks=1, pages=1.
+- Agrupación fija actual de 120 s: si el aviso se creó en ese tick, elegible aproximadamente a las 21:52:50. No se dispone del ready_at real de ese aviso.
+- 22:00:24 comienza publicador #52838954632; termina 22:00:52, avanza a otra revisión (656c4ed...). Luis recibió el aviso a las 22:00 y pocos segundos.
+- Hipótesis fuertemente respaldada: espera inicial al publicador periódico y segunda espera a recuperación tras la agrupación. La hora informada de recepción precede al segundo workflow; no atribuir el envío a éste. La ruta privada de recuperación Cloudflare admite slots de 10 min. Sin logs remotos del Worker/D1 ni timestamp de aceptación del proveedor no se puede identificar de manera concluyente el disparador exacto. No confundir checkpoint con recepción.
+
+## Cambios confinados a notificaciones
+
+- Intake firmado HMAC existente, con comprobación del artefacto servido, origen, release, checkpoint y deduplicación. Encola inmediatamente el trabajo después de aceptar la publicación; cola continúa sin cron intermedio, conserva las mismas reservas, backoff, correcciones y emisor.
+- NOTIFICATIONS_GROUPING_SECONDS=15, únicamente con perfil Paid y habilitación explícita. Default 120 s intacto. Los avisos ya elegibles se agrupan como antes; una publicación activa bloquea el envío hasta reconciliar y acreditar todo. No acorta el lease de seguridad de 120 s. Reducir ventana puede separar resultados cercanos; validar con varios juegos y correcciones.
+- NOTIFICATIONS_LATENCY_LOG_ENABLED=1: trazas estructuradas de inicio del publicador, demora desde evidencia de despliegue, intake, autenticación de artefacto, conciliación, avance de cursor, cola, oleada, intento y settlement. Sin credenciales, IDs de instalación, boletos o endpoints. Resultado accepted sólo confirma aceptación del proveedor, no recepción física. La telemetría de recepción necesitará prueba en dispositivos y consentimiento si se añade instrumentación cliente.
+- Candidato intermedio opcional de workflow_run tras Pages completado con éxito en main propio; nuevo flag LOTOSCAN_PRODUCTION_PUBLISHER_EVENT=1 además del flag actual. Checkout fijo de código revisado, no ejecutar código/artifacts de la ejecución que disparó el evento, permisos read, mismo grupo de concurrencia y mismo publicador firmado. Mantener workflow_dispatch y recuperación. El evento dinámico de Pages debe confirmarse en prueba real, no está garantizado por el ensayo local. Este candidato no elimina el tiempo de Pages ni del runner.
+
+## Contrato con Optimización GitHub 5 (V2, adquisición y publicación)
+
+No modificar V2, sus cron, fuentes SELAE, normalizadores, resultado completo ni frecuencia de consulta desde PR294. El productor es dueño de la adquisición y publicación; notificaciones es dueño de la recepción firmada, comprobación y entrega. Acordar un único punto de señal justo después de confirmar publicación accesible e inmutable: release/commit, instante de commit y de publicación accesible, digests de los artefactos, identidad de despliegue y prueba de transición desde checkpoint. El productor no recibe credenciales de usuario, no envía boletos ni decide premios. No usar webhook sin autenticación, ni aceptar un SHA aislado como prueba. El receptor conserva protocolo v2 actual (Pages únicamente); una prueba de publicación Cloudflare alternativa requiere diseño conjunto, versionado y verificación independiente antes de activarla. No utilizar el aviso de commit como sustituto de la verificación de artefactos. El objetivo desde commit <60 s no era viable en el caso real con Pages tardando 63 s por sí solo.
+
+## Capacidad y activación
+
+Ensayo local integrado anterior: 100 propietarios, 500 boletos, 100 avisos únicos, transporte simulado, cuatro envíos en vuelo. No mide velocidad de D1 real ni entrega Apple/Android masiva. Para 10.000 usuarios en 60 s se necesitan como mínimo 167 entregas/s si todos tienen aviso; 40.000 requieren 667/s. Si quedan 40 s tras validación y agrupación, se necesitan 250/1.000 por segundo respectivamente. Un único encadenamiento de cola, 4 envíos en vuelo y hasta 6 grupos por tick NO demuestra ese rendimiento. Siguiente fase: fan-out por particiones con control de pertenencia a instalación, leases y límites Paid, y medición real sin notificar usuarios de prueba no consentidos. Medir p50/p95/p99 por fase, retraso máximo, cola pendiente, 429/errores, cuota y expiración. No prometer entrega de todos en 60 s ni pago por servicio hasta verificar fiabilidad.
+
+Configuración candidata: cola sin delivery_delay predeterminado, max_batch_size=1, max_batch_timeout=1 s, presupuesto Paid calibrado, recuperación independiente; confirmar bindings y plan de Cloudflare, no desplegar esquemas aislados. El objetivo incluye la recuperación de fallos sin segundo emisor y mantiene pausa nocturna opcional. No activar ni fusionar este PR hasta reconciliar divergencia con main, revisión, ensayo aislado de Cloudflare y confirmación de contrato con el chat V2. No cambiar el pin del publicador por un SHA sin validar. No se hicieron llamadas extra a SELAE.

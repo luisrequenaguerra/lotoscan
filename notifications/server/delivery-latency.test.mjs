@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {groupingSeconds,latencyTrace} from './delivery-latency.mjs';
+assert.equal(groupingSeconds(),120);
+assert.equal(groupingSeconds({NOTIFICATIONS_CAPACITY_PROFILE:'paid',NOTIFICATIONS_GROUPING_SECONDS:'15'}),15);
+assert.throws(()=>groupingSeconds({NOTIFICATIONS_GROUPING_SECONDS:'15'}),/configuration/);
+for(const value of ['0','4','121','x',15])assert.throws(()=>groupingSeconds({NOTIFICATIONS_CAPACITY_PROFILE:'paid',NOTIFICATIONS_GROUPING_SECONDS:value}),/configuration/);
+const logs=[],nowMs=()=>1000;
+latencyTrace({},{nowMs,sink:x=>logs.push(x)})('test',900);
+assert.equal(logs.length,0);
+latencyTrace({NOTIFICATIONS_LATENCY_LOG_ENABLED:'1'},{nowMs,sink:x=>logs.push(JSON.parse(x))})('test',900,{count:3});
+assert.deepEqual(logs,[{marker:'NOTIFICATIONS_LATENCY',phase:'test',at:'1970-01-01T00:00:01.000Z',elapsedMs:100,count:3}]);
+latencyTrace({NOTIFICATIONS_LATENCY_LOG_ENABLED:'1'},{nowMs,sink:()=>{throw Error('log sink')}})('test',900);
+console.log('LATENCY_CONFIGURATION: unchanged default, explicit Paid short grouping, safe structured timing');
