@@ -3,6 +3,7 @@ import datetime as dt
 from hipica_calendario_coordinado import local,program_schedule,propose,GAMES
 from hipica_calendario_operativo import meetings,metadata,read,CONFIG,CACHE
 from hipica_programa_zarzuela import validate_schedule
+from hipica_programa_san_sebastian import validate_schedule as validate_ss_schedule
 from hipica_programa_gha import configured_event,validate_schedule as validate_gha_schedule
 from pathlib import Path
 from hipica_horario_sorteo import lototurf_first_check
@@ -32,6 +33,16 @@ def venue_early_check(root,row,now):
         if candidate and event:
             try:
                 times=validate_gha_schedule(candidate,day,local(now).date(),event)
+                d=dt.date.fromisoformat(day)
+                early=dt.datetime.combine(d,times[-1],local(now).tzinfo)+dt.timedelta(hours=1)
+                if early.date()==d and dt.time(12)<=early.time()<dt.time(20):return early.isoformat()
+            except (ValueError,TypeError,KeyError,AttributeError,OverflowError):
+                pass
+    if row["sede"]=="san_sebastian":
+        candidate=read(Path(root)/CACHE,{}).get(day,{}).get("venue_schedule")
+        if candidate:
+            try:
+                times=validate_ss_schedule(candidate,day,local(now).date())
                 d=dt.date.fromisoformat(day)
                 early=dt.datetime.combine(d,times[-1],local(now).tzinfo)+dt.timedelta(hours=1)
                 if early.date()==d and dt.time(12)<=early.time()<dt.time(20):return early.isoformat()
