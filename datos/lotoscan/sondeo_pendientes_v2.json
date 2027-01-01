@@ -1146,9 +1146,9 @@
       "evidence": [
         "fixed_calendar"
       ],
-      "status": "pending",
-      "last_attempt": null,
-      "http_attempts": 0,
+      "status": "temporary_error",
+      "last_attempt": "2027-01-01T21:50:38.604963+01:00",
+      "http_attempts": 1,
       "game": "EMIL",
       "date": "2027-01-01"
     },
