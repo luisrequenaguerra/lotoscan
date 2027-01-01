@@ -42,7 +42,12 @@ function createPublicationPlanner({hashBytes,decodeJson,encodeText,nationalArtif
     const round=sports(code)?d.jornada:null,season=sports(code)?d.temporada:null;
     const extra=horses(code)?horse.data[day]??null:null;
     const reason=drawQuality(code,day,row,extra);
-    await add(code,day,d.id_sorteo,round,season,[row,extra],normal.digest,horses(code)?horse.digest:null,reason);
+    // The historical C/R diagnostic was explicitly accepted by normalizedQuality
+    // even before its removal. It is not a change to the checked result.
+    // Normalize ONLY that exact LOTU marker; retain all other fields/issues,
+    // the quality decision, full artifact digest and supplemental evidence.
+    const semanticRow=code==='LOTU'&&Array.isArray(row.issues)?{...row,issues:row.issues.filter(issue=>issue!=='lototurf_C_R_semantics_pending_validation')}:row;
+    await add(code,day,d.id_sorteo,round,season,[semanticRow,extra],normal.digest,horses(code)?horse.digest:null,reason);
    }
   }
   if(!national.data.draws.length)throw Error('empty national archive');
