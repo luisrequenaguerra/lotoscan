@@ -1,0 +1,54 @@
+name: Capturar programas oficiales Pineda y Sanlucar
+on:
+  push:
+    branches: ['investigacion/hipica-pineda-sanlucar']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: command -v pdftotext || (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends poppler-utils)
+      - name: Capturar documentos publicos sin acceso a SELAE
+        env:
+          CAPTURE: ${{ runner.temp }}/capture
+        run: |
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          import hashlib,os,re,subprocess,time
+          from pathlib import Path
+          from urllib.request import Request,build_opener
+          from actualizar_evidencia_hipica import NoRedirect
+          root=Path(os.environ["CAPTURE"]);root.mkdir()
+          urls={"pineda.html":"https://rcpineda.com/hipica/competiciones/carreras-de-caballos-2026","pineda.pdf":"https://rcpineda.com/storage/uploads/documentos/campeonatos-2549/12320.pdf","sanlucar.html":"https://www.carrerassanlucar.es/informacion-carreras?programa=23","sanlucar.pdf":"https://www.carrerassanlucar.es/files/informacion_carreras/222/informacion_carreras.pdf"}
+          for i,(name,url) in enumerate(urls.items()):
+              if i:time.sleep(8)
+              try:
+                  with build_opener(NoRedirect()).open(Request(url,headers={"Accept":"application/pdf" if name.endswith(".pdf") else "text/html","User-Agent":"LotoScan official programme verifier/1.0"}),timeout=20) as res:
+                      assert res.status==200 and res.geturl()==url
+                      raw=res.read(8_000_001)
+                  assert len(raw)<=8_000_000
+                  if name.endswith(".pdf"):assert raw.startswith(b"%PDF-")
+                  (root/name).write_bytes(raw)
+                  print("CAPTURE",name,hashlib.sha256(raw).hexdigest(),len(raw),flush=True)
+                  if name.endswith(".pdf"):
+                      t=subprocess.check_output(["pdftotext","-layout","-","-"],input=raw,timeout=20).decode()
+                      print("HEAD",name,repr(t.splitlines()[:12]),flush=True)
+                      print("TIMES",name,repr([l.strip() for l in t.splitlines() if re.search(r"hora:|carrera\s*[-–]\s*premio|participantes definitivos",l,re.I)][:20]),flush=True)
+                  else:
+                      s=raw.decode()
+                      for term in ("12320.pdf","222/informacion_carreras.pdf","Programa definitivo 4","Temporada de Carreras 2026"):
+                          m=re.search(re.escape(term),s,re.I)
+                          if m:print("CONTEXT",name,term,repr(s[max(0,m.start()-450):m.end()+350]),flush=True)
+              except (OSError,ValueError,AssertionError,subprocess.SubprocessError) as e:
+                  print("SOURCE_PENDING",name,str(e)[:200],flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: pineda-sanlucar-public-sources
+          path: ${{ runner.temp }}/capture
+          retention-days: 7
