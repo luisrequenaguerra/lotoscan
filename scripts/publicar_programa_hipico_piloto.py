@@ -18,6 +18,7 @@ from planificador_lnac_respaldo import budget_capacity
 from transporte_sondeo_v2 import retry_seconds
 from hipica_programa_compartido import cycle,action,INDEX,INDEX_LOTU,usable_programs
 from hipica_programa_zarzuela import source_url
+from hipica_programa_san_sebastian import SOURCE as SS_SOURCE
 from hipica_programa_horarios import official_program_source,parse_pdf
 from hipica_calendario_coordinado import local
 from hipica_calendario_operativo import calendar,meetings,START,CONFIG,read
@@ -56,6 +57,8 @@ class Transport:
             gha_pdf=True
         elif url==INDEX or self.permanent and url==INDEX_LOTU:
             if mime!="text/html" or headers:raise ValueError("unexpected index request")
+        elif self.permanent and url==SS_SOURCE and any(r["sede"]=="san_sebastian" for r in meetings(self.root,now,lookback=0,advance=5)):
+            if mime!="text/html" or headers:raise ValueError("unexpected San Sebastian request")
         elif self.permanent and url in {source_url(r["fecha"]) for r in meetings(self.root,now,lookback=2,advance=5) if r["sede"]=="madrid"}:
             if mime!="text/html" or headers:raise ValueError("unexpected venue request")
         else:

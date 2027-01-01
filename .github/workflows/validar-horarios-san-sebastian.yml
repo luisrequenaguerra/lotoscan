@@ -1,0 +1,59 @@
+name: Validar horarios San Sebastian reales
+on:
+  push:
+    branches: ['fix/hipica-horarios-san-sebastian']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: san-sebastian-public-calendar
+          run-id: 53187920703
+          github-token: ${{ github.token }}
+          path: capture
+      - name: Validate captured official HTML without network
+        run: |
+          sudo unshare --net -- python3 -B - <<'PY'
+          import sys,hashlib,json
+          from pathlib import Path
+          sys.path.insert(0,"scripts")
+          from hipica_programa_san_sebastian import SOURCE,Calendar,parse_schedule
+          from hipica_programa_compartido import cycle,INDEX
+          from hipica_calendario_coordinado import local
+          raw=Path("capture/current.html").read_bytes()
+          assert hashlib.sha256(raw).hexdigest()=="0c64ccfe7544d3b93637516bd87a1852910b38245610b7bda08df69d5de11350"
+          doc=Calendar(raw.decode("utf-8"))
+          print("REAL_MEETINGS",[(m["dates"],m["race_blocks"]) for m in doc.meetings])
+          for day,first in [("2026-06-11","17:30"),("2026-09-02","11:05")]:
+              meta=parse_schedule(raw,day,SOURCE,day)
+              assert meta["times"][0]==first
+              print("REAL_SS_SCHEDULE",json.dumps(meta,ensure_ascii=False))
+              cal={"version":1,"jornadas":[{"fecha":day,"sede":"san_sebastian"}]}
+              calls=[]
+              def fetch(url,*args):
+                  calls.append(url)
+                  return 200,raw if url==SOURCE else b"<html/>",{}
+              new,report=cycle(cal,{},local(day+"T08:15:00+02:00"),set(),fetch,max_requests=2,secondary_sources=True)
+              assert calls==[INDEX,SOURCE] and new[day]["venue_schedule"]==meta and "metadata" not in new[day]
+              assert report["draw_requests"]==0 and not report["dispatch"]
+          try:parse_schedule(raw,"2027-06-11",SOURCE,"2027-06-11")
+          except ValueError as exc:
+              assert "season" in str(exc)
+              print("STALE_SEASON_REJECTED",str(exc))
+          else:raise AssertionError("2026 programme accepted for 2027")
+          PY
+      - name: Offline regression suite
+        run: |
+          set -e
+          for test in test_hipica_programa_san_sebastian.py test_hipica_programa_gha.py test_hipica_gha_2027.py test_hipica_programa_compartido.py test_hipica_respaldo_zarzuela.py test_publicar_programa_hipico_piloto.py test_hipica_operativa.py test_hipica_cierre_2026.py test_hipica_calendario_coordinado.py; do
+            sudo unshare --net -- python3 -B -m unittest discover -s scripts -p "$test" -v
+          done
+          git diff --exit-code
