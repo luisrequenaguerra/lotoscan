@@ -80,6 +80,50 @@ class BackupTests(unittest.TestCase):
         _,report=cycle(CAL,{},at(DAY),set(),fetch,max_requests=2,secondary_sources=True)
         self.assertEqual(calls,[INDEX])
         self.assertEqual(report["requests"],1)
+    def test_downloaded_but_unreadable_pdf_uses_next_slot_and_venue(self):
+        url="https://www.loteriasyapuestas.es/f/loterias/documentos/Qu%C3%ADntuple%20Plus/Programas%20de%20carreras/Temporada%202027/PROGRAMA_DE_CARRERAS__APUESTA_H%C3%8DPICA_3_1_27.pdf"
+        calls=[]
+        def fetch(u,mime,headers):
+            calls.append(u)
+            if u==INDEX:return 200,f'<a href="{url}">programa</a>'.encode(),{}
+            if u==source_url(DAY):return 200,HTML,{}
+            self.assertEqual(u,url)
+            return 200,b"%PDF-fixture",{}
+        def reject(*args):
+            raise ValueError("race programme has no extractable text")
+        old={DAY:{"failures":3,"retry_at":at("2027-01-01","08:15").isoformat()}}
+        cache,report=cycle(CAL,old,at("2027-01-01","11:15"),set(),fetch,reject,max_requests=2,secondary_sources=True)
+        self.assertEqual(calls,[INDEX,url])
+        self.assertEqual(cache[DAY]["retry_at"],at("2027-01-01","12:45").isoformat())
+        self.assertEqual(cache[DAY]["content_retry_url"],url)
+        self.assertEqual(report["events"][0]["failure_kind"],"content")
+        self.assertNotIn("metadata",cache[DAY])
+        calls.clear()
+        _,report=cycle(CAL,cache,at("2027-01-01","12:44"),set(),fetch,reject,max_requests=2,secondary_sources=True)
+        self.assertEqual(calls,[])
+        cache,report=cycle(CAL,cache,at("2027-01-01","14:15"),set(),fetch,reject,max_requests=2,secondary_sources=True)
+        self.assertEqual(calls,[url,source_url(DAY)])
+        self.assertEqual(cache[DAY]["venue_schedule"]["times"],TIMES)
+        self.assertNotIn("metadata",cache[DAY])
+        self.assertEqual(report["requests"],2)
+        self.assertEqual(report["draw_requests"],0)
+        self.assertFalse(report["dispatch"])
+        self.assertEqual(usable_programs(CAL,cache,at(DAY)),{})
+
+    def test_direct_retry_http_block_preserves_full_protection(self):
+        url="https://www.loteriasyapuestas.es/f/loterias/documentos/Qu%C3%ADntuple%20Plus/Programas%20de%20carreras/Temporada%202027/PROGRAMA_DE_CARRERAS__APUESTA_H%C3%8DPICA_3_1_27.pdf"
+        calls=[]
+        def blocked(u,*args):
+            calls.append(u)
+            raise OSError("HTTP 429")
+        old={DAY:{"failures":4,"retry_at":at("2027-01-01","12:45").isoformat(),"content_retry_url":url}}
+        cache,report=cycle(CAL,old,at("2027-01-01","14:15"),set(),blocked,max_requests=2,secondary_sources=True)
+        self.assertEqual(calls,[url])
+        self.assertEqual(cache[DAY]["retry_at"],at("2027-01-02","14:15").isoformat())
+        self.assertNotIn("content_retry_url",cache[DAY])
+        self.assertNotIn("venue_schedule",cache[DAY])
+        self.assertEqual(report["requests"],1)
+
     def test_backup_only_changes_quintuple(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);p=root/CACHE;p.parent.mkdir(parents=True)
