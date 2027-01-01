@@ -119,9 +119,9 @@ def parse_pdf(raw,date,source):
 def parse_text(text,date,source):
     # Both original parsers validate the exact date, venue, footer and five
     # chronological races. Accept exactly one recognized format.
-    candidates=[]
+    candidates=[];errors=[]
     for parser in (parse_program_text,parse_galope_text):
         try:candidates.append(parser(text,date,source))
-        except ValueError:pass
-    if len(candidates)!=1:raise ValueError("unknown or ambiguous official program format")
+        except ValueError as exc:errors.append(parser.__name__+": "+str(exc)[:300])
+    if len(candidates)!=1:raise ValueError("unknown or ambiguous official program format; "+"; ".join(errors))
     return candidates[0]
