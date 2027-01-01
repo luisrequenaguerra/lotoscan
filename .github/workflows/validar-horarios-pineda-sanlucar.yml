@@ -1,0 +1,69 @@
+name: Validar horarios Pineda y Sanlucar
+on:
+  push:
+    branches: ['fix/hipica-pineda-sanlucar']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: pineda-sanlucar-public-sources
+          run-id: 53192780831
+          github-token: ${{ github.token }}
+          path: capture
+      - run: command -v pdftotext || (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends poppler-utils)
+      - name: Replay captured public sources offline
+        run: |
+          sudo unshare --net -- python3 -B - <<'PY'
+          import sys,hashlib,json
+          from pathlib import Path
+          sys.path.insert(0,"scripts")
+          from hipica_programa_andalucia import discover,parse_schedule,pineda_index,source_config
+          from hipica_programa_compartido import cycle
+          from hipica_calendario_coordinado import local
+          root=Path("capture")
+          day="2026-12-08"
+          html=(root/"pineda.html").read_bytes()
+          pdf=(root/"pineda.pdf").read_bytes()
+          assert hashlib.sha256(html).hexdigest()=="dbbe9cc7f25185cc887a9ba5aac955ae9cf56ff6d80b39f92ef06f19f7a6d1f4"
+          assert hashlib.sha256(pdf).hexdigest()=="9d0250310b6036413c5a2d63a972e960e2183eb97f8ba7ea1e3c4eaf5b1ce7a8"
+          cfg={"index":pineda_index(day)}
+          url=discover(html,day,"pineda",cfg)
+          assert url=="https://rcpineda.com/storage/uploads/documentos/campeonatos-2549/12320.pdf"
+          meta=parse_schedule(pdf,day,"pineda",url,html,cfg,day)
+          assert meta["times"]==["12:00","12:35","13:10","13:35","14:20"],meta
+          print("REAL_PINEDA_SCHEDULE",json.dumps(meta,ensure_ascii=False))
+          calls=[]
+          def fetch(u,*args):
+              calls.append(u)
+              return 200,html if u==cfg["index"] else pdf,{}
+          cal={"version":1,"jornadas":[{"fecha":day,"sede":"pineda"}]}
+          old={day:{"failures":1,"retry_at":day+"T08:15:00+01:00","andalucia_eligible":True}}
+          new,report=cycle(cal,old,local(day+"T11:15:00+01:00"),set(),fetch,max_requests=2,secondary_sources=True,andalucia_sources={day:cfg})
+          assert calls==[cfg["index"],url] and new[day]["venue_schedule"]==meta
+          assert "metadata" not in new[day] and report["requests"]==2 and report["draw_requests"]==0 and not report["dispatch"]
+          san=(root/"sanlucar.html").read_bytes()
+          assert hashlib.sha256(san).hexdigest()=="d70562e2dcf419b956297529b5bac130a00dc4a00ff8cd8cce1b3f029391927a"
+          s={"index":"https://www.carrerassanlucar.es/informacion-carreras?programa=23","day_ordinal":4}
+          surl=discover(san,"2026-08-21","sanlucar",s)
+          assert surl=="https://www.carrerassanlucar.es/files/informacion_carreras/222/informacion_carreras.pdf"
+          print("REAL_SANLUCAR_LINK",surl)
+          assert source_config("2027-08-27","sanlucar",{}) is None
+          assert not (root/"sanlucar.pdf").exists(),"review actual PDF before claiming validation"
+          print("SANLUCAR_PDF_PENDING; live source configuration disabled")
+          PY
+      - name: Offline regression suite
+        run: |
+          set -e
+          for test in test_hipica_programa_andalucia.py test_hipica_programa_fbt.py test_hipica_programa_san_sebastian.py test_hipica_programa_gha.py test_hipica_gha_2027.py test_hipica_programa_compartido.py test_hipica_respaldo_zarzuela.py test_publicar_programa_hipico_piloto.py test_hipica_operativa.py test_hipica_cierre_2026.py test_hipica_calendario_coordinado.py test_hipica_fbt_universal.py; do
+            sudo unshare --net -- python3 -B -m unittest discover -s scripts -p "$test" -v
+          done
+          git diff --exit-code
