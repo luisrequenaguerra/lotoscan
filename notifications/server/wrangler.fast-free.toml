@@ -1,0 +1,35 @@
+# REVIEW CANDIDATE ONLY. Explicit config required; default wrangler.toml unchanged.
+# Free candidate: no custom CPU override. Verify plan, empty queue, backup and flags.
+# Existing production deployment: runtime variables are managed in Cloudflare.
+# Omit vars entirely so keep_vars preserves explicitly configured live values.
+name = "lotoscan-notifications-production"
+main = "worker-entrypoint.mjs"
+keep_vars = true
+compatibility_date = "2026-12-19"
+workers_dev = true
+preview_urls = false
+
+[observability]
+enabled = true
+head_sampling_rate = 1
+
+[observability.logs]
+enabled = true
+invocation_logs = false
+
+[[d1_databases]]
+binding = "NOTIFICATIONS_DB"
+database_name = "lotoscan-notifications-production-db"
+database_id = "eb95dd43-08ce-45c5-a5fa-940b9102ed31"
+migrations_dir = "migrations"
+
+[[queues.producers]]
+binding = "NOTIFICATIONS_DELIVERY_QUEUE"
+queue = "lotoscan-notifications-delivery"
+
+[[queues.consumers]]
+queue = "lotoscan-notifications-delivery"
+max_batch_size = 1
+max_batch_timeout = 1
+max_concurrency = 1
+max_retries = 3

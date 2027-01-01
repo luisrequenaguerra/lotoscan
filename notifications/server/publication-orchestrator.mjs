@@ -1,4 +1,4 @@
-function createPublicationOrchestrator({queue,nowSeconds,randomToken,authenticateDraft,makeReconciler}){
+function createPublicationOrchestrator({queue,nowSeconds,randomToken,authenticateDraft,makeReconciler,trace=()=>{}}){
  // Only internal callers. authenticateDraft must verify current publication
  // and freshly authenticated event; never use a client-supplied snapshot.
  async function tick(maxPages=1){
@@ -10,14 +10,20 @@ function createPublicationOrchestrator({queue,nowSeconds,randomToken,authenticat
    const job=await queue.claim(randomToken(),nowSeconds());if(!job)break;
    let phase='publication';
    try{
+    let started=Date.now();
     const publication=await authenticateDraft(job.draft,job);
+    trace('artifact_authentication',started,{release:job.release,draw:job.draw_key});
     if(publication?.id!==job.release+':'+job.draft.code+':'+job.draft.drawId)throw Error('wrong publication');
     if(!await queue.owns(job,nowSeconds())){out.stale++;continue}
     phase='reconciliation';
+    started=Date.now();
     const page=await makeReconciler(job).page(publication,job.cursor);
+    trace('reconciliation',started,{release:job.release,draw:job.draw_key,examined:page?.stats?.examined??0,queued:page?.stats?.queued??0,errors:page?.stats?.errors??0});
     if(page?.stats?.errors!==0)throw Error('reconciliation errors');
     phase='storage';
+    started=Date.now();
     if(await queue.progress(job,page,nowSeconds()))out.pages++;else out.stale++;
+    trace('checkpoint_progress',started,{release:job.release,draw:job.draw_key});
    }catch{
     if(await queue.fail(job,phase,nowSeconds()))out.failed++;else out.stale++;
    }

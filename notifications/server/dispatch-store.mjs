@@ -1,14 +1,16 @@
 // Production-only durable dispatch. No network or automatic invocation.
 import {productionGuard,publicationClear} from './delivery-fence.mjs';
-function createDispatchStore(db){
+import {partitionPredicate} from './delivery-partitions.mjs';
+function createDispatchStore(db,{partition=null}={}){
+ const lane=partitionPredicate('installation_id',partition);
  const q=(sql,...args)=>db.prepare(sql).bind(...args);
  async function rows(sql,...args){const r=await q(sql,...args).all();if(r.success!==true||!Array.isArray(r.results))throw Error('dispatch storage');return r.results}
  const eligible="member_count>0 AND member_count=(SELECT count(*) FROM notices n JOIN ticket_heads h ON h.installation_id=n.installation_id AND h.ticket_id=n.ticket_id AND h.revision=n.revision WHERE n.delivery_id=notification_deliveries.id AND n.installation_id=notification_deliveries.installation_id AND n.status='queued' AND n.expires_at>? AND h.state='closed') AND EXISTS(SELECT 1 FROM installations i WHERE i.id=notification_deliveries.installation_id AND i.platform='web' AND i.expires_at>?)";
  async function reserve(token,now){
   if(!/^[a-f0-9]{32}$/.test(token)||!Number.isSafeInteger(now)||now<120)throw Error('invalid reservation');
   // Expired ambiguous sends are terminal, never reclaimed.
-  await rows("UPDATE notification_deliveries SET state='stopped',dispatch_token=NULL,dispatch_until=NULL WHERE id IN (SELECT id FROM notification_deliveries WHERE "+productionGuard+" AND state='dispatching' AND dispatch_until<=? LIMIT 25)",now);
-  const r=await rows("UPDATE notification_deliveries SET state='dispatching',dispatch_token=?,dispatch_until=?,attempts=attempts+1 WHERE id=(SELECT id FROM notification_deliveries WHERE "+publicationClear+" AND state='prepared' AND available_at<=? AND attempts<4 ORDER BY available_at,created_at,id LIMIT 1) RETURNING id,installation_id,attempts,dispatch_token",token,now+120,now);
+  await rows("UPDATE notification_deliveries SET state='stopped',dispatch_token=NULL,dispatch_until=NULL WHERE id IN (SELECT id FROM notification_deliveries WHERE "+productionGuard+" AND state='dispatching' AND dispatch_until<=?"+lane+" LIMIT 25)",now);
+  const r=await rows("UPDATE notification_deliveries SET state='dispatching',dispatch_token=?,dispatch_until=?,attempts=attempts+1 WHERE id=(SELECT id FROM notification_deliveries WHERE "+publicationClear+" AND state='prepared' AND available_at<=? AND attempts<4"+lane+" ORDER BY available_at,created_at,id LIMIT 1) RETURNING id,installation_id,attempts,dispatch_token",token,now+120,now);
   return r[0]??null;
  }
  async function authorize(job,now){

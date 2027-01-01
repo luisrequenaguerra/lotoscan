@@ -26,6 +26,13 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '24'
+      - name: Fast delivery release on populated legacy registry, lane loss and rollback
+        run: |
+          node notifications/server/delivery-latency.test.mjs
+          node notifications/server/delivery-quiet-hours.test.mjs
+          node notifications/server/fast-delivery-release.test.mjs
+          node notifications/server/fast-delivery-release.test.mjs --rollback
+          node notifications/server/fast-delivery-release.test.mjs --free
       - name: Validate closed production template and empty database
         run: node notifications/server/verify-deploy.mjs --local-rehearsal
       - name: Install pinned local bundler
@@ -40,5 +47,13 @@ jobs:
           "$wrangler" d1 execute NOTIFICATIONS_DB --local --persist-to "$RUNNER_TEMP/notification-d1" --config "$config" --command 'SELECT count(*) AS guard_rows FROM notification_production_guard'
           "$wrangler" deploy --dry-run --outdir "$RUNNER_TEMP/notification-worker-bundle" --config "$config"
           test -s "$RUNNER_TEMP/notification-worker-bundle/worker-entrypoint.js"
+          "$wrangler" deploy --dry-run --outdir "$RUNNER_TEMP/notification-fast-bundle" --config notifications/server/wrangler.fast-local.toml
+          test -s "$RUNNER_TEMP/notification-fast-bundle/worker-entrypoint.js"
+          node notifications/server/verify-fast-config.mjs --local-rehearsal
+          "$wrangler" deploy --dry-run --outdir "$RUNNER_TEMP/notification-fast-candidate" --config notifications/server/.wrangler-fast-candidate-local.toml
+          test -s "$RUNNER_TEMP/notification-fast-candidate/worker-entrypoint.js"
+          "$wrangler" deploy --dry-run --outdir "$RUNNER_TEMP/notification-fast-free" --config notifications/server/.wrangler-fast-free-local.toml
+          test -s "$RUNNER_TEMP/notification-fast-free/worker-entrypoint.js"
+          rm notifications/server/.wrangler-fast-free-local.toml notifications/server/.wrangler-fast-candidate-local.toml
           rm "$config"
           git diff --exit-code
