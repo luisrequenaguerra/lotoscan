@@ -23,7 +23,12 @@ assert.deepEqual(before.conflicts,[]);assert.deepEqual(after.conflicts,[]);
 assert.ok(before.events.length>8,'reproduce actual stop');
 assert.deepEqual(after.events.map(x=>x.key).sort(),['BONO:2027-01-01','EMIL:2027-01-01']);
 assert.deepEqual(after.events,before.events.filter(x=>!x.key.startsWith('LOTU:')));
-assert.deepEqual(after.blocked,before.blocked);
+assert.deepEqual(after.blocked,before.blocked.filter(x=>!x.key.startsWith('LOTU:')));
+// Three historical rows still lack complementary evidence. The flag removal
+// does not create new work, but explicitly carried blocks remain durable.
+assert.equal(before.blocked.length,3);
+for(const item of before.blocked){assert.equal(a.rows.get(item.key).reason,item.reason);assert.equal(b.rows.get(item.key).reason,item.reason);}
+assert.deepEqual(fixed.plan(a,b,before.blocked).blocked,before.blocked);
 for(const [key,row] of b.rows){
  const prior=a.rows.get(key);if(!key.startsWith('LOTU:')||!prior)continue;
  assert.equal(prior.fingerprint,row.fingerprint);
@@ -43,4 +48,4 @@ const issue=await changed(r=>r.issues.push('unrecognized_result_issue'));
 assert.ok(fixed.plan(a,issue).blocked.some(x=>x.key===event.key&&x.reason==='result_quality'));
 const altered=await changed(r=>{r.result={...r.result,regression_probe:1}});
 const realChange=fixed.plan(a,altered);assert.ok([...realChange.events,...realChange.blocked].some(x=>x.key===event.key),'actual result changes must remain visible');
-console.log(JSON.stringify({marker:'LOTU_METADATA_RECOVERY_PASS',oldEvents:before.events.map(x=>x.key),newEvents:after.events.map(x=>x.key),blocked:after.blocked.length,carryPreserved:true}));
+console.log(JSON.stringify({marker:'LOTU_METADATA_RECOVERY_PASS',oldEvents:before.events.map(x=>x.key),newEvents:after.events.map(x=>x.key),historicalUnchangedBlocked:before.blocked.length,blocked:after.blocked.length,carryPreserved:true}));
