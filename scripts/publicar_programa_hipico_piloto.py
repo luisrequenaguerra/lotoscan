@@ -23,6 +23,7 @@ from hipica_programa_horarios import official_program_source,parse_pdf
 from hipica_calendario_coordinado import local
 from hipica_calendario_operativo import calendar,meetings,START,CONFIG,read
 from hipica_programa_gha import configured_event,discover_program as gha_program
+from hipica_programa_fbt import calendar_url as fbt_calendar_url,discover as fbt_discover
 
 CACHE=Path("datos/lotoscan/hipica/programas_piloto.json")
 DAY="2026-12-27"
@@ -35,7 +36,7 @@ class Transport:
     def __init__(self,root,clock=time.time,sleep=time.sleep,opener=None,check=fresh,persist=persist_control,permanent=False):
         self.root=Path(root);self.clock=clock;self.sleep=sleep
         self.opener=opener or build_opener(NoRedirect()).open
-        self.check=check;self.persist=persist;self.events=[];self.permanent=permanent;self.gha_programs={}
+        self.check=check;self.persist=persist;self.events=[];self.permanent=permanent;self.gha_programs={};self.fbt_meetings={}
     def __call__(self,url,mime,headers):
         now=local(dt.datetime.fromtimestamp(self.clock(),dt.timezone.utc))
         days=[r["fecha"] for r in meetings(self.root,now,lookback=2,advance=5)] if self.permanent else ([DAY] if enabled(now) else [])
@@ -47,8 +48,14 @@ class Transport:
                 day=row["fecha"]
                 event=configured_event(cfg.get(day,{})) if row["sede"]=="dos_hermanas" else None
                 if event:gha_events.setdefault(event,[]).append(day)
+        fbt_days=[r["fecha"] for r in meetings(self.root,now,lookback=0,advance=5) if r["sede"]=="trote_balear"] if self.permanent else []
+        fbt_cal_days=[day for day in fbt_days if url==fbt_calendar_url(day)]
         gha_day=None;gha_pdf=False
-        if self.permanent and url in gha_events:
+        if self.permanent and fbt_cal_days:
+            if mime!="text/html" or headers:raise ValueError("unexpected FBT calendar request")
+        elif self.permanent and url in self.fbt_meetings:
+            if mime!="text/html" or headers or self.fbt_meetings[url] not in fbt_days:raise ValueError("unexpected FBT meeting request")
+        elif self.permanent and url in gha_events:
             if mime!="text/html" or headers or len(gha_events[url])!=1:raise ValueError("unexpected GHA event request")
             gha_day=gha_events[url][0]
         elif self.permanent and url in self.gha_programs:
@@ -91,6 +98,11 @@ class Transport:
                     raw=res.read(limit+1)
                     if len(raw)>limit:raise ValueError("oversized program response")
                     if gha_pdf and not raw.startswith(b"%PDF-"):raise ValueError("invalid GHA programme response")
+                    if fbt_cal_days:
+                        self.fbt_meetings.clear()
+                        for day in fbt_cal_days:
+                            try:self.fbt_meetings[fbt_discover(raw,day,url)["source"]]=day
+                            except ValueError:pass
                     if gha_day:
                         # Only the exact, uniquely advertised dated programme
                         # may be fetched next; never allow arbitrary Drive URLs.

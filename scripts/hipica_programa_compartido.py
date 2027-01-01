@@ -14,6 +14,7 @@ from hipica_calendario_coordinado import program_schedule,local,GAMES
 from hipica_programa_zarzuela import source_url,parse_schedule
 from hipica_programa_san_sebastian import SOURCE as SS_SOURCE,parse_schedule as ss_schedule
 from hipica_programa_gha import discover_program as gha_program,parse_schedule as gha_schedule
+from hipica_programa_fbt import calendar_url as fbt_calendar_url,discover as fbt_discover,parse_schedule as fbt_schedule
 
 INDEX="https://www.loteriasyapuestas.es/es/quintuple-plus/programa-favoritos-y-retirados"
 
@@ -139,6 +140,9 @@ def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3,sec
         out[day].pop("content_retry_url",None)
         out[day].pop("gha_eligible",None)
         if day in (gha_sources or {}) and (kind=="content" or reason=="dated program not yet advertised"):out[day]["gha_eligible"]=True
+        out[day].pop("fbt_eligible",None)
+        if secondary_sources and any(r["fecha"]==day and r["sede"]=="trote_balear" for r in calendar["jornadas"]) and (kind=="content" or reason=="dated program not yet advertised"):
+            out[day]["fbt_eligible"]=True
         if kind=="content" and retry_url:
             out[day]["content_retry_url"]=retry_url
         events.append({"date":day,"status":"pending","reason":str(reason)[:700],**({"failure_kind":kind} if kind=="content" else {})})
@@ -178,6 +182,27 @@ def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3,sec
                 events.append({"date":day,"status":"venue_schedule_only","source":"GHA"})
             except (OSError,ValueError,TypeError,KeyError) as exc:
                 events.append({"date":day,"status":"venue_schedule_pending","source":"GHA","reason":str(exc)[:240]})
+            return out,{"events":events,"requests":requests,"draw_requests":0,"dispatch":False}
+    # A two-HTML FBT fallback occupies an existing eligible cycle, not an
+    # extra poll. Never proceed after a real HTTP block or outside backoff.
+    if secondary_sources and max_requests>=2 and due and due[0][2]!="refresh":
+        day,venue,a=due[0]
+        old=out.get(day,{})
+        if (venue=="trote_balear" and old.get("fbt_eligible") is True
+            and not old.get("metadata") and dt.date.fromisoformat(day)>=now.date()
+            and old.get("fbt_checked")!=now.date().isoformat()):
+            out[day]={**old,"fbt_checked":now.date().isoformat()}
+            try:
+                source=fbt_calendar_url(day)
+                status,calraw,_=request(source,"text/html",{})
+                if status!=200:raise ValueError("unexpected FBT calendar status")
+                selected=fbt_discover(calraw,day,source)
+                status,raw,_=request(selected["source"],"text/html",{})
+                if status!=200:raise ValueError("unexpected FBT meeting status")
+                out[day]["venue_schedule"]=fbt_schedule(raw,day,selected["source"],calraw,now.date().isoformat())
+                events.append({"date":day,"status":"venue_schedule_only","source":"FBT"})
+            except (OSError,ValueError,TypeError,KeyError) as exc:
+                events.append({"date":day,"status":"venue_schedule_pending","source":"FBT","reason":str(exc)[:240]})
             return out,{"events":events,"requests":requests,"draw_requests":0,"dispatch":False}
     links={};diagnostic=None;index=INDEX
     # Refresh the day-of-meeting program first; discovery can use the next cycle.
