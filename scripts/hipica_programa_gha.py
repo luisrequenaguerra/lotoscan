@@ -6,6 +6,7 @@ race assignment or results from these observations. No network here.
 import datetime as dt
 import hashlib
 import re
+import subprocess
 from urllib.parse import urljoin
 from evidencia_gha_pdf import Links,event_url,pdf_url,drive_program_link,drive_download_url,parse_program,pdf_text
 
@@ -75,7 +76,8 @@ def parse_schedule(raw,day,source,event,html,checked,extractor=pdf_text):
         raise ValueError("GHA programme not linked from configured event")
     if not isinstance(raw,bytes) or not raw.startswith(b"%PDF-") or len(raw)>2_000_000:
         raise ValueError("invalid GHA PDF")
-    times=parse_times(extractor(raw),day)
+    try:times=parse_times(extractor(raw),day)
+    except subprocess.SubprocessError as exc:raise ValueError("GHA PDF extraction failed") from exc
     meta={"date":day,"source":source,"event_source":event,"checked":checked,
           "venue":"dos_hermanas","times":times,"sha256":hashlib.sha256(raw).hexdigest(),
           "event_sha256":hashlib.sha256(html).hexdigest(),"status":"venue_schedule_only"}
