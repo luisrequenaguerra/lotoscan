@@ -1,0 +1,32 @@
+name: Notificaciones - observar publicación desde resultados
+on:
+  workflow_run:
+    workflows: ["LotoScan - Sondeo nocturno V2","LotoScan - Resultados deportivos V2","Actualizar LNAC ordinaria","Publicar LNAC extraordinarios certificados","Actualizar LNAC Navidad","LotoScan - Evidencia hipica complementaria"]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  observe:
+    if: >-
+      github.repository == 'luisrequenaguerra/lotoscan' &&
+      github.ref == 'refs/heads/main' &&
+      vars.LOTOSCAN_PRODUCTION_PUBLISHER_EVENT == 'probe' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.repository.full_name == 'luisrequenaguerra/lotoscan' &&
+      github.event.workflow_run.head_repository.full_name == 'luisrequenaguerra/lotoscan'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # Trusted default branch SHA, never the source workflow code/ref.
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Observe Pages evidence without sending or touching SELAE
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LOTOSCAN_PRODUCTION_PUBLISHER_EVENT: probe
+        run: node notifications/server/publication-source-observer-cli.mjs
