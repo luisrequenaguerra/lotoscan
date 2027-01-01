@@ -2149,6 +2149,16 @@
     },
     {
       "evidence": [
+        "daily_fallback"
+      ],
+      "status": "temporary_error",
+      "last_attempt": "2027-01-01T22:10:27.041180+01:00",
+      "http_attempts": 1,
+      "game": "LOTU",
+      "date": "2027-01-01"
+    },
+    {
+      "evidence": [
         "historical_identity"
       ],
       "status": "published_complete",
