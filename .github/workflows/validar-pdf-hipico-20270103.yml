@@ -20,7 +20,9 @@ jobs:
           github-token: ${{ github.token }}
           path: capture
       - name: Ensure extractor
-        run: command -v pdftotext || (sudo apt-get -o Acquire::Retries=2 update -qq && sudo apt-get -o Acquire::Retries=2 install -y --no-install-recommends poppler-utils)
+        run: |
+          sudo apt-get -o Acquire::Retries=2 update -qq
+          sudo apt-get -o Acquire::Retries=2 install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-spa
       - name: Inspect captured PDF offline
         run: |
           sudo unshare --net -- python3 -B - <<'PY'
@@ -40,4 +42,21 @@ jobs:
           for parser in (parse_program_text,parse_galope_text):
               try: print("PARSE_OK",parser.__name__,parser(text,"2027-01-03",url))
               except ValueError as e: print("PARSE_REJECT",parser.__name__,str(e))
+          PY
+      - name: Inspect image-only pages offline
+        run: |
+          sudo unshare --net -- python3 -B - <<'PY'
+          import subprocess,re,tempfile
+          from pathlib import Path
+          pdf=Path("capture/programa-20270103.pdf")
+          info=subprocess.check_output(["pdfinfo",str(pdf)],text=True,timeout=10)
+          print("PDFINFO",info)
+          print("PDFIMAGES",subprocess.check_output(["pdfimages","-list",str(pdf)],text=True,timeout=10))
+          pages=int(re.search(r"^Pages:\s+(\d+)",info,re.M)[1])
+          assert 1<=pages<=8
+          with tempfile.TemporaryDirectory() as tmp:
+              subprocess.run(["pdftoppm","-r","240","-png",str(pdf),tmp+"/page"],check=True,timeout=35)
+              for p in sorted(Path(tmp).glob("page-*.png")):
+                  text=subprocess.check_output(["tesseract",str(p),"stdout","-l","spa","--psm","3"],text=True,timeout=45)
+                  print("OCR_PAGE",p.name,repr(text[:7000]))
           PY
