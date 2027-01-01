@@ -1,8 +1,9 @@
 // Separate durable production ledger. Retry only after a new observation
-// of the unchanged checkpoint, with a one-hour cooldown and daily cap.
+// of the unchanged checkpoint, with a one-hour cooldown. The daily guard
+// covers every canonical ten-minute slot, rather than a 12-order quota.
 import {makePublicationOrder} from './publication-dispatch.mjs';
 const url='https://api.github.com/repos/luisrequenaguerra/lotoscan/actions/workflows/notifications-cloudflare-publication.yml/dispatches';
-const dayMs=86400000;
+const dayMs=86400000,slotMs=600000,slotsPerDay=dayMs/slotMs;
 function valid(o,now){
  return o&&Object.keys(o).sort().join(',')==='checkpoint,head,release,runId,slot'&&makePublicationOrder({state:'candidate',checkpoint:o.checkpoint,release:o.release,runId:o.runId},o.head,o.slot,now)!==null;
 }
@@ -13,15 +14,20 @@ async function executeProductionDispatch(storage,token,order,enabled,clock,fetch
  try{current=await revalidate(order)}catch{return {state:'revalidation_unavailable'}}
  const now=clock();
  if(!valid(order,now)||current?.state!=='candidate'||current.release!==order.release||current.checkpoint!==order.checkpoint||current.runId!==order.runId)return {state:'changed_before_reservation'};
- const sql=storage.sql,day=Math.floor(now/dayMs);
+ const sql=storage.sql,day=Math.floor(order.slot/dayMs);
  sql.exec("CREATE TABLE IF NOT EXISTS notification_production_dispatch (id INTEGER PRIMARY KEY CHECK(id=1),day INTEGER NOT NULL,count INTEGER NOT NULL,last INTEGER NOT NULL,slot INTEGER NOT NULL,checkpoint TEXT NOT NULL,release TEXT NOT NULL,state TEXT NOT NULL)");
  const claim=storage.transactionSync(()=>{
   const m=sql.exec("SELECT * FROM notification_production_dispatch WHERE id=1").toArray()[0];
-  if(m&&(now<m.last||day<m.day||order.slot<m.slot))return {state:'clock_regression'};
+  if(m&&(now<m.last||day<Math.floor(m.slot/dayMs)||order.slot<m.slot))return {state:'clock_regression'};
   if(m&&order.slot===m.slot)return {state:'duplicate_slot'};
-  if(m&&now-m.last<(m.checkpoint===order.checkpoint?3600000:600000))return {state:'cooldown'};
-  const count=m?.day===day?m.count:0;
-  if(count>=12)return {state:'daily_cap'};
+  // A different durable checkpoint means the previous release was processed.
+  // Distinct canonical slots already enforce a ten-minute logical cadence;
+  // wall-clock scheduling jitter must not skip the next slot.
+  if(m&&m.checkpoint===order.checkpoint&&now-m.last<3600000)return {state:'cooldown'};
+  if(m&&order.slot-m.slot<slotMs)return {state:'cooldown'};
+  // Preserve the existing ledger and its count. No schema reset on rollout.
+  const count=m&&Math.floor(m.slot/dayMs)===day?m.count:0;
+  if(count>=slotsPerDay)return {state:'daily_cap'};
   sql.exec("INSERT OR REPLACE INTO notification_production_dispatch VALUES(1,?,?,?,?,?,?,'reserved')",day,count+1,now,order.slot,order.checkpoint,order.release);
   return {state:'reserved'};
  });

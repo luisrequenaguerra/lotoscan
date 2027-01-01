@@ -41,8 +41,12 @@ test('durable cap, retry after one hour, same slot deduplication and changed cur
  assert.equal((await go(slot+4200000,{}, {...order,state:'candidate',checkpoint:c})).state,'changed_before_reservation');
  assert.equal((await go(slot+4200000,{checkpoint:b,release:c},{state:'candidate',checkpoint:b,release:c,runId:123})).state,'accepted');
  assert.equal(calls,3);
+ // A migrated ledger with twelve prior orders must not block evening results.
  db.prepare('UPDATE notification_production_dispatch SET count=12').run();
- assert.equal((await go(slot+4800000,{checkpoint:c,release:b},{state:'candidate',checkpoint:c,release:b,runId:123})).state,'daily_cap');
+ assert.equal((await go(slot+4800000,{checkpoint:c,release:b},{state:'candidate',checkpoint:c,release:b,runId:123})).state,'accepted');
+ assert.equal(db.prepare('SELECT count FROM notification_production_dispatch').get().count,13);
+ db.prepare('UPDATE notification_production_dispatch SET count=144').run();
+ assert.equal((await go(slot+5400000,{checkpoint:a,release:b},{state:'candidate',checkpoint:a,release:b,runId:123})).state,'daily_cap');
  db.close();
 });
 
@@ -55,4 +59,33 @@ test('commissioning proves an idle RPC without dispatch or a second call; after 
  await check(env,slot+600000);assert.equal(calls,1);assert.deepEqual(logs,[{state:'ready',recovery:'idle',cleanup:'skip'}]);
  await check({...env,NOTIFICATIONS_PRODUCTION_DISPATCH_ENABLED:'1'},slot+600000);assert.equal(calls,2);assert.deepEqual(logs,[]);
  await check({...env,NOTIFICATIONS_PRODUCTION_DISPATCH_ENABLED:'1'},slot);assert.equal(calls,3);assert.deepEqual(logs,[{state:'ready',recovery:'idle',cleanup:'skip'}]);
+});
+
+test('all 144 daily slots remain available; jitter, midnight and duplicate protection',async()=>{
+ const db=new DatabaseSync(':memory:');
+ const storage={sql:{exec(q,...args){if(q.startsWith('SELECT'))return {toArray:()=>db.prepare(q).all(...args)};db.prepare(q).run(...args);return {}}},transactionSync(fn){db.exec('BEGIN');try{const r=fn();db.exec('COMMIT');return r}catch(e){db.exec('ROLLBACK');throw e}},sync:async()=>{}};
+ const day=86400000,step=600000,first=Date.parse('2027-01-01T00:00:00Z');
+ const hex=i=>i.toString(16).padStart(40,'0');
+ let sends=0;
+ const go=async(i,jitter=0,checkpoint=hex(i+1))=>{
+  const t=first+i*step,release=hex(i+2),runId=i+100;
+  const o={slot:t,head:release,release,checkpoint,runId};
+  return executeProductionDispatch(storage,'test',o,'1',()=>t+jitter,async()=>{sends++;return new Response(null,{status:204})},async()=>({state:'candidate',release,checkpoint,runId}));
+ };
+ // Vary invocation offset so every second physical interval is <600s.
+ // Canonical slot fencing, not wall-clock jitter, controls the cadence.
+ for(let i=0;i<144;i++){
+  const jitter=i%2===0?25000:1000;
+  assert.equal((await go(i,jitter)).state,'accepted','slot '+i);
+  assert.equal((await go(i,jitter)).state,'duplicate_slot');
+ }
+ assert.equal(sends,144);
+ assert.equal(db.prepare('SELECT count FROM notification_production_dispatch').get().count,144);
+ assert.equal((await go(144,1000,hex(144))).state,'cooldown','same checkpoint at midnight');
+ assert.equal((await go(144,1000)).state,'accepted','new day must not inherit cap');
+ assert.equal(db.prepare('SELECT count FROM notification_production_dispatch').get().count,1);
+ assert.equal(db.prepare('SELECT day FROM notification_production_dispatch').get().day,Math.floor((first+day)/day));
+ assert.equal((await go(143,1000)).state,'clock_regression');
+ assert.equal(sends,145);
+ db.close();
 });
