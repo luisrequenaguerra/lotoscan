@@ -16,6 +16,9 @@ DATES={
     "2027-01-24":"septima",
     "2027-01-31":"octava",
     "2027-02-07":"novena",
+    "2027-02-14":"decima",
+    "2027-02-21":"decimaprimera",
+    "2027-02-28":"decima-segunda",
 }
 CONFIGS=json.loads((ROOT/CONFIG).read_text())
 

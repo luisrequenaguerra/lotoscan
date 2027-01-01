@@ -1,0 +1,74 @@
+name: Validar horarios GHA y documentos reales
+on:
+  push:
+    branches: ['fix/hipica-horarios-gha-2027']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: gha-public-sources
+          run-id: 53175440717
+          github-token: ${{ github.token }}
+          path: capture
+      - run: command -v pdftotext || (sudo apt-get -o Acquire::Retries=2 update -qq && sudo apt-get -o Acquire::Retries=2 install -y --no-install-recommends poppler-utils)
+      - name: Validate captured public programme and event links without network
+        run: |
+          sudo unshare --net -- python3 -B - <<'PY'
+          import sys,hashlib,json,re
+          from pathlib import Path
+          sys.path.insert(0,"scripts")
+          from hipica_programa_gha import discover_program,parse_schedule
+          from evidencia_gha_pdf import Links
+          from hipica_programa_compartido import cycle
+          from hipica_calendario_coordinado import local
+          root=Path("capture")
+          cfg=json.loads(Path("datos/lotoscan/fuentes_hipicas.json").read_text())
+          day="2026-12-27"
+          html=(root/(day+".html")).read_bytes()
+          pdf=(root/"programa-20261227.pdf").read_bytes()
+          assert hashlib.sha256(html).hexdigest()=="a41e9d32847ce25cec48b9d5f6a7b54ebfccd68b00772b9ffc714b105601f249"
+          assert hashlib.sha256(pdf).hexdigest()=="6ebbb64f1c99cbcf510e33cc5ee09ae41bd21c7759480f6b554d57e4085a2c3f"
+          event=cfg[day]["calendar_source"];url=discover_program(html,event,day)
+          # Historical replay as if acquired on the meeting day, not a live cache update.
+          meta=parse_schedule(pdf,day,url,event,html,day)
+          assert meta["times"]==["12:00","12:35","13:10","13:45","14:25"],meta
+          print("REAL_GHA_SCHEDULE",json.dumps(meta,ensure_ascii=False))
+          for d,digest,label in [
+              ("2027-01-10","9401ed53c4785ada3dc42da790b91f731e64711aa5933283d94da8b26e2f5df6","enero 10"),
+              ("2027-02-14","a01d7737883e2c15f91796c8b59f847a5b32b356d6367966bfbe31bbd73b9ab7","febrero 14"),
+              ("2027-02-21","b5e38fe8bfb84b721e1e224154b0d0865bbe63221cc943e5f93806647da64fd6","febrero 21"),
+              ("2027-02-28","78607da048a3c516988dfff02130d3152be0c6ca953ed46b9c3f404535d382f1","febrero 28")]:
+              raw=(root/(d+".html")).read_bytes()
+              assert hashlib.sha256(raw).hexdigest()==digest
+              assert label in " ".join(Links(raw.decode("utf-8")).words).casefold()
+              try:discover_program(raw,cfg[d]["calendar_source"],d)
+              except ValueError:pass
+              else:raise AssertionError("unpublished programme must stay pending")
+              print("EVENT_CONFIRMED_PROGRAM_PENDING",d,cfg[d]["calendar_source"])
+          cal={"version":1,"jornadas":[{"fecha":day,"sede":"dos_hermanas"}]}
+          old={day:{"failures":1,"retry_at":day+"T08:15:00+01:00","gha_eligible":True}}
+          calls=[]
+          def fetch(u,mime,headers):
+              calls.append(u)
+              return 200,html if u==event else pdf,{}
+          new,report=cycle(cal,old,local(day+"T11:15:00+01:00"),set(),fetch,max_requests=2,secondary_sources=True,gha_sources={day:event})
+          assert calls==[event,url] and report["requests"]==2
+          assert new[day]["venue_schedule"]==meta and "metadata" not in new[day]
+          print("REAL_REPLAY_OK",report)
+          PY
+      - name: Offline regression suite
+        run: |
+          set -e
+          for test in test_hipica_programa_gha.py test_hipica_gha_2027.py test_gha_drive.py test_publicar_programa_hipico_piloto.py test_hipica_programa_compartido.py test_hipica_respaldo_zarzuela.py test_hipica_operativa.py test_hipica_cierre_2026.py test_hipica_calendario_coordinado.py; do
+            sudo unshare --net -- python3 -B -m unittest discover -s scripts -p "$test" -v
+          done
+          git diff --exit-code

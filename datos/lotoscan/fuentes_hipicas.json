@@ -399,5 +399,26 @@
     "heading": "G.H. Andalucía",
     "venue": "Gran Hipódromo de Andalucía",
     "calendar_source": "https://www.granhipodromodeandalucia.es/?tribe_events=novena-jornada-de-carreras-de-la-temporada-2026-2027"
+  },
+  "2027-02-14": {
+    "kind": "jce",
+    "id": 2,
+    "heading": "G.H. Andalucía",
+    "venue": "Gran Hipódromo de Andalucía",
+    "calendar_source": "https://www.granhipodromodeandalucia.es/?tribe_events=decima-jornada-de-carreras-de-la-temporada-2026-2027"
+  },
+  "2027-02-21": {
+    "kind": "jce",
+    "id": 2,
+    "heading": "G.H. Andalucía",
+    "venue": "Gran Hipódromo de Andalucía",
+    "calendar_source": "https://www.granhipodromodeandalucia.es/?tribe_events=decimaprimera-jornada-de-carreras-de-la-temporada-2026-2027"
+  },
+  "2027-02-28": {
+    "kind": "jce",
+    "id": 2,
+    "heading": "G.H. Andalucía",
+    "venue": "Gran Hipódromo de Andalucía",
+    "calendar_source": "https://www.granhipodromodeandalucia.es/?tribe_events=decima-segunda-jornada-de-carreras-de-la-temporada-2026-2027"
   }
 }

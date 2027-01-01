@@ -12,6 +12,7 @@ from urllib.parse import urljoin,urlsplit,quote,unquote
 from hipica_programa_horarios import official_program_source,parse_pdf
 from hipica_calendario_coordinado import program_schedule,local,GAMES
 from hipica_programa_zarzuela import source_url,parse_schedule
+from hipica_programa_gha import discover_program as gha_program,parse_schedule as gha_schedule
 
 INDEX="https://www.loteriasyapuestas.es/es/quintuple-plus/programa-favoritos-y-retirados"
 
@@ -92,7 +93,7 @@ def action(day,venue,entry,now,completed):
         return "refresh" if checked.date()!=d else "cached"
     return "refresh" if checked.date()!=now.date() else "cached"
 
-def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3,secondary_sources=False):
+def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3,secondary_sources=False,gha_sources=None):
     """Return candidate cache and report. fetch(url, mime, headers) -> status,raw,headers.
     No live transport here: the caller must reserve the real shared budget first.
     One index per cycle, at most three total requests, no result queries.
@@ -135,6 +136,8 @@ def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3,sec
             retry=now+dt.timedelta(minutes=90)
         out[day]={**old,"failures":n,"retry_at":retry.isoformat()}
         out[day].pop("content_retry_url",None)
+        out[day].pop("gha_eligible",None)
+        if day in (gha_sources or {}) and (kind=="content" or reason=="dated program not yet advertised"):out[day]["gha_eligible"]=True
         if kind=="content" and retry_url:
             out[day]["content_retry_url"]=retry_url
         events.append({"date":day,"status":"pending","reason":str(reason)[:700],**({"failure_kind":kind} if kind=="content" else {})})
@@ -151,6 +154,29 @@ def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3,sec
         except (OSError,ValueError,TypeError,KeyError) as exc:
             events.append({"date":day,"status":"venue_schedule_pending","reason":str(exc)[:200]})
             return False
+    # A previous unsuccessful SELAE programme check may be followed by one
+    # GHA-only cycle. Never exceed the existing shared two-request production
+    # budget, never bypass a pending backoff, never add draw queries.
+    if secondary_sources and max_requests>=2 and due and due[0][2]!="refresh":
+        day,venue,a=due[0]
+        old=out.get(day,{})
+        event=(gha_sources or {}).get(day)
+        if (venue=="dos_hermanas" and event and old.get("failures",0)>0
+            and not old.get("metadata") and dt.date.fromisoformat(day)>=now.date()
+            and old.get("gha_checked")!=now.date().isoformat()
+            and old.get("gha_eligible") is True):
+            out[day]={**old,"gha_checked":now.date().isoformat()}
+            try:
+                status,html,_=request(event,"text/html",{})
+                if status!=200:raise ValueError("unexpected GHA event status")
+                url=gha_program(html,event,day)
+                status,raw,_=request(url,"application/pdf",{})
+                if status!=200:raise ValueError("unexpected GHA programme status")
+                out[day]["venue_schedule"]=gha_schedule(raw,day,url,event,html,now.date().isoformat())
+                events.append({"date":day,"status":"venue_schedule_only","source":"GHA"})
+            except (OSError,ValueError,TypeError,KeyError) as exc:
+                events.append({"date":day,"status":"venue_schedule_pending","source":"GHA","reason":str(exc)[:240]})
+            return out,{"events":events,"requests":requests,"draw_requests":0,"dispatch":False}
     links={};diagnostic=None;index=INDEX
     # Refresh the day-of-meeting program first; discovery can use the next cycle.
     if due and due[0][2]=="refresh":
