@@ -81,6 +81,35 @@ class SharedProgramTests(unittest.TestCase):
         cache,_=cycle(CAL,cache,at("2026-12-12","14:15"),set(),missing,max_requests=2)
         self.assertEqual(cache[DAY]["retry_at"],at(DAY,"08:15"))
 
+    def test_missing_link_does_not_skip_next_morning_slot(self):
+        day="2027-01-03"
+        cal={"version":1,"jornadas":[{"fecha":day,"sede":"madrid","estado":"programada_anual"}]}
+        calls=[]
+        def missing(url,mime,headers):
+            calls.append(url)
+            self.assertEqual(url,INDEX)
+            return 200,b"<html><a href='/other'>other</a></html>",{}
+        old={day:{"failures":2,"retry_at":"2026-12-30T08:15:00+01:00"}}
+        cache,report=cycle(cal,old,"2026-12-31T08:16:18.592623+01:00",set(),missing,max_requests=2)
+        self.assertEqual(cache[day]["retry_at"],"2027-01-01T08:15:00+01:00")
+        _,report=cycle(cal,cache,"2027-01-01T08:14:59+01:00",set(),missing,max_requests=2)
+        self.assertEqual(report["requests"],0)
+        cache,report=cycle(cal,cache,"2027-01-01T08:16:11+01:00",set(),missing,max_requests=2)
+        self.assertEqual(report["requests"],1)
+        self.assertEqual(cache[day]["retry_at"],"2027-01-02T08:15:00+01:00")
+        self.assertEqual(len(calls),2)
+
+    def test_transport_failure_before_meeting_does_not_shorten_protection(self):
+        day="2027-01-03"
+        cal={"version":1,"jornadas":[{"fecha":day,"sede":"madrid","estado":"programada_anual"}]}
+        def blocked(*args):
+            raise OSError("HTTP 429")
+        old={day:{"failures":2,"retry_at":"2026-12-30T08:15:00+01:00"}}
+        cache,report=cycle(cal,old,"2026-12-31T08:16:18.592623+01:00",set(),blocked,max_requests=2)
+        self.assertEqual(cache[day]["retry_at"],"2027-01-01T08:16:18.592623+01:00")
+        _,report=cycle(cal,cache,"2027-01-01T08:16:11+01:00",set(),blocked,max_requests=2)
+        self.assertEqual(report["requests"],0)
+
     def test_real_transport_failure_keeps_exponential_backoff(self):
         def blocked(*args):raise OSError("HTTP 429")
         old={DAY:{"failures":2,"retry_at":at(DAY,"03:00")}}
