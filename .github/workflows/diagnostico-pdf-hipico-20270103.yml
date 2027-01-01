@@ -1,0 +1,59 @@
+name: Diagnostico protegido PDF hipico 3 enero
+on:
+  push:
+    branches: ['diagnostico/hipica-pdf-real-20270103']
+    paths: ['.github/workflows/diagnostico-pdf-hipico-20270103.yml']
+permissions:
+  contents: write
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    concurrency:
+      group: lotoscan-historico-oficial
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - name: Descargar una sola vez con reserva duradera compartida
+        env:
+          CAPTURE: ${{ runner.temp }}/programa-20270103.pdf
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          import datetime as dt, json, os, subprocess, hashlib, re
+          from pathlib import Path
+          from hipica_calendario_coordinado import local
+          from publicar_programa_hipico_piloto import Transport, CACHE
+          from hipica_programa_horarios import parse_galope_text, parse_program_text
+          root=Path('.').resolve()
+          day="2027-01-03"
+          cache=json.loads((root/CACHE).read_text())
+          if local(dt.datetime.now(dt.timezone.utc)).date().isoformat()!="2027-01-01" or cache.get(day)!={"failures":4,"retry_at":"2027-01-02T11:15:43.845815+01:00"}:
+              print("DIAG_SKIP: estado cambiado")
+              raise SystemExit(0)
+          url="https://www.loteriasyapuestas.es/f/loterias/documentos/Qu%C3%ADntuple%20Plus/Programas%20de%20carreras/Temporada%202027/PROGRAMA_DE_CARRERAS__APUESTA_H%C3%8DPICA_3_1_27.pdf"
+          status,raw,_=Transport(root,permanent=True)(url,"application/pdf",{})
+          assert status==200 and raw.startswith(b"%PDF-")
+          Path(os.environ["CAPTURE"]).write_bytes(raw)
+          print("PDF_SHA256",hashlib.sha256(raw).hexdigest(),"bytes",len(raw))
+          text=subprocess.run(["pdftotext","-layout","-","-"],input=raw,capture_output=True,check=True,timeout=20).stdout.decode("utf-8")
+          lines=text.splitlines()
+          print("HEADER",repr(lines[:20]))
+          for i,line in enumerate(lines):
+              if re.search(r"carrera|distancia:|hora:|comunicaci",line,re.I):
+                  if i<20 or re.search(r"^\s*[1-9]\s*[.ºª°o]*\s*CARRERA|Distancia:|Hora:|comunicaci",line,re.I):
+                      print("LINE",i,repr(line[:220]),"NEXT",repr(lines[i+1:i+3])[:450])
+          for parser in (parse_program_text,parse_galope_text):
+              try: print("PARSE_OK",parser.__name__,parser(text,day,url))
+              except ValueError as e: print("PARSE_REJECT",parser.__name__,str(e))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: programa-hipico-publico-20270103
+          path: ${{ runner.temp }}/programa-20270103.pdf
+          if-no-files-found: ignore
+          retention-days: 7
