@@ -1,0 +1,32 @@
+name: Validar semantica C R Lototurf
+on:
+  push:
+    branches: ['fix/lototurf-validacion-cr']
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Validate raw archive and compare exact export
+        run: |
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p test_lototurf_cr.py -v
+          sudo unshare --net -- python3 -B -m unittest discover -s scripts -p test_validar_resultado_variable.py -v
+          cp resultados/selae-interfaz.json "$RUNNER_TEMP/lotu-before.json"
+          sudo unshare --net -- python3 -B scripts/exportar_resultados_interfaz.py
+          sudo unshare --net -- python3 -B -m unittest discover -s tests -p test_exportador_oficial.py -v
+      - name: Compare old and new settlements and notification quality offline
+        run: |
+          sudo unshare --net -- node tests/test_lototurf_cr_parity.js "$RUNNER_TEMP/lotu-before.json"
+          sudo unshare --net -- node tests/test_consolidation_nine_games.js
+          sudo unshare --net -- node scripts/test_hipica_interfaz.js
+          sudo unshare --net -- node scripts/test_hipica_sin_espera.js
+          sudo unshare --net -- node scripts/test_hipica_retirados_sorteos.js
+          sudo unshare --net -- node scripts/test_hipica_drive_procedencia.js
+          sudo unshare --net -- node scripts/test_hipica_mapped_sources.js
+          git restore resultados/selae-interfaz.json
+          git diff --exit-code

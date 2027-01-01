@@ -32,8 +32,8 @@ def valid(item,game):
         if game=='QGOL':
             return len(r['quinigol_scores'])==6 and all(re.fullmatch(r'[012M]{2}',s) for s in r['quinigol_scores'])
         if game=='LOTU':
-            return (len(r['numbers'])==len(set(r['numbers']))==6 and all(1<=x<=31 for x in r['numbers'])
-                    and isinstance(r['complementary'],int) and r['complementary']>0
+            return (not n['issues'] and len(r['numbers'])==len(set(r['numbers']))==6 and all(1<=x<=31 for x in r['numbers'])
+                    and isinstance(r['complementary'],int) and 1<=r['complementary']<=12
                     and isinstance(r['reintegro'],int) and 0<=r['reintegro']<=9)
         return (len(r['races'])==5 and all(x>0 for x in r['races'])
                 and isinstance(r.get('second_fifth_race'),int) and r['second_fifth_race']>0
