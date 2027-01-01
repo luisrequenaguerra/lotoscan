@@ -1,0 +1,244 @@
+name: Notificaciones - D1 local laboratorio
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'notifications/research/**'
+      - '.github/workflows/test-notifications-meter.yml'
+permissions:
+  contents: read
+jobs:
+  local-d1:
+    if: github.head_ref == 'investigacion/registro-compacto-notificaciones'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+      CLOUDFLARE_API_TOKEN: ''
+      CLOUDFLARE_ACCOUNT_ID: ''
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: Install pinned local runtime
+        run: npm install --prefix "$RUNNER_TEMP/notification-meter-tools" --no-audit --no-fund --fetch-retries=1 wrangler@4.173.1
+      - name: Apply synthetic schema, compile and exercise local D1 only
+        shell: bash
+        run: |
+          set -euo pipefail
+          cfg=notifications/research/.meter-local.toml
+          w="$RUNNER_TEMP/notification-meter-tools/node_modules/.bin/wrangler"
+          state="$RUNNER_TEMP/notification-meter-d1"
+          sed 's/REPLACE_WITH_DEDICATED_LAB_D1_UUID/00000000-0000-4000-8000-000000000001/' notifications/research/meter.wrangler.example.toml > "$cfg"
+          "$w" d1 migrations apply LAB_DB --local --persist-to "$state" --config "$cfg"
+          "$w" deploy --dry-run --outdir "$RUNNER_TEMP/meter-bundle" --config "$cfg"
+          token=$(printf '%064d' 1)
+          "$w" dev --local --ip 127.0.0.1 --port 8793 --config "$cfg" --persist-to "$state" --var "LAB_TOKEN:$token" > "$RUNNER_TEMP/meter.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat "$RUNNER_TEMP/meter.log"; rm -f "$cfg"' EXIT
+          for n in $(seq 1 40); do
+            if curl -s --max-time 2 http://127.0.0.1:8793/ >/dev/null; then break; fi
+            sleep 1
+          done
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8793/measure)" = 401
+          for n in 1 2; do
+            curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" http://127.0.0.1:8793/measure > "$RUNNER_TEMP/meter-result.json"
+            node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1]));assert.equal(r.run,Number(process.argv[2]));for(const x of [r.measurement.registration,r.measurement.ordinaryDelivery,r.measurement.mixedDelivery]){assert.ok(x.queries>0);assert.ok(Number.isFinite(x.rowsRead));assert.ok(Number.isFinite(x.rowsWritten));}console.log("D1_LOCAL_METER "+JSON.stringify(r));' "$RUNNER_TEMP/meter-result.json" "$n"
+          done
+          # Run the same five fixed scenarios twice, on the same D1, to
+          # exercise existing publication rows and ensure the guard persists.
+          for n in 3 4; do
+            curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" 'http://127.0.0.1:8793/measure?scenario=multi' > "$RUNNER_TEMP/meter-multi.json"
+            node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,Number(process.argv[2]));assert.deepEqual(m.cases.map(x=>[x.name,x.tickets,x.ordinaryDraws,x.passTickets,x.passDependencies]),[["one_draw",5,1,0,0],["three_draws",5,3,0,0],["five_draws",5,5,0,0],["mixed_two_dates",5,2,1,2],["mixed_four_dates",5,2,1,4]]);for(const x of m.cases){assert.equal(x.delivery.queries,3);assert.equal(x.registration.queries,1+x.ordinaryDraws+x.passTickets);for(const k of ["queries","rowsRead","rowsWritten"]){assert.ok(Number.isFinite(x.total[k]));assert.equal(x.total[k],x.registration[k]+x.delivery[k]);}}assert.equal(m.total.queries,43);assert.equal(m.guardQueries,1);assert.ok(m.total.queries+m.guardQueries<=50);for(const k of ["queries","rowsRead","rowsWritten"])assert.equal(m.total[k],m.publication[k]+m.cases.reduce((s,x)=>s+x.total[k],0));console.log("D1_LOCAL_MULTI "+JSON.stringify(r));' "$RUNNER_TEMP/meter-multi.json" "$n"
+          done
+          curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" 'http://127.0.0.1:8793/measure?scenario=incremental' > "$RUNNER_TEMP/meter-incremental.json"
+          node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,5);const c=Object.fromEntries(m.cases.map(x=>[x.name,x]));assert.deepEqual(Object.keys(c),["installation","first_draw","unchanged_revision","changed_revision","older_revision","another_draw","first_delivery","terminal_replay","later_draw","remaining_delivery"]);for(const name of ["unchanged_revision","older_revision","terminal_replay"])assert.equal(c[name].rowsWritten,0);for(const name of ["first_draw","another_draw","later_draw"])assert.equal(c[name].rowsWritten,c.first_draw.rowsWritten);assert.ok(c.installation.rowsWritten>0);assert.ok(c.changed_revision.rowsWritten>0);assert.equal(c.first_delivery.queries,3);assert.equal(c.remaining_delivery.queries,3);for(const k of ["queries","rowsRead","rowsWritten"])assert.equal(m.total[k],m.publication[k]+m.cases.reduce((s,x)=>s+x[k],0));assert.ok(m.total.queries+m.guardQueries<=50);console.log("D1_LOCAL_INCREMENTAL "+JSON.stringify(r));' "$RUNNER_TEMP/meter-incremental.json"
+          curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" 'http://127.0.0.1:8793/measure?scenario=discovery' > "$RUNNER_TEMP/meter-discovery.json"
+          node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,6);assert.deepEqual(m.cases.map(x=>[x.history,x.active]),[[100,8],[1000,8]]);for(const x of m.cases){assert.equal(x.wake.queries,1);assert.equal(x.page.queries,3);assert.equal(x.idle.queries,1);for(const key of ["wake","page","idle"]){assert.equal(x[key].rowsWritten,0);assert.ok(Number.isFinite(x[key].rowsRead));}}for(const k of ["queries","rowsRead","rowsWritten"])assert.equal(m.total[k],m.cases.reduce((s,x)=>s+["seed","wake","page","fixtureClose","idle"].reduce((t,key)=>t+x[key][k],0),0));assert.ok(m.total.queries+m.guardQueries<=50);console.log("D1_LOCAL_DISCOVERY "+JSON.stringify(r));' "$RUNNER_TEMP/meter-discovery.json"
+          curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" 'http://127.0.0.1:8793/measure?scenario=pass-discovery' > "$RUNNER_TEMP/meter-pass-discovery.json"
+          node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,7);assert.deepEqual(m.cases.map(x=>[x.waiting,x.active]),[[100,8],[1000,8]]);for(const x of m.cases){assert.equal(x.wake.queries,1);assert.equal(x.page.queries,3);assert.equal(x.idle.queries,1);for(const key of ["wake","page","idle"]){assert.equal(x[key].rowsWritten,0);assert.ok(Number.isFinite(x[key].rowsRead));}}for(const k of ["queries","rowsRead","rowsWritten"])assert.equal(m.total[k],m.cases.reduce((s,x)=>s+["seed","wake","page","fixtureClose","idle"].reduce((t,key)=>t+x[key][k],0),0));assert.ok(m.total.queries+m.guardQueries<=50);console.log("D1_LOCAL_PASS_DISCOVERY "+JSON.stringify(r));' "$RUNNER_TEMP/meter-pass-discovery.json"
+          curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" 'http://127.0.0.1:8793/measure?scenario=round-trips' > "$RUNNER_TEMP/meter-round-trips.json"
+          node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,8);assert.deepEqual(m.cases.map(x=>[x.concurrency,x.owners,x.peak,x.completed,x.delivery.queries]),[[1,6,1,6,18],[6,6,6,6,18]]);for(const x of m.cases){assert.equal(x.delivery.rowsWritten,18);assert.ok(x.elapsedMs>=0);}assert.ok(m.total.queries+m.guardQueries<=50);console.log("D1_LOCAL_ROUND_TRIPS "+JSON.stringify(r));' "$RUNNER_TEMP/meter-round-trips.json"
+          curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" 'http://127.0.0.1:8793/measure?scenario=phase-batches' > "$RUNNER_TEMP/meter-phase-batches.json"
+          node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,9);assert.deepEqual(m.cases.map(x=>[x.mode,x.completed,x.d1Calls,x.delivery.queries,x.delivery.rowsWritten]),[["concurrent",6,18,18,18],["batch",6,3,18,18]]);for(const x of m.cases){assert.deepEqual(x.phases.map(p=>p.name),["reserve","authorize","settle"]);assert.ok(x.elapsedMs>=0);}assert.ok(m.total.queries+m.guardQueries<=50);console.log("D1_LOCAL_PHASE_BATCHES "+JSON.stringify(r));' "$RUNNER_TEMP/meter-phase-batches.json"
+          curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" 'http://127.0.0.1:8793/measure?scenario=batch-safety' > "$RUNNER_TEMP/meter-batch-safety.json"
+          node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,10);assert.equal(m.staleRejected,true);assert.equal(m.rollbackVerified,true);assert.deepEqual(m.authorization,[true,false,false,false]);assert.deepEqual(m.states,["sent","pending","pending","pending","revoked"]);assert.equal(m.failedBatchStatements,2);assert.ok(m.total.queries+m.guardQueries+m.failedBatchStatements<=50);console.log("D1_LOCAL_BATCH_SAFETY "+JSON.stringify(r));' "$RUNNER_TEMP/meter-batch-safety.json"
+          # Apply the experimental schema only after baseline measurements,
+          # to this disposable local DB. Restart dev to avoid concurrent access.
+          kill "$pid" 2>/dev/null || true
+          wait "$pid" 2>/dev/null || true
+          node --input-type=module -e 'import {schema} from "./notifications/research/compact-pass-cohort.mjs";process.stdout.write(schema)' > "$RUNNER_TEMP/cohort-local.sql"
+          "$w" d1 execute LAB_DB --local --persist-to "$state" --config "$cfg" --file "$RUNNER_TEMP/cohort-local.sql"
+          "$w" dev --local --ip 127.0.0.1 --port 8793 --config "$cfg" --persist-to "$state" --var "LAB_TOKEN:$token" >> "$RUNNER_TEMP/meter.log" 2>&1 &
+          pid=$!
+          for n in $(seq 1 40); do
+            if curl -s --max-time 2 http://127.0.0.1:8793/ >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" 'http://127.0.0.1:8793/measure?scenario=cohort' > "$RUNNER_TEMP/meter-cohort.json"
+          node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,11);assert.deepEqual(m.cases.map(x=>[x.waiting,x.active]),[[100,8],[1000,8]]);for(const x of m.cases){assert.equal(x.baseline.queries,2);assert.equal(x.cohort.queries,2);assert.equal(x.baseline.rowsWritten,0);assert.equal(x.cohort.rowsWritten,0);assert.ok(x.cohort.rowsRead<x.baseline.rowsRead);assert.ok(x.cohortIdle.rowsRead<x.baselineIdle.rowsRead);}console.log("D1_LOCAL_COHORT "+JSON.stringify(r));' "$RUNNER_TEMP/meter-cohort.json"
+          curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" 'http://127.0.0.1:8793/measure?scenario=cohort-ready' > "$RUNNER_TEMP/meter-cohort-ready.json"
+          node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,12);assert.deepEqual(m.cases.map(x=>[x.ready,x.active]),[[108,8],[1008,8]]);for(const x of m.cases){assert.equal(x.unbounded.queries,2);assert.equal(x.bounded.queries,2);assert.equal(x.unbounded.rowsWritten,0);assert.equal(x.bounded.rowsWritten,0);assert.ok(x.bounded.rowsRead<x.unbounded.rowsRead);}console.log("D1_LOCAL_COHORT_READY "+JSON.stringify(r));' "$RUNNER_TEMP/meter-cohort-ready.json"
+          # Complete queue and batch reservation SQL, on local cohort schema.
+          n=12
+          for kind in one three mixed; do
+            n=$((n+1))
+            curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" "http://127.0.0.1:8793/measure?scenario=integrated-$kind" > "$RUNNER_TEMP/meter-integrated.json"
+            node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,Number(process.argv[2]));assert.equal(m.kind,process.argv[3]);assert.equal(m.owners,2);assert.equal(m.tickets,10);assert.equal(m.notifications,2);assert.equal(m.calls.batches,2);assert.equal(m.delivery.queries-m.calls.calls,2);assert.equal(m.wake.rowsWritten,0);assert.equal(m.idle.rowsWritten,0);assert.ok(m.delivery.rowsWritten>0);for(const k of ["queries","rowsRead","rowsWritten"])assert.equal(m.total[k],m.publication[k]+m.registration[k]+m.delivery[k]+m.verification[k]);assert.ok(m.total.queries+m.guardQueries<=50);console.log("D1_LOCAL_INTEGRATED "+JSON.stringify(r));' "$RUNNER_TEMP/meter-integrated.json" "$n" "$kind"
+          done
+          curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" 'http://127.0.0.1:8793/measure?scenario=ordinary-coexist' > "$RUNNER_TEMP/meter-ordinary-coexist.json"
+          node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,16);assert.deepEqual(m.cases.map(x=>[x.groups,x.mode]),[[1,"mixed"],[1,"direct"],[3,"mixed"],[3,"direct"]]);for(const x of m.cases)assert.equal(x.delivery.queries,3);for(let i=0;i<4;i+=2){assert.equal(m.cases[i].registration.rowsWritten,m.cases[i+1].registration.rowsWritten);assert.ok(m.cases[i+1].delivery.rowsWritten<m.cases[i].delivery.rowsWritten);}assert.ok(m.total.queries+m.guardQueries<=50);console.log("D1_LOCAL_ORDINARY_COEXIST "+JSON.stringify(r));' "$RUNNER_TEMP/meter-ordinary-coexist.json"
+          # Add the optional global recovery index only after baseline measurements.
+          kill "$pid" 2>/dev/null || true
+          wait "$pid" 2>/dev/null || true
+          node --input-type=module -e 'import {hybridRecoverySchema} from "./notifications/research/compact-mixed-queue.mjs";process.stdout.write(hybridRecoverySchema)' > "$RUNNER_TEMP/hybrid-local.sql"
+          "$w" d1 execute LAB_DB --local --persist-to "$state" --config "$cfg" --file "$RUNNER_TEMP/hybrid-local.sql"
+          "$w" dev --local --ip 127.0.0.1 --port 8793 --config "$cfg" --persist-to "$state" --var "LAB_TOKEN:$token" >> "$RUNNER_TEMP/meter.log" 2>&1 &
+          pid=$!
+          for n in $(seq 1 40); do
+            if curl -s --max-time 2 http://127.0.0.1:8793/ >/dev/null; then break; fi
+            sleep 1
+          done
+          n=16
+          for kind in one three mixed; do
+            n=$((n+1))
+            curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" "http://127.0.0.1:8793/measure?scenario=hybrid-$kind" > "$RUNNER_TEMP/meter-hybrid.json"
+            node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,Number(process.argv[2]));assert.equal(m.kind,process.argv[3]);assert.equal(m.hybridRecovery,true);assert.equal(m.owners,2);assert.equal(m.tickets,10);assert.equal(m.notifications,2);assert.equal(m.calls.batches,2);assert.equal(m.delivery.queries-m.calls.calls,2);assert.equal(m.wake.rowsWritten,0);assert.equal(m.idle.rowsWritten,0);assert.ok(m.delivery.rowsWritten>0);for(const k of ["queries","rowsRead","rowsWritten"])assert.equal(m.total[k],m.publication[k]+m.registration[k]+m.delivery[k]+m.verification[k]);assert.ok(m.total.queries+m.guardQueries<=50);console.log("D1_LOCAL_HYBRID "+JSON.stringify(r));' "$RUNNER_TEMP/meter-hybrid.json" "$n" "$kind"
+          done
+          # Disposable hybrid-only variant: retain the global recovery index,
+          # remove the now redundant per-draw index. Never apply remotely.
+          kill "$pid" 2>/dev/null || true
+          wait "$pid" 2>/dev/null || true
+          printf '%s\n' 'DROP INDEX lab_expired_work;' > "$RUNNER_TEMP/single-expiry.sql"
+          "$w" d1 execute LAB_DB --local --persist-to "$state" --config "$cfg" --file "$RUNNER_TEMP/single-expiry.sql"
+          "$w" dev --local --ip 127.0.0.1 --port 8793 --config "$cfg" --persist-to "$state" --var "LAB_TOKEN:$token" >> "$RUNNER_TEMP/meter.log" 2>&1 &
+          pid=$!
+          for n in $(seq 1 40); do
+            if curl -s --max-time 2 http://127.0.0.1:8793/ >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" 'http://127.0.0.1:8793/measure?scenario=hybrid-one' > "$RUNNER_TEMP/meter-single-expiry.json"
+          node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,20);assert.equal(m.kind,"one");assert.equal(m.hybridRecovery,true);assert.equal(m.notifications,2);assert.equal(m.calls.batches,2);assert.equal(m.wake.rowsWritten,0);assert.equal(m.idle.rowsWritten,0);assert.ok(m.delivery.rowsWritten<=8);assert.ok(m.total.queries+m.guardQueries<=50);console.log("D1_LOCAL_SINGLE_EXPIRY "+JSON.stringify(r));' "$RUNNER_TEMP/meter-single-expiry.json"
+          # Verify exhausted guard, then use an independent disposable local DB.
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $token" http://127.0.0.1:8793/measure)" = 409
+          kill "$pid" 2>/dev/null || true
+          wait "$pid" 2>/dev/null || true
+          state="$RUNNER_TEMP/notification-meter-single-expiry-d1"
+          "$w" d1 migrations apply LAB_DB --local --persist-to "$state" --config "$cfg"
+          "$w" d1 execute LAB_DB --local --persist-to "$state" --config "$cfg" --file "$RUNNER_TEMP/cohort-local.sql"
+          "$w" d1 execute LAB_DB --local --persist-to "$state" --config "$cfg" --file "$RUNNER_TEMP/hybrid-local.sql"
+          "$w" d1 execute LAB_DB --local --persist-to "$state" --config "$cfg" --file "$RUNNER_TEMP/single-expiry.sql"
+          "$w" dev --local --ip 127.0.0.1 --port 8793 --config "$cfg" --persist-to "$state" --var "LAB_TOKEN:$token" >> "$RUNNER_TEMP/meter.log" 2>&1 &
+          pid=$!
+          for n in $(seq 1 40); do
+            if curl -s --max-time 2 http://127.0.0.1:8793/ >/dev/null; then break; fi
+            sleep 1
+          done
+          n=0
+          for kind in one three mixed; do
+            n=$((n+1))
+            curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" "http://127.0.0.1:8793/measure?scenario=hybrid-$kind" > "$RUNNER_TEMP/meter-single-all.json"
+            node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,Number(process.argv[2]));assert.equal(m.kind,process.argv[3]);assert.equal(m.hybridRecovery,true);assert.equal(m.notifications,2);assert.equal(m.calls.batches,2);assert.equal(m.wake.rowsWritten,0);assert.equal(m.idle.rowsWritten,0);assert.equal(m.delivery.rowsWritten,{one:6,three:18,mixed:32}[m.kind]);assert.ok(m.total.queries+m.guardQueries<=50);console.log("D1_LOCAL_SINGLE_ALL "+JSON.stringify(r));' "$RUNNER_TEMP/meter-single-all.json" "$n" "$kind"
+          done
+          # Exact pattern of the scale test, plus a fully populated page.
+          for kind in one-pass page; do
+            n=$((n+1))
+            curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" "http://127.0.0.1:8793/measure?scenario=hybrid-$kind" > "$RUNNER_TEMP/meter-hybrid-page.json"
+            node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,Number(process.argv[2]));assert.equal(m.kind,process.argv[3]);const page=m.kind==="page";assert.equal(m.owners,page?18:2);assert.equal(m.tickets,m.owners*5);assert.equal(m.notifications,m.owners);assert.equal(m.passOwners,page?4:2);assert.equal(m.calls.batches,page?6:2);assert.equal(m.wake.rowsWritten,0);assert.equal(m.idle.rowsWritten,0);assert.ok(m.total.queries+m.guardQueries<=(page?200:50));for(const k of ["queries","rowsRead","rowsWritten"])assert.equal(m.total[k],m.publication[k]+m.registration[k]+m.delivery[k]+m.verification[k]);console.log("D1_LOCAL_HYBRID_PAGE "+JSON.stringify(r));' "$RUNNER_TEMP/meter-hybrid-page.json" "$n" "$kind"
+          done
+          # Pilot upgrade from the original laboratory schema; exercise twice
+          # to verify idempotence. Separate local DB, no remote access.
+          kill "$pid" 2>/dev/null || true
+          wait "$pid" 2>/dev/null || true
+          state="$RUNNER_TEMP/notification-meter-pilot-d1"
+          "$w" d1 migrations apply LAB_DB --local --persist-to "$state" --config "$cfg"
+          "$w" dev --local --ip 127.0.0.1 --port 8793 --config "$cfg" --persist-to "$state" --var "LAB_TOKEN:$token" >> "$RUNNER_TEMP/meter.log" 2>&1 &
+          pid=$!
+          for n in $(seq 1 40); do
+            if curl -s --max-time 2 http://127.0.0.1:8793/ >/dev/null; then break; fi
+            sleep 1
+          done
+          for n in 1 2; do
+            curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" 'http://127.0.0.1:8793/measure?scenario=pilot-page' > "$RUNNER_TEMP/meter-pilot-page.json"
+            node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,Number(process.argv[2]));assert.equal(m.setup.layout,"additive-two-expiry-indexes");assert.equal(m.setup.setupQueries,8);assert.equal(m.notifications,18);assert.equal(m.passOwners,4);assert.equal(m.delivery.rowsWritten,112);assert.ok(m.total.queries+m.guardQueries+m.setup.setupQueries<=200);console.log("D1_LOCAL_ADDITIVE_PILOT "+JSON.stringify(r));' "$RUNNER_TEMP/meter-pilot-page.json" "$n"
+          done
+          # Verify the original scenario remains usable after the upgrade.
+          curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" 'http://127.0.0.1:8793/measure' > "$RUNNER_TEMP/meter-pilot-legacy.json"
+          node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1]));assert.equal(r.run,3);assert.ok(r.measurement.ordinaryDelivery.queries>0);console.log("D1_LOCAL_PILOT_LEGACY_OK");' "$RUNNER_TEMP/meter-pilot-legacy.json"
+          curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" 'http://127.0.0.1:8793/measure?scenario=pilot-read-page' > "$RUNNER_TEMP/meter-pilot-read.json"
+          node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,4);assert.equal(m.batchDiscovery,true);assert.equal(m.notifications,18);assert.equal(m.delivery.rowsWritten,112);assert.equal(m.delivery.queries,125);assert.equal(m.calls.calls,44);assert.equal(m.calls.batches,9);assert.ok(m.total.queries+m.guardQueries+m.setup.setupQueries<=200);console.log("D1_LOCAL_READ_BATCH_PILOT "+JSON.stringify(r));' "$RUNNER_TEMP/meter-pilot-read.json"
+          curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" 'http://127.0.0.1:8793/measure?scenario=pilot-queue-page' > "$RUNNER_TEMP/meter-pilot-queue.json"
+          node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,5);assert.equal(m.batchDiscovery,true);assert.equal(m.batchQueueReads,true);assert.equal(m.notifications,18);assert.equal(m.delivery.rowsWritten,112);assert.equal(m.delivery.queries,125);assert.equal(m.calls.calls,37);assert.equal(m.calls.batches,13);assert.equal(m.profile.phases.length,15);for(let i=0;i<15;i++){const p=m.profile.phases[i];assert.equal(p.phase,["discovery","prepare","reserve","authorizeTransport","settle"][i%5]);assert.ok(Number.isFinite(p.ms)&&p.ms>=0);}assert.ok(m.profile.wakeWallMs>=0&&m.profile.cycleWallMs>=0&&m.profile.idleWallMs>=0);assert.ok(m.total.queries+m.guardQueries+m.setup.setupQueries<=200);console.log("D1_LOCAL_QUEUE_BATCH_PILOT "+JSON.stringify(r));' "$RUNNER_TEMP/meter-pilot-queue.json"
+          # Fixed pre-encrypted CPU fixtures: no registration or live push.
+          n=5
+          for kind in six eighteen; do
+            n=$((n+1))
+            test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:8793/measure?scenario=cpu-$kind")" = 401
+            curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" "http://127.0.0.1:8793/measure?scenario=cpu-$kind" > "$RUNNER_TEMP/meter-cpu.json"
+            node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement,size=process.argv[3]==="six"?6:18;assert.equal(r.run,Number(process.argv[2]));assert.equal(m.owners,size);assert.equal(m.tickets,size*5);assert.equal(m.won,size*5);assert.equal(m.passes,Math.floor(size/4));assert.equal(m.guardQueries,1);assert.ok(m.elapsedMs>=0);console.log("D1_LOCAL_CPU_PROBE "+JSON.stringify(r));' "$RUNNER_TEMP/meter-cpu.json" "$n" "$kind"
+          done
+          # Same guard/bundle: compare no workload and authenticated decryption.
+          n=7
+          for kind in baseline decrypt; do
+            n=$((n+1))
+            test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:8793/measure?scenario=cpu-$kind")" = 401
+            curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" "http://127.0.0.1:8793/measure?scenario=cpu-$kind" > "$RUNNER_TEMP/meter-cpu-diagnostic.json"
+            node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement,kind=process.argv[3];assert.equal(r.run,Number(process.argv[2]));assert.equal(m.mode,kind);assert.equal(m.owners,kind==="decrypt"?6:0);assert.equal(m.tickets,kind==="decrypt"?30:0);assert.equal(m.checked,0);assert.equal(m.guardQueries,1);console.log("D1_LOCAL_CPU_DIAGNOSTIC "+JSON.stringify(r));' "$RUNNER_TEMP/meter-cpu-diagnostic.json" "$n" "$kind"
+          done
+          curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" 'http://127.0.0.1:8793/measure?scenario=cpu-fast-six' > "$RUNNER_TEMP/meter-cpu-fast.json"
+          node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,10);assert.equal(m.codec,"optimized");assert.equal(m.owners,6);assert.equal(m.tickets,30);assert.equal(m.won,30);assert.equal(m.guardQueries,1);console.log("D1_LOCAL_CPU_FAST "+JSON.stringify(r));' "$RUNNER_TEMP/meter-cpu-fast.json"
+          curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" 'http://127.0.0.1:8793/measure?scenario=cpu-reuse-six' > "$RUNNER_TEMP/meter-cpu-reuse.json"
+          node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement;assert.equal(r.run,11);assert.equal(m.codec,"optimized");assert.equal(m.reuseDates,true);assert.equal(m.owners,6);assert.equal(m.tickets,30);assert.equal(m.won,30);assert.equal(m.guardQueries,1);console.log("D1_LOCAL_CPU_REUSE "+JSON.stringify(r));' "$RUNNER_TEMP/meter-cpu-reuse.json"
+          # Queue binding is deliberately absent in the earlier tests.
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $token" 'http://127.0.0.1:8793/measure?scenario=cpu-queue-six')" = 503
+          kill "$pid" 2>/dev/null || true
+          wait "$pid" 2>/dev/null || true
+          cat >> "$cfg" <<'QUEUE_CONFIG'
+          [[queues.producers]]
+          binding = "LAB_CPU_QUEUE"
+          queue = "lotoscan-notifications-cpu-lab"
+          [[queues.consumers]]
+          queue = "lotoscan-notifications-cpu-lab"
+          max_batch_size = 1
+          max_batch_timeout = 1
+          max_retries = 0
+          QUEUE_CONFIG
+          "$w" dev --local --ip 127.0.0.1 --port 8793 --config "$cfg" --persist-to "$state" --var "LAB_TOKEN:$token" >> "$RUNNER_TEMP/meter.log" 2>&1 &
+          pid=$!
+          for n in $(seq 1 40); do
+            if curl -s --max-time 2 http://127.0.0.1:8793/ >/dev/null; then break; fi
+            sleep 1
+          done
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST 'http://127.0.0.1:8793/measure?scenario=cpu-queue-six')" = 401
+          n=11
+          for kind in six eighteen; do
+            n=$((n+1))
+            test "$(curl -s -o "$RUNNER_TEMP/meter-cpu-queue.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $token" "http://127.0.0.1:8793/measure?scenario=cpu-queue-$kind")" = 202
+            node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1]));assert.equal(r.run,Number(process.argv[2]));assert.equal(r.measurement.queued,true);assert.equal(r.measurement.size,process.argv[3]==="six"?6:18);console.log("D1_LOCAL_CPU_QUEUE_ENQUEUED "+JSON.stringify(r));' "$RUNNER_TEMP/meter-cpu-queue.json" "$n" "$kind"
+            for attempt in $(seq 1 30); do
+              if grep -F "\"marker\":\"CPU_QUEUE_PROBE_COMPLETED\",\"run\":$n," "$RUNNER_TEMP/meter.log"; then break; fi
+              sleep 1
+            done
+            grep -F "\"marker\":\"CPU_QUEUE_PROBE_COMPLETED\",\"run\":$n," "$RUNNER_TEMP/meter.log"
+          done
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST 'http://127.0.0.1:8793/measure?scenario=cpu-queue-integrated')" = 401
+          test "$(curl -s -o "$RUNNER_TEMP/meter-integrated-queue.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $token" 'http://127.0.0.1:8793/measure?scenario=cpu-queue-integrated')" = 202
+          node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1]));assert.equal(r.run,14);assert.equal(r.measurement.integrated,true);assert.equal(r.measurement.queued,true);assert.equal(r.measurement.size,18);console.log("D1_LOCAL_INTEGRATED_QUEUE_ENQUEUED "+JSON.stringify(r));' "$RUNNER_TEMP/meter-integrated-queue.json"
+          for attempt in $(seq 1 30); do
+            if grep -F '"marker":"INTEGRATED_QUEUE_PROBE_COMPLETED","run":14,' "$RUNNER_TEMP/meter.log"; then break; fi
+            sleep 1
+          done
+          node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const line=fs.readFileSync(process.argv[1],"utf8").split("\n").find(x=>x.startsWith("{\"marker\":\"INTEGRATED_QUEUE_PROBE_COMPLETED\",\"run\":14,"));assert.ok(line,"completion marker");const m=JSON.parse(line);assert.equal(m.owners,18);assert.equal(m.tickets,90);assert.equal(m.won,90);assert.equal(m.notifications,18);assert.equal(m.passes,4);assert.equal(m.delivery.rowsWritten,112);assert.ok(m.total.queries<=199);console.log("D1_LOCAL_INTEGRATED_QUEUE "+JSON.stringify(m));' "$RUNNER_TEMP/meter.log"
+          # Compare additive index overhead separately from partition query costs.
+          n=14
+          for kind in baseline indexed partitioned; do
+            n=$((n+1))
+            curl --fail-with-body -s -X POST -H "Authorization: Bearer $token" "http://127.0.0.1:8793/measure?scenario=partition-cost-$kind" > "$RUNNER_TEMP/meter-partition-$kind.json"
+            node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const r=JSON.parse(fs.readFileSync(process.argv[1])),m=r.measurement,kind=process.argv[3];assert.equal(r.run,Number(process.argv[2]));assert.equal(m.mode,kind);assert.equal(m.partitions,kind==="partitioned"?4:1);assert.equal(m.owners,18);assert.equal(m.notifications,18);assert.equal(m.tickets,90);assert.equal(m.passOwners,4);assert.equal(m.wake.rowsWritten,0);assert.equal(m.idle.rowsWritten,0);assert.ok(m.delivery.rowsWritten>=112);assert.ok(m.registration.rowsWritten>=116);console.log("D1_LOCAL_PARTITION_COST "+JSON.stringify(r));' "$RUNNER_TEMP/meter-partition-$kind.json" "$n" "$kind"
+          done
+          node --input-type=module -e 'import assert from "node:assert/strict";import fs from "node:fs";const [a,b,c]=process.argv.slice(1).map(p=>JSON.parse(fs.readFileSync(p)).measurement);assert.equal(a.delivery.rowsWritten,112);assert.equal(a.registration.rowsWritten,116);assert.equal(b.registration.rowsWritten,c.registration.rowsWritten);assert.equal(b.delivery.rowsWritten,c.delivery.rowsWritten);console.log("D1_PARTITION_INDEX_DELTA "+JSON.stringify({registrationWrites:b.registration.rowsWritten-a.registration.rowsWritten,deliveryWrites:b.delivery.rowsWritten-a.delivery.rowsWritten,partitionReadDelta:c.delivery.rowsRead-b.delivery.rowsRead,partitionCallDelta:c.calls.calls-b.calls.calls}));' "$RUNNER_TEMP/meter-partition-baseline.json" "$RUNNER_TEMP/meter-partition-indexed.json" "$RUNNER_TEMP/meter-partition-partitioned.json"
+          rm "$cfg"
+          git diff --exit-code

@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {schema as compact} from './compact-draw-store.mjs';
+import {schema as consent,purgeTrigger} from './compact-consent.mjs';
+import {planGroup} from './compact-group-plan.mjs';
+import {createGroupReserve} from './compact-group-reserve.mjs';
+const db=new DatabaseSync(':memory:');db.exec(compact+consent+purgeTrigger);
+const cache=new Map(),get=s=>{if(!cache.has(s))cache.set(s,db.prepare(s));return cache.get(s)};
+const adapter={prepare(s){return {bind:(...args)=>({all:async()=>({success:true,results:get(s).all(...args)}),first:async()=>get(s).get(...args)??null})}}};
+let clock=1800000120,seq=100;
+const id=n=>n.toString(16).padStart(32,'0'),a=id(1),b=id(2),c=id(3);
+const keys=['BONO:2026-12-21','LAPR:2026-12-21','EDMS:2026-12-21'];
+for(const k of keys)db.prepare('INSERT INTO lab_draw_epoch VALUES(?,1,1)').run(k);
+for(const owner of [a,b,c]){
+ db.prepare('INSERT INTO lab_installations VALUES(?,?,?,1,?,1)').run(owner,'a'.repeat(64),'endpoint-'+owner,clock+86400);
+ for(const k of keys)db.prepare("INSERT INTO lab_owner_draw(draw_key,owner,revision,cipher,state) VALUES(?,?,1,?,'pending')").run(k,owner,'cipher-'+k);
+}
+const store=createGroupReserve({db:adapter,nowSeconds:()=>clock});
+const rows=owner=>keys.map((draw,i)=>({owner,draw,revision:1,epoch:db.prepare('SELECT epoch FROM lab_draw_epoch WHERE draw_key=?').get(draw).epoch,cipher:'cipher-'+draw,ready:true,readyAt:1800000000+i*30,availableAt:0,state:'pending',members:Array.from({length:i===0?2:1},(_,j)=>({ticketId:'receipt:'+draw+'-'+j,state:'lost'}))}));
+const reserve=async owner=>{
+ const r=rows(owner),plan=planGroup({owner,rows:r,now:clock});assert.equal(plan.state,'ready');
+ const job=await store.reserve(owner,plan.groups.map(g=>r.find(x=>x.draw===g.draw)),id(++seq));
+ return job?{...job,ticketIds:plan.ticketIds}:null;
+};
+const raced=await Promise.all([reserve(a),reserve(a)]);
+assert.equal(raced.filter(Boolean).length,1);
+const job=raced.find(Boolean);assert.equal(job.ticketIds.length,4);assert.equal(await store.authorized(job),true);
+assert.equal(await store.settle(job,'accepted'),'sent');
+assert.equal(await reserve(a),null);
+assert.equal(db.prepare("SELECT count(*) n FROM lab_owner_draw WHERE owner=? AND state='sent' AND cipher IS NULL").get(a).n,3);
+const stale=rows(b);db.prepare('UPDATE lab_draw_epoch SET epoch=2 WHERE draw_key=?').run(keys[1]);
+assert.equal(await store.reserve(b,stale,id(++seq)),null);
+assert.equal(db.prepare("SELECT count(*) n FROM lab_owner_draw WHERE owner=? AND state='pending'").get(b).n,3);
+let second=await reserve(b);assert.ok(second);db.prepare('UPDATE lab_draw_epoch SET epoch=3 WHERE draw_key=?').run(keys[2]);
+assert.equal(await store.authorized(second),false);
+assert.equal(await store.settle(second,'unsent'),'not_authorized');
+second=await reserve(b);assert.equal(await store.authorized(second),true);
+assert.equal(await store.settle(second,'retry429',90),'retry');
+assert.equal(await reserve(b),null);
+const third=await reserve(c);assert.equal(await store.authorized(third),true);
+assert.equal(await store.settle(third,'accepted'),'sent');
+clock+=90;second=await reserve(b);assert.equal(await store.authorized(second),true);
+assert.equal(await store.settle(second,'unknown'),'stopped');assert.equal(await reserve(b),null);
+assert.equal(db.prepare("SELECT count(*) n FROM lab_owner_draw WHERE state='dispatching'").get().n,0);
+db.close();
+console.log('Compact group reservation: four tickets, three draws, atomic all-or-none, concurrent claim, correction, shared retry, owner isolation and ambiguous stop passed; provider not called.');
