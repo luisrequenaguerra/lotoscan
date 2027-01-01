@@ -145,6 +145,7 @@ def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3,sec
     def venue_backup(day,venue):
         if not secondary_sources or venue not in ("madrid","san_sebastian") or requests>=max_requests or out[day].get("venue_schedule",{}).get("checked")==now.date().isoformat():
             return True
+        if venue=="san_sebastian" and dt.date.fromisoformat(day)<now.date():return True
         try:
             source=source_url(day) if venue=="madrid" else SS_SOURCE
             status,raw,_=request(source,"text/html",{})
