@@ -12,6 +12,7 @@ from urllib.parse import urljoin,urlsplit,quote,unquote
 from hipica_programa_horarios import official_program_source,parse_pdf
 from hipica_calendario_coordinado import program_schedule,local,GAMES
 from hipica_programa_zarzuela import source_url,parse_schedule
+from hipica_programa_san_sebastian import SOURCE as SS_SOURCE,parse_schedule as ss_schedule
 from hipica_programa_gha import discover_program as gha_program,parse_schedule as gha_schedule
 
 INDEX="https://www.loteriasyapuestas.es/es/quintuple-plus/programa-favoritos-y-retirados"
@@ -142,13 +143,13 @@ def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3,sec
             out[day]["content_retry_url"]=retry_url
         events.append({"date":day,"status":"pending","reason":str(reason)[:700],**({"failure_kind":kind} if kind=="content" else {})})
     def venue_backup(day,venue):
-        if not secondary_sources or venue!="madrid" or requests>=max_requests or out[day].get("venue_schedule",{}).get("checked")==now.date().isoformat():
+        if not secondary_sources or venue not in ("madrid","san_sebastian") or requests>=max_requests or out[day].get("venue_schedule",{}).get("checked")==now.date().isoformat():
             return True
         try:
-            source=source_url(day)
+            source=source_url(day) if venue=="madrid" else SS_SOURCE
             status,raw,_=request(source,"text/html",{})
             if status!=200:raise ValueError("unexpected venue status")
-            out[day]["venue_schedule"]=parse_schedule(raw,day,source,now.date().isoformat())
+            out[day]["venue_schedule"]=(parse_schedule if venue=="madrid" else ss_schedule)(raw,day,source,now.date().isoformat())
             events.append({"date":day,"status":"venue_schedule_only"})
             return True
         except (OSError,ValueError,TypeError,KeyError) as exc:
@@ -204,7 +205,7 @@ def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3,sec
                 failure(day,"dated program not yet advertised")
                 if secondary_sources:
                     out[day]["next_index"]="lototurf" if index==INDEX else "quintuple"
-                    # Use only an otherwise unused request, and only for Madrid.
+                    # Use only an otherwise unused request for a supported venue.
                     # Never displace a discovered SELAE PDF for another meeting.
                     if not links and not venue_backup(day,venue):break
                 continue
