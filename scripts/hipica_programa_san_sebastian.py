@@ -27,8 +27,9 @@ class Calendar(HTMLParser):
             self.depth+=1
             if "JornadaHolder" in classes:
                 if self.current is not None:raise ValueError("nested meeting")
-                self.current={"depth":self.depth,"dates":[],"races":[]}
+                self.current={"depth":self.depth,"dates":[],"races":[],"race_blocks":0}
         if self.current is None:return
+        if tag=="div" and "carrera" in classes:self.current["race_blocks"]+=1
         if tag=="span" and "jornada" in classes:self.date=[]
         if tag=="a":
             u=urlsplit(urljoin(SOURCE,a.get("href","")))
@@ -65,7 +66,7 @@ def parse_schedule(raw,day,source,checked):
     matches=[m for m in doc.meetings if any(re.search(label,x,re.I) for x in m["dates"])]
     if len(matches)!=1 or len(matches[0]["dates"])!=1:raise ValueError("dated San Sebastian meeting absent or ambiguous")
     rows=matches[0]["races"]
-    if not 5<=len(rows)<=10:raise ValueError("incomplete or unsupported physical meeting")
+    if len(rows)!=matches[0]["race_blocks"] or not 5<=len(rows)<=10:raise ValueError("incomplete or unsupported physical meeting")
     times=[];urls=set()
     for i,(url,caption) in enumerate(rows,1):
         m=re.fullmatch(r"(\d{1,2})\s+(.+?)\s+\((\d{2}:\d{2})\)",caption)
