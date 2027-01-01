@@ -136,7 +136,8 @@ def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3,sec
             retry=now+dt.timedelta(minutes=90)
         out[day]={**old,"failures":n,"retry_at":retry.isoformat()}
         out[day].pop("content_retry_url",None)
-        if kind=="transport" and reason!="dated program not yet advertised":out[day].pop("next_index",None)
+        out[day].pop("gha_eligible",None)
+        if kind=="content" or reason=="dated program not yet advertised":out[day]["gha_eligible"]=True
         if kind=="content" and retry_url:
             out[day]["content_retry_url"]=retry_url
         events.append({"date":day,"status":"pending","reason":str(reason)[:700],**({"failure_kind":kind} if kind=="content" else {})})
@@ -163,7 +164,7 @@ def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3,sec
         if (venue=="dos_hermanas" and event and old.get("failures",0)>0
             and not old.get("metadata") and dt.date.fromisoformat(day)>=now.date()
             and old.get("gha_checked")!=now.date().isoformat()
-            and (old.get("content_retry_url") or old.get("next_index"))):
+            and old.get("gha_eligible") is True):
             out[day]={**old,"gha_checked":now.date().isoformat()}
             try:
                 status,html,_=request(event,"text/html",{})
