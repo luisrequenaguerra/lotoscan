@@ -1,0 +1,66 @@
+name: Validar horarios FBT reales
+on:
+  push:
+    branches: ['fix/hipica-horarios-fbt']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: fbt-public-calendar
+          run-id: 53189687412
+          github-token: ${{ github.token }}
+          path: capture
+      - name: Validate captured public calendars and physical meetings without network
+        run: |
+          sudo unshare --net -- python3 -B - <<'PY'
+          import sys,hashlib,json
+          from pathlib import Path
+          sys.path.insert(0,"scripts")
+          from hipica_programa_fbt import calendar_url,discover,parse_schedule
+          from hipica_programa_compartido import cycle
+          from hipica_calendario_coordinado import local
+          root=Path("capture")
+          cal=(root/"calendar-2026.html").read_bytes()
+          assert hashlib.sha256(cal).hexdigest()=="5781cb2268cbfc201c2be4acaa90483effc32c7684b01886eb42ca6e8914fb61"
+          for day,vid,mid,digest,count,first,last in [
+              ("2026-11-12",1,57496,"101867a33deaf12d83b4e28af29b0c9ed88a45338b755a863ea16be93bfcbf3d",6,"18:40","21:15"),
+              ("2026-11-01",2,57507,"09bf347b801c6b3a1ecf13fece1794aeb5443def4b61f03f2ae4f56ed9ba76e6",18,"10:30","20:10")]:
+              raw=(root/(day+".html")).read_bytes()
+              assert hashlib.sha256(raw).hexdigest()==digest
+              found=discover(cal,day,calendar_url(day))
+              assert (found["venue_id"],found["meeting_id"])==(vid,mid)
+              meta=parse_schedule(raw,day,found["source"],cal,day)
+              assert len(meta["times"])==count and meta["times"][0]==first and meta["times"][-1]==last
+              print("REAL_FBT_SCHEDULE",json.dumps(meta,ensure_ascii=False))
+              calls=[]
+              def fetch(url,*args):
+                  calls.append(url)
+                  return 200,cal if url==calendar_url(day) else raw,{}
+              rows={"version":1,"jornadas":[{"fecha":day,"sede":"trote_balear"}]}
+              old={day:{"failures":1,"retry_at":day+"T08:15:00+01:00","fbt_eligible":True}}
+              new,report=cycle(rows,old,local(day+"T11:15:00+01:00"),set(),fetch,max_requests=2,secondary_sources=True)
+              assert calls==[calendar_url(day),found["source"]] and new[day]["venue_schedule"]==meta
+              assert "metadata" not in new[day] and report["requests"]==2 and report["draw_requests"]==0 and not report["dispatch"]
+          future=(root/"calendar-2027.html").read_bytes()
+          assert hashlib.sha256(future).hexdigest()=="aa040a10263c3a1a4310678ed3490444e7cf559d177c8676bae69c1b2e8e263d"
+          for day in ("2027-02-16","2027-03-09","2027-04-29","2027-05-04","2027-11-10","2027-11-30"):
+              try:discover(future,day,calendar_url(day))
+              except ValueError as exc:print("FUTURE_PENDING",day,str(exc))
+              else:raise AssertionError("unpublished meeting accepted")
+          PY
+      - name: Offline regression suite
+        run: |
+          set -e
+          for test in test_hipica_programa_fbt.py test_hipica_programa_san_sebastian.py test_hipica_programa_gha.py test_hipica_gha_2027.py test_hipica_programa_compartido.py test_hipica_respaldo_zarzuela.py test_publicar_programa_hipico_piloto.py test_hipica_operativa.py test_hipica_cierre_2026.py test_hipica_calendario_coordinado.py test_hipica_fbt_universal.py; do
+            sudo unshare --net -- python3 -B -m unittest discover -s scripts -p "$test" -v
+          done
+          git diff --exit-code
