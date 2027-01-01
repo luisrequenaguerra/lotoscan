@@ -18,9 +18,14 @@ def discover(raw,year):
     return draw
 def extract(html):
     a=html.find("startSimpleTablas");b=html.find("endSimpleTablas",a+1)
-    if a<0 or b<=a:raise ValueError("Tablas no disponibles")
-    entries=[(n.zfill(5),int(t),int(w)) for n,t,w in re.findall(r"\[(\d{1,5})\]\s*=\s*(\d+):(\d+)\s*;",html[a:b])]
-    if Counter((t,w) for n,t,w in entries)!=Counter({(t,w):20 for t in range(1,10) for w in range(1,11)})+Counter({(10,1):7}):raise ValueError("Tablas incompletas o distribución inesperada")
+    if a<0 or b<=a:raise ValueError("Tablas no disponibles (marcadores ausentes)")
+    # SELAE puede representar el décimo con un cero inicial adicional.
+    entries=[(n[-5:].zfill(5),int(t),int(w)) for n,t,w in re.findall(r"\[((?:0[0-9]{5}|[0-9]{1,5}))\]\s*=\s*(\d+):(\d+)\s*;",html[a:b])]
+    slots=Counter((t,w) for n,t,w in entries)
+    expected=Counter({(t,w):20 for t in range(1,10) for w in range(1,11)})+Counter({(10,1):7})
+    if slots!=expected or len({n for n,t,w in entries})!=1807:
+        print("NAVIDAD_TABLE_DIAG",json.dumps({"records":len(entries),"unique":len({n for n,t,w in entries}),"missing_slots":{f"{t}:{w}":v for (t,w),v in (expected-slots).items()},"extra_slots":{f"{t}:{w}":v for (t,w),v in (slots-expected).items()}}),flush=True)
+        raise ValueError("Tablas incompletas o distribución inesperada")
     return entries
 def assess(raw,entries,year,draw):
     try:

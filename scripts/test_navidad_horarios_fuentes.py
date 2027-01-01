@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 import yaml
-from actualizar_lnac_navidad import poll,calendar_id,major_ready,BASE
+from actualizar_lnac_navidad import poll,calendar_id,major_ready,BASE,extract
 from publicar_lnac_navidad import scheduled_window,update
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -70,6 +70,22 @@ class Navidad(unittest.TestCase):
     def test_incomplete_tables_no_publication(self):
         with patch("actualizar_lnac_navidad.fetch",side_effect=[(json.dumps(self.raw).encode(),{"http":200}),(b"startSimpleTablas[1]=1:1;endSimpleTablas",{"http":200})]),patch("actualizar_lnac_navidad.time.sleep"):
             self.assertEqual(poll(YEAR,self.root)["status"],"pending")
+    def test_six_digit_zero_padded_tables(self):
+        import re
+        original=tables(self.raw).decode()
+        padded=re.sub(r"\[(\d{5})\]",r"[0\1]",original)
+        self.assertEqual(extract(original),extract(padded))
+        self.assertEqual(len(extract(padded)),1807)
+    def test_duplicate_rejected_even_with_correct_slots(self):
+        import re
+        original=tables(self.raw).decode()
+        numbers=re.findall(r"\[(\d{5})\]",original)
+        invalid=original.replace("["+numbers[1]+"]","["+numbers[0]+"]",1)
+        with self.assertRaises(ValueError):extract(invalid)
+    def test_out_of_range_number_rejected(self):
+        import re
+        invalid=re.sub(r"\[(\d{5})\]",r"[1\1]",tables(self.raw).decode(),count=1)
+        with self.assertRaises(ValueError):extract(invalid)
     def test_schedule_exact(self):
         def vals(s):
             out=[]
