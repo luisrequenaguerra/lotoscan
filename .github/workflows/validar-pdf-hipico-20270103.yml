@@ -1,0 +1,43 @@
+name: Validar PDF hipico real 2027
+on:
+  push:
+    branches: ['fix/hipica-pdf-diagnostico-2027']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: programa-hipico-publico-20270103
+          run-id: 53126580904
+          github-token: ${{ github.token }}
+          path: capture
+      - name: Ensure extractor
+        run: command -v pdftotext || (sudo apt-get -o Acquire::Retries=2 update -qq && sudo apt-get -o Acquire::Retries=2 install -y --no-install-recommends poppler-utils)
+      - name: Inspect captured PDF offline
+        run: |
+          sudo unshare --net -- python3 -B - <<'PY'
+          import sys, subprocess, hashlib, re
+          from pathlib import Path
+          sys.path.insert(0,"scripts")
+          from hipica_programa_horarios import parse_galope_text,parse_program_text
+          raw=Path("capture/programa-20270103.pdf").read_bytes()
+          assert hashlib.sha256(raw).hexdigest()=="18bf1bd7224e7c94a85e36c93b1d84608904fe61fc959273084fc7d691c90681"
+          text=subprocess.run(["pdftotext","-layout","-","-"],input=raw,capture_output=True,check=True,timeout=20).stdout.decode("utf-8")
+          lines=text.splitlines()
+          print("HEADER",repr(lines[:20]))
+          for i,line in enumerate(lines):
+              if re.search(r"^\s*[1-9]\s*[.ºª°o]*\s*CARRERA|Distancia:|Hora:|comunicaci",line,re.I):
+                  print("LINE",i,repr(line[:220]),"NEXT",repr(lines[i+1:i+3])[:450])
+          url="https://www.loteriasyapuestas.es/f/loterias/documentos/Qu%C3%ADntuple%20Plus/Programas%20de%20carreras/Temporada%202027/PROGRAMA_DE_CARRERAS__APUESTA_H%C3%8DPICA_3_1_27.pdf"
+          for parser in (parse_program_text,parse_galope_text):
+              try: print("PARSE_OK",parser.__name__,parser(text,"2027-01-03",url))
+              except ValueError as e: print("PARSE_REJECT",parser.__name__,str(e))
+          PY
