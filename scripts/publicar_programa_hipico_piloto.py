@@ -20,7 +20,8 @@ from hipica_programa_compartido import cycle,action,INDEX,INDEX_LOTU,usable_prog
 from hipica_programa_zarzuela import source_url
 from hipica_programa_horarios import official_program_source,parse_pdf
 from hipica_calendario_coordinado import local
-from hipica_calendario_operativo import calendar,meetings,START
+from hipica_calendario_operativo import calendar,meetings,START,CONFIG,read
+from hipica_programa_gha import configured_event,discover_program as gha_program
 
 CACHE=Path("datos/lotoscan/hipica/programas_piloto.json")
 DAY="2026-12-27"
@@ -33,12 +34,27 @@ class Transport:
     def __init__(self,root,clock=time.time,sleep=time.sleep,opener=None,check=fresh,persist=persist_control,permanent=False):
         self.root=Path(root);self.clock=clock;self.sleep=sleep
         self.opener=opener or build_opener(NoRedirect()).open
-        self.check=check;self.persist=persist;self.events=[];self.permanent=permanent
+        self.check=check;self.persist=persist;self.events=[];self.permanent=permanent;self.gha_programs={}
     def __call__(self,url,mime,headers):
         now=local(dt.datetime.fromtimestamp(self.clock(),dt.timezone.utc))
         days=[r["fecha"] for r in meetings(self.root,now,lookback=2,advance=5)] if self.permanent else ([DAY] if enabled(now) else [])
         if not days:raise OSError("no upcoming horse meeting")
-        if url==INDEX or self.permanent and url==INDEX_LOTU:
+        gha_events={}
+        if self.permanent:
+            cfg=read(self.root/CONFIG,{})
+            for row in meetings(self.root,now,lookback=2,advance=5):
+                day=row["fecha"]
+                event=configured_event(cfg.get(day,{})) if row["sede"]=="dos_hermanas" else None
+                if event:gha_events.setdefault(event,[]).append(day)
+        gha_day=None;gha_pdf=False
+        if self.permanent and url in gha_events:
+            if mime!="text/html" or headers or len(gha_events[url])!=1:raise ValueError("unexpected GHA event request")
+            gha_day=gha_events[url][0]
+        elif self.permanent and url in self.gha_programs:
+            matches=[self.gha_programs[url]]
+            if mime!="application/pdf" or headers or matches[0] not in days:raise ValueError("unexpected GHA programme request")
+            gha_pdf=True
+        elif url==INDEX or self.permanent and url==INDEX_LOTU:
             if mime!="text/html" or headers:raise ValueError("unexpected index request")
         elif self.permanent and url in {source_url(r["fecha"]) for r in meetings(self.root,now,lookback=2,advance=5) if r["sede"]=="madrid"}:
             if mime!="text/html" or headers:raise ValueError("unexpected venue request")
@@ -66,10 +82,18 @@ class Transport:
             try:
                 with self.opener(request,timeout=22) as res:
                     status=res.status;retry=res.headers.get("Retry-After")
-                    if status!=200 or res.geturl()!=url or res.headers.get_content_type()!=mime:raise ValueError("unexpected source response")
-                    limit=8_000_000 if mime=="application/pdf" else 2_000_000
+                    allowed_mime=(mime,"application/octet-stream") if gha_pdf else (mime,)
+                    if status!=200 or res.geturl()!=url or res.headers.get_content_type() not in allowed_mime:raise ValueError("unexpected source response")
+                    limit=8_000_000 if mime=="application/pdf" and not gha_pdf else 2_000_000
                     raw=res.read(limit+1)
                     if len(raw)>limit:raise ValueError("oversized program response")
+                    if gha_pdf and not raw.startswith(b"%PDF-"):raise ValueError("invalid GHA programme response")
+                    if gha_day:
+                        # Only the exact, uniquely advertised dated programme
+                        # may be fetched next; never allow arbitrary Drive URLs.
+                        self.gha_programs.clear()
+                        try:self.gha_programs[gha_program(raw,url,gha_day)]=gha_day
+                        except ValueError:pass
                     if url in (INDEX,INDEX_LOTU) and os.environ.get('HORSE_PROGRAM_INDEX_CAPTURE'):
                         # Public response already paid for; temporary CI artifact only.
                         try:Path(os.environ['HORSE_PROGRAM_INDEX_CAPTURE']).write_bytes(raw)
@@ -80,7 +104,7 @@ class Transport:
                         try:
                             capture=Path(os.environ["HORSE_PROGRAM_PDF_CAPTURE_DIR"])
                             capture.mkdir(parents=True,exist_ok=True)
-                            (capture/("program-"+matches[0]+".pdf")).write_bytes(raw)
+                            (capture/(("gha-program-" if gha_pdf else "program-")+matches[0]+".pdf")).write_bytes(raw)
                         except OSError:print("HORSE_PROGRAM_PDF_CAPTURE unavailable",flush=True)
                     return status,raw,dict(res.headers.items())
             except HTTPError as exc:
@@ -128,7 +152,10 @@ def run_permanent(root,now,fetch,check=fresh,persist=persist_control,parser=pars
         if set(archive.get(day,{}).get("final",{}))!={"1","2","3","4","5"}:
             completed.discard(("QUPL",day))
     cache=json.loads((root/CACHE).read_text()) if (root/CACHE).exists() else {}
-    new,report=cycle(cal,cache,now,completed,fetch,parser,max_requests=2,secondary_sources=True)
+    cfg=read(root/CONFIG,{})
+    gha_sources={r["fecha"]:event for r in rows if r["sede"]=="dos_hermanas"
+                 and (event:=configured_event(cfg.get(r["fecha"],{})))}
+    new,report=cycle(cal,cache,now,completed,fetch,parser,max_requests=2,secondary_sources=True,gha_sources=gha_sources)
     if new!=cache:
         write_json(root/CACHE,new)
         persist(root,"LotoScan: maintain horse program cache",(CACHE,))
