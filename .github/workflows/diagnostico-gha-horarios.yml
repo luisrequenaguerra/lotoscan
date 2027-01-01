@@ -1,0 +1,56 @@
+name: Diagnostico fuentes y horarios GHA
+on:
+  push:
+    branches: ['investigacion/gha-horarios-programa-2027']
+    paths: ['.github/workflows/diagnostico-gha-horarios.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: command -v pdftotext || (sudo apt-get -o Acquire::Retries=2 update -qq && sudo apt-get -o Acquire::Retries=2 install -y --no-install-recommends poppler-utils)
+      - name: Inspect public venue sources, never SELAE
+        env:
+          CAPTURE: ${{ runner.temp }}/gha-capture
+        run: |
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          import hashlib,json,os,re,time
+          from pathlib import Path
+          from evidencia_gha_pdf import fetch,discover,pdf_text,Links
+          root=Path(os.environ["CAPTURE"]);root.mkdir()
+          host="https://www.granhipodromodeandalucia.es/?tribe_events="
+          suffix="-jornada-de-carreras-de-la-temporada-2026-2027"
+          cases=[("2026-12-27","cuarta"),("2027-01-10","quinta"),("2027-02-14","decima"),("2027-02-21","decimaprimera"),("2027-02-28","decima-segunda")]
+          for i,(day,slug) in enumerate(cases):
+              if i:time.sleep(8)
+              url=host+slug+suffix
+              try:raw=fetch(url,"event",day)
+              except (OSError,ValueError) as exc:
+                  print("EVENT_UNAVAILABLE",day,str(exc)[:180],flush=True)
+                  continue
+              (root/(day+".html")).write_bytes(raw)
+              doc=Links(raw.decode("utf-8"))
+              print("EVENT",day,url,hashlib.sha256(raw).hexdigest(),"date_evidence",repr([x.strip()[:160] for x in doc.words if re.search(r"(?:enero|febrero|diciembre)|\d{2}:\d{2}",x,re.I)][:45]),flush=True)
+              if i==0:
+                  try:
+                      links,_=discover(raw.decode("utf-8"),url,day)
+                      time.sleep(8)
+                      pdf=fetch(links["PARTICIPANTES-DEFINITIVOS"],"PARTICIPANTES-DEFINITIVOS",day)
+                      (root/"programa-20261227.pdf").write_bytes(pdf)
+                      lines=pdf_text(pdf).splitlines()
+                      print("PROGRAM",hashlib.sha256(pdf).hexdigest(),len(pdf),flush=True)
+                      print("PROGRAM_HEADER",repr(lines[:14]),flush=True)
+                      print("PROGRAM_TIMES",repr([x.strip()[:250] for x in lines if re.search(r"\bcarrera\b|\b\d{1,2}:\d{2}\b|\bhora\b",x,re.I)][:55]),flush=True)
+                  except (OSError,ValueError) as exc:print("PROGRAM_UNAVAILABLE",str(exc)[:200],flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: gha-public-sources
+          path: ${{ runner.temp }}/gha-capture
+          retention-days: 7
