@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+const db=new DatabaseSync(':memory:');
+db.exec('PRAGMA foreign_keys=ON');
+const migration=name=>db.exec(readFileSync(new URL('migrations/'+name,import.meta.url),'utf8'));
+migration('0001_enrollment.sql');
+db.exec("INSERT INTO notification_production_guard VALUES(1,'lotoscan-notifications-production-v1')");
+const hex=(n,l)=>n.toString(16).padStart(l,'0');
+function add(n){
+ const id=hex(n,32),admission=hex(n,64);
+ db.prepare('INSERT INTO enrollment_admissions(invite_hash,expires_at) VALUES(?,?)').run(admission,1900000000);
+ db.prepare("INSERT INTO installations VALUES(?,?,'web',?,?,?,?)").run(id,hex(n,64),'synthetic',hex(n+100,64),admission,1900000000);
+ return id;
+}
+const a=add(1),b=add(2);
+migration('0015_notification_founders.sql');
+const founders=()=>db.prepare('SELECT installation_id FROM notification_founders ORDER BY installation_id').all().map(r=>r.installation_id);
+assert.deepEqual(founders(),[a,b]);
+const c=add(3);assert.deepEqual(founders(),[a,b,c]);
+db.exec('UPDATE notification_founder_policy SET enrollment_open=0 WHERE id=1');
+const d=add(4);assert.deepEqual(founders(),[a,b,c]);
+assert.equal(db.prepare('SELECT count(*) n FROM installations').get().n,4);
+assert.throws(()=>db.exec('UPDATE notification_founder_policy SET enrollment_open=1 WHERE id=1'),/founder window closed/);
+db.prepare('UPDATE installations SET expires_at=? WHERE id=?').run(2000000000,a);
+assert.deepEqual(founders(),[a,b,c]);
+db.prepare('DELETE FROM installations WHERE id=?').run(b);
+assert.deepEqual(founders(),[a,c]);
+assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
+db.close();
+console.log('FOUNDERS: backfill, early admissions, closure, renewal, revocation; no change to enrollment or payment');
