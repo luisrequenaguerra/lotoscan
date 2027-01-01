@@ -137,7 +137,7 @@ def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3,sec
         out[day]={**old,"failures":n,"retry_at":retry.isoformat()}
         out[day].pop("content_retry_url",None)
         out[day].pop("gha_eligible",None)
-        if kind=="content" or reason=="dated program not yet advertised":out[day]["gha_eligible"]=True
+        if day in (gha_sources or {}) and (kind=="content" or reason=="dated program not yet advertised"):out[day]["gha_eligible"]=True
         if kind=="content" and retry_url:
             out[day]["content_retry_url"]=retry_url
         events.append({"date":day,"status":"pending","reason":str(reason)[:700],**({"failure_kind":kind} if kind=="content" else {})})
