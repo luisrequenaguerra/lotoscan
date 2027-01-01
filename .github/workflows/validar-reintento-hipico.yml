@@ -19,5 +19,5 @@ jobs:
             sudo unshare --net -- python3 -B -m unittest discover -s scripts -p "$test" -v
           done
           # The other year-end test assumes LNAC 31/12 has not yet been published.
-          (cd scripts && sudo unshare --net -- python3 -B -m unittest test_preparacion_fin_de_ano.Preparation.test_horse_index_diagnostic_no_extra_request -v)
+          sudo unshare --net -- python3 -B -c 'import sys, unittest; sys.path.insert(0,"scripts"); r=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromName("test_preparacion_fin_de_ano.Preparation.test_horse_index_diagnostic_no_extra_request")); sys.exit(not r.wasSuccessful())'
           git diff --exit-code
