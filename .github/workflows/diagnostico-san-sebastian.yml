@@ -1,0 +1,45 @@
+name: Diagnostico calendario San Sebastian
+on:
+  push:
+    branches: ['investigacion/hipica-san-sebastian']
+    paths: ['.github/workflows/diagnostico-san-sebastian.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Capture public venue HTML only
+        env:
+          CAPTURE: ${{ runner.temp }}/ss-capture
+        run: |
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          import hashlib,os,re,time
+          from pathlib import Path
+          from urllib.request import Request,build_opener
+          from actualizar_evidencia_hipica import NoRedirect
+          root=Path(os.environ["CAPTURE"]);root.mkdir()
+          urls={"current":"https://www.hipodromoa.com/temporada/grandes_premios/_IqQzNPbID9if9RF9lTMfY7AMnt-i5dKO","archive":"https://www.hipodromoa.com/temporadas_anteriores/_IqQzNPbID9hmdCrEM50YFelRT0DKLYB1"}
+          for i,(name,url) in enumerate(urls.items()):
+              if i:time.sleep(8)
+              with build_opener(NoRedirect()).open(Request(url,headers={"Accept":"text/html","User-Agent":"LotoScan official programme verifier/1.0"}),timeout=20) as res:
+                  assert res.status==200 and res.geturl()==url and res.headers.get_content_type()=="text/html"
+                  raw=res.read(2_000_001)
+              assert len(raw)<=2_000_000
+              (root/(name+".html")).write_bytes(raw)
+              print("CAPTURE",name,hashlib.sha256(raw).hexdigest(),len(raw))
+              html=raw.decode("utf-8")
+              for term in ("TEMPORADA 2026","TEMPORADAS ANTERIORES","11 de junio","2 de septiembre","16 de abril","Andatza Taberna","Gran Hipódromo de Andalucía"):
+                  match=re.search(re.escape(term),html,re.I)
+                  if match:print("CONTEXT",term,repr(html[max(0,match.start()-350):match.end()+1000]))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: san-sebastian-public-calendar
+          path: ${{ runner.temp }}/ss-capture
+          retention-days: 7
