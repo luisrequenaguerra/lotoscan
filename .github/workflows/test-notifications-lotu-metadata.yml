@@ -1,0 +1,34 @@
+name: Notificaciones - recuperar publicación del 1 de enero
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/notifications-cloudflare-publication.yml'
+      - '.github/workflows/notifications-source-publication-probe.yml'
+      - '.github/workflows/test-notifications-lotu-metadata.yml'
+      - 'notifications/server/publication-lotu-metadata.test.mjs'
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: cebc9b456211c9b9c07190934cfecf461c45dd6c
+          path: .old-publisher
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: 9ca0bcf9e278180c993935c857700faf226fe78c
+          path: .fixed-publisher
+          persist-credentials: false
+      - name: Replay real checkpoint and target, without production credentials
+        run: sudo unshare --net -- "$(command -v node)" notifications/server/publication-lotu-metadata.test.mjs .old-publisher .fixed-publisher
+      - run: python3 notifications/server/publication-event-contract.test.py
+      - run: python3 notifications/server/publication-source-observer-contract.test.py

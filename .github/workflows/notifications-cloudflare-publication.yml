@@ -57,7 +57,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           # Immutable publisher: original production baseline plus validated GHA evidence fix.
-          ref: cebc9b456211c9b9c07190934cfecf461c45dd6c
+          ref: 9ca0bcf9e278180c993935c857700faf226fe78c
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v5

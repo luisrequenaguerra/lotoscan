@@ -17,7 +17,7 @@ assert 'concurrency' not in jobs['observe-pages']
 assert 'secrets.' not in str(jobs['observe-pages'])
 assert all('uses' not in s for s in jobs['observe-pages']['steps'])
 checkout=jobs['reconcile']['steps'][0]
-assert checkout['with']['ref']=='cebc9b456211c9b9c07190934cfecf461c45dd6c'
+assert checkout['with']['ref']=='9ca0bcf9e278180c993935c857700faf226fe78c'
 assert checkout['with']['persist-credentials']=='false'
 assert jobs['reconcile']['steps'][-1]['run']=='node notifications/server/publisher-general-cli.mjs'
 def ns(x):
