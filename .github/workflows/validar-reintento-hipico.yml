@@ -1,0 +1,21 @@
+name: Validar franja de reintento hipico
+on:
+  push:
+    branches:
+      - fix/hipica-reintento-franja-matinal
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Pruebas sin red
+        run: |
+          set -e
+          for test in test_hipica_programa_compartido.py test_hipica_respaldo_zarzuela.py test_publicar_programa_hipico_piloto.py test_ventana_programa_hipico.py test_preparacion_fin_de_ano.py test_hipica_cierre_2026.py test_hipica_operativa.py test_hipica_calendario_coordinado.py; do
+            sudo unshare --net -- python3 -B -m unittest discover -s scripts -p "$test" -v
+          done
+          git diff --exit-code
