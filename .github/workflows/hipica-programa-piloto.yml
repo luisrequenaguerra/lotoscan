@@ -67,6 +67,7 @@ jobs:
           pdftotext -v
       - name: Acquire protected program after rechecking Cloudflare slot
         env:
+          HORSE_PROGRAM_PDF_CAPTURE_DIR: ${{ runner.temp }}/horse-program-pdfs
           HORSE_PROGRAM_INDEX_CAPTURE: ${{ runner.temp }}/horse-program-index.html
           HORSE_PROGRAM_CF_SLOT: ${{ inputs.cloudflare_slot || '' }}
         run: |
@@ -89,6 +90,15 @@ jobs:
         with:
           name: horse-program-public-index
           path: ${{ runner.temp }}/horse-program-index.html
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Retain already downloaded public PDFs for parser diagnosis
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: horse-program-public-pdfs
+          path: ${{ runner.temp }}/horse-program-pdfs/*.pdf
           if-no-files-found: ignore
           retention-days: 7
       - name: Refresh committed V2 snapshot after program acquisition
