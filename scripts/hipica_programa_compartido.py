@@ -119,7 +119,11 @@ def cycle(calendar,cache,now,completed,fetch,parser=parse_pdf,max_requests=3,sec
             if d==now.date():
                 retry=min(retry,now+dt.timedelta(minutes=90))
             elif d>now.date():
-                retry=min(retry,dt.datetime.combine(d,dt.time(8,15),now.tzinfo))
+                # Cap only a successful index lookup with no matching link at
+                # the next morning slot, rather than at yesterday's actual
+                # execution second. Real HTTP failures keep their full delay.
+                morning=dt.datetime.combine(now.date()+dt.timedelta(days=1),dt.time(8,15),now.tzinfo)
+                retry=min(retry,morning)
         out[day]={**old,"failures":n,"retry_at":retry.isoformat()}
         events.append({"date":day,"status":"pending","reason":str(reason)[:200]})
     links={};diagnostic=None;index=INDEX
