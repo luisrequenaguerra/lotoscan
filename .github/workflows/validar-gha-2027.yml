@@ -1,0 +1,19 @@
+name: Validar fuentes GHA 2027
+on:
+  push:
+    branches: ['fix/hipica-calendario-gha-2027']
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          set -e
+          for test in test_hipica_gha_2027.py test_gha_drive.py test_hipica_operativa.py test_hipica_cierre_2026.py test_hipica_respaldo_zarzuela.py test_hipica_programa_compartido.py; do
+            sudo unshare --net -- python3 -B -m unittest discover -s scripts -p "$test" -v
+          done
+          git diff --exit-code
