@@ -1,0 +1,48 @@
+name: Recuperar horario oficial de La Zarzuela
+on:
+  push:
+    branches: ['diagnostico/hipica-pdf-real-20270103']
+    paths: ['.github/workflows/diagnostico-zarzuela-20270103.yml']
+permissions:
+  contents: write
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    concurrency:
+      group: lotoscan-historico-oficial
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - name: Una consulta protegida al hipodromo, no a SELAE
+        env:
+          CAPTURE: ${{ runner.temp }}/zarzuela-20270103.html
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          import datetime as dt,json,os,hashlib
+          from pathlib import Path
+          from hipica_calendario_coordinado import local
+          from publicar_programa_hipico_piloto import Transport,CACHE
+          from hipica_programa_zarzuela import source_url,parse_schedule
+          root=Path('.').resolve();day="2027-01-03"
+          cache=json.loads((root/CACHE).read_text())
+          if local(dt.datetime.now(dt.timezone.utc)).date().isoformat()!="2027-01-01" or cache.get(day)!={"failures":4,"retry_at":"2027-01-02T11:15:43.845815+01:00"}:
+              print("DIAG_SKIP: estado cambiado")
+              raise SystemExit(0)
+          status,raw,_=Transport(root,permanent=True)(source_url(day),"text/html",{})
+          assert status==200
+          Path(os.environ["CAPTURE"]).write_bytes(raw)
+          print("VENUE_SHA256",hashlib.sha256(raw).hexdigest(),"bytes",len(raw))
+          print("VENUE_SCHEDULE",json.dumps(parse_schedule(raw,day,source_url(day),"2027-01-01"),ensure_ascii=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: zarzuela-publico-20270103
+          path: ${{ runner.temp }}/zarzuela-20270103.html
+          if-no-files-found: ignore
+          retention-days: 7
