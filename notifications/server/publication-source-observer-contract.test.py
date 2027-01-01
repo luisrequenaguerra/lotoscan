@@ -16,7 +16,7 @@ assert active['concurrency']=={'group':'notifications-production-publication','c
 s=active['steps']
 assert s[0]['with']['ref']=='bf22674d61f841614357fb1d1e7e5b0818c0dac6'
 assert s[0]['with']['persist-credentials']=='false'
-assert s[2]['with']['ref']=='cebc9b456211c9b9c07190934cfecf461c45dd6c'
+assert s[2]['with']['ref']=='9ca0bcf9e278180c993935c857700faf226fe78c'
 assert s[2]['with']['fetch-depth']=='0'
 assert s[2]['with']['persist-credentials']=='false'
 assert s[0]['with']['path']=='observer' and s[2]['with']['path']=='publisher'
