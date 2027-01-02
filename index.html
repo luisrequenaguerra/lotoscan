@@ -5663,7 +5663,7 @@ function renderLatestDraws(){
  const bar=(n,max,color)=>'<div class="stats-chart-track" aria-hidden="true"><span style="width:'+(max>0?n/max*100:0)+'%;background:'+color+'"></span></div>';
  const detailWasOpen=!!el.querySelector('.stats-details[open]');
  const tile=(label,value,wide=false)=>'<div class="stats-tile'+(wide?' stats-wide':'')+'"><small>'+esc(label)+'</small><strong>'+esc(value)+'</strong></div>';
- el.innerHTML='<div class="stats-grid">'+tile('Premios brutos calculados',m(x.prizes),true)+tile('Boletos registrados',String(x.count))+tile('Boletos premiados',String(x.won))+tile('Mayor premio por boleto',x.won?m(x.highest||0):'—')+tile('Pendientes de comprobar',String(x.pending))+'</div>'+
+ el.innerHTML='<div class="stats-grid">'+tile('Premios brutos calculados',m(x.prizes),true)+tile('Boletos registrados',String(x.count))+tile('Boletos premiados',String(x.won))+tile('Mayor premio monetario por boleto',x.highest>0?m(x.highest):'—')+tile('Pendientes de comprobar',String(x.pending))+'</div>'+
  '<div class="stats-economy" aria-label="Resumen económico"><strong>Resumen económico</strong><div class="balance-pair"><div><small>Gasto registrado</small><strong>'+esc(m(x.spent))+'</strong></div><div><small>Premios calculados</small><strong>'+esc(m(x.prizes))+'</strong></div></div><div class="stats-net"><span>'+(x.provisional?'Balance provisional':'Balance bruto')+'</span><strong>'+esc((x.net>0?'+':'')+m(x.net))+'</strong></div></div>'+
  (warnings.length?'<p class="notice">'+esc(warnings.join(' '))+'</p>':'')+
  '<h3>Evolución.</h3><div class="panel"><div class="stats-legend"><span><i style="background:#b7baaf"></i>Gasto registrado</span><span><i style="background:#758d6c"></i>Premios calculados</span></div>'+
