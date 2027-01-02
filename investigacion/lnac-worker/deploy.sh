@@ -6,6 +6,12 @@ if [ "${WORKERS_CI_BRANCH:-}" != "investigacion/provisional-lnac-nino-2027" ]; t
 fi
 # Supply only the new, dedicated pilot database UUID as a build variable.
 # Keep the pilot disabled until source access and retention are approved.
+# Cloudflare Builds may override the target worker name. Fail closed if mismatched.
+if [ "${WRANGLER_CI_OVERRIDE_NAME:-lotoscan-lnac-pilot}" != "lotoscan-lnac-pilot" ]; then
+  echo "Refusing deployment to a different Worker" >&2
+  exit 1
+fi
+echo "LNAC pilot: testing isolated deployment (disabled)"
 node --test worker.test.mjs
 node --input-type=module <<'JS'
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -22,4 +28,4 @@ if (!template.includes('REPLACE_WITH_DEDICATED_D1_ID') ||
 }
 writeFileSync('wrangler.toml',template.replace('REPLACE_WITH_DEDICATED_D1_ID',id));
 JS
-npx --yes wrangler@4.173.1 deploy --config wrangler.toml
+npx --yes wrangler@4.173.1 deploy --config wrangler.toml --name lotoscan-lnac-pilot
