@@ -361,9 +361,13 @@ nav button{font-size:.75rem;color:#62675c;min-width:0;flex:1;min-height:44px}
 #balanceContent .stats-chart-track span{height:100%;display:block;border-radius:8px}
 #balanceContent .stats-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--muted)}
 #balanceContent .stats-legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px}
-#balanceContent .stats-distribution{display:grid;gap:10px}
-#balanceContent .stats-game-row{display:grid;grid-template-columns:1fr auto;gap:5px;font-size:13px;align-items:center}
-#balanceContent .stats-game-row .stats-chart-track{grid-column:1/-1}
+#balanceContent .stats-distribution{display:grid;gap:14px}
+#balanceContent .stats-donut{display:block;width:min(100%,220px);height:auto;margin:2px auto 6px}
+#balanceContent .stats-donut-total{font-family:inherit;font-weight:700;font-size:29px;fill:var(--ink);font-variant-numeric:tabular-nums}
+#balanceContent .stats-donut-label{font-family:inherit;font-size:12px;fill:var(--muted)}
+#balanceContent .stats-game-row{display:grid;grid-template-columns:11px minmax(0,1fr) auto;gap:8px;font-size:13px;align-items:center}
+#balanceContent .stats-game-row strong{font-size:12px;font-variant-numeric:tabular-nums;text-align:right}
+#balanceContent .stats-game-dot{width:10px;height:10px;border-radius:50%;display:block}
 #balanceContent .stats-details{margin:20px 0}
 #balanceContent .stats-details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:15px;font-weight:650;list-style:none}
 #balanceContent .stats-details summary::-webkit-details-marker{display:none}
@@ -5651,6 +5655,22 @@ function renderLatestDraws(){
   const rows=v.rows.map(row=>'<div class="ticket-preview-row'+(row.prize?' is-prized':'')+'">'+(labels?'<div class="ticketmeta">Apuesta '+row.index+(row.prize?' · Premiada':'')+'</div>':'')+'<div class="ticket-number">'+esc(row.number)+'</div>'+(row.extra&&v.extraLabel?'<div class="ticketmeta">'+esc(v.extraLabel+': '+row.extra)+'</div>':'')+'</div>').join('');
   return rows+(v.hidden?'<div class="ticketmeta ticket-preview-more">+ '+v.hidden+' apuesta'+(v.hidden===1?' más':'s más')+'</div>':'')+(v.shared.length?'<div class="ticketmeta">Premio adicional: '+esc(v.shared.join(' · '))+'</div>':'');
  }
+ // Match the primary ball colors in Sorteos, including the cyan Quinigol override.
+ const STATS_DRAW_COLORS=Object.freeze({"loteria_nacional":"#326b9e","bonoloto":"#7a853f","primitiva":"#368058","euromillones":"#172c65","gordo":"#bd5652","eurodreams":"#71509a","quiniela":"#a95755","quinigol":"#78bfd0","lototurf":"#bb7c4b","quintuple_plus":"#c6a23f"});
+ function renderGameDistribution(groups,total){
+  if(!total)return '<p class="ticketmeta">No hay boletos en este periodo.</p>';
+  const entries=groups.filter(([,g])=>g.count>0).map(([game,g])=>({name:gameLabel(game),count:g.count,color:STATS_DRAW_COLORS[game]||'#b7baaf'}));
+  const known=entries.reduce((sum,g)=>sum+g.count,0);
+  if(known<total)entries.push({name:'Otros boletos',count:total-known,color:'#b7baaf'});
+  const denominator=entries.reduce((sum,g)=>sum+g.count,0);
+  let offset=0;
+  const segments=entries.map(g=>{
+   const share=g.count/denominator*100,start=offset;offset+=share;
+   return '<circle cx="100" cy="100" r="77" fill="none" stroke="'+g.color+'" stroke-width="31" pathLength="100" stroke-dasharray="'+share+' '+(100-share)+'" stroke-dashoffset="'+(-start)+'" transform="rotate(-90 100 100)"/>';
+  }).join('');
+  return '<svg class="stats-donut" viewBox="0 0 200 200" aria-hidden="true" focusable="false"><circle cx="100" cy="100" r="77" fill="none" stroke="#eeede7" stroke-width="31"/>'+segments+'<text class="stats-donut-total" x="100" y="100" text-anchor="middle">'+total+'</text><text class="stats-donut-label" x="100" y="117" text-anchor="middle">'+(total===1?'boleto':'boletos')+'</text></svg>'+
+  '<div class="stats-distribution" aria-label="Distribución de boletos por juego">'+entries.map(g=>'<div class="stats-game-row"><i class="stats-game-dot" style="background:'+g.color+'" aria-hidden="true"></i><span>'+esc(g.name)+'</span><strong>'+g.count+' · '+Math.round(g.count/denominator*100)+'%</strong></div>').join('')+'</div>';
+ }
  function renderBalance(el,x,balancePeriod){const m=n=>money38(n/100);
  document.querySelectorAll('.balance-filters button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.period===balancePeriod)));
  const warnings=[];
@@ -5671,7 +5691,7 @@ function renderLatestDraws(){
  '</div><h3>Mis boletos.</h3><div class="panel"><div class="balance-stat"><span>Registrados</span><strong>'+x.count+'</strong></div>'+
  '<div class="balance-track" aria-hidden="true">'+states.map(([label,n,c])=>'<span style="width:'+(x.count?n/x.count*100:0)+'%;background:'+c+'"></span>').join('')+'</div>'+
  states.map(([label,n,c])=>'<div class="balance-stat"><span style="display:inline-flex;align-items:center;gap:8px"><i aria-hidden="true" style="display:inline-block;width:10px;height:10px;flex-shrink:0;border-radius:50%;background:'+c+'"></i>'+label+'</span><strong>'+n+'</strong></div>').join('')+'</div>'+
- '<h3>Tus juegos.</h3><div class="panel stats-distribution">'+(groups.length?groups.map(([game,g])=>'<div class="stats-game-row"><span>'+esc(gameLabel(game))+'</span><strong>'+g.count+' · '+Math.round(g.count/Math.max(1,x.count)*100)+'%</strong>'+bar(g.count,x.count,'#7a846b')+'</div>').join(''):'<p class="ticketmeta">No hay boletos en este periodo.</p>')+'</div>'+
+ '<h3>Tus juegos.</h3><div class="panel stats-distribution">'+renderGameDistribution(groups,x.count)+'</div>'+
  '<details class="panel stats-details"'+(detailWasOpen?' open':'')+'><summary>Desglose económico por juego</summary><div class="balance-game-list">'+(groups.length?groups.map(([game,g])=>{const scale=Math.max(1,g.spent,g.prizes),net=g.prizes-g.spent;return '<div class="panel balance-game"><div class="balance-game-heading"><span class="gameicon consistent-gameicon" aria-hidden="true">'+gameIcon(game)+'</span><strong>'+esc(gameLabel(game))+'</strong></div>'+[['Gasto registrado',g.spent,'#b7baaf'],['Premios calculados',g.prizes,'#758d6c']].map(([label,n,c])=>'<div class="balance-game-label"><span>'+label+'</span><span>'+esc(m(n))+'</span></div><div class="balance-bar" style="background:#eeede7"><span style="width:'+n/scale*100+'%;'+(n>0?'min-width:3px;':'')+'background:'+c+'"></span></div>').join('')+'<div class="balance-game-label balance-game-net"><strong>'+(g.provisional?'Balance provisional':'Balance bruto')+'</strong><strong style="color:'+(net>0?'#526c49':net<0?'#a34f49':'inherit')+'">'+esc((net>0?'+':'')+m(net))+'</strong></div>'+(g.missing?'<small>'+g.missing+' boletos sin coste confirmado</small>':'')+(g.pending?'<small>'+g.pending+' boletos pendientes o con premio parcial</small>':'')+(g.review?'<small>'+g.review+' boletos requieren revisión</small>':'')+'</div>'}).join('')+'<p class="ticketmeta">Escala independiente por juego. Las barras comparan gastos y premios dentro de cada juego.</p>':'<div class="panel"><p class="ticketmeta">No hay boletos en este periodo.</p></div>')+'</div></details><p class="notice">Importes brutos calculados, no necesariamente cobrados. Solo boletos registrados, agrupados por fecha de sorteo.</p>';
  }
 
