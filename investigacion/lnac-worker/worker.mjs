@@ -64,22 +64,31 @@ async function capture(env,kind,path) {
 
 async function run(controller,env) {
   const scheduled=controller.scheduledTime;
-  // Jan 2 only: smoke-test D1 independently of the SELAE enable flag.
+  let mode=modeAt(scheduled,Date.now());
+  let oneOff=false;
+  // Jan 2 only: D1 smoke test and separately authorized, one-shot preflight.
   if(controller.cron==="*/5 9-12 2 1 *"){
     const d=new Date(scheduled);
     if(!Number.isFinite(+d)||d.toISOString().slice(0,10)!=="2027-01-02"||new Date().toISOString().slice(0,10)!=="2027-01-02")return;
-    if(await env.DB.prepare("SELECT value FROM control WHERE key='smoke-2027-01-02'").first())return;
-    await env.DB.prepare("SELECT scheduled_at FROM observations LIMIT 1").all();
-    await env.DB.prepare("SELECT kind,sha FROM snapshots LIMIT 1").all();
-    const result=await env.DB.prepare("INSERT OR IGNORE INTO control(key,value) VALUES(?,?)").bind("smoke-2027-01-02",JSON.stringify({status:"d1-ok",at:new Date().toISOString()})).run();
-    if(result.meta.changes===1)console.log("LNAC D1 smoke test OK; no external requests");
-    return;
+    if(!await env.DB.prepare("SELECT value FROM control WHERE key='smoke-2027-01-02'").first()){
+      await env.DB.prepare("SELECT scheduled_at FROM observations LIMIT 1").all();
+      await env.DB.prepare("SELECT kind,sha FROM snapshots LIMIT 1").all();
+      await env.DB.prepare("INSERT OR IGNORE INTO control(key,value) VALUES(?,?)").bind("smoke-2027-01-02",JSON.stringify({status:"d1-ok",at:new Date().toISOString()})).run();
+    }
+    const permission=await env.DB.prepare("SELECT value FROM control WHERE key='preflight-once-2027-01-02'").first();
+    if(permission?.value!=="1")return;
+    if((await env.DB.prepare("SELECT value FROM control WHERE key='halt'").first())?.value==="1")return;
+    const claim=await env.DB.prepare("UPDATE control SET value='consumed' WHERE key='preflight-once-2027-01-02' AND value='1'").run();
+    if(claim.meta.changes!==1)return;
+    mode="preflight";
+    oneOff=true;
   }
-  const mode=modeAt(scheduled,Date.now());
   if(!mode)return;
   if(mode==="preflight"){
-    const permission=await env.DB.prepare("SELECT value FROM control WHERE key='preflight-enabled'").first();
-    if(permission?.value!=="1")return;
+    if(!oneOff){
+      const permission=await env.DB.prepare("SELECT value FROM control WHERE key='preflight-enabled'").first();
+      if(permission?.value!=="1")return;
+    }
   }else if(env.PILOT_ENABLED!=="1")return;
   const ts=new Date(scheduled).toISOString();
   const stopped=await env.DB.prepare("SELECT value FROM control WHERE key='halt'").first();
