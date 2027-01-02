@@ -194,50 +194,74 @@
   };
   const api={row,close:()=>{gesture=null;expose(false);}};
   del.style.pointerEvents='none';
-  card.addEventListener('pointerdown',e=>{
-   if(!e.isPrimary||e.button!==0)return;
+  // Touch Events are the primary mobile path: Safari can cancel Pointer
+  // Events when its native scrolling recognizer claims a touch sequence.
+  function beginGesture(id,x,y,source){
    suppressClick=false;
-   gesture={id:e.pointerId,x:e.clientX,y:e.clientY,start:offset<0?-width:0,axis:null};
-  });
-  card.addEventListener('pointermove',e=>{
-   const g=gesture;if(!g||g.id!==e.pointerId)return;
-   const dx=e.clientX-g.x,dy=e.clientY-g.y;
+   gesture={id,x,y,start:offset<0?-width:0,axis:null,source};
+  }
+  function moveGesture(id,x,y,source,event){
+   const g=gesture;if(!g||g.id!==id||g.source!==source)return;
+   const dx=x-g.x,dy=y-g.y;
    if(g.axis===null){
-    if(Math.max(Math.abs(dx),Math.abs(dy))<10)return;
-    if(Math.abs(dy)>=Math.abs(dx)*.8){g.axis='vertical';return;}
+    if(Math.max(Math.abs(dx),Math.abs(dy))<8)return;
+    if(Math.abs(dy)>=Math.abs(dx)){g.axis='vertical';return;}
     g.axis='horizontal';suppressClick=true;
     if(activeSwipe&&activeSwipe!==api)activeSwipe.close();
     activeSwipe=api;
     row.classList.add('swipe-dragging');
-    try{card.setPointerCapture(e.pointerId);}catch{}
+    if(source==='pointer')try{card.setPointerCapture(id);}catch{}
    }
    if(g.axis!=='horizontal')return;
-   if(e.cancelable)e.preventDefault();
+   if(event.cancelable)event.preventDefault();
    setOffset(g.start+dx);
-  },{passive:false});
-  card.addEventListener('pointerup',e=>{
-   const g=gesture;if(!g||g.id!==e.pointerId)return;
+  }
+  function finishGesture(id,x,source,cancelled=false){
+   const g=gesture;if(!g||g.id!==id||g.source!==source)return;
    gesture=null;
    if(g.axis==='horizontal'){
-    const dx=e.clientX-g.x;
-    expose(g.start===0?dx<=-38:dx<38);
+    const dx=x-g.x;
+    expose(cancelled?g.start<0:g.start===0?dx<=-30:dx<30);
    }
+  }
+  const findTouch=(list,id)=>Array.from(list||[]).find(t=>t.identifier===id);
+  card.addEventListener('touchstart',e=>{
+   if(e.touches.length!==1){if(gesture?.source==='touch')finishGesture(gesture.id,gesture.x,'touch',true);return;}
+   const t=e.changedTouches[0];if(t)beginGesture(t.identifier,t.clientX,t.clientY,'touch');
+  },{passive:true});
+  card.addEventListener('touchmove',e=>{
+   if(gesture?.source!=='touch')return;
+   if(e.touches.length!==1){finishGesture(gesture.id,gesture.x,'touch',true);return;}
+   const t=findTouch(e.touches,gesture.id);
+   if(t)moveGesture(t.identifier,t.clientX,t.clientY,'touch',e);
+  },{passive:false});
+  card.addEventListener('touchend',e=>{
+   if(gesture?.source!=='touch')return;
+   const t=findTouch(e.changedTouches,gesture.id);
+   if(t){if(gesture.axis==='horizontal'&&e.cancelable)e.preventDefault();finishGesture(t.identifier,t.clientX,'touch');}
+  },{passive:false});
+  card.addEventListener('touchcancel',e=>{
+   if(gesture?.source==='touch')finishGesture(gesture.id,gesture.x,'touch',true);
+  },{passive:true});
+  card.addEventListener('pointerdown',e=>{
+   if(e.pointerType==='touch'||!e.isPrimary||e.button!==0)return;
+   beginGesture(e.pointerId,e.clientX,e.clientY,'pointer');
   });
-  const cancel=e=>{
-   const g=gesture;if(!g||g.id!==e.pointerId)return;
-   gesture=null;if(g.axis==='horizontal')expose(g.start<0);
-  };
+  card.addEventListener('pointermove',e=>moveGesture(e.pointerId,e.clientX,e.clientY,'pointer',e),{passive:false});
+  card.addEventListener('pointerup',e=>finishGesture(e.pointerId,e.clientX,'pointer'));
+  const cancel=e=>finishGesture(e.pointerId,e.clientX,'pointer',true);
   card.addEventListener('pointercancel',cancel);
   card.addEventListener('lostpointercapture',cancel);
   card.addEventListener('pointerleave',e=>{if(gesture?.axis!=='horizontal')cancel(e);});
   card.addEventListener('click',e=>{
-   if((suppressClick&&e.detail!==0)||offset<0){
+   if(suppressClick||offset<0){
     e.preventDefault();e.stopImmediatePropagation();
-    if(!suppressClick||e.detail===0)expose(false);
+    if(!suppressClick)expose(false);
     suppressClick=false;
    }
   },true);
   card.addEventListener('keydown',e=>{
+   suppressClick=false;
    if(e.key==='ArrowLeft'||e.key==='Delete'){
     e.preventDefault();expose(true);del.focus({preventScroll:true});
    }else if(e.key==='ArrowRight'||e.key==='Escape'){if(offset<0){e.preventDefault();expose(false);}}
@@ -257,9 +281,9 @@
    finally{del.disabled=false;}
   });
  }
- document.addEventListener('pointerdown',e=>{
-  if(activeSwipe&&!activeSwipe.row.contains(e.target))activeSwipe.close();
- },true);
+ const closeOutsideSwipe=e=>{if(activeSwipe&&!activeSwipe.row.contains(e.target))activeSwipe.close();};
+ document.addEventListener('pointerdown',closeOutsideSwipe,true);
+ document.addEventListener('touchstart',closeOutsideSwipe,{capture:true,passive:true});
  const ui=createOriginalUI({decorateTicket,getGames:()=>OFFICIAL_DRAWS_UI,getNational:()=>national,getNationalDates:()=>nationalDrawDates,requestNational:async date=>getNational(date,await getManifest()),open:id=>void openRecord(id),begin,labels:names});
 
  function cardPreview(r,result,legacyRaw=null,verifiedCount=null){
@@ -660,7 +684,7 @@
   if(quiet&&activeSwipe)return;
   if(activeSwipe)activeSwipe.close();
   const token=++generation,box=el('allTickets');if(!quiet)box.textContent='Cargando cartera…';
-  try{const w=W.read(localStorage).wallet,records=notificationFilter?w.records.filter(r=>notificationFilter.has(r.id)):w.records;await loadFor(records);if(token!==generation||view!=='appWallet')return;ui.setRecords(presentationRecords(records));ui.renderWallet();notificationListBanner.hidden=!notificationFilter;}
+  try{const w=W.read(localStorage).wallet,records=notificationFilter?w.records.filter(r=>notificationFilter.has(r.id)):w.records;await loadFor(records);if(token!==generation||view!=='appWallet'||quiet&&activeSwipe)return;ui.setRecords(presentationRecords(records));ui.renderWallet();notificationListBanner.hidden=!notificationFilter;}
   catch(e){if(token===generation)box.textContent=e.message||'Cartera no disponible.';}
  }
  async function refreshDraws(quiet=false){
