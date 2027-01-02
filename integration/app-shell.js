@@ -747,33 +747,21 @@
   try{const w=W.read(localStorage).wallet;await loadFor(w.records);if(token!==generation||view!=='appBalance')return;
    const svc=service(),today=keyDate(),x=svc.balance(w.records,period,today),groups={};
    for(const g of Object.keys(names).filter(k=>k!=='quintuple')){const list=w.records.filter(r=>{const game=r.kind==='legacy'?r.original.game:r.receipt.game;return (game==='quintuple'?'quintuple_plus':game)===g;});const s=svc.balance(list,period,today);if(s.count)groups[g]={count:s.count,spent:s.spentCents,prizes:s.cashPrizesCents,missing:s.missingPrice,pending:s.pending,review:s.review,provisional:s.provisional};}
-   // Reuse the same settlement and price rules for every chart. No estimates
-   // of future winnings; periodic and partial prizes remain separate.
-   const dated=new Map();let highest=0;
+   // Maximum settled cash prize in the selected period, using the existing rules.
+   let highest=0;
    for(const record of w.records){
-    const t=record.kind==='legacy'?record.original:record.receipt;
-    const date=record.kind==='legacy'?t.date:t.drawDate;
     const single=svc.balance([record],period,today);
-    if(!single.count)continue;
-    highest=Math.max(highest,single.cashPrizesCents);
-    if(single.undated)continue;
-    const key=period==='month'?date:date.slice(0,7);
-    const v=dated.get(key)||{count:0,spent:0,prizes:0};
-    v.count+=single.count;v.spent+=single.spentCents;v.prizes+=single.cashPrizesCents;dated.set(key,v);
+    if(single.count)highest=Math.max(highest,single.cashPrizesCents);
    }
-   const chart=new Map();
-   // Aggregate long histories by calendar year; never silently truncate.
-   const keys=[...dated.keys()].sort(),annual=period==='all'&&keys.length&&((Number(keys.at(-1).slice(0,4))-Number(keys[0].slice(0,4)))*12+Number(keys.at(-1).slice(5,7))-Number(keys[0].slice(5,7))>=12);
-   for(const [key,v] of dated){
-    const label=annual?key.slice(0,4):period==='month'?key.slice(0,7)+' · '+(Math.floor((Number(key.slice(8))-1)/7)*7+1):key;
-    const row=chart.get(label)||{count:0,spent:0,prizes:0};row.count+=v.count;row.spent+=v.spent;row.prizes+=v.prizes;chart.set(label,row);
-   }
-   const timeline=[...chart].sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true})).map(([key,v])=>({label:key.includes(' · ')?(()=>{const d=Number(key.split(' · ')[1]);const end=new Date(Number(today.slice(0,4)),Number(today.slice(5,7)),0).getDate();return d+'–'+Math.min(d+6,end);})():key.length===4?key:key.slice(5,7)+'/'+key.slice(0,4),...v}));
-   ui.renderBalance(box,{...x,spent:x.spentCents,prizes:x.cashPrizesCents,net:x.netCashCents,missing:x.missingPrice,groups,highest,timeline},period);
-   box.append(plain('p','Los abonos se contabilizan íntegramente en la fecha del primer sorteo. Los premios periódicos y parciales no forman parte del balance monetario mostrado.','notice'));
-   if(x.estimatedPrice)box.append(plain('p',x.estimatedPrice+' boletos con tarifa estimada.','notice'));
-   if(x.partialCashCents)box.append(plain('p','Premios parciales excluidos del balance: '+money(x.partialCashCents),'notice'));
-   for(const [title,items] of [['Premios periódicos',x.periodic],['Premios periódicos de abonos pendientes',x.partialPeriodic]])if(items.length){const panel=plain('div','','panel');panel.append(plain('h3',title));for(const p of items)panel.append(plain('p',money(p.monthlyCents)+'/mes · '+p.months+' meses'));box.append(panel);}
+   ui.renderBalance(box,{...x,spent:x.spentCents,prizes:x.cashPrizesCents,net:x.netCashCents,missing:x.missingPrice,groups,highest},period);
+   // Keep the economic disclosure at the bottom in production. The shared
+   // experimental shell has no disclosure, so retain its original placement.
+   const details=box.querySelector('.stats-details');
+   const appendActivity=node=>box.insertBefore(node,details);
+   appendActivity(plain('p','Los abonos se contabilizan íntegramente en la fecha del primer sorteo. Los premios periódicos y parciales no forman parte del total monetario mostrado.','notice'));
+   if(x.estimatedPrice)(details||box).append(plain('p',x.estimatedPrice+' boletos con tarifa estimada.','notice'));
+   if(x.partialCashCents)appendActivity(plain('p','Premios parciales excluidos del total: '+money(x.partialCashCents),'notice'));
+   for(const [title,items] of [['Premios periódicos',x.periodic],['Premios periódicos de abonos pendientes',x.partialPeriodic]])if(items.length){const panel=plain('div','','panel');panel.append(plain('h3',title));for(const p of items)panel.append(plain('p',money(p.monthlyCents)+'/mes · '+p.months+' meses'));appendActivity(panel);}
   }catch(e){if(token===generation)box.textContent=e.message||'No se pudo calcular el balance.';}
  }
  el('confirmSummary').onclick=save;
