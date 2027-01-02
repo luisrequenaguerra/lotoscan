@@ -9,7 +9,7 @@ PILOT_ENABLED = "0"
 RETAIN_RAW = "0"
 
 [triggers]
-crons = ["0 10 3-5 1 *", "*/2 10-12 6 1 *"]
+crons = ["0 10 3-5 1 *", "*/2 10-12 6 1 *", "*/5 9-12 2 1 *"]
 
 [[d1_databases]]
 binding = "DB"
