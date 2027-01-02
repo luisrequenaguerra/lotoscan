@@ -78,8 +78,7 @@ async function run(controller,env) {
     const permission=await env.DB.prepare("SELECT value FROM control WHERE key='preflight-once-2027-01-02'").first();
     if(permission?.value!=="1")return;
     if((await env.DB.prepare("SELECT value FROM control WHERE key='halt'").first())?.value==="1")return;
-    const claim=await env.DB.prepare("UPDATE control SET value='consumed' WHERE key='preflight-once-2027-01-02' AND value='1'").run();
-    if(claim.meta.changes!==1)return;
+    // Do not consume the one-shot permission until the cooldown has expired.
     mode="preflight";
     oneOff=true;
   }
@@ -101,6 +100,13 @@ async function run(controller,env) {
   if(reservation.meta.changes!==1){
     await env.DB.prepare("UPDATE observations SET finished_at=?,status='cooldown' WHERE scheduled_at=?").bind(new Date().toISOString(),ts).run();
     return;
+  }
+  if(oneOff){
+    const permissionClaim=await env.DB.prepare("UPDATE control SET value='consumed' WHERE key='preflight-once-2027-01-02' AND value='1'").run();
+    if(permissionClaim.meta.changes!==1){
+      await env.DB.prepare("UPDATE observations SET finished_at=?,status='not-authorized' WHERE scheduled_at=?").bind(new Date().toISOString(),ts).run();
+      return;
+    }
   }
   const event={stage:"config",snapshots:{}};
   let status="running";
