@@ -4,7 +4,7 @@ function modeAt(scheduled, actual) {
   const d=new Date(scheduled), a=new Date(actual);
   if (!Number.isFinite(+d)||!Number.isFinite(+a)||actual<scheduled||actual-scheduled>10*60000) return null;
   const day=d.toISOString().slice(0,10), hm=d.toISOString().slice(11,16);
-  if (["2027-01-03","2027-01-04","2027-01-05"].includes(day)&&hm==="10:00") return "preflight";
+  if (["2027-01-02","2027-01-03","2027-01-04","2027-01-05"].includes(day)&&hm==="10:00") return "preflight";
   if (day===DATE && hm>="10:50" && hm<"13:00" && d.getUTCMinutes()%2===0 && a.toISOString()<"2027-01-06T13:00:00.000Z") return "live";
   return null;
 }
@@ -66,7 +66,11 @@ async function run(controller,env) {
     return;
   }
   const mode=modeAt(scheduled,Date.now());
-  if(!mode||env.PILOT_ENABLED!=="1")return;
+  if(!mode)return;
+  if(mode==="preflight"){
+    const permission=await env.DB.prepare("SELECT value FROM control WHERE key='preflight-enabled'").first();
+    if(permission?.value!=="1")return;
+  }else if(env.PILOT_ENABLED!=="1")return;
   const ts=new Date(scheduled).toISOString();
   const stopped=await env.DB.prepare("SELECT value FROM control WHERE key='halt'").first();
   if(stopped?.value==="1")return;
@@ -76,7 +80,8 @@ async function run(controller,env) {
   let status="running";
   async function get(kind,path){
     event.stage=kind;
-    const item=await capture(env,kind,path);
+    // Preflight keeps only hashes and technical metadata, never raw bodies.
+    const item=await capture(mode==="preflight"?{DB:env.DB,RETAIN_RAW:"0"}:env,kind,path);
     event.snapshots[kind]={sha:item.sha,bytes:item.bytes};
     return JSON.parse(item.raw);
   }
