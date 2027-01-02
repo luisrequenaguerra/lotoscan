@@ -90,6 +90,16 @@ nav button.active{color:var(--olive)}
 :where(.originalUI) .camera-overlay .scanframe{width:82%;height:58%;box-shadow:0 0 0 999px #0003}
 :where(.originalUI) .ticket-entry{display:flex;align-items:stretch;gap:7px;margin-bottom:8px}
 :where(.originalUI) .ticket-entry>.ticket{flex:1;min-width:0;margin:0}
+/* Swipe actions are confined to the personal wallet, not the home preview. */
+#allTickets .ticket-entry.swipe-ticket{position:relative;isolation:isolate;--swipe-offset:0px;--swipe-width:88px}
+#allTickets .swipe-ticket>.ticket{position:relative;z-index:1;touch-action:pan-y;transform:translateX(var(--swipe-offset));transition:transform .2s ease}
+#allTickets .swipe-ticket.swipe-revealed{clip-path:inset(0 round 18px)}
+#allTickets .swipe-ticket.swipe-dragging>.ticket{transition:none;user-select:none;-webkit-user-select:none}
+#allTickets .swipe-delete{position:absolute;inset:0 0 0 auto;width:var(--swipe-width);border:0;border-radius:18px;background:#a74640;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:8px 4px;font:inherit;font-size:12px;font-weight:650;cursor:pointer;visibility:hidden}
+#allTickets .swipe-revealed>.swipe-delete{visibility:visible}
+#allTickets .swipe-delete svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#allTickets .swipe-delete:focus-visible{outline:2px solid #fff;outline-offset:-5px}
+@media(prefers-reduced-motion:reduce){#allTickets .swipe-ticket>.ticket{transition:none}}
 :where(.originalUI) .ticket-menu{border:1px solid var(--line);border-radius:14px;background:#f2f0e9;color:var(--olive);min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer}
 :where(.originalUI) .ticket-menu svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 :where(.originalUI) .ticket-menu:active{background:#e7e2d8}
@@ -5369,7 +5379,7 @@ el('confirmSummary').onclick=async()=>{
 };
 for(const id of ['date','million','refund','price','primiJoker'])el(id).addEventListener('input',()=>{clearReview();refreshPriceHint();});render();
 </script><script>
-function createOriginalUI({getGames,getNational,getNationalDates=()=>[],requestNational=async()=>null,open,begin,labels}){
+function createOriginalUI({getGames,getNational,getNationalDates=()=>[],requestNational=async()=>null,open,begin,labels,decorateTicket}){
  let tickets=[],LNAC_DRAWS_066={},OFFICIAL_DRAWS_UI={},officialUiState='';
  const GAME_DEFS=Object.fromEntries(Object.entries(labels).map(([k,label])=>[k,{label}]));
  // A historic LOTU marker concerns C/R interpretation, not missing publication.
@@ -5613,7 +5623,7 @@ function renderLatestDraws(){
 
  }
  function setRecords(items){tickets=items;}
- function renderCards(target,items,empty){const node=document.getElementById(target);node.innerHTML=items.length?items.map(ticketCard).join(''):'<div class="empty">'+esc(empty)+'</div>';for(const btn of node.querySelectorAll('button.ticket')){const i=Number(btn.getAttribute('onclick')?.match(/\d+/)?.[0]);btn.removeAttribute('onclick');btn.onclick=()=>openTicket(i);}}
+ function renderCards(target,items,empty){const node=document.getElementById(target);node.innerHTML=items.length?items.map(ticketCard).join(''):'<div class="empty">'+esc(empty)+'</div>';for(const btn of node.querySelectorAll('button.ticket')){const i=Number(btn.getAttribute('onclick')?.match(/\d+/)?.[0]);btn.removeAttribute('onclick');btn.onclick=()=>openTicket(i);if(target==='allTickets'&&decorateTicket){const item=items.find(t=>t.id===i);if(item)decorateTicket(btn,item);}}}
  function renderHome(){renderCards('homeTickets',sortedTickets(tickets,'prizes').slice(0,2),'Tus boletos aparecerán aquí cuando registres el primero.');}
  function renderWallet(){const filter=document.getElementById('gameFilter').value;const shown=sortedTickets(filter==='all'?tickets:tickets.filter(t=>t.game===filter));renderCards('allTickets',shown,tickets.length?'Todavía no tienes boletos de este sorteo.':'Todavía no tienes boletos. Escanea tu primer boleto o introdúcelo manualmente.');document.getElementById('ticketCount').textContent=tickets.length+' boletos';document.getElementById('portfolioSummary').textContent=shown.length+' boletos · '+shown.filter(t=>['won','lost','candidate'].includes(t.result.state)).length+' con resultado';}
  function renderDraws(status){OFFICIAL_DRAWS_UI=getGames();LNAC_DRAWS_066=getNational();officialUiState=status;renderLatestDraws();}
