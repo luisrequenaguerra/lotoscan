@@ -1,0 +1,17 @@
+name = "lotoscan-lnac-pilot"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"
+workers_dev = false
+preview_urls = false
+
+[vars]
+PILOT_ENABLED = "0"
+RETAIN_RAW = "0"
+
+[triggers]
+crons = ["0 10 3-5 1 *", "*/2 10-12 6 1 *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "lotoscan-lnac-pilot-db"
+database_id = "REPLACE_WITH_DEDICATED_D1_ID"
