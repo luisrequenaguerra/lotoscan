@@ -157,6 +157,43 @@
  const service=()=>S.createWalletService(W,E.createPrizeEngine({games:OFFICIAL_DRAWS_UI,hipica:archive,national}));
  let gameFormsOrigin='appHome';
  const begin=game=>{if(busy||!canLeave())return;reset();message('');beginManualGame(game);};
+ const DELETE_CONFIRM_KEY='lotoscan_wallet_skip_delete_confirmation_v1';
+ let deletePromptOpen=false;
+ function skipDeleteConfirmation(){
+  try{return hasSettings&&localStorage.getItem(DELETE_CONFIRM_KEY)==='1';}catch{return false;}
+ }
+ function renderDeletePreference(){
+  const toggle=document.getElementById('appDeleteConfirmSwitch');
+  if(toggle)toggle.setAttribute('aria-checked',String(!skipDeleteConfirmation()));
+ }
+ function saveDeletePreference(skip){
+  if(!hasSettings)return false;
+  try{
+   if(skip)localStorage.setItem(DELETE_CONFIRM_KEY,'1');
+   else localStorage.removeItem(DELETE_CONFIRM_KEY);
+   renderDeletePreference();return true;
+  }catch{renderDeletePreference();message('No se pudo guardar la preferencia de eliminación.');return false;}
+ }
+ async function requestTicketDeletion(){
+  if(deletePromptOpen)return null;
+  if(skipDeleteConfirmation())return {skip:false};
+  const dialog=document.getElementById('ticketDeleteDialog'),checkbox=document.getElementById('ticketDeleteSkip');
+  const fallback=()=>window.confirm('¿Eliminar este boleto? Se quitará también de tu balance. No se puede deshacer.')?{skip:false}:null;
+  if(!hasSettings||!dialog||!checkbox||typeof dialog.showModal!=='function')return fallback();
+  if(dialog.open)return null;
+  checkbox.checked=false;dialog.returnValue='';
+  deletePromptOpen=true;
+  return new Promise(resolve=>{
+   const closed=()=>{
+    deletePromptOpen=false;
+    const choice=dialog.returnValue==='delete'?{skip:checkbox.checked}:null;
+    checkbox.checked=false;resolve(choice);
+   };
+   dialog.addEventListener('close',closed,{once:true});
+   try{dialog.showModal();}
+   catch{dialog.removeEventListener('close',closed);deletePromptOpen=false;resolve(fallback());}
+  });
+ }
  let activeSwipe=null;
  // Only one personal ticket can expose its action at a time. The gesture
  // never writes to the wallet; deletion uses the existing locked mutation.
@@ -270,18 +307,20 @@
    if(e.key==='Escape'||e.key==='ArrowRight'){e.preventDefault();card.focus({preventScroll:true});expose(false);}
   });
   del.addEventListener('click',async()=>{
-   if(busy||offset!==-width)return;
-   if(!window.confirm('¿Eliminar este boleto de Mis boletos? Se quitará también de tu balance. No se puede deshacer.'))return;
+   if(busy||deletePromptOpen||offset!==-width)return;
    del.disabled=true;
    try{
+    const choice=await requestTicketDeletion();
+    if(!choice||view!=='appWallet'||!row.isConnected)return;
     await mutate(w=>({wallet:W.remove(w,item.recordId)}));
+    const preferenceSaved=!choice.skip||saveDeletePreference(true);
     api.close();
-    if(view==='appWallet'){await refreshWallet();message('Boleto eliminado.');}
+    if(view==='appWallet'){await refreshWallet();message(preferenceSaved?'Boleto eliminado.':'Boleto eliminado. No se pudo guardar la preferencia.');}
    }catch(e){message(e.message||'No se pudo eliminar el boleto.');}
    finally{del.disabled=false;}
   });
  }
- const closeOutsideSwipe=e=>{if(activeSwipe&&!activeSwipe.row.contains(e.target))activeSwipe.close();};
+ const closeOutsideSwipe=e=>{if(!deletePromptOpen&&activeSwipe&&!activeSwipe.row.contains(e.target))activeSwipe.close();};
  document.addEventListener('pointerdown',closeOutsideSwipe,true);
  document.addEventListener('touchstart',closeOutsideSwipe,{capture:true,passive:true});
  const ui=createOriginalUI({decorateTicket,getGames:()=>OFFICIAL_DRAWS_UI,getNational:()=>national,getNationalDates:()=>nationalDrawDates,requestNational:async date=>getNational(date,await getManifest()),open:id=>void openRecord(id),begin,labels:names});
@@ -377,7 +416,7 @@
   if(id==='appWallet')void refreshWallet();
   if(id==='appDraws')void refreshDraws();
   if(id==='appBalance')void refreshBalance();
-  if(id==='appSettings')el('appSettingsTitle').focus({preventScroll:true});
+  if(id==='appSettings'){renderDeletePreference();el('appSettingsTitle').focus({preventScroll:true});}
   if(manual)openManualGames();
   else if(production&&id==='scanPanel')void startPreviewCamera(true);
  }
@@ -719,11 +758,25 @@
  el('resultBack').onclick=()=>navigate('appWallet',false,!!notificationFilter);
  el('resultEdit').onclick=()=>{try{const r=W.read(localStorage).wallet.records.find(x=>x.id===detailId);if(r?.kind==='receipt')restore(r);}catch(e){message(e.message);}};
  el('appResultWallet').onclick=()=>navigate('appWallet',false,!!notificationFilter);
- el('appResultDelete').onclick=async()=>{if(!detailId||!window.confirm('¿Eliminar este boleto de tu cartera?'))return;try{const id=detailId;await mutate(w=>({wallet:W.remove(w,id)}));navigate('appWallet');}catch(e){message(e.message);}};
+ el('appResultDelete').onclick=async()=>{
+  if(busy||deletePromptOpen||!detailId)return;
+  const id=detailId,button=el('appResultDelete');button.disabled=true;
+  try{
+   const choice=await requestTicketDeletion();
+   if(!choice||view!=='resultPanel'||detailId!==id)return;
+   await mutate(w=>({wallet:W.remove(w,id)}));
+   const preferenceSaved=!choice.skip||saveDeletePreference(true);
+   navigate('appWallet');
+   if(!preferenceSaved)message('Boleto eliminado. No se pudo guardar la preferencia.');
+  }catch(e){message(e.message||'No se pudo eliminar el boleto.');}
+  finally{button.disabled=false;}
+ };
  for(const b of document.querySelectorAll('#appNav button'))b.onclick=()=>navigate(b.dataset.screen);
  const mapping={home:'appHome',scan:'scanPanel',tickets:'appWallet',draws:'appDraws',results:'appBalance',arcade:'appArcade',gameForms:'appGameForms'};
  window.go=id=>navigate(mapping[id]||id);
  if(hasSettings){
+  const deleteToggle=document.getElementById('appDeleteConfirmSwitch');
+  if(deleteToggle){renderDeletePreference();deleteToggle.onclick=()=>saveDeletePreference(!skipDeleteConfirmation());}
   el('appSettingsOpen').onclick=()=>navigate('appSettings');
   el('appSettingsBack').onclick=()=>{navigate('appHome');if(view==='appHome')el('appSettingsOpen').focus({preventScroll:true});};
   // The disabled default remains until the verified rollout is enabled.
@@ -735,7 +788,7 @@
  function expireSources(){for(const e of sources.values())if(!e.promise)e.checkedAt=-Infinity;}
  window.loadOfficialUi=()=>{transportRetryAt=0;expireSources();void refreshDraws();};
  function refreshVisible(force=false,expire=force){
-  if(document.visibilityState!=='visible'||dirty||busy||activeReads)return;
+  if(document.visibilityState!=='visible'||dirty||busy||deletePromptOpen||activeReads)return;
   if(!['appHome','appWallet','appDraws','appBalance','resultPanel'].includes(view)||view==='resultPanel'&&!detailId)return;
   if(!force&&(Date.now()-lastAuto<30000||![...sources.values()].some(e=>!e.promise&&Date.now()-e.checkedAt>=REFRESH_MS)))return;
   lastAuto=Date.now();if(expire)expireSources();

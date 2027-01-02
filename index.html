@@ -637,6 +637,17 @@ nav button{font-size:.75rem;color:#62675c;min-width:0;flex:1;min-height:44px}
 #pwaUpdateProgress{box-sizing:border-box;width:min(340px,calc(100% - 40px));border:1px solid var(--line);border-radius:20px;background:var(--paper);color:var(--ink);padding:24px;line-height:1.5}
 #pwaUpdateProgress::backdrop{background:rgba(43,44,42,.35)}
 #pwaUpdateProgress p{font-size:14px;color:var(--muted);margin:8px 0 0}
+/* Wallet deletion confirmation, matching the PWA's existing neutral dialog. */
+#ticketDeleteDialog{box-sizing:border-box;width:min(340px,calc(100% - 40px));border:1px solid var(--line);border-radius:20px;background:var(--paper);color:var(--ink);padding:24px}
+#ticketDeleteDialog::backdrop{background:rgba(43,44,42,.35)}
+#ticketDeleteDialog h2{font:400 23px/1.2 Georgia,serif;margin:0 0 10px}
+#ticketDeleteDialog p{font-size:13px;line-height:1.55;color:var(--muted);margin:0 0 16px}
+#ticketDeleteDialog .delete-preference{display:flex;align-items:center;gap:10px;font-size:13px;min-height:44px;cursor:pointer}
+#ticketDeleteDialog input{width:20px;height:20px;flex:0 0 20px;accent-color:#495738;margin:0}
+#ticketDeleteDialog .delete-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+#ticketDeleteDialog button{font:inherit;font-size:14px;font-weight:650;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+#ticketDeleteDialog button[value="delete"]{background:#a74640;border-color:#a74640;color:#fff}
+#ticketDeleteDialog button:focus-visible,#ticketDeleteDialog input:focus-visible{outline:2px solid #495738;outline-offset:3px}
 /* Settings: shared design for the PWA and native bundle, no header or tab changes. */
 #appHome .home-settings-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
 #appSettingsOpen{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 4px;color:#495738;background:none;border:0;font:inherit;font-size:12px;font-weight:650;cursor:pointer}
@@ -698,6 +709,11 @@ body.arcade-active .app>p#appNotice:empty,body.arcade-active .app>div.originalUI
  <p class="settings-notification-description" id="appNotificationsDescription">Recibe un aviso cuando tus boletos hayan sido comprobados automáticamente, incluso con LotoScan cerrado.</p>
  <p class="settings-notification-status" id="appNotificationsStatus" role="status" aria-live="polite">Las notificaciones todavía no están disponibles.</p>
 </div>
+<div class="eyebrow" style="margin-top:24px">BOLETOS</div>
+<div class="panel">
+ <div class="settings-notification-row"><span class="settings-notification-label" id="appDeleteConfirmLabel">Confirmar eliminación</span><button id="appDeleteConfirmSwitch" class="settings-switch" type="button" role="switch" aria-checked="true" aria-labelledby="appDeleteConfirmLabel" aria-describedby="appDeleteConfirmDescription"><span class="settings-switch-track" aria-hidden="true"><span class="settings-switch-thumb"></span></span></button></div>
+ <p class="settings-notification-description" id="appDeleteConfirmDescription">Mostrar un aviso antes de eliminar un boleto. Si lo desactivas, al pulsar Eliminar se borrará directamente.</p>
+</div>
 </section>
 <section id="appWallet" hidden>
 <div class="eyebrow">TU COLECCIÓN</div><div class="tickets-heading"><h1>Mis boletos.</h1><button type="button" class="add-top" onclick="go('gameForms')" aria-label="Añadir boleto">＋ Añadir</button></div><p class="lead">Todos tus números, organizados y listos para comprobar.</p>
@@ -758,7 +774,7 @@ body.arcade-active .app>p#appNotice:empty,body.arcade-active .app>div.originalUI
 <button data-tab="tickets" data-screen="appWallet" onclick="go('tickets')"><b>▤</b>Boletos</button>
 <button data-tab="draws" data-screen="appDraws" onclick="go('draws')"><b>◷</b>Sorteos</button>
 <button data-tab="arcade" data-screen="appArcade" onclick="go('arcade')"><b aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10c2 0 3 1.5 3.5 4l1 5c.5 2.5-2 3.5-3.5 1.8L15 15H9l-3 2.8C4.5 19.5 2 18.5 2.5 16l1-5C4 8.5 5 7 7 7Z"/><path d="M8 9v5M5.5 11.5h5M15.5 10.5h.01M18 13h.01"/></svg></b>Arcade</button>
-</nav><script>/* Catálogo único de reglas del preview. Desde = inicio de cobertura comprobada,
+</nav><dialog id="ticketDeleteDialog" aria-labelledby="ticketDeleteTitle" aria-describedby="ticketDeleteDescription"><form method="dialog"><h2 id="ticketDeleteTitle">¿Eliminar este boleto?</h2><p id="ticketDeleteDescription">Se quitará también de tu balance. No se puede deshacer.</p><label class="delete-preference"><input type="checkbox" id="ticketDeleteSkip">No volver a mostrar este aviso</label><div class="delete-actions"><button type="submit" value="cancel" autofocus>Cancelar</button><button type="submit" value="delete">Eliminar</button></div></form></dialog><script>/* Catálogo único de reglas del preview. Desde = inicio de cobertura comprobada,
  no fecha legal de entrada en vigor. Las reglas permanecen como estimación hasta
  revisión o sustitución; añadir una nueva versión conserva las anteriores.
  Revisado 2026-12-03 en las páginas oficiales de SELAE; no consulta automática. */
