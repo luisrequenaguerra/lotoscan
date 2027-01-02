@@ -27,9 +27,19 @@ function summarize(data) {
   return {drawId:DRAW,date:DATE,model:data.modelDraw??null,rows:data.compruebe.length,categories:counts,associatedRuleKeys:Object.keys(data.listadoPremiosAsociados).sort(),officialListPresent:Boolean(data.urlListadoOficial),validation:"structure-only"};
 }
 
+function backoff(error,previous,now){
+  const count=Number.isSafeInteger(previous)&&previous>=0?previous+1:1;
+  if([401,403,429].includes(error.httpStatus)||count>=3)return {halt:true,count};
+  const retry=String(error.retryAfter??"").trim();
+  const until=retry===""?0:/^[0-9]+$/.test(retry)?now+Number(retry)*1000:Date.parse(retry);
+  const pause=count===1?300000:600000;
+  return {halt:false,count,until:Math.max(now+pause,Number.isFinite(until)?until:0)};
+}
+
 async function capture(env,kind,path) {
+  const started=Date.now();
   const response=await fetch(BASE+path,{headers:{Accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(20000)});
-  if(!response.ok){const e=Error("HTTP "+response.status);e.httpStatus=response.status;throw e;}
+  if(!response.ok){const e=Error("HTTP "+response.status);e.httpStatus=response.status;e.retryAfter=response.headers.get("Retry-After");await response.body?.cancel().catch(()=>{});throw e;}
   if(!response.body)throw Error("Empty body");
   const reader=response.body.getReader(), chunks=[];
   let bytes=0;
@@ -49,7 +59,7 @@ async function capture(env,kind,path) {
   const raw=new TextDecoder("utf-8",{fatal:true}).decode(buffer);
   await env.DB.prepare("INSERT OR IGNORE INTO snapshots(kind,sha,first_seen,bytes,raw) VALUES(?,?,?,?,?)").bind(kind,sha,new Date().toISOString(),bytes,env.RETAIN_RAW==="1"?raw:null).run();
   if(env.RETAIN_RAW==="1")await env.DB.prepare("UPDATE snapshots SET raw=? WHERE kind=? AND sha=? AND raw IS NULL").bind(raw,kind,sha).run();
-  return {raw,sha,bytes};
+  return {raw,sha,bytes,elapsedMs:Date.now()-started};
 }
 
 async function run(controller,env) {
@@ -76,13 +86,21 @@ async function run(controller,env) {
   if(stopped?.value==="1")return;
   const claim=await env.DB.prepare("INSERT OR IGNORE INTO observations(scheduled_at,started_at,mode,status,details) VALUES(?,?,?,?,?)").bind(ts,new Date().toISOString(),mode,"running","{}").run();
   if(claim.meta.changes!==1)return;
+  // A persistent minimum interval prevents bursts from delayed/overlapping cron deliveries.
+  const now=Date.now();
+  const reservation=await env.DB.prepare("INSERT INTO control(key,value) VALUES('next-request-at',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE CAST(control.value AS INTEGER)<=?").bind(String(now+90000),now).run();
+  if(reservation.meta.changes!==1){
+    await env.DB.prepare("UPDATE observations SET finished_at=?,status='cooldown' WHERE scheduled_at=?").bind(new Date().toISOString(),ts).run();
+    return;
+  }
   const event={stage:"config",snapshots:{}};
   let status="running";
   async function get(kind,path){
     event.stage=kind;
     // Preflight keeps only hashes and technical metadata, never raw bodies.
     const item=await capture(mode==="preflight"?{DB:env.DB,RETAIN_RAW:"0"}:env,kind,path);
-    event.snapshots[kind]={sha:item.sha,bytes:item.bytes};
+    event.snapshots[kind]={sha:item.sha,bytes:item.bytes,elapsedMs:item.elapsedMs};
+    if(item.elapsedMs>=10000)throw Error("Slow response/storage; pause before further requests");
     return JSON.parse(item.raw);
   }
   try{
@@ -97,18 +115,26 @@ async function run(controller,env) {
       event.summary=summarize(data);
       status="valid-structure";
     }
+    await env.DB.prepare("INSERT INTO control(key,value) VALUES('consecutive-errors','0') ON CONFLICT(key) DO UPDATE SET value='0'").run();
   }catch(error){
     status="error";
     event.error=String(error.message??error).slice(0,300);
     event.httpStatus=error.httpStatus??null;
-    if([401,403,429].includes(error.httpStatus)){
+    const prior=await env.DB.prepare("SELECT value FROM control WHERE key='consecutive-errors'").first();
+    const policy=backoff(error,Number(prior?.value??0),Date.now());
+    event.backoff=policy;
+    await env.DB.prepare("INSERT INTO control(key,value) VALUES('consecutive-errors',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(String(policy.count)).run();
+    if(policy.halt){
       await env.DB.prepare("INSERT INTO control(key,value) VALUES('halt','1') ON CONFLICT(key) DO UPDATE SET value='1'").run();
       status="halted";
+    }else{
+      await env.DB.prepare("INSERT INTO control(key,value) VALUES('next-request-at',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(String(policy.until)).run();
+      status="backoff";
     }
   }
   await env.DB.prepare("UPDATE observations SET finished_at=?,status=?,details=? WHERE scheduled_at=?").bind(new Date().toISOString(),status,JSON.stringify(event),ts).run();
   console.log(JSON.stringify({scheduled_at:ts,mode,status,...event}));
 }
 
-export { modeAt, gate, summarize, run };
+export { modeAt, gate, summarize, backoff, run };
 export default { scheduled: run };
