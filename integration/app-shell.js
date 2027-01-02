@@ -161,7 +161,7 @@
  // Only one personal ticket can expose its action at a time. The gesture
  // never writes to the wallet; deletion uses the existing locked mutation.
  function decorateTicket(card,item){
-  if(typeof item.recordId!=='string'||item.recordId.startsWith('legacy:'))return;
+  if(!item.deletable||typeof item.recordId!=='string')return;
   const row=card.parentElement,width=88;
   row.classList.add('swipe-ticket');
   const del=document.createElement('button');
@@ -303,7 +303,7 @@
    const result=svc.checkRecord(record),adapted=legacy?svc.adaptLegacy(r):null;
    const display=legacy?(adapted.ready?adapted.receipt:{game:r.game,modality:r.modality}):r;
    const v=validate(display),combinations=cardPreview(display,result,legacy?r:null,v.ready?(v.combinationCount??v.count):null);
-   return {id:i+1,recordId:record.id,combinations,game,nationalName:game==='loteria_nacional'?nationalEditionName(display,national[display.drawDate]??null):'',date:String(r.drawDate??r.date??''),number,entries:legacy?r.entries:r.selections?.length?r.selections:r.columns,series:Number.isInteger(Number(r.series))&&r.series!=null?Number(r.series):null,fraction:legacy&&Number.isInteger(Number(r.fraction))&&r.fraction!=null?Number(r.fraction):!legacy&&r.fractions?.length===1?r.fractions[0]:null,code:String(r.drawCode??r.code??''),result};
+   return {id:i+1,recordId:record.id,deletable:!legacy,combinations,game,nationalName:game==='loteria_nacional'?nationalEditionName(display,national[display.drawDate]??null):'',date:String(r.drawDate??r.date??''),number,entries:legacy?r.entries:r.selections?.length?r.selections:r.columns,series:Number.isInteger(Number(r.series))&&r.series!=null?Number(r.series):null,fraction:legacy&&Number.isInteger(Number(r.fraction))&&r.fraction!=null?Number(r.fraction):!legacy&&r.fractions?.length===1?r.fractions[0]:null,code:String(r.drawCode??r.code??''),result};
   });
  }
  async function mutate(fn){
