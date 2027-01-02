@@ -986,9 +986,13 @@
     try{await reg.update();}catch{}finally{checking=false;notice();}
    };
    window.addEventListener('focus',check);
+   window.addEventListener('pageshow',check);
    window.addEventListener('online',check);
    document.addEventListener('visibilitychange',check);
    setInterval(check,120000);
+   // A standalone iOS PWA may already be visible when registration resolves;
+   // do not rely on a later foreground event or the first interval.
+   void check();
    el('pwaUpdateLater').onclick=()=>{dismissed=true;notice();};
    dialog.addEventListener('cancel',e=>e.preventDefault());
    const fail=reason=>{
