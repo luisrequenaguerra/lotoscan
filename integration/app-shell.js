@@ -157,7 +157,110 @@
  const service=()=>S.createWalletService(W,E.createPrizeEngine({games:OFFICIAL_DRAWS_UI,hipica:archive,national}));
  let gameFormsOrigin='appHome';
  const begin=game=>{if(busy||!canLeave())return;reset();message('');beginManualGame(game);};
- const ui=createOriginalUI({getGames:()=>OFFICIAL_DRAWS_UI,getNational:()=>national,getNationalDates:()=>nationalDrawDates,requestNational:async date=>getNational(date,await getManifest()),open:id=>void openRecord(id),begin,labels:names});
+ let activeSwipe=null;
+ // Only one personal ticket can expose its action at a time. The gesture
+ // never writes to the wallet; deletion uses the existing locked mutation.
+ function decorateTicket(card,item){
+  if(typeof item.recordId!=='string'||item.recordId.startsWith('legacy:'))return;
+  const row=card.parentElement,width=88;
+  row.classList.add('swipe-ticket');
+  const del=document.createElement('button');
+  del.type='button';del.className='swipe-delete';del.tabIndex=-1;
+  del.setAttribute('aria-hidden','true');
+  del.setAttribute('aria-label','Eliminar boleto: '+(card.getAttribute('aria-label')||''));
+  del.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7"/></svg><span>Eliminar</span>';
+  row.append(del);
+  card.setAttribute('aria-keyshortcuts','ArrowLeft Delete');
+  let offset=0,gesture=null,suppressClick=false,closingTimer;
+  const setOffset=value=>{
+   offset=Math.max(-width,Math.min(0,value));
+   clearTimeout(closingTimer);
+   row.style.setProperty('--swipe-offset',offset+'px');
+   if(offset<0)row.classList.add('swipe-revealed');
+   else if(row.classList.contains('swipe-revealed'))closingTimer=setTimeout(()=>{
+    if(offset===0)row.classList.remove('swipe-revealed');
+   },220);
+  };
+  const expose=open=>{
+   row.classList.remove('swipe-dragging');
+   if(open){
+    if(activeSwipe&&activeSwipe!==api)activeSwipe.close();
+    activeSwipe=api;
+   }else if(activeSwipe===api)activeSwipe=null;
+   setOffset(open?-width:0);
+   del.tabIndex=open?0:-1;
+   del.setAttribute('aria-hidden',String(!open));
+   del.style.pointerEvents=open?'auto':'none';
+  };
+  const api={row,close:()=>{gesture=null;expose(false);}};
+  del.style.pointerEvents='none';
+  card.addEventListener('pointerdown',e=>{
+   if(!e.isPrimary||e.button!==0)return;
+   suppressClick=false;
+   gesture={id:e.pointerId,x:e.clientX,y:e.clientY,start:offset<0?-width:0,axis:null};
+  });
+  card.addEventListener('pointermove',e=>{
+   const g=gesture;if(!g||g.id!==e.pointerId)return;
+   const dx=e.clientX-g.x,dy=e.clientY-g.y;
+   if(g.axis===null){
+    if(Math.max(Math.abs(dx),Math.abs(dy))<10)return;
+    if(Math.abs(dy)>=Math.abs(dx)*.8){g.axis='vertical';return;}
+    g.axis='horizontal';suppressClick=true;
+    if(activeSwipe&&activeSwipe!==api)activeSwipe.close();
+    activeSwipe=api;
+    row.classList.add('swipe-dragging');
+    try{card.setPointerCapture(e.pointerId);}catch{}
+   }
+   if(g.axis!=='horizontal')return;
+   if(e.cancelable)e.preventDefault();
+   setOffset(g.start+dx);
+  },{passive:false});
+  card.addEventListener('pointerup',e=>{
+   const g=gesture;if(!g||g.id!==e.pointerId)return;
+   gesture=null;
+   if(g.axis==='horizontal'){
+    const dx=e.clientX-g.x;
+    expose(g.start===0?dx<=-38:dx<38);
+   }
+  });
+  const cancel=e=>{
+   const g=gesture;if(!g||g.id!==e.pointerId)return;
+   gesture=null;if(g.axis==='horizontal')expose(g.start<0);
+  };
+  card.addEventListener('pointercancel',cancel);
+  card.addEventListener('lostpointercapture',cancel);
+  card.addEventListener('pointerleave',e=>{if(gesture?.axis!=='horizontal')cancel(e);});
+  card.addEventListener('click',e=>{
+   if((suppressClick&&e.detail!==0)||offset<0){
+    e.preventDefault();e.stopImmediatePropagation();
+    if(!suppressClick||e.detail===0)expose(false);
+    suppressClick=false;
+   }
+  },true);
+  card.addEventListener('keydown',e=>{
+   if(e.key==='ArrowLeft'||e.key==='Delete'){
+    e.preventDefault();expose(true);del.focus({preventScroll:true});
+   }else if(e.key==='ArrowRight'||e.key==='Escape'){if(offset<0){e.preventDefault();expose(false);}}
+  });
+  del.addEventListener('keydown',e=>{
+   if(e.key==='Escape'||e.key==='ArrowRight'){e.preventDefault();card.focus({preventScroll:true});expose(false);}
+  });
+  del.addEventListener('click',async()=>{
+   if(busy||offset!==-width)return;
+   if(!window.confirm('¿Eliminar este boleto de Mis boletos? Se quitará también de tu balance. No se puede deshacer.'))return;
+   del.disabled=true;
+   try{
+    await mutate(w=>({wallet:W.remove(w,item.recordId)}));
+    api.close();
+    if(view==='appWallet'){await refreshWallet();message('Boleto eliminado.');}
+   }catch(e){message(e.message||'No se pudo eliminar el boleto.');}
+   finally{del.disabled=false;}
+  });
+ }
+ document.addEventListener('pointerdown',e=>{
+  if(activeSwipe&&!activeSwipe.row.contains(e.target))activeSwipe.close();
+ },true);
+ const ui=createOriginalUI({decorateTicket,getGames:()=>OFFICIAL_DRAWS_UI,getNational:()=>national,getNationalDates:()=>nationalDrawDates,requestNational:async date=>getNational(date,await getManifest()),open:id=>void openRecord(id),begin,labels:names});
 
  function cardPreview(r,result,legacyRaw=null,verifiedCount=null){
   if(r.game==='loteria_nacional')return null;
@@ -554,6 +657,8 @@
   finally{el('confirmSummary').disabled=false;}
  }
  async function refreshWallet(quiet=false){
+  if(quiet&&activeSwipe)return;
+  if(activeSwipe)activeSwipe.close();
   const token=++generation,box=el('allTickets');if(!quiet)box.textContent='Cargando cartera…';
   try{const w=W.read(localStorage).wallet,records=notificationFilter?w.records.filter(r=>notificationFilter.has(r.id)):w.records;await loadFor(records);if(token!==generation||view!=='appWallet')return;ui.setRecords(presentationRecords(records));ui.renderWallet();notificationListBanner.hidden=!notificationFilter;}
   catch(e){if(token===generation)box.textContent=e.message||'Cartera no disponible.';}
