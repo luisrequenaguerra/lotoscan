@@ -5,8 +5,8 @@
   },
   "2027-01-03": {
     "content_retry_url": "https://www.loteriasyapuestas.es/f/loterias/documentos/Qu%C3%ADntuple%20Plus/Programas%20de%20carreras/Temporada%202027/PROGRAMA_DE_CARRERAS__APUESTA_H%C3%8DPICA_3_1_27.pdf",
-    "failures": 6,
-    "retry_at": "2027-01-02T12:45:43.093139+01:00",
+    "failures": 7,
+    "retry_at": "2027-01-02T15:45:40.762238+01:00",
     "venue_schedule": {
       "checked": "2027-01-02",
       "date": "2027-01-03",
